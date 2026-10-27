@@ -1,3 +1,4 @@
+import asyncio
 import subprocess
 import tarfile
 from collections.abc import AsyncIterator
@@ -6,7 +7,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from microsandbox import Network, Sandbox
+from microsandbox import (
+    ExecEventType,
+    ExecHandle,
+    ExecTimeoutError,
+    MicrosandboxError,
+    Network,
+    Sandbox,
+)
 from xi_core import sandbox as module
 from xi_core.sandbox import (
     CommandResult,
@@ -16,6 +24,22 @@ from xi_core.sandbox import (
     _guest_file_path,
     open_repository,
 )
+
+
+def command_handle(
+    stdout: bytes = b"", stderr: bytes = b"", code: int = 0
+) -> MagicMock:
+    handle = MagicMock(spec=ExecHandle)
+
+    async def events() -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=stdout, code=None)
+        yield SimpleNamespace(event_type=ExecEventType.STDERR, data=stderr, code=None)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, data=None, code=code)
+
+    handle.__aiter__.side_effect = events
+    handle.kill = AsyncMock()
+    handle.wait = AsyncMock(return_value=(code, code == 0))
+    return handle
 
 
 def git(repo: Path, *args: str) -> str:
@@ -51,8 +75,13 @@ def repo(tmp_path: Path) -> Path:
 
 def test_archive_contains_committed_files_only(repo: Path, tmp_path: Path) -> None:
     (repo / ".gitignore").write_text("ignored.txt\ntracked.txt\n")
-    (repo / ".gitattributes").write_text("excluded.txt export-ignore\n")
-    (repo / "excluded.txt").write_text("not exported\n")
+    (repo / ".gitattributes").write_text(
+        "excluded.txt export-ignore\ntests/ export-ignore\ntracked.txt export-subst\n"
+    )
+    (repo / "excluded.txt").write_text("must be included\n")
+    (repo / "tests").mkdir()
+    (repo / "tests/check.txt").write_text("test files must survive\n")
+    (repo / "tracked.txt").write_text("$Format:%H$\n")
     git(repo, "add", ".")
     git(repo, "commit", "-m", "export policy")
     (repo / "ignored.txt").write_text("not transferred\n")
@@ -60,10 +89,16 @@ def test_archive_contains_committed_files_only(repo: Path, tmp_path: Path) -> No
     archive = tmp_path / "source.tar"
     _create_archive(repo, archive)
     with tarfile.open(archive) as tar:
-        assert set(tar.getnames()) == {"tracked.txt", ".gitignore", ".gitattributes"}
+        assert set(tar.getnames()) == {
+            "tracked.txt",
+            ".gitignore",
+            ".gitattributes",
+            "excluded.txt",
+            "tests/check.txt",
+        }
         stream = tar.extractfile("tracked.txt")
         assert stream is not None
-        assert stream.read() == b"original\n"
+        assert stream.read() == b"$Format:%H$\n"
     assert (repo / ".git/index").read_bytes() == before_index
     assert git(repo, "status", "--porcelain") == ""
 
@@ -127,13 +162,13 @@ def test_guest_path_is_lexical_only() -> None:
 
 async def test_run_forwards_arguments_and_nonzero_exit() -> None:
     sdk = MagicMock(spec=Sandbox)
-    sdk.exec = AsyncMock(
-        return_value=SimpleNamespace(exit_code=7, stdout_text="out", stderr_text="err")
-    )
+    handle = command_handle(b"out", b"err", 7)
+    sdk.exec_stream = AsyncMock(return_value=handle)
     result = await RepositorySandbox(sdk).run(["printf", "a; echo unsafe"], timeout=1.5)
-    sdk.exec.assert_awaited_once_with(
-        "printf", ["a; echo unsafe"], cwd="/workspace/repo", timeout=1.5
+    sdk.exec_stream.assert_awaited_once_with(
+        "printf", ["a; echo unsafe"], cwd="/workspace/repo"
     )
+    handle.kill.assert_not_awaited()
     assert result == CommandResult(7, "out", "err")
 
 
@@ -152,18 +187,24 @@ async def test_run_rejects_invalid_parameters(argv: list[str], timeout: float) -
     sdk = MagicMock(spec=Sandbox)
     with pytest.raises(ValueError):
         await RepositorySandbox(sdk).run(argv, timeout=timeout)
-    sdk.exec.assert_not_called()
+    sdk.exec_stream.assert_not_called()
 
 
 async def test_text_io() -> None:
     sdk = MagicMock(spec=Sandbox)
-    sdk.fs.read_text = AsyncMock(return_value="日本語")
+
+    async def chunks() -> AsyncIterator[bytes]:
+        payload = "日本語".encode()
+        yield payload[:1]
+        yield payload[1:]
+
+    sdk.fs.read_stream = AsyncMock(return_value=chunks())
     sdk.fs.write = AsyncMock()
     workspace = RepositorySandbox(sdk)
     await workspace.write_text("file.txt", "日本語")
     assert await workspace.read_text("file.txt") == "日本語"
     sdk.fs.write.assert_awaited_once_with("/workspace/repo/file.txt", "日本語".encode())
-    sdk.fs.read_text.assert_awaited_once_with("/workspace/repo/file.txt")
+    sdk.fs.read_stream.assert_awaited_once_with("/workspace/repo/file.txt")
 
 
 @pytest.mark.parametrize("failure", ["none", "body", "setup", "create"])
@@ -177,11 +218,11 @@ async def test_context_releases_archive_and_sdk(
     sdk.__aexit__ = AsyncMock(return_value=False)
     sdk.fs.mkdir = AsyncMock()
     sdk.fs.copy_from_host = AsyncMock()
-    sdk.exec = AsyncMock(
-        return_value=SimpleNamespace(exit_code=0, stdout_text="", stderr_text="")
-    )
-    if failure == "setup":
-        sdk.exec.return_value.exit_code = 1
+
+    async def start(*_args: object, **_kwargs: object) -> MagicMock:
+        return command_handle(code=1 if failure == "setup" else 0)
+
+    sdk.exec_stream = AsyncMock(side_effect=start)
     factory = MagicMock()
     factory.create = AsyncMock(return_value=sdk)
     if failure == "create":
@@ -223,11 +264,11 @@ async def test_context_releases_archive_and_sdk(
 @pytest.mark.parametrize("mode", ["success", "oversize", "invalid_utf8", "git_failure"])
 async def test_diff_retrieval(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     sdk = MagicMock(spec=Sandbox)
-    sdk.exec = AsyncMock(
-        return_value=SimpleNamespace(
-            exit_code=0, stdout_text="", stderr_text="git failed"
-        )
-    )
+
+    async def start(*_args: object, **_kwargs: object) -> MagicMock:
+        return command_handle(code=1 if mode == "git_failure" else 0)
+
+    sdk.exec_stream = AsyncMock(side_effect=start)
     payload = b"patch" if mode != "invalid_utf8" else b"\xff"
 
     async def chunks() -> AsyncIterator[bytes]:
@@ -237,8 +278,6 @@ async def test_diff_retrieval(mode: str, monkeypatch: pytest.MonkeyPatch) -> Non
     sdk.fs.read_stream = AsyncMock(return_value=chunks())
     if mode == "oversize":
         monkeypatch.setattr(module, "_MAX_DIFF_BYTES", 2)
-    if mode == "git_failure":
-        sdk.exec.return_value.exit_code = 1
     if mode == "success":
         assert await RepositorySandbox(sdk).diff() == "patch"
     else:
@@ -252,4 +291,155 @@ async def test_diff_retrieval(mode: str, monkeypatch: pytest.MonkeyPatch) -> Non
     if mode == "git_failure":
         sdk.fs.read_stream.assert_not_awaited()
     else:
-        assert sdk.exec.await_args_list[0].args == ("git", ["add", "-A"])
+        assert sdk.exec_stream.await_args_list[0].args == ("git", ["add", "-A"])
+
+
+def test_archive_preserves_blob_bytes_paths_modes_and_symlinks(
+    repo: Path, tmp_path: Path
+) -> None:
+    name = "nested/" + "long" * 40 + "\nfile"
+    path = repo / name
+    path.parent.mkdir()
+    path.write_bytes(b"\x00\xff\r\nraw bytes\n")
+    executable = repo / "script.sh"
+    executable.write_bytes(b"#!/bin/sh\necho ok\n")
+    executable.chmod(0o755)
+    (repo / "link").symlink_to(name)
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "tree metadata")
+    archive = tmp_path / "tree.tar"
+    _create_archive(repo, archive)
+    with tarfile.open(archive) as tar:
+        assert tar.getmember("script.sh").mode == 0o755
+        assert tar.getmember(name).mode == 0o644
+        assert tar.getmember("link").issym()
+        assert tar.getmember("link").linkname == name
+        content = tar.extractfile(name)
+        assert content is not None
+        assert content.read() == b"\x00\xff\r\nraw bytes\n"
+
+
+@pytest.mark.parametrize(
+    "stdout,stderr",
+    [
+        (b"x" * (1024 * 1024 + 1), b""),
+        (b"", b"x" * (1024 * 1024 + 1)),
+        (b"x" * (512 * 1024), b"y" * (512 * 1024 + 1)),
+    ],
+)
+async def test_command_output_limit_kills_and_waits(
+    stdout: bytes, stderr: bytes
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(stdout, stderr)
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    with pytest.raises(WorkspaceError, match="command output exceeds 1 MiB"):
+        await RepositorySandbox(sdk).run(["noisy"])
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+async def test_output_exact_limit_and_split_unicode() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(b"a" * (1024 * 1024))
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    assert len((await RepositorySandbox(sdk).run(["bounded"])).stdout) == 1024 * 1024
+    handle.kill.assert_not_awaited()
+
+    async def split() -> AsyncIterator[SimpleNamespace]:
+        for chunk in [b"\xe3", b"\x81\x82"]:
+            yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=chunk)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+
+    handle.__aiter__.side_effect = split
+    assert (await RepositorySandbox(sdk).run(["unicode"])).stdout == "あ"
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "timeout",
+        "cancel",
+        "kill_closed",
+        "cleanup_failure",
+        "missing_exit",
+        "spawn_failure",
+    ],
+)
+async def test_stream_failure_and_cleanup(mode: str) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(b"x" * (1024 * 1024 + 1))
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    started = asyncio.Event()
+
+    async def pending() -> AsyncIterator[SimpleNamespace]:
+        started.set()
+        await asyncio.sleep(30)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+
+    async def empty() -> AsyncIterator[SimpleNamespace]:
+        if mode == "spawn_failure":
+            yield SimpleNamespace(event_type=ExecEventType.FAILED)
+
+    if mode in {"timeout", "cancel"}:
+        handle.__aiter__.side_effect = pending
+    elif mode in {"missing_exit", "spawn_failure"}:
+        handle.__aiter__.side_effect = empty
+    elif mode == "kill_closed":
+        handle.kill.side_effect = MicrosandboxError("execution_closed")
+    elif mode == "cleanup_failure":
+        handle.wait.side_effect = MicrosandboxError("transport failed")
+    workspace = RepositorySandbox(sdk)
+    if mode == "timeout":
+        with pytest.raises(ExecTimeoutError):
+            await workspace.run(["sleep"], timeout=0.01)
+    elif mode == "cancel":
+        task = asyncio.create_task(workspace.run(["sleep"]))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        match = {
+            "kill_closed": "command output exceeds",
+            "cleanup_failure": "could not confirm",
+            "missing_exit": "without an exit status",
+            "spawn_failure": "failed to start",
+        }[mode]
+        with pytest.raises(WorkspaceError, match=match):
+            await workspace.run(["command"])
+    if mode == "spawn_failure":
+        handle.kill.assert_not_awaited()
+    else:
+        handle.kill.assert_awaited_once()
+        handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("mode", ["oversize", "exact", "invalid_utf8"])
+async def test_file_read_limit(mode: str) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    payload = (
+        b"x" * (1024 * 1024 + (mode == "oversize"))
+        if mode != "invalid_utf8"
+        else b"\xff"
+    )
+    delivered = 0
+
+    async def chunks() -> AsyncIterator[bytes]:
+        nonlocal delivered
+        for offset in range(0, len(payload), 65536):
+            delivered += 1
+            yield payload[offset : offset + 65536]
+        if mode == "oversize":
+            pytest.fail("should stop consuming after the limit")
+
+    sdk.fs.read_stream = AsyncMock(return_value=chunks())
+    workspace = RepositorySandbox(sdk)
+    if mode == "exact":
+        assert len(await workspace.read_text("file")) == 1024 * 1024
+    else:
+        with pytest.raises(
+            WorkspaceError, match="1 MiB" if mode == "oversize" else "UTF-8"
+        ):
+            await workspace.read_text("file")
+    assert delivered <= 17

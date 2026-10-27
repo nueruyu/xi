@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import subprocess
+import tarfile
 import tempfile
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
@@ -9,11 +11,20 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from microsandbox import Network, Sandbox
+from microsandbox import (
+    ExecEventType,
+    ExecHandle,
+    ExecTimeoutError,
+    MicrosandboxError,
+    Network,
+    Sandbox,
+)
 
 _GUEST_REPO = "/workspace/repo"
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 _MAX_DIFF_BYTES = 5 * 1024 * 1024
+_MAX_OUTPUT_BYTES = 1024 * 1024
+_MAX_READ_BYTES = 1024 * 1024
 
 
 class WorkspaceError(RuntimeError):
@@ -44,17 +55,65 @@ class RepositorySandbox:
         if not 0 < timeout <= 600:
             raise ValueError("timeout must be between 0 and 600 seconds")
 
-        output = await self._sandbox.exec(
-            argv[0], list(argv[1:]), cwd=_GUEST_REPO, timeout=timeout
+        handle = await self._sandbox.exec_stream(
+            argv[0], list(argv[1:]), cwd=_GUEST_REPO
         )
-        return CommandResult(
-            exit_code=output.exit_code,
-            stdout=output.stdout_text,
-            stderr=output.stderr_text,
-        )
+        stdout, stderr = bytearray(), bytearray()
+        completed = False
+        try:
+            # SDK stream events expose no timeout flag. Own the deadline here;
+            # consuming EXITED before SDK wait() loses its timeout/error check.
+            async with asyncio.timeout(timeout):
+                async for event in handle:
+                    if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
+                        data = event.data or b""
+                        if len(stdout) + len(stderr) + len(data) > _MAX_OUTPUT_BYTES:
+                            raise WorkspaceError("command output exceeds 1 MiB limit")
+                        target = (
+                            stdout
+                            if event.event_type == ExecEventType.STDOUT
+                            else stderr
+                        )
+                        target.extend(data)
+                    elif (
+                        event.event_type == ExecEventType.EXITED
+                        and event.code is not None
+                    ):
+                        completed = True
+                        return CommandResult(
+                            event.code,
+                            stdout.decode("utf-8", errors="replace"),
+                            stderr.decode("utf-8", errors="replace"),
+                        )
+                    elif event.event_type == ExecEventType.FAILED:
+                        completed = True
+                        raise WorkspaceError("guest command failed to start")
+                raise WorkspaceError("command stream ended without an exit status")
+        except TimeoutError as exc:
+            await _stop_command(handle)
+            raise ExecTimeoutError(f"guest command exceeded {timeout} seconds") from exc
+        except BaseException:
+            if not completed:
+                await _stop_command(handle)
+            raise
 
     async def read_text(self, relative_path: str) -> str:
-        return await self._sandbox.fs.read_text(_guest_file_path(relative_path))
+        return await self._read_text(
+            _guest_file_path(relative_path),
+            _MAX_READ_BYTES,
+            "file read exceeds 1 MiB limit",
+        )
+
+    async def _read_text(self, path: str, limit: int, error: str) -> str:
+        data = bytearray()
+        async for chunk in await self._sandbox.fs.read_stream(path):
+            if len(data) + len(chunk) > limit:
+                raise WorkspaceError(error)
+            data.extend(chunk)
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise WorkspaceError("guest file is not UTF-8 text") from exc
 
     async def write_text(self, relative_path: str, content: str) -> None:
         await self._sandbox.fs.write(
@@ -71,15 +130,23 @@ class RepositorySandbox:
             ["sh", "-c", "git diff --cached --binary HEAD > /tmp/xi-diff.patch"]
         )
         _require_success(result)
-        data = bytearray()
-        async for chunk in await self._sandbox.fs.read_stream("/tmp/xi-diff.patch"):
-            if len(data) + len(chunk) > _MAX_DIFF_BYTES:
-                raise WorkspaceError("guest diff exceeds 5 MiB limit")
-            data.extend(chunk)
-        try:
-            return data.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise WorkspaceError("guest diff is not UTF-8 text") from exc
+        return await self._read_text(
+            "/tmp/xi-diff.patch", _MAX_DIFF_BYTES, "guest diff exceeds 5 MiB limit"
+        )
+
+
+async def _stop_command(handle: ExecHandle) -> None:
+    try:
+        async with asyncio.timeout(5):
+            try:
+                await handle.kill()
+            except MicrosandboxError:
+                # A command may have exited before the kill reached it.
+                pass
+            # SDK wait discards remaining output rather than collecting it.
+            await handle.wait()
+    except Exception as exc:
+        raise WorkspaceError("could not confirm guest command termination") from exc
 
 
 def _require_success(result: CommandResult) -> None:
@@ -103,6 +170,10 @@ def _guest_file_path(relative_path: str) -> str:
 
 
 def _git(repo: Path, *arguments: str) -> str:
+    return _git_bytes(repo, *arguments).decode("utf-8", errors="surrogateescape")
+
+
+def _git_bytes(repo: Path, *arguments: str) -> bytes:
     completed = subprocess.run(
         [
             "git",
@@ -114,11 +185,12 @@ def _git(repo: Path, *arguments: str) -> str:
             *arguments,
         ],
         capture_output=True,
-        text=True,
         check=False,
     )
     if completed.returncode != 0:
-        raise WorkspaceError(f"Git command failed: {completed.stderr.strip()}")
+        raise WorkspaceError(
+            f"Git command failed: {completed.stderr.decode(errors='replace').strip()}"
+        )
     return completed.stdout
 
 
@@ -136,7 +208,32 @@ def _create_archive(repo: Path, archive: Path) -> None:
         for line in _git(repo, "ls-files", "--stage").splitlines()
     ):
         raise WorkspaceError("submodules are not supported yet")
-    _git(repo, "archive", "--format=tar", f"--output={archive}", head)
+    entries = _git_bytes(repo, "ls-tree", "-rlz", "--full-tree", head)
+    with tarfile.open(archive, "w", format=tarfile.GNU_FORMAT) as tar:
+        for entry in entries.split(b"\0"):
+            if not entry:
+                continue
+            metadata, name = entry.split(b"\t", 1)
+            mode, kind, oid, size = metadata.split()
+            if kind != b"blob" or mode not in {b"100644", b"100755", b"120000"}:
+                raise WorkspaceError(
+                    "unsupported Git tree entry (including submodules)"
+                )
+            if tar.offset + int(size) + 512 > _MAX_ARCHIVE_BYTES:
+                raise WorkspaceError("repository archive exceeds 50 MiB limit")
+            content = _git_bytes(repo, "cat-file", "blob", oid.decode("ascii"))
+            info = tarfile.TarInfo(name.decode("utf-8", errors="surrogateescape"))
+            if mode == b"120000":
+                info.type = tarfile.SYMTYPE
+                info.mode = 0o777
+                info.linkname = content.decode("utf-8", errors="surrogateescape")
+                tar.addfile(info)
+            else:
+                info.mode = 0o755 if mode == b"100755" else 0o644
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
+            if tar.offset > _MAX_ARCHIVE_BYTES:
+                raise WorkspaceError("repository archive exceeds 50 MiB limit")
     if archive.stat().st_size > _MAX_ARCHIVE_BYTES:
         raise WorkspaceError("repository archive exceeds 50 MiB limit")
 
@@ -145,8 +242,9 @@ def _create_archive(repo: Path, archive: Path) -> None:
 async def open_repository(repo: Path) -> AsyncGenerator[RepositorySandbox]:
     """Copy a clean trusted Git HEAD into a temporary VM, without host mounts.
 
-    Git export attributes apply; history, ignored files, submodule contents, and
-    resolved LFS objects are not transferred. No guest changes are applied back.
+    Git blobs, paths, executable bits, and symlinks are preserved without export
+    attributes or checkout filters. No history or resolved LFS objects are copied.
+    No guest changes are applied back.
     """
     with tempfile.TemporaryDirectory(prefix="xi-archive-") as temp_dir:
         archive = Path(temp_dir) / "source.tar"
@@ -169,7 +267,7 @@ async def open_repository(repo: Path) -> AsyncGenerator[RepositorySandbox]:
             async def setup(*argv: str) -> None:
                 _require_success(await workspace.run(argv, timeout=120.0))
 
-            await setup("tar", "-xf", "/tmp/xi-source.tar", "-C", _GUEST_REPO)
+            await setup("tar", "-xpf", "/tmp/xi-source.tar", "-C", _GUEST_REPO)
             await setup("git", "init")
             await setup("git", "config", "user.name", "xi")
             await setup("git", "config", "user.email", "xi@localhost.invalid")

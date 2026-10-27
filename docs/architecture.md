@@ -17,13 +17,19 @@ arguments. There is no sandbox CLI command or agent abstraction.
 `xi_core.sandbox.open_repository(repo: Path)` creates one temporary microVM using
 Microsandbox **0.7.11**. The yielded `RepositorySandbox` supports argument-vector
 `run`, UTF-8 `read_text`/`write_text`, and `diff`. `CommandResult` preserves nonzero
-exit codes, stdout, and stderr; SDK transport and timeout exceptions propagate.
+exit codes, stdout, and stderr. SDK transport exceptions propagate; command
+deadlines raise `ExecTimeoutError`.
 Setup and diff Git failures raise `WorkspaceError`.
 
 The host validates a trusted local Git repository root, an existing committed
 HEAD, a clean worktree/index (including non-ignored untracked files), and absence
 of gitlinks. It disables fsmonitor and optional index writes for inspection,
-then archives the resolved commit into a host temporary directory. A unique
+then enumerates the resolved commit with NUL-delimited `git ls-tree -rlz` and
+reads its raw blobs with `git cat-file blob`. A TAR is built directly from those
+objects, preserving paths (including long/non-UTF-8 names), binary content,
+symlink targets, and Git's executable bit. Neither export attributes nor checkout
+filters rewrite or omit content. This is a Git-tree snapshot, not a release
+archive or a copy of filtered worktree bytes. A unique
 `xi-<uuid>` VM receives only that TAR via SDK file copy; the host checkout is
 never mounted. No `.git` history or configured remotes enter the guest.
 
@@ -64,21 +70,42 @@ actual guest isolation, transfer, tool availability, timeouts, and teardown are
 **not verified** here. The opt-in tests cover them on supported hardware; unit
 mocks prove only host logic and SDK call handling.
 
-The 50 MiB archive limit is checked after creation, not a host disk quota.
-`git archive` honors `export-ignore` and `export-subst`: it need not equal the
-host worktree byte-for-byte. It excludes ignored/untracked files, prior history,
-and submodule contents, and does not resolve Git LFS pointers. Dirty worktrees,
-submodules, LFS checkout, and arbitrary untrusted repositories are unsupported.
+The 50 MiB TAR limit checks blob sizes before reading and encoded size while
+writing (including a final padding check); it is not a host disk quota. Snapshot
+creation runs one blob read per tracked file and is intended for small repos.
+It omits untracked files and history, includes tracked files even if ignored or
+marked `export-ignore`, leaves `export-subst` literals intact, and does not
+resolve Git LFS pointers. Dirty worktrees, submodules, LFS checkout, and arbitrary
+untrusted repositories are unsupported.
 
 Filesystem path validation is lexical only; symlinks may traverse outside the
 repository **within the guest**. This API must not be exposed to model-selected
 paths until guest canonical-path/symlink enforcement is added and tested.
-General command output and text reads are eager and not memory-bounded. Diff
-retrieval is bounded, but generating a diff may consume guest disk. Per-command
-timeouts (up to 600 seconds) do not bound total VM lifetime, output, disk usage,
-or host downloads. Concurrent guest writers and cancellation during SDK creation
-are not covered by the lifecycle tests. VM escape/side channels are not proven
-absent, and this integration has not been security-audited.
+Command output uses `exec_stream` with a **combined 1 MiB stdout/stderr byte
+limit**. Text file reads use `read_stream` capped at **1 MiB**; diff reads remain
+capped at **5 MiB**. Exceeding a limit raises `WorkspaceError` instead of returning
+truncated results. UTF-8 file decoding is strict; command output uses replacement
+characters for invalid UTF-8, matching the SDK text-output convention. Chunks
+are accumulated as bytes so a multibyte character can cross chunk boundaries.
+
+After stream admission, xi owns the per-command deadline using `asyncio.timeout`
+(up to 600 seconds). In SDK 0.7.11, consuming an EXITED event then calling `wait`
+loses the SDK's terminal timeout check, so run does not combine a native timeout
+with an already-consumed stream. On timeout, output overflow, cancellation, or
+incomplete stream, xi requests SIGKILL via that execution handle and uses SDK
+`wait` to discard remaining output and confirm exit, with a five-second cleanup
+budget. If kill reports an error (including an already-closed execution), wait
+must still confirm exit. Failure to confirm termination raises `WorkspaceError`;
+VM context teardown remains necessary. Failed-spawn events are errors rather
+than fabricated exit statuses.
+
+These bound xi's retained buffers; native SDK buffers, one incoming chunk, text
+decoding, and trusted-host Git metadata also consume memory. This is not a total
+process memory quota. Diff generation can consume guest disk, and stream
+admission, total VM lifetime, guest disk, and host downloads are not bounded by
+the command deadline. Concurrent guest writers and cancellation during SDK
+creation are not covered by lifecycle tests. VM escape/side channels are not
+proven absent, and this integration has not been security-audited.
 
 ## Existing inference and development foundation
 

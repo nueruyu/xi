@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import sandbox as module
-from xi_core.sandbox import open_repository
+from xi_core.sandbox import WorkspaceError, open_repository
 
 pytestmark = pytest.mark.sandbox_e2e
 
@@ -52,6 +52,13 @@ def repo(tmp_path: Path) -> Path:
     (repo / "tests").mkdir(parents=True)
     (repo / "calculator.py").write_text(_BROKEN)
     (repo / "obsolete.py").write_text("LEGACY = True\n")
+    (repo / ".gitattributes").write_text(
+        "tests/ export-ignore\nmetadata.txt export-subst\n"
+    )
+    (repo / "metadata.txt").write_text("$Format:%H$\n")
+    (repo / "calculator-link").symlink_to("calculator.py")
+    (repo / "check.sh").write_text("#!/bin/sh\nexit 0\n")
+    (repo / "check.sh").chmod(0o755)
     (repo / ".gitignore").write_text("__pycache__/\n*.pyc\nobsolete.py\n")
     (repo / "tests/test_calculator.py").write_text(
         "import unittest\nfrom calculator import add\n\n"
@@ -83,6 +90,17 @@ async def test_vm_edit_test_diff_and_isolation(
     head = git(repo, "rev-parse", "HEAD")
     async with open_repository(repo) as workspace:
         assert await workspace.read_text("calculator.py") == _BROKEN
+        assert await workspace.read_text("metadata.txt") == "$Format:%H$\n"
+        metadata = await workspace.run(
+            [
+                "python3",
+                "-c",
+                "import os, stat; assert os.readlink('calculator-link') == 'calculator.py'; "
+                "assert stat.S_IMODE(os.stat('check.sh').st_mode) == 0o755; "
+                "assert os.path.isfile('tests/test_calculator.py')",
+            ]
+        )
+        assert metadata.exit_code == 0, metadata.stderr
         tools = await workspace.run(
             [
                 "sh",
@@ -107,6 +125,28 @@ async def test_vm_edit_test_diff_and_isolation(
         assert "deleted file mode" in patch and "a/obsolete.py" in patch
         assert "+    return a + b" in patch
         assert_host_unchanged(repo, index, head)
+        with pytest.raises(WorkspaceError, match="command output exceeds 1 MiB"):
+            await workspace.run(
+                [
+                    "python3",
+                    "-c",
+                    "import sys; sys.stdout.write('x' * (2 * 1024 * 1024))",
+                ]
+            )
+        assert (
+            await workspace.run(["python3", "-c", "print('still alive')"])
+        ).stdout.strip() == "still alive"
+        created = await workspace.run(
+            [
+                "python3",
+                "-c",
+                "from pathlib import Path; Path('large.txt').write_bytes(b'x' * (1024 * 1024 + 1))",
+            ]
+        )
+        assert created.exit_code == 0
+        with pytest.raises(WorkspaceError, match="file read exceeds 1 MiB"):
+            await workspace.read_text("large.txt")
+        assert await workspace.read_text("calculator.py") == _FIXED
         network = await workspace.run(
             [
                 "python3",

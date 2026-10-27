@@ -55,16 +55,25 @@ uses stdlib unittest without pip.
 
 Only trusted, clean Git repository roots with an existing HEAD are supported.
 Staged, unstaged, and non-ignored untracked changes, plus submodules, are rejected.
-Archives above 50 MiB and diffs above 5 MiB are rejected. Archive export attributes
-apply; ignored files, Git history, and resolved LFS objects are not copied.
+Committed blobs are packaged directly using `git ls-tree` and `git cat-file`;
+`export-ignore`/`export-subst` and checkout filters do not alter the snapshot.
+Git paths, blob bytes, symlinks, and executable bits are preserved. Untracked
+artifacts, Git history, and resolved LFS objects are not copied. TAR snapshots
+above 50 MiB and diffs above 5 MiB are rejected.
 Diffs must be UTF-8 text; binary changes use Git's binary patch encoding.
 No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
 socket, or host source mounts are provided to the VM.
 
 The API is for trusted callers, not model-selected paths. Lexical validation is
-not symlink containment. General command output and file reads are eagerly
-collected; command timeouts do not cap total lifetime, disk, output, or image
-acquisition. See [architecture](docs/architecture.md#trust-and-limits).
+not symlink containment. Commands stream stdout/stderr with a combined 1 MiB
+retained-byte limit; file reads stream at most 1 MiB, and diffs at most 5 MiB.
+Exceeding a limit raises `WorkspaceError`, without returning truncated results.
+On output overflow, cancellation, or timeout, xi requests command termination
+and waits up to five seconds for confirmation; a cleanup failure is reported.
+Command deadlines start after stream admission and use `ExecTimeoutError`.
+These are limits on xi's retained data, not a complete SDK/process memory quota.
+They do not bound total VM lifetime, disk usage, or host image acquisition. See
+[architecture](docs/architecture.md#trust-and-limits).
 
 ## Live E2E (opt-in)
 
