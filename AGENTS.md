@@ -11,6 +11,9 @@ package boundaries.
 - Verify changes with Ruff, Pyright, and pytest. Live LLM E2E is opt-in and must
   not be claimed as passed without a real provider run.
 - Treat credentials and untrusted code execution as security-sensitive.
+- Sandbox operations return diffs only: never mount or apply edits to the host
+  checkout. Keep guest networking disabled and host credentials out of the VM.
+  Do not expose lexical-only guest paths as model tools.
 - Keep comments and docstrings concise. Explain non-obvious constraints, not
   syntax the reader can already see.
 - Use English for code, docs, commit messages, PR titles, and PR descriptions.

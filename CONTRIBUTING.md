@@ -22,6 +22,50 @@ and commit the root lockfile. Sefia uses the compatible released 0.6 series from
 PyPI, not a Git checkout. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
 
+## Sandbox E2E (opt-in, no LLM)
+
+Microsandbox 0.7.11 is pinned in `xi-core`. Its wheels bundle the runtime: no
+separate service is required. The released wheels cover Linux x86_64/ARM64
+(glibc 2.28+) and macOS Apple Silicon (macOS 11+). A real VM requires accessible
+Linux `/dev/kvm` or Apple Silicon virtualization. Windows wheels are upstream
+preview; xi does not validate Windows VM operation. See the official
+[SDK guide](https://github.com/superradcompany/microsandbox/blob/main/sdk/python/README.md)
+and [runtime documentation](https://docs.microsandbox.dev/sdk/python/sandbox).
+
+```sh
+uv sync --all-packages --dev --locked
+uv run --locked pytest -m sandbox_e2e -vv
+```
+
+This marker boots real VMs and never uses an LLM or provider key. It is excluded
+from ordinary pytest/CI and from `-m e2e`, which selects the existing **paid LLM**
+test only. Explicit sandbox selection fails on missing virtualization rather
+than skipping. This cloud machine has no `/dev/kvm`: sandbox E2E has not reached
+VM execution here. Use a supported host to verify image tools, actual isolation,
+timeouts, and SDK cleanup; mocked unit results do not establish these properties.
+
+The candidate guest image is `python:3.11` (not yet VM-verified or digest-pinned).
+It must provide `python3`, `git`, `tar`, and `sh`; a missing tool fails setup/tests.
+The host runtime may download the image on first use and needs its own registry
+access and writable runtime storage (`MSB_HOME`, normally `~/.microsandbox`).
+For a read-only home, set `MSB_HOME` to a writable host path before running.
+Host image acquisition is separate from the guest's `Network.none()` policy.
+Do not add guest networking to install dependencies: the integration fixture
+uses stdlib unittest without pip.
+
+Only trusted, clean Git repository roots with an existing HEAD are supported.
+Staged, unstaged, and non-ignored untracked changes, plus submodules, are rejected.
+Archives above 50 MiB and diffs above 5 MiB are rejected. Archive export attributes
+apply; ignored files, Git history, and resolved LFS objects are not copied.
+Diffs must be UTF-8 text; binary changes use Git's binary patch encoding.
+No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
+socket, or host source mounts are provided to the VM.
+
+The API is for trusted callers, not model-selected paths. Lexical validation is
+not symlink containment. General command output and file reads are eagerly
+collected; command timeouts do not cap total lifetime, disk, output, or image
+acquisition. See [architecture](docs/architecture.md#trust-and-limits).
+
 ## Live E2E (opt-in)
 
 Use a separate low-budget, revocable provider test key. Copy `.env.example` to
