@@ -1,0 +1,16 @@
+# Agent instructions
+
+Read `CONTRIBUTING.md` for setup and commands and `docs/architecture.md` for
+package boundaries.
+
+- Preserve the dependency direction: `xi-cli -> xi-core`. Never import `xi_cli`
+  from `xi_core`.
+- Put agent logic in `xi-core`, presentation and command parsing in `xi-cli`.
+- Prefer small, direct code over speculative abstractions or generalized frameworks.
+- Do not reimplement Sefia's inference, tool dispatch, or durable execution.
+- Verify changes with Ruff, Pyright, and pytest. Live LLM E2E is opt-in and must
+  not be claimed as passed without a real provider run.
+- Treat credentials and untrusted code execution as security-sensitive.
+- Keep comments and docstrings concise. Explain non-obvious constraints, not
+  syntax the reader can already see.
+- Use English for code, docs, commit messages, PR titles, and PR descriptions.
