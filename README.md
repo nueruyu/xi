@@ -34,18 +34,40 @@ uv run --locked pytest
 
 ## Isolated repository workspace
 
-`xi_core.sandbox.open_repository()` copies a clean, committed, trusted local Git
-repository into a temporary Microsandbox microVM for edits, commands, and diff
-collection without LLM inference. It does not share the host source or apply
-changes back, and is not part of the `xi` CLI. VM behavior is not yet verified
-in this cloud environment, which lacks KVM. On a supported virtualization host:
+The trusted caller owns one Microsandbox environment per task, prepares a clean,
+committed local repository, and uses a Shell capability inside that same VM:
+
+```python
+from pathlib import Path
+from xi_core.environment import CommandResult, open_environment
+from xi_core.git import collect_diff
+from xi_core.shell import Shell
+from xi_core.workspace import prepare_repository
+
+
+async def check_repository(repo: Path) -> tuple[CommandResult, str]:
+    async with open_environment() as environment:
+        workspace = await prepare_repository(environment, repo)
+        shell = Shell(environment, workspace)
+        result = await shell.execute("python3 -m unittest discover -s tests")
+        patch = await collect_diff(environment, workspace)
+        return result, patch
+```
+
+This does not infer a coding task, share host source mounts, apply the patch,
+or add a CLI command. Workspace is a cwd, not a security boundary: Shell may
+access other paths **inside the VM**. Expose only Shell, not Environment, to a
+future model. Workspace state is lost when the environment is destroyed;
+VM snapshots/resumption are not implemented.
+
+VM behavior is not verified here because KVM is unavailable. On supported hardware:
 
 ```sh
 uv run --locked pytest -m sandbox_e2e -vv
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#sandbox-e2e-opt-in-no-llm) for prerequisites
-and limitations. Ordinary CI needs no virtualization.
+and limits. Ordinary CI needs no virtualization.
 
 ## Live LLM test
 

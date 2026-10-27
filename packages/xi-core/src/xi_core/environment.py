@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import uuid4
+
+from microsandbox import (
+    ExecEventType,
+    ExecHandle,
+    ExecTimeoutError,
+    MicrosandboxError,
+    Network,
+    Sandbox,
+)
+
+_MAX_OUTPUT_BYTES = 1024 * 1024
+
+
+class EnvironmentOperationError(RuntimeError):
+    """A guest operation exceeded limits or could not complete reliably."""
+
+
+@dataclass(frozen=True, slots=True)
+class CommandResult:
+    exit_code: int
+    stdout: str
+    stderr: str
+
+
+class Environment:
+    """Concrete microVM operations for trusted application code, not model tools."""
+
+    def __init__(self, sandbox: Sandbox) -> None:
+        self._sandbox = sandbox
+
+    async def execute(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None = None,
+        timeout: float = 30.0,
+    ) -> CommandResult:
+        if not argv or not argv[0]:
+            raise ValueError("argv must contain an executable")
+        if not 0 < timeout <= 600:
+            raise ValueError("timeout must be between 0 and 600 seconds")
+
+        handle = await self._sandbox.exec_stream(argv[0], list(argv[1:]), cwd=cwd)
+        stdout, stderr = bytearray(), bytearray()
+        completed = False
+        try:
+            # SDK stream events expose no timeout flag. Own the deadline here;
+            # consuming EXITED before SDK wait() loses its timeout/error check.
+            async with asyncio.timeout(timeout):
+                async for event in handle:
+                    if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
+                        data = event.data or b""
+                        if len(stdout) + len(stderr) + len(data) > _MAX_OUTPUT_BYTES:
+                            raise EnvironmentOperationError(
+                                "command output exceeds 1 MiB limit"
+                            )
+                        target = (
+                            stdout
+                            if event.event_type == ExecEventType.STDOUT
+                            else stderr
+                        )
+                        target.extend(data)
+                    elif (
+                        event.event_type == ExecEventType.EXITED
+                        and event.code is not None
+                    ):
+                        completed = True
+                        return CommandResult(
+                            event.code,
+                            stdout.decode("utf-8", errors="replace"),
+                            stderr.decode("utf-8", errors="replace"),
+                        )
+                    elif event.event_type == ExecEventType.FAILED:
+                        completed = True
+                        raise EnvironmentOperationError("guest command failed to start")
+                raise EnvironmentOperationError(
+                    "command stream ended without an exit status"
+                )
+        except TimeoutError as exc:
+            await _stop_command(handle)
+            raise ExecTimeoutError(f"guest command exceeded {timeout} seconds") from exc
+        except BaseException:
+            if not completed:
+                await _stop_command(handle)
+            raise
+
+    async def read(self, path: str, *, max_bytes: int = 1024 * 1024) -> bytes:
+        if not 0 < max_bytes <= 5 * 1024 * 1024:
+            raise ValueError("read limit must be between 1 byte and 5 MiB")
+        data = bytearray()
+        async for chunk in await self._sandbox.fs.read_stream(path):
+            if len(data) + len(chunk) > max_bytes:
+                raise EnvironmentOperationError(
+                    "guest file exceeds configured read limit"
+                )
+            data.extend(chunk)
+        return bytes(data)
+
+    async def write(self, path: str, data: bytes) -> None:
+        await self._sandbox.fs.write(path, data)
+
+    async def mkdir(self, path: str) -> None:
+        await self._sandbox.fs.mkdir(path)
+
+    async def copy_from_host(self, source: Path, destination: str) -> None:
+        await self._sandbox.fs.copy_from_host(str(source), destination)
+
+
+async def _stop_command(handle: ExecHandle) -> None:
+    try:
+        async with asyncio.timeout(5):
+            try:
+                await handle.kill()
+            except MicrosandboxError:
+                # A command may have exited before the kill reached it.
+                pass
+            # SDK wait discards remaining output rather than collecting it.
+            await handle.wait()
+    except Exception as exc:
+        raise EnvironmentOperationError(
+            "could not confirm guest command termination"
+        ) from exc
+
+
+@asynccontextmanager
+async def open_environment(
+    *, image: str = "python:3.11"
+) -> AsyncGenerator[Environment]:
+    """Own one temporary VM for a task; do not pass host mounts or credentials."""
+    async with await Sandbox.create(
+        f"xi-{uuid4().hex}", image=image, cpus=2, memory=1024, network=Network.none()
+    ) as sandbox:
+        yield Environment(sandbox)

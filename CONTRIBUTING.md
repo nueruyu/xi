@@ -45,7 +45,7 @@ VM execution here. Use a supported host to verify image tools, actual isolation,
 timeouts, and SDK cleanup; mocked unit results do not establish these properties.
 
 The candidate guest image is `python:3.11` (not yet VM-verified or digest-pinned).
-It must provide `python3`, `git`, `tar`, and `sh`; a missing tool fails setup/tests.
+It must provide `python3`, `git`, `tar`, `sh`, `mkdir`, and `rm`; missing tools fail setup/tests.
 The host runtime may download the image on first use and needs its own registry
 access and writable runtime storage (`MSB_HOME`, normally `~/.microsandbox`).
 For a read-only home, set `MSB_HOME` to a writable host path before running.
@@ -64,10 +64,23 @@ Diffs must be UTF-8 text; binary changes use Git's binary patch encoding.
 No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
 socket, or host source mounts are provided to the VM.
 
-The API is for trusted callers, not model-selected paths. Lexical validation is
-not symlink containment. Commands stream stdout/stderr with a combined 1 MiB
-retained-byte limit; file reads stream at most 1 MiB, and diffs at most 5 MiB.
-Exceeding a limit raises `WorkspaceError`, without returning truncated results.
+API ownership is split across `environment.py` (VM/process/binary FS operations),
+`workspace.py` (Workspace path and repository preparation), `shell.py` (only
+`execute(command)` as a model-facing capability), and `git.py` (raw tree snapshot
+and diff collection). The old sandbox entry point is removed with no alias.
+
+Prepare only into an unused `/workspace/repo`; a second preparation is rejected.
+The host TAR is deleted after transfer, and preparation never owns VM teardown.
+Keep one `open_environment()` context around all task operations. State cannot be
+resumed after VM destruction; no snapshots or persistent VM mechanism is added.
+
+Environment is for trusted callers, not model-selected paths or host transfers.
+Grant only `Tools[Shell]` to a future service. Workspace supplies cwd, not symlink
+containment; Shell can access the whole guest. Commands retain a combined 1 MiB
+stdout/stderr. Binary reads default to 1 MiB with a trusted-caller maximum of
+5 MiB; diffs use that 5 MiB limit and decode UTF-8 at the Git layer. Resource
+failures raise `EnvironmentOperationError`; repository setup/Git failures and
+invalid diff UTF-8 raise `WorkspaceError`, without returning truncated results.
 On output overflow, cancellation, or timeout, xi requests command termination
 and waits up to five seconds for confirmation; a cleanup failure is reported.
 Command deadlines start after stream admission and use `ExecTimeoutError`.
