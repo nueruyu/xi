@@ -1,9 +1,10 @@
 import asyncio
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .environment import Environment
+from .environment import CommandResult, Environment
 from .git import WorkspaceError as WorkspaceError
 from .git import create_archive
 
@@ -13,18 +14,20 @@ class Workspace:
     """A working directory inside an environment, not an isolation boundary."""
 
     path: str
+    baseline_commit: str | None = None
 
 
 async def prepare_repository(environment: Environment, repo: Path) -> Workspace:
     """Place a clean trusted Git HEAD in an existing VM's unused repository path."""
     workspace = Workspace("/workspace/repo")
 
-    async def setup(*args: str, cwd: str | None = workspace.path) -> None:
+    async def setup(*args: str, cwd: str | None = workspace.path) -> CommandResult:
         result = await environment.execute(args, cwd=cwd, timeout=120)
         if result.exit_code:
             raise WorkspaceError(
                 f"Guest setup failed ({result.exit_code}): {result.stderr}"
             )
+        return result
 
     with tempfile.TemporaryDirectory(prefix="xi-archive-") as directory:
         archive = Path(directory) / "source.tar"
@@ -42,4 +45,11 @@ async def prepare_repository(environment: Environment, repo: Path) -> Workspace:
     # Committed files can match ignore rules; the baseline must still track them.
     await setup("git", "add", "--force", "-A")
     await setup("git", "commit", "--allow-empty", "-m", "sandbox baseline")
-    return workspace
+    baseline = (
+        await setup("git", "rev-parse", "--verify", "HEAD^{commit}")
+    ).stdout.strip()
+    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", baseline) is None:
+        raise WorkspaceError("guest returned an invalid baseline commit ID")
+    # This ref protects normal amend/rebase + GC; the trusted ID lives outside the VM.
+    await setup("git", "update-ref", "refs/xi/baseline", baseline)
+    return Workspace(workspace.path, baseline)

@@ -142,6 +142,9 @@ async def test_vm_edit_test_diff_and_isolation(
         assert "new file mode" in patch and "b/new.py" in patch
         assert "deleted file mode" in patch and "a/obsolete.py" in patch
         assert "+    return a + b" in patch
+        committed = await shell.execute("git add -A && git commit -m 'task result'")
+        assert committed.exit_code == 0, committed.stderr
+        assert await collect_diff(environment, workspace) == patch
         assert_host_unchanged(repo, index, head)
         with pytest.raises(
             EnvironmentOperationError, match="command output exceeds 1 MiB"
@@ -192,11 +195,11 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace.path,
         )
         assert secrets.exit_code == 0
-        with pytest.raises(ExecTimeoutError):
+        with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
             await asyncio.wait_for(
                 environment.execute(
                     ["python3", "-c", "import time; time.sleep(30)"],
-                    timeout=0.2,
+                    timeout=1.0,
                     cwd=workspace.path,
                 ),
                 timeout=10,

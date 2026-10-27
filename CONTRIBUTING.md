@@ -68,6 +68,14 @@ API ownership is split across `environment.py` (VM/process/binary FS operations)
 `workspace.py` (Workspace path and repository preparation), `shell.py` (only
 `execute(command)` as a model-facing capability), and `git.py` (raw tree snapshot
 and diff collection). The old sandbox entry point is removed with no alias.
+Workspace keeps the preparation commit ID in trusted host memory; a guest
+`refs/xi/baseline` ref protects it during normal amend/rebase/GC. Collection uses
+the host ID, not HEAD or the current guest ref, and rejects missing/invalid
+objects. This tolerates ordinary Git operations, not arbitrary metadata tampering.
+Git blobs are read through one `cat-file --batch` process per snapshot.
+Patch files use unique private guest directories and exclusive, no-follow
+creation, with cleanup after collection, including read/diff failures. A broken
+or uncertain environment can prevent cleanup until VM teardown.
 
 Prepare only into an unused `/workspace/repo`; a second preparation is rejected.
 The host TAR is deleted after transfer, and preparation never owns VM teardown.
@@ -83,7 +91,12 @@ failures raise `EnvironmentOperationError`; repository setup/Git failures and
 invalid diff UTF-8 raise `WorkspaceError`, without returning truncated results.
 On output overflow, cancellation, or timeout, xi requests command termination
 and waits up to five seconds for confirmation; a cleanup failure is reported.
-Command deadlines start after stream admission and use `ExecTimeoutError`.
+Command deadlines include admission and output and use `ExecTimeoutError`.
+If admission fails, times out, or is cancelled without a handle, execution state
+is unknown. The Environment rejects all subsequent operations: leave its context
+to request SDK teardown, rather than assuming a command was never started.
+Failure to confirm a known command's termination also invalidates the Environment.
+A late handle is terminated; cleanup still has its separate five-second budget.
 These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).

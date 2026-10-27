@@ -266,3 +266,90 @@ async def test_invalid_read_limit(limit: int) -> None:
     with pytest.raises(ValueError, match="read limit"):
         await Environment(sdk).read("/file", max_bytes=limit)
     sdk.fs.read_stream.assert_not_called()
+
+
+async def test_late_admission_handle_is_terminated() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle()
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return handle
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
+        await asyncio.wait_for(
+            Environment(sdk).execute(["sleep"], timeout=0.01), timeout=1
+        )
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("operation", ["timeout", "cancel", "transport_failure"])
+async def test_admission_failure_invalidates_environment(
+    operation: str, tmp_path: Path
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    started = asyncio.Event()
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        started.set()
+        if operation == "transport_failure":
+            raise MicrosandboxError("admission connection lost")
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    environment = Environment(sdk)
+    if operation == "timeout":
+        with pytest.raises(ExecTimeoutError, match="admission.*state unknown"):
+            await asyncio.wait_for(
+                environment.execute(["sleep"], timeout=0.01), timeout=1
+            )
+    elif operation == "cancel":
+        task = asyncio.create_task(environment.execute(["sleep"]))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        with pytest.raises(MicrosandboxError, match="admission connection"):
+            await environment.execute(["sleep"])
+    for awaitable in [
+        environment.execute(["again"]),
+        environment.read("/file"),
+        environment.write("/file", b"x"),
+        environment.mkdir("/dir"),
+        environment.copy_from_host(tmp_path / "source", "/file"),
+    ]:
+        with pytest.raises(EnvironmentOperationError, match="state unknown"):
+            await awaitable
+    assert sdk.exec_stream.await_count == 1
+    sdk.fs.read_stream.assert_not_called()
+    sdk.fs.write.assert_not_called()
+
+
+async def test_admission_timeout_still_exits_sdk_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    sdk.__aenter__ = AsyncMock(return_value=sdk)
+    sdk.__aexit__ = AsyncMock(return_value=False)
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    factory = MagicMock()
+    factory.create = AsyncMock(return_value=sdk)
+    monkeypatch.setattr(module, "Sandbox", factory)
+    with pytest.raises(ExecTimeoutError, match="admission"):
+        async with open_environment() as environment:
+            await asyncio.wait_for(
+                environment.execute(["sleep"], timeout=0.01), timeout=1
+            )
+    sdk.__aexit__.assert_awaited_once()

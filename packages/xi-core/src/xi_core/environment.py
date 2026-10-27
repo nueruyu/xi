@@ -35,6 +35,7 @@ class Environment:
 
     def __init__(self, sandbox: Sandbox) -> None:
         self._sandbox = sandbox
+        self._usable = True
 
     async def execute(
         self,
@@ -48,14 +49,21 @@ class Environment:
         if not 0 < timeout <= 600:
             raise ValueError("timeout must be between 0 and 600 seconds")
 
-        handle = await self._sandbox.exec_stream(argv[0], list(argv[1:]), cwd=cwd)
+        self._require_usable()
+        handle: ExecHandle | None = None
         stdout, stderr = bytearray(), bytearray()
         completed = False
         try:
-            # SDK stream events expose no timeout flag. Own the deadline here;
-            # consuming EXITED before SDK wait() loses its timeout/error check.
-            async with asyncio.timeout(timeout):
+            # One deadline covers admission and output, not just the stream.
+            async with asyncio.timeout(timeout) as deadline:
+                handle = await self._sandbox.exec_stream(
+                    argv[0], list(argv[1:]), cwd=cwd
+                )
+                if deadline.expired():
+                    raise TimeoutError("admission returned after its deadline")
                 async for event in handle:
+                    if deadline.expired():
+                        raise TimeoutError("stream returned after its deadline")
                     if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
                         data = event.data or b""
                         if len(stdout) + len(stderr) + len(data) > _MAX_OUTPUT_BYTES:
@@ -85,14 +93,32 @@ class Environment:
                     "command stream ended without an exit status"
                 )
         except TimeoutError as exc:
-            await _stop_command(handle)
+            if handle is None:
+                raise ExecTimeoutError(
+                    "command admission timed out; guest execution state unknown; "
+                    "exit the environment context"
+                ) from exc
             raise ExecTimeoutError(f"guest command exceeded {timeout} seconds") from exc
-        except BaseException:
+        finally:
             if not completed:
-                await _stop_command(handle)
-            raise
+                if handle is None:
+                    # Native admission may have started a command despite cancellation.
+                    self._usable = False
+                else:
+                    try:
+                        await _stop_command(handle)
+                    except BaseException:
+                        self._usable = False
+                        raise
+
+    def _require_usable(self) -> None:
+        if not self._usable:
+            raise EnvironmentOperationError(
+                "guest execution state unknown; exit the environment context"
+            )
 
     async def read(self, path: str, *, max_bytes: int = 1024 * 1024) -> bytes:
+        self._require_usable()
         if not 0 < max_bytes <= 5 * 1024 * 1024:
             raise ValueError("read limit must be between 1 byte and 5 MiB")
         data = bytearray()
@@ -105,12 +131,15 @@ class Environment:
         return bytes(data)
 
     async def write(self, path: str, data: bytes) -> None:
+        self._require_usable()
         await self._sandbox.fs.write(path, data)
 
     async def mkdir(self, path: str) -> None:
+        self._require_usable()
         await self._sandbox.fs.mkdir(path)
 
     async def copy_from_host(self, source: Path, destination: str) -> None:
+        self._require_usable()
         await self._sandbox.fs.copy_from_host(str(source), destination)
 
 

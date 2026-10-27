@@ -58,7 +58,9 @@ This does not infer a coding task, share host source mounts, apply the patch,
 or add a CLI command. Workspace is a cwd, not a security boundary: Shell may
 access other paths **inside the VM**. Expose only Shell, not Environment, to a
 future model. Workspace state is lost when the environment is destroyed;
-VM snapshots/resumption are not implemented.
+VM snapshots/resumption are not implemented. Changes are compared against the
+preparation baseline even if Shell commits them; missing baseline metadata fails
+clearly instead of returning an empty patch.
 
 VM behavior is not verified here because KVM is unavailable. On supported hardware:
 
