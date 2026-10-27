@@ -1,0 +1,15 @@
+[project]
+name = "xi-core"
+version = "0.1.0"
+description = "Core library for the xi coding agent."
+requires-python = ">=3.11"
+dependencies = [
+    "sefios[litellm]>=0.6.0,<0.7.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/xi_core"]

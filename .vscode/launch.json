@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "xi: CLI",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "xi_cli",
+      "args": ["--help"],
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}

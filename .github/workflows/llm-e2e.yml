@@ -1,0 +1,42 @@
+name: LLM E2E
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
+      XI_E2E_MODEL: gpt-4o-mini
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.12.23"
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.11
+
+      - name: Sync
+        run: uv sync --all-packages --dev --locked --python 3.11
+
+      - name: Verify provider configuration
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."
+            exit 1
+          fi
+
+      - name: Live provider smoke test
+        run: uv run --locked pytest -m e2e -q
