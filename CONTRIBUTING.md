@@ -46,6 +46,11 @@ For the manual **LLM E2E** workflow:
    and tests first: checked-out code can read the key even on GitHub-hosted runners.
 4. Inspect the actual workflow result before reporting E2E success.
 
+The provider key is scoped only to the live smoke-test step, which also checks
+that it is present. Checkout, setup, and dependency installation receive no
+provider key. The test uses `uv run --locked --no-sync` after the dedicated sync
+step so dependency installation does not run with the key present.
+
 Environment-secret protection can be added later if the repository plan supports
 it; this setup assumes neither required reviewers nor private-repo environment
 protection. No `pull_request_target` workflow exposes the secret to PR code.
@@ -59,7 +64,7 @@ and PR text in English. Update documentation when behavior changes.
 
 ## CI action versions
 
-External actions are pinned by full commit SHA. Checkout v7 and upload-artifact
-v4 were verified against upstream tags. The directive's setup-uv v9 tag was
-unavailable; the verified v7.6.0 release is used instead. uv itself is pinned to
-0.12.23, and CI installs from the committed lockfile.
+External actions are pinned by full commit SHA verified against upstream release
+tags: checkout v7, setup-uv v10.3.2, and upload-artifact v7.0.2. Both setup-uv and
+upload-artifact use Node.js 24. uv itself remains pinned to 0.12.23, and CI
+installs from the committed lockfile.
