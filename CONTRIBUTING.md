@@ -44,14 +44,21 @@ than skipping. This cloud machine has no `/dev/kvm`: sandbox E2E has not reached
 VM execution here. Use a supported host to verify image tools, actual isolation,
 timeouts, and SDK cleanup; mocked unit results do not establish these properties.
 
-The candidate guest image is `python:3.11` (not yet VM-verified or digest-pinned).
-It must provide `python3`, `git`, `tar`, `sh`, `mkdir`, and `rm`; missing tools fail setup/tests.
+`open_environment(image=...)` requires an explicit caller-selected OCI image.
+The Python E2E fixture alone selects `python:3.11` (not yet VM-verified or
+digest-pinned). Repository preparation/collection needs `git`, `tar`, `sh`,
+`mkdir`, `rm`, `mktemp`, and `cp`; the core does not invoke guest Python. Select
+an image with the project's toolchain and those utilities. The Python E2E fixture
+additionally requires `python3` and runs stdlib unittest without pip.
+
 The host runtime may download the image on first use and needs its own registry
 access and writable runtime storage (`MSB_HOME`, normally `~/.microsandbox`).
 For a read-only home, set `MSB_HOME` to a writable host path before running.
-Host image acquisition is separate from the guest's `Network.none()` policy.
-Do not add guest networking to install dependencies: the integration fixture
-uses stdlib unittest without pip.
+Host image acquisition is separate from guest networking. Guest networking
+uses `Network.none()` unless trusted application code supplies a Microsandbox
+`Network` policy. See the [selective network example](docs/architecture.md#environment-configuration).
+CPU count and memory in MiB are also configurable, defaulting to 2 and 1024.
+These settings are never model-facing arguments.
 
 Only trusted, clean Git repository roots with an existing HEAD are supported.
 Staged, unstaged, and non-ignored untracked changes, plus submodules, are rejected.
@@ -60,35 +67,45 @@ Committed blobs are packaged directly using `git ls-tree` and `git cat-file`;
 Git paths, blob bytes, symlinks, and executable bits are preserved. Untracked
 artifacts, Git history, and resolved LFS objects are not copied. TAR snapshots
 above 50 MiB and diffs above 5 MiB are rejected.
-Diffs must be UTF-8 text; binary changes use Git's binary patch encoding.
+Diffs are returned as exact bytes, including non-UTF-8 text and Git binary patches.
 No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
 socket, or host source mounts are provided to the VM.
 
 API ownership is split across `environment.py` (VM/process/binary FS operations),
-`workspace.py` (Workspace path and repository preparation), `shell.py` (only
-`execute(command)` as a model-facing capability), and `git.py` (raw tree snapshot
-and diff collection). The old sandbox entry point is removed with no alias.
-Workspace keeps the preparation commit ID in trusted host memory; a guest
-`refs/xi/baseline` ref protects it during normal amend/rebase/GC. Collection uses
-the host ID, not HEAD or the current guest ref, and rejects missing/invalid
-objects. This tolerates ordinary Git operations, not arbitrary metadata tampering.
-Git blobs are read through one `cat-file --batch` process per snapshot.
-Patch files use unique private guest directories and exclusive, no-follow
-creation, with cleanup after collection, including read/diff failures. A broken
-or uncertain environment can prevent cleanup until VM teardown.
+`workspace.py` (Workspace path only), `shell.py` (only `execute(command)` as a
+model-facing text capability), and `git.py` (PreparedRepository, preparation,
+raw tree snapshot, and diff collection). Git failures use `GitError`, defined
+in `git.py`; generic workspace operations define no Git errors.
+PreparedRepository holds its Workspace and baseline commit ID in trusted host
+memory; a guest `refs/xi/baseline` ref protects the object during normal
+amend/rebase/GC. Collection uses the host ID, not HEAD or the current guest ref,
+and rejects missing/invalid objects. This tolerates ordinary Git operations,
+not arbitrary metadata tampering. Git blobs are read through one
+`cat-file --batch` process per snapshot.
 
-Prepare only into an unused `/workspace/repo`; a second preparation is rejected.
+Diff collection copies the guest index into an operation-specific `mktemp -d`
+directory, stages into that private index using `GIT_INDEX_FILE`, and streams
+Git stdout directly through Environment. Original index bytes, staged changes,
+and worktree contents are preserved; ignored files already in the index remain
+tracked. No patch file or guest Python helper is involved. A shell trap removes
+the private index on normal exit and Git failure; forced termination can leave
+it until VM teardown. Concurrent workspace writers are not an atomic snapshot.
+
+`prepare_repository(..., path="/workspace/project")` accepts an absolute unused
+guest destination; its default is `/workspace/repo`. Existing targets are
+rejected. A unique transfer TAR supports separate preparations in one VM.
 The host TAR is deleted after transfer, and preparation never owns VM teardown.
-Keep one `open_environment()` context around all task operations. State cannot be
-resumed after VM destruction; no snapshots or persistent VM mechanism is added.
+Keep one `open_environment(image=...)` context around all task operations. State
+cannot be resumed after VM destruction; no snapshots or persistent VM mechanism is added.
 
 Environment is for trusted callers, not model-selected paths or host transfers.
 Grant only `Tools[Shell]` to a future service. Workspace supplies cwd, not symlink
-containment; Shell can access the whole guest. Commands retain a combined 1 MiB
-stdout/stderr. Binary reads default to 1 MiB with a trusted-caller maximum of
-5 MiB; diffs use that 5 MiB limit and decode UTF-8 at the Git layer. Resource
-failures raise `EnvironmentOperationError`; repository setup/Git failures and
-invalid diff UTF-8 raise `WorkspaceError`, without returning truncated results.
+containment; Shell can access the whole guest. Commands return `CommandResult`
+with byte stdout/stderr and retain a combined 1 MiB by default. Trusted callers can select `max_output_bytes` up to 5 MiB;
+collection uses 5 MiB combined stdout/stderr. Binary reads also default to 1 MiB,
+with a 5 MiB maximum. Shell returns `ShellResult` with UTF-8 replacement decoding;
+Git returns raw patch bytes. Resource failures raise `EnvironmentOperationError`;
+repository setup/Git failures raise `GitError`, without truncated success results.
 On output overflow, cancellation, or timeout, xi requests command termination
 and waits up to five seconds for confirmation; a cleanup failure is reported.
 Command deadlines include admission and output and use `ExecTimeoutError`.

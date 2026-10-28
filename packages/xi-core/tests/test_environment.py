@@ -49,7 +49,7 @@ async def test_run_forwards_arguments_and_nonzero_exit() -> None:
         "printf", ["a; echo unsafe"], cwd="/other/cwd"
     )
     handle.kill.assert_not_awaited()
-    assert result == CommandResult(7, "out", "err")
+    assert result == CommandResult(7, b"out", b"err")
 
 
 @pytest.mark.parametrize(
@@ -98,7 +98,9 @@ async def test_command_output_limit_kills_and_waits(
     sdk = MagicMock(spec=Sandbox)
     handle = command_handle(stdout, stderr)
     sdk.exec_stream = AsyncMock(return_value=handle)
-    with pytest.raises(EnvironmentOperationError, match="command output exceeds 1 MiB"):
+    with pytest.raises(
+        EnvironmentOperationError, match="command output exceeds 1048576"
+    ):
         await Environment(sdk).execute(["noisy"])
     handle.kill.assert_awaited_once()
     handle.wait.assert_awaited_once()
@@ -117,7 +119,7 @@ async def test_output_exact_limit_and_split_unicode() -> None:
         yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
 
     handle.__aiter__.side_effect = split
-    assert (await Environment(sdk).execute(["unicode"])).stdout == "あ"
+    assert (await Environment(sdk).execute(["unicode"])).stdout == "あ".encode()
 
 
 @pytest.mark.parametrize(
@@ -348,8 +350,68 @@ async def test_admission_timeout_still_exits_sdk_context(
     factory.create = AsyncMock(return_value=sdk)
     monkeypatch.setattr(module, "Sandbox", factory)
     with pytest.raises(ExecTimeoutError, match="admission"):
-        async with open_environment() as environment:
+        async with open_environment(image="test-image") as environment:
             await asyncio.wait_for(
                 environment.execute(["sleep"], timeout=0.01), timeout=1
             )
+    sdk.__aexit__.assert_awaited_once()
+
+
+async def test_binary_command_result_and_custom_output_limit() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    payload = b"\x00\xff" * (1024 * 1024)
+    handle = command_handle(payload, b"\x80")
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    result = await Environment(sdk).execute(
+        ["binary"], max_output_bytes=len(payload) + 1
+    )
+    assert result == CommandResult(0, payload, b"\x80")
+    with pytest.raises(EnvironmentOperationError, match="2097152 byte limit"):
+        await Environment(sdk).execute(["binary"], max_output_bytes=len(payload))
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("limit", [0, -1, 5 * 1024 * 1024 + 1])
+async def test_invalid_output_limit(limit: int) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    with pytest.raises(ValueError, match="output limit"):
+        await Environment(sdk).execute(["binary"], max_output_bytes=limit)
+    sdk.exec_stream.assert_not_called()
+
+
+async def test_open_environment_passes_trusted_resource_and_network_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from microsandbox import Action, Destination, NetworkPolicy, Protocol, Rule
+
+    sdk = MagicMock(spec=Sandbox)
+    sdk.__aenter__ = AsyncMock(return_value=sdk)
+    sdk.__aexit__ = AsyncMock(return_value=False)
+    factory = MagicMock()
+    factory.create = AsyncMock(return_value=sdk)
+    monkeypatch.setattr(module, "Sandbox", factory)
+    policy = Network(
+        policy=NetworkPolicy(
+            default_ingress=Action.DENY,
+            rules=(
+                *Rule.allow_dns(),
+                Rule.allow(
+                    destination=Destination.domain("registry.npmjs.org"),
+                    protocol=Protocol.TCP,
+                    port=443,
+                ),
+            ),
+        )
+    )
+    async with open_environment(
+        image="node-image", cpus=4, memory=2048, network=policy
+    ):
+        pass
+    assert factory.create.call_args.kwargs == {
+        "image": "node-image",
+        "cpus": 4,
+        "memory": 2048,
+        "network": policy,
+    }
     sdk.__aexit__.assert_awaited_once()

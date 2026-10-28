@@ -39,18 +39,19 @@ committed local repository, and uses a Shell capability inside that same VM:
 
 ```python
 from pathlib import Path
-from xi_core.environment import CommandResult, open_environment
-from xi_core.git import collect_diff
-from xi_core.shell import Shell
-from xi_core.workspace import prepare_repository
+from xi_core.environment import open_environment
+from xi_core.git import collect_diff, prepare_repository
+from xi_core.shell import Shell, ShellResult
 
 
-async def check_repository(repo: Path) -> tuple[CommandResult, str]:
-    async with open_environment() as environment:
-        workspace = await prepare_repository(environment, repo)
-        shell = Shell(environment, workspace)
-        result = await shell.execute("python3 -m unittest discover -s tests")
-        patch = await collect_diff(environment, workspace)
+async def check_repository(
+    source: Path, image: str, command: str
+) -> tuple[ShellResult, bytes]:
+    async with open_environment(image=image) as environment:
+        repo = await prepare_repository(environment, source, path="/workspace/project")
+        shell = Shell(environment, repo.workspace)
+        result = await shell.execute(command)
+        patch = await collect_diff(environment, repo)
         return result, patch
 ```
 
@@ -60,7 +61,13 @@ access other paths **inside the VM**. Expose only Shell, not Environment, to a
 future model. Workspace state is lost when the environment is destroyed;
 VM snapshots/resumption are not implemented. Changes are compared against the
 preparation baseline even if Shell commits them; missing baseline metadata fails
-clearly instead of returning an empty patch.
+clearly instead of returning an empty patch. Collection preserves the guest index
+and its staging state. Environment output and patches are bytes; Shell decodes
+text for Sefia with UTF-8 replacement. Guest Python is not required by the core
+operations. Select an image with Git, the documented preparation tools, and your
+project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbox
+network policy; networking is disabled by default. See the
+[policy example](docs/architecture.md#environment-configuration) for selective access.
 
 VM behavior is not verified here because KVM is unavailable. On supported hardware:
 

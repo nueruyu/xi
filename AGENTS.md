@@ -12,7 +12,8 @@ package boundaries.
   not be claimed as passed without a real provider run.
 - Treat credentials and untrusted code execution as security-sensitive.
 - Sandbox operations return diffs only: never mount or apply edits to the host
-  checkout. Keep guest networking disabled and host credentials out of the VM.
+  checkout. Disable guest networking by default; only trusted callers may supply
+  an explicit Microsandbox network policy. Keep host credentials out of the VM.
   Expose only Shell to models, never Environment or host-transfer operations.
   Workspace is a cwd, not filesystem confinement. Only open_environment owns
   the VM lifecycle; repository preparation must use an existing environment.

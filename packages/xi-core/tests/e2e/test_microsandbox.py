@@ -10,9 +10,8 @@ import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import environment as module
 from xi_core.environment import EnvironmentOperationError, open_environment
-from xi_core.git import collect_diff
+from xi_core.git import collect_diff, prepare_repository
 from xi_core.shell import Shell
-from xi_core.workspace import prepare_repository
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"
@@ -89,8 +88,9 @@ async def test_vm_edit_test_diff_and_isolation(
     monkeypatch.setattr(module, "uuid4", lambda: token)
     index = (repo / ".git/index").read_bytes()
     head = git(repo, "rev-parse", "HEAD")
-    async with open_environment() as environment:
-        workspace = await prepare_repository(environment, repo)
+    async with open_environment(image="python:3.11") as environment:
+        prepared = await prepare_repository(environment, repo)
+        workspace = prepared.workspace
         shell = Shell(environment, workspace)
         assert (
             await environment.read(f"{workspace.path}/calculator.py")
@@ -137,17 +137,19 @@ async def test_vm_edit_test_diff_and_isolation(
         assert (
             await environment.execute(["rm", "obsolete.py"], cwd=workspace.path)
         ).exit_code == 0
-        patch = await collect_diff(environment, workspace)
-        assert "diff --git a/calculator.py b/calculator.py" in patch
-        assert "new file mode" in patch and "b/new.py" in patch
-        assert "deleted file mode" in patch and "a/obsolete.py" in patch
-        assert "+    return a + b" in patch
+        guest_index = await environment.read(f"{workspace.path}/.git/index")
+        patch = await collect_diff(environment, prepared)
+        assert await environment.read(f"{workspace.path}/.git/index") == guest_index
+        assert b"diff --git a/calculator.py b/calculator.py" in patch
+        assert b"new file mode" in patch and b"b/new.py" in patch
+        assert b"deleted file mode" in patch and b"a/obsolete.py" in patch
+        assert b"+    return a + b" in patch
         committed = await shell.execute("git add -A && git commit -m 'task result'")
         assert committed.exit_code == 0, committed.stderr
-        assert await collect_diff(environment, workspace) == patch
+        assert await collect_diff(environment, prepared) == patch
         assert_host_unchanged(repo, index, head)
         with pytest.raises(
-            EnvironmentOperationError, match="command output exceeds 1 MiB"
+            EnvironmentOperationError, match="command output exceeds 1048576"
         ):
             await environment.execute(
                 [
@@ -161,7 +163,7 @@ async def test_vm_edit_test_diff_and_isolation(
             await environment.execute(
                 ["python3", "-c", "print('still alive')"], cwd=workspace.path
             )
-        ).stdout.strip() == "still alive"
+        ).stdout.strip() == b"still alive"
         created = await environment.execute(
             [
                 "python3",
@@ -185,7 +187,7 @@ async def test_vm_edit_test_diff_and_isolation(
             timeout=5,
             cwd=workspace.path,
         )
-        assert network.exit_code == 0 and "connection denied" in network.stdout
+        assert network.exit_code == 0 and b"connection denied" in network.stdout
         secrets = await environment.execute(
             [
                 "python3",
@@ -217,7 +219,7 @@ async def test_vm_cleanup_after_body_exception(
     index = (repo / ".git/index").read_bytes()
     head = git(repo, "rev-parse", "HEAD")
     with pytest.raises(RuntimeError, match="deliberate body failure"):
-        async with open_environment() as environment:
+        async with open_environment(image="python:3.11") as environment:
             await prepare_repository(environment, repo)
             raise RuntimeError("deliberate body failure")
     with pytest.raises(SandboxNotFoundError):

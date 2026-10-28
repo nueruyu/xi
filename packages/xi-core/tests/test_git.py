@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from xi_core import git as module
 from xi_core.environment import CommandResult, Environment, EnvironmentOperationError
-from xi_core.git import WorkspaceError, collect_diff, create_archive
+from xi_core.git import GitError, PreparedRepository, collect_diff, create_archive
 from xi_core.workspace import Workspace
 
 
@@ -64,7 +64,7 @@ def test_archive_contains_committed_files_only(repo: Path, tmp_path: Path) -> No
 
 def test_unborn_head_rejected(tmp_path: Path) -> None:
     git(tmp_path, "init")
-    with pytest.raises(WorkspaceError, match="Git command failed"):
+    with pytest.raises(GitError, match="Git command failed"):
         create_archive(tmp_path, tmp_path.parent / "unborn.tar")
 
 
@@ -74,7 +74,7 @@ def test_dirty_repository_rejected(repo: Path, tmp_path: Path, state: str) -> No
     (repo / name).write_text("changed\n")
     if state == "staged":
         git(repo, "add", name)
-    with pytest.raises(WorkspaceError, match="clean worktree and index"):
+    with pytest.raises(GitError, match="clean worktree and index"):
         create_archive(repo, tmp_path / "source.tar")
 
 
@@ -84,7 +84,7 @@ def test_submodule_rejected(repo: Path, tmp_path: Path) -> None:
     git(repo, "commit", "-m", "gitlink")
     # The empty directory represents an uninitialized submodule worktree.
     (repo / "child").mkdir()
-    with pytest.raises(WorkspaceError, match="submodules"):
+    with pytest.raises(GitError, match="submodules"):
         create_archive(repo, tmp_path / "source.tar")
 
 
@@ -93,7 +93,7 @@ def test_invalid_repository_path(repo: Path, tmp_path: Path, source: str) -> Non
     path = repo / "nested" if source == "nested" else tmp_path / source
     if source != "missing":
         path.mkdir()
-    with pytest.raises(WorkspaceError):
+    with pytest.raises(GitError):
         create_archive(path, tmp_path / "source.tar")
 
 
@@ -101,7 +101,7 @@ def test_archive_limit(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(module, "_MAX_ARCHIVE_BYTES", 1)
-    with pytest.raises(WorkspaceError, match="50 MiB"):
+    with pytest.raises(GitError, match="50 MiB"):
         create_archive(repo, tmp_path / "source.tar")
 
 
@@ -130,45 +130,30 @@ def test_archive_preserves_blob_bytes_paths_modes_and_symlinks(
         assert content.read() == b"\x00\xff\r\nraw bytes\n"
 
 
-@pytest.mark.parametrize(
-    "mode", ["success", "invalid_utf8", "git_failure", "oversize", "write_failure"]
-)
+@pytest.mark.parametrize("mode", ["success", "git_failure", "oversize"])
 async def test_collect_diff(mode: str) -> None:
     environment = MagicMock(spec=Environment)
-
-    async def execute(argv: list[str], *, cwd: str) -> CommandResult:
-        assert cwd == "/different/repo"
-        if "mkdtemp" in " ".join(argv):
-            return CommandResult(0, "/tmp/xi-diff-test123\n", "")
-        code = (
-            1
-            if mode == "git_failure"
-            or (mode == "write_failure" and module._CREATE_PATCH in argv)
-            else 0
-        )
-        return CommandResult(code, "", "git failed")
-
-    environment.execute = AsyncMock(side_effect=execute)
-    environment.read = AsyncMock(
-        return_value=b"\xff" if mode == "invalid_utf8" else b"patch"
+    environment.execute = AsyncMock(
+        side_effect=[
+            CommandResult(0, b"", b""),
+            EnvironmentOperationError("output limit")
+            if mode == "oversize"
+            else CommandResult(
+                1 if mode == "git_failure" else 0, b"patch\xff", b"git failed"
+            ),
+        ]
     )
-    if mode == "oversize":
-        environment.read.side_effect = EnvironmentOperationError(
-            "guest file exceeds configured read limit"
-        )
-    workspace = Workspace("/different/repo", "a" * 40)
+    repo = PreparedRepository(Workspace("/different/repo"), "a" * 40)
     if mode == "success":
-        assert await collect_diff(environment, workspace) == "patch"
-        environment.read.assert_awaited_once_with(
-            "/tmp/xi-diff-test123/patch", max_bytes=5 * 1024 * 1024
-        )
+        assert await collect_diff(environment, repo) == b"patch\xff"
     else:
-        with pytest.raises((WorkspaceError, EnvironmentOperationError)):
-            await collect_diff(environment, workspace)
-    if mode == "git_failure":
-        environment.read.assert_not_awaited()
-    else:
-        assert module._CLEAN_PATCH in environment.execute.await_args_list[-1].args[0]
+        with pytest.raises((GitError, EnvironmentOperationError)):
+            await collect_diff(environment, repo)
+    assert environment.execute.await_args.kwargs == {
+        "cwd": "/different/repo",
+        "max_output_bytes": 5 * 1024 * 1024,
+    }
+    environment.read.assert_not_called()
 
 
 @pytest.fixture
@@ -177,20 +162,17 @@ def local_environment() -> MagicMock:
     # This does not substitute for VM isolation or arbitrary project execution.
     environment = MagicMock(spec=Environment)
 
-    async def execute(argv: list[str], *, cwd: str) -> CommandResult:
-        result = subprocess.run(argv, cwd=cwd, capture_output=True)
-        return CommandResult(
-            result.returncode, result.stdout.decode(), result.stderr.decode()
+    async def execute(
+        argv: list[str], *, cwd: str, max_output_bytes: int = 1024 * 1024
+    ) -> CommandResult:
+        result = await asyncio.to_thread(
+            subprocess.run, argv, cwd=cwd, capture_output=True
         )
-
-    async def read(path: str, *, max_bytes: int) -> bytes:
-        data = Path(path).read_bytes()
-        if len(data) > max_bytes:
-            raise EnvironmentOperationError("read limit")
-        return data
+        if len(result.stdout) + len(result.stderr) > max_output_bytes:
+            raise EnvironmentOperationError("output limit")
+        return CommandResult(result.returncode, result.stdout, result.stderr)
 
     environment.execute = AsyncMock(side_effect=execute)
-    environment.read = AsyncMock(side_effect=read)
     return environment
 
 
@@ -207,7 +189,7 @@ async def test_collects_committed_and_uncommitted_changes(
     git(repo, "commit", "-m", "baseline")
     baseline = git(repo, "rev-parse", "HEAD").strip()
     git(repo, "update-ref", "refs/xi/baseline", baseline)
-    workspace = Workspace(str(repo), baseline)
+    workspace = PreparedRepository(Workspace(str(repo)), baseline)
     (repo / "tracked.txt").write_text("new code\n")
     (repo / "new.txt").write_text("new file\n")
     (repo / "obsolete.txt").unlink()
@@ -226,18 +208,18 @@ async def test_collects_committed_and_uncommitted_changes(
     if operation == "replace":
         git(repo, "replace", baseline, "HEAD")
     patch = await collect_diff(local_environment, workspace)
-    assert "+new code" in patch
-    assert "new file mode" in patch and "b/new.txt" in patch
-    assert "deleted file mode" in patch and "a/obsolete.txt" in patch
-    path = Path(local_environment.read.await_args.args[0])
-    assert not path.exists() and not path.parent.exists()
+    assert b"+new code" in patch
+    assert b"new file mode" in patch and b"b/new.txt" in patch
+    assert b"deleted file mode" in patch and b"a/obsolete.txt" in patch
 
 
-@pytest.mark.parametrize("baseline", [None, "HEAD", "x" * 40, "a" * 39])
-async def test_missing_or_invalid_baseline_rejected(baseline: str | None) -> None:
+@pytest.mark.parametrize("baseline", ["", "HEAD", "x" * 40, "a" * 39])
+async def test_missing_or_invalid_baseline_rejected(baseline: str) -> None:
     environment = MagicMock(spec=Environment)
-    with pytest.raises(WorkspaceError, match="valid preparation baseline"):
-        await collect_diff(environment, Workspace("/repo", baseline))
+    with pytest.raises(GitError, match="valid preparation baseline"):
+        await collect_diff(
+            environment, PreparedRepository(Workspace("/repo"), baseline)
+        )
     environment.execute.assert_not_called()
 
 
@@ -252,65 +234,44 @@ async def test_missing_baseline_object_rejected(
         (repo / "tracked.txt").write_text("changed\n")
     (repo / ".git/objects" / oid[:2] / oid[2:]).unlink()
     with pytest.raises(
-        WorkspaceError,
+        GitError,
         match="baseline is missing or invalid"
         if kind == "commit"
         else "Guest command exited",
     ):
-        await collect_diff(local_environment, Workspace(str(repo), baseline))
+        await collect_diff(
+            local_environment, PreparedRepository(Workspace(str(repo)), baseline)
+        )
     local_environment.read.assert_not_awaited()
 
 
-async def test_temporary_patch_is_exclusive(
-    repo: Path, tmp_path: Path, local_environment: MagicMock
+async def test_diff_preserves_index_and_staged_unstaged_state(
+    repo: Path,
+    local_environment: MagicMock,
 ) -> None:
     baseline = git(repo, "rev-parse", "HEAD").strip()
-    victim = tmp_path / "victim"
-    victim.write_bytes(b"do not overwrite")
-    execute = local_environment.execute.side_effect
-    paths: list[Path] = []
-
-    async def collision(argv: list[str], *, cwd: str) -> CommandResult:
-        if module._CREATE_PATCH in argv:
-            path = Path(argv[-1])
-            path.symlink_to(victim)
-            paths.append(path)
-        return await execute(argv, cwd=cwd)
-
-    local_environment.execute.side_effect = collision
-    with pytest.raises(WorkspaceError, match="Guest command exited"):
-        await collect_diff(local_environment, Workspace(str(repo), baseline))
-    assert victim.read_bytes() == b"do not overwrite"
-    assert len(paths) == 1 and not paths[0].parent.exists()
-
-
-async def test_overlapping_diff_reads_use_independent_files(
-    repo: Path, local_environment: MagicMock
-) -> None:
-    baseline = git(repo, "rev-parse", "HEAD").strip()
-    (repo / "tracked.txt").write_text("changed\n")
-    barrier = asyncio.Barrier(2)
-    read = local_environment.read.side_effect
-    paths: list[str] = []
-
-    async def overlapping(path: str, *, max_bytes: int) -> bytes:
-        paths.append(path)
-        async with asyncio.timeout(5):
-            await barrier.wait()
-            assert all(Path(p).is_file() for p in paths)
-            data = await read(path, max_bytes=max_bytes)
-            await barrier.wait()
-        return data
-
-    local_environment.read.side_effect = overlapping
-    workspace = Workspace(str(repo), baseline)
+    (repo / "tracked.txt").write_text("staged\n")
+    git(repo, "add", "tracked.txt")
+    (repo / "tracked.txt").write_bytes(b"unstaged\xff\n")
+    (repo / ".gitignore").write_text("ignored.txt\n")
+    (repo / "ignored.txt").write_text("tracked despite ignore\n")
+    git(repo, "add", "--force", "ignored.txt")
+    (repo / "new.txt").write_text("untracked\n")
+    before_index = (repo / ".git/index").read_bytes()
+    staged = git(repo, "diff", "--cached", "--binary")
+    # Snapshot status before byte comparison: status itself may refresh the index.
+    status = git(repo, "--no-optional-locks", "status", "--porcelain")
+    prepared = PreparedRepository(Workspace(str(repo)), baseline)
     first, second = await asyncio.gather(
-        collect_diff(local_environment, workspace),
-        collect_diff(local_environment, workspace),
+        collect_diff(local_environment, prepared),
+        collect_diff(local_environment, prepared),
     )
-    assert first == second and "+changed" in first
-    assert len(set(paths)) == 2
-    assert all(not Path(p).parent.exists() for p in paths)
+    assert first == second
+    assert b"+unstaged\xff" in first and b"+staged" not in first
+    assert b"b/new.txt" in first and b"b/ignored.txt" in first
+    assert (repo / ".git/index").read_bytes() == before_index
+    assert git(repo, "diff", "--cached", "--binary") == staged
+    assert git(repo, "--no-optional-locks", "status", "--porcelain") == status
 
 
 def test_archive_uses_one_batch_process(
@@ -342,31 +303,78 @@ def test_batch_rejects_invalid_or_truncated_blobs(response: bytes) -> None:
     batch = MagicMock(spec=subprocess.Popen)
     batch.stdin = io.BytesIO()
     batch.stdout = io.BytesIO(response)
-    with pytest.raises(WorkspaceError, match="Git batch blob"):
+    with pytest.raises(GitError, match="Git batch blob"):
         module._read_blob(batch, b"oid", 3)
     assert batch.stdin.getvalue() == b"oid\n"
 
 
-@pytest.mark.parametrize("primary_failure", [False, True])
-async def test_diff_cleanup_failure_does_not_hide_primary_error(
-    primary_failure: bool,
+async def test_diff_needs_no_guest_python_and_cleans_private_index(
+    repo: Path,
+    tmp_path: Path,
+    local_environment: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    environment = MagicMock(spec=Environment)
+    import shutil
 
-    async def execute(argv: list[str], *, cwd: str) -> CommandResult:
-        if module._CLEAN_PATCH in argv:
-            return CommandResult(1, "", "cleanup failed")
-        return CommandResult(0, "/tmp/xi-diff-test123\n", "")
+    baseline = git(repo, "rev-parse", "HEAD").strip()
+    prepared = PreparedRepository(Workspace(str(repo)), baseline)
+    (repo / "tracked.txt").write_text("changed\n")
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    for command in ["git", "sh", "mktemp", "cp", "rm"]:
+        executable = shutil.which(command)
+        assert executable is not None
+        (binaries / command).symlink_to(executable)
+    # Record private directories, then use only the documented guest commands.
+    executable = shutil.which("mktemp")
+    assert executable is not None
+    record = tmp_path / "temporary-paths"
+    (binaries / "mktemp").unlink()
+    (binaries / "mktemp").write_text(
+        f'#!/bin/sh\npath=$({executable} "$@") || exit $?\n'
+        f'printf "%s\\n" "$path" >> "{record}"\nprintf "%s\\n" "$path"\n'
+    )
+    (binaries / "mktemp").chmod(0o755)
+    monkeypatch.setenv("PATH", str(binaries))
+    assert shutil.which("python3") is None
+    first, second = await asyncio.gather(
+        collect_diff(local_environment, prepared),
+        collect_diff(local_environment, prepared),
+    )
+    assert first == second and b"+changed" in first
+    assert all(not Path(path).exists() for path in record.read_text().splitlines())
+    # Git failure also cleans up, without changing the original index.
+    before = (repo / ".git/index").read_bytes()
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "diff.algorithm")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "invalid-algorithm")
+    with pytest.raises(GitError, match="Guest command exited"):
+        await collect_diff(local_environment, prepared)
+    assert (repo / ".git/index").read_bytes() == before
+    paths = record.read_text().splitlines()
+    assert len(paths) == len(set(paths)) == 3
+    assert all(not Path(path).exists() for path in paths)
 
-    environment.execute = AsyncMock(side_effect=execute)
-    environment.read = AsyncMock(return_value=b"patch")
-    error = EnvironmentOperationError("original read failure")
-    if primary_failure:
-        environment.read.side_effect = error
-        with pytest.raises(EnvironmentOperationError) as raised:
-            await collect_diff(environment, Workspace("/repo", "a" * 40))
-        assert raised.value is error
-        assert "cleanup failed" in error.__notes__[0]
+
+@pytest.mark.parametrize("index_mode", ["split", "missing"])
+async def test_diff_with_split_or_missing_index(
+    repo: Path,
+    local_environment: MagicMock,
+    index_mode: str,
+) -> None:
+    baseline = git(repo, "rev-parse", "HEAD").strip()
+    if index_mode == "split":
+        git(repo, "config", "core.splitIndex", "true")
+        git(repo, "update-index", "--split-index")
     else:
-        with pytest.raises(WorkspaceError, match="cleanup failed"):
-            await collect_diff(environment, Workspace("/repo", "a" * 40))
+        (repo / ".git/index").unlink()
+    (repo / "tracked.txt").write_text("changed\n")
+    before = (repo / ".git/index").read_bytes() if index_mode == "split" else None
+    patch = await collect_diff(
+        local_environment, PreparedRepository(Workspace(str(repo)), baseline)
+    )
+    assert b"+changed" in patch
+    if before is None:
+        assert not (repo / ".git/index").exists()
+    else:
+        assert (repo / ".git/index").read_bytes() == before

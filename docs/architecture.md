@@ -4,160 +4,189 @@
 xi-cli (unchanged help/version entry point) -> xi-core
 
 Trusted task caller
-    open_environment() -> Environment -> Microsandbox 0.7.11
-        prepare_repository(environment, repo) -> Workspace(path, baseline_commit)
-        Shell(environment, workspace).execute(command)
-        collect_diff(environment, workspace) -> patch string
+    open_environment(image=..., ...) -> Environment -> Microsandbox 0.7.11
+        prepare_repository(environment, source, path=...) -> PreparedRepository
+        Shell(environment, repo.workspace).execute(command) -> ShellResult (text)
+        collect_diff(environment, repo) -> patch bytes
 ```
 
-`Environment` is a concrete VM capability, not a backend interface. It knows
-Microsandbox, argv execution, and guest filesystem paths; it knows nothing about Git,
-repositories, Sefia, or LLMs. `Workspace` is a frozen location value with an optional
-trusted repository baseline ID, no VM handle, and no lifecycle. `Shell` owns only the
-environment, workspace, and a trusted-caller timeout; its single public method is
-`execute(command: str)`. The CLI remains help/version only. No agent inference loop is
-implemented.
+`Environment` is a concrete Microsandbox capability for argv execution and binary
+filesystem operations. It knows nothing about Git, repositories, Sefia, or LLMs.
+`Workspace` is a frozen path value with no Git state, VM handle, or lifecycle.
+`git.py` owns `PreparedRepository(workspace, baseline_commit)`, preparation,
+snapshot construction, collection, and `GitError`. `Shell` owns an Environment,
+Workspace, and trusted-caller timeout; its only public method is
+`execute(command: str)`. The CLI remains help/version only; there is no agent loop.
+
+## Environment configuration
+
+Trusted application code selects the OCI image explicitly and may set CPU count,
+memory in MiB, and Microsandbox's native `Network` policy. Defaults are 2 CPUs,
+1024 MiB, and `Network.none()`. No custom network policy language, backend
+interface, or resource configuration hierarchy is added. For example, a caller
+can allow HTTPS to a particular registry and DNS to the guest gateway:
+
+```python
+from microsandbox import (
+    Action,
+    Destination,
+    Network,
+    NetworkPolicy,
+    Protocol,
+    Rule,
+)
+from xi_core.environment import open_environment
+
+registry_network = Network(
+    policy=NetworkPolicy(
+        default_ingress=Action.DENY,
+        rules=(
+            *Rule.allow_dns(),
+            Rule.allow(
+                destination=Destination.domain("registry.npmjs.org"),
+                protocol=Protocol.TCP,
+                port=443,
+            ),
+        ),
+    )
+)
+
+
+# Use a reviewed image containing the project toolchain and preparation tools.
+async def run_task(image: str) -> None:
+    async with open_environment(
+        image=image, cpus=4, memory=2048, network=registry_network
+    ) as environment:
+        result = await environment.execute(["git", "--version"])
+        assert result.exit_code == 0
+```
+
+NetworkPolicy's default egress is deny. Additional registries, redirects, or
+artifact hosts require explicit policy entries. xi passes the policy to the SDK;
+actual network enforcement still needs real VM validation. The default E2E
+fixture keeps networking disabled. No host mounts, environment variables,
+credentials, SSH agent, or Docker socket are supplied to the VM. The host runtime
+may need its own registry access to acquire images, independently of guest policy.
 
 ## Task ownership and repository preparation
 
-The trusted caller opens **one environment per task**, prepares a repository, and
-retains that same VM through successive Shell calls. Only `open_environment` owns the
-SDK async context and VM teardown. Neither Workspace, Shell, nor repository preparation
-creates, stops, or destroys a VM.
+The trusted caller opens one environment per task and retains it through all
+operations. Only `open_environment` owns the SDK async context and VM teardown.
+Workspace, Shell, and preparation never create or destroy a VM.
 
-`workspace.py` prepares a clean committed trusted local Git repository in an
-already-running environment. `git.py` owns tree snapshot construction and diff
-collection. Its shared `create_archive` utility enumerates raw `ls-tree -rlz` records
-and reads blobs through one `cat-file --batch` process; no `git archive` export
-attributes or checkout filters are used. It preserves committed blob bytes, paths
-(including long/non-ASCII/newline names), symlinks, and executable bits. A 50 MiB TAR
-limit is checked before blob reads, while encoding, and after final padding.
+`prepare_repository` accepts a trusted, clean local Git root and an unused guest
+path, default `/workspace/repo`. Paths must be absolute, non-root, and contain
+no parent traversal. Exclusive guest mkdir rejects an existing target. Distinct
+preparations use distinct transfer TAR names. Partial preparation may leave
+guest files; the caller still decides when to exit the environment context.
+
+The snapshot enumerates raw `ls-tree -rlz` records and reads blobs using one
+`cat-file --batch` process. It preserves paths (including long/non-ASCII/newline
+names), blob bytes, symlinks, and executable bits. Git export attributes and
+checkout filters do not transform it. A 50 MiB TAR limit is checked before blob
+reads, during encoding, and after final padding. The host TAR is deleted after
+transfer, including failures.
 
 The host source and `.git` are not mounted or copied. No history, hooks, remotes,
 credentials, ignored/untracked artifacts, or resolved LFS objects are transferred.
-Tracked files remain included even if ignored or marked `export-ignore`, and
-`export-subst` literals are unchanged. Git inspection disables fsmonitor and optional
-index writes, but is suitable only for **trusted Git configuration**. Dirty
-index/worktree, non-ignored untracked files, missing HEAD, non-root paths, and
-submodules are rejected.
+Dirty worktrees/indexes, non-ignored untracked files, missing HEAD, non-root paths,
+and submodules are rejected. Host Git inspection disables fsmonitor and optional
+index writes; source Git configuration must still be trusted.
 
-Preparation requires the guest path `/workspace/repo` to be absent. An exclusive guest
-mkdir refuses an existing target, including a second preparation in the same VM. The
-host TAR is deleted as soon as SDK copy completes, including on failure. Extraction
-preserves permissions; the guest TAR is removed after successful extraction. Guest Git
-receives a new baseline with `git add --force
--A` (including tracked-but-ignored source files) and an allow-empty commit. Its full commit ID is recorded in the returned
-Workspace outside the guest. A guest `refs/xi/baseline` ref pins the object during
-ordinary amend/rebase and GC; moving/deleting that ref does not change the host ID.
-Preparation failures may leave partial guest files; the caller still owns the VM and
-decides when to leave the environment context. No rollback or arbitrary workspace
-manager is implemented.
+Guest preparation requires Git, tar, sh, mkdir, and rm. Diff collection also
+requires mktemp and cp. There is no guest Python dependency in core operations.
+The chosen image supplies the project's toolchain; only the Python E2E fixture
+requires Python and explicitly selects `python:3.11`, still unverified/unpinned.
 
-`collect_diff` validates the host-recorded preparation ID and checks that its commit
-object still exists before staging additions/modifications/deletions in the guest index.
-It compares to that ID, **not current HEAD**, so commits, branch switches, and
-amendments do not erase task changes. `--no-replace-objects` avoids redirecting the
-comparison via guest replacement refs. Missing baseline objects, Git failures, and
-invalid patch UTF-8 are errors rather than empty successes. This is resilience to normal
-Git use plus fail-closed checks, not an authenticated integrity guarantee for
-arbitrarily corrupted guest Git metadata.
+Extraction preserves permissions. Guest Git is initialized with `git add --force
+-A` to include tracked-but-ignored source files and an allow-empty baseline
+commit. PreparedRepository holds that full ID in host memory. A guest
+`refs/xi/baseline` ref pins the object during ordinary amend/rebase and GC;
+moving/deleting the ref does not change the trusted comparison ID.
 
-Each collection creates a private random guest directory and opens its patch with
-O_EXCL/O_NOFOLLOW. A constant guest Python helper runs Git with argv and redirects
-stdout to the held descriptor; no caller-provided string is interpolated into a shell.
-After the bounded 5 MiB read, a finally path unlinks the patch and removes the
-directory, including read/diff errors. A primary failure is preserved with a note if
-cleanup also fails. An unreachable/invalid environment or process kill before
-temporary-directory admission can leave guest artifacts until VM teardown. Simultaneous
-reads use separate paths, but concurrent Git staging or workspace writes are not an
-atomic snapshot and may fail on Git's index lock. No returned patch applies to the host
-or grants approval to apply/push it.
+## Change collection
+
+`collect_diff` verifies the recorded ID and checks that its commit exists.
+Comparison always uses that ID, rather than current HEAD, so committing,
+amending, or switching branches does not erase task changes.
+`--no-replace-objects` avoids guest replacement refs redirecting the comparison.
+Missing objects and Git failures are errors, not empty successes. This tolerates
+normal Git use; it is not authenticated integrity protection for arbitrary
+metadata corruption.
+
+One static shell command creates a private directory with `mktemp -d`, copies the
+current index into it, and exports `GIT_INDEX_FILE` for subsequent commands.
+A missing index is initialized from HEAD. Git adds current additions,
+modifications, and deletions into that private index and compares it to the
+baseline. The original index, staging distinctions, and worktree stay unchanged.
+Copying the index also preserves knowledge of force-added ignored files.
+Git may create blob objects while staging the private index; it does not commit,
+move refs, or stage into the repository's real index.
+
+`git diff --cached --binary --no-ext-diff --no-textconv` stdout is collected
+directly through Environment's bounded command stream. The returned patch is
+**bytes**, preserving non-UTF-8 text as well as Git binary patches. No patch
+file, guest Python helper, or separate file read is used. The baseline is a
+positional argument, never interpolated into shell source.
+
+A shell trap removes the private index directory on normal exit and Git failure.
+Forced termination or unknown admission can leave temporary files until VM
+teardown. Concurrent collections use separate indexes; concurrent repository
+writers are not an atomic snapshot. No returned patch is applied to the host.
 
 ## Sefia capability boundary
 
-Only `Shell.execute` is intended for a future model-facing grant. The installed Sefia
-0.6 public collector, invocation, and structured-data APIs are tested without inference:
-they discover exactly one callable with only a `command` argument and serialize
-`CommandResult` as exit code/stdout/stderr fields.
+Environment returns `CommandResult(exit_code, stdout: bytes, stderr: bytes)`.
+Shell alone converts stdout/stderr using UTF-8 with replacement and returns
+`ShellResult(exit_code, stdout: str, stderr: str)`. Sefia's released public tool
+collector, invocation, and structured-data APIs verify exactly one Shell method
+with only a `command` parameter and a structured text result, without inference.
 
-For a **future service**, the authoring shape is:
+A future service can grant `Tools[Shell]`. Never grant `Tools[Environment]`:
+image/network/resource settings, transfer, arbitrary guest paths, output limits,
+and lifecycle are trusted caller capabilities. No Files/Git/Memory model tool,
+custom registry, or production service is implemented. The existing paid LLM
+smoke test is separate and unchanged.
 
-```python
-from sefios import Tools, domain
-from xi_core.shell import Shell
-
-infer = domain("xi.coding.example").infer
-
-
-class CodingService:
-    _shell: Tools[Shell]
-
-    def __init__(self, shell: Shell) -> None:
-        self._shell = shell
-
-    @infer
-    async def code(self, task: str) -> str:
-        """Inspect and modify code using the task shell."""
-        ...
-```
-
-This service is a documentation example, not a production API in this PR. Never grant
-`Tools[Environment]`: host transfer, arbitrary guest paths, read limits, image
-selection, and lifecycle belong to trusted application code. No Files/Git/Memory tool or
-custom registry is implemented. The existing paid LLM smoke test remains separate and
-unchanged.
+Workspace supplies cwd, not confinement. Shell intentionally executes arbitrary
+`sh -c` commands in the VM, including changing directories and following links.
+A future Files tool would need its own path policy; that would not restrict
+arbitrary shell commands. VM isolation is a separate boundary.
 
 ## Trust and limits
 
-The VM is created with a unique UUID name, 2 CPUs, 1024 MiB, `Network.none()`, and no
-supplied host mounts, environment variables, API keys, SSH agent, or Docker socket. The
-host runtime may still need registry networking to acquire an image. `python:3.11` is an
-unverified candidate, not a verified digest. The integration fixture needs python3, git,
-tar, sh, mkdir, and rm.
+Environment.execute uses `exec_stream` and retains at most 1 MiB combined
+stdout/stderr by default. Trusted callers may choose 1 byte through 5 MiB;
+Git collection uses 5 MiB. Nonzero exit codes are values. Failed spawn, missing
+terminal status, and overflow raise errors instead of returning truncated output.
+Environment.read also returns bytes, default 1 MiB with maximum 5 MiB.
 
-Environment paths are guest paths; this low-level trusted capability does not confine
-them to a workspace. Workspace supplies a cwd, **not a filesystem security boundary**.
-Shell intentionally runs arbitrary `sh -c` commands inside the VM: it can `cd /` and
-follow symlinks outside the workspace. No allowlist is claimed. A future Files tool
-would need its own canonical-path/symlink policy; that would not confine arbitrary Shell
-commands. VM isolation is distinct from those narrower tool permissions.
+One deadline covers admission and output (0 < timeout <= 600 seconds).
+Timeout, cancellation, overflow, or incomplete streams request kill and wait for
+exit, discarding pending output with a separate five-second cleanup budget.
+Failure to confirm exit invalidates the Environment. Admission failure without
+a handle may leave an unidentified guest command; all subsequent operations are
+refused and the caller must exit the SDK context. Late handles are killed and
+waited on rather than returning success after the deadline.
 
-Environment.execute retains at most **1 MiB combined stdout/stderr** using
-`exec_stream`. Nonzero exit codes are values; failed-spawn/missing terminal statuses and
-output overflow are errors. One deadline covers stream admission and output (0 < timeout
-<= 600 seconds). Consuming a terminal stream event before SDK wait loses its timeout
-check, so deadlines are managed explicitly. Timeout, cancellation, overflow, or
-incomplete streams request kill and wait for exit, discarding pending output with a
-five-second cleanup budget. Failure to confirm exit is reported and the Environment
-becomes unusable; context teardown remains necessary. An admission
-deadline/cancellation/transport failure without a handle may have started a command
-whose identity is unknown. No kill confirmation is invented: all later Environment
-operations are refused and the caller must exit the SDK-owning context. If a late handle
-returns after cancellation, it is killed and waited on rather than returning a
-successful result past the deadline.
+These caps bound retained buffers, not all native SDK memory, incoming chunks,
+host Git metadata, or total process memory. Disk, image downloads, native
+cancellation responsiveness, and total task lifetime are not fully bounded.
+Creation failure/cancellation and orphan recovery are not fully tested.
 
-Environment.read returns **bytes**, defaulting to **1 MiB** and allowing a trusted
-caller to select at most **5 MiB** (needed by diff collection). Overflow raises
-`EnvironmentOperationError`; it does not return truncated data. UTF-8 decoding belongs
-to callers. Command output retains replacement decoding for invalid UTF-8. These caps
-bound retained buffers, not all native SDK memory, an incoming chunk, text allocation,
-host Git metadata, or total process memory. Disk, host downloads, native cancellation
-responsiveness, and total task lifetime are not fully bounded. Command cleanup can take
-up to five additional seconds.
+No VM ran here because `/dev/kvm` is absent. Boot, transfer, image tools, network
+policy enforcement, timeouts/termination, and actual SDK teardown remain
+unverified. Mocked SDK tests and trusted local Git tests do not validate those
+properties. This integration has not been security-audited.
 
-No VM ran here because `/dev/kvm` is absent. Actual boot, transfer, guest tools, network
-denial, timeout/termination, and SDK teardown remain **unverified**. Creation
-failure/cancellation and orphan recovery are not fully tested. This integration is not
-security-audited and proves no VM-escape/side-channel claim.
-
-Destroying the VM destroys workspace state. Sefia/glyff model-step replay does not
-restore that filesystem in a new VM. Snapshots, resumption, persistent VMs, long-term
-Memory, and autonomous recovery are not implemented.
+VM destruction loses workspace state. Sefia/glyff replay does not restore that
+filesystem. Snapshots, resumption, persistent VMs, long-term Memory, and autonomous
+recovery are not implemented.
 
 ## Development
 
-Each member uses Hatchling and a src layout; root config owns Python 3.11, uv, Ruff,
-strict Pyright, pytest, and coverage. Tests are grouped by Environment, Workspace,
-Shell, and Git responsibility, with one shared temporary Git fixture. Ordinary CI
-excludes paid `e2e` and real-VM `sandbox_e2e`; neither virtualization nor provider
-credentials are needed for unit checks. CLI/workflows are unchanged.
+Each member uses Hatchling and a src layout; root config owns Python 3.11, uv,
+Ruff, strict Pyright, pytest, and coverage. Tests follow the module boundaries,
+with one shared temporary Git fixture. Ordinary CI excludes paid `e2e` and
+real-VM `sandbox_e2e`; neither credentials nor virtualization are needed for unit
+checks. CLI, workflows, manifests, and lockfile are unchanged by this revision.

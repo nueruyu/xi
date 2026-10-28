@@ -1,5 +1,14 @@
-from .environment import CommandResult, Environment
+from dataclasses import dataclass
+
+from .environment import Environment
 from .workspace import Workspace
+
+
+@dataclass(frozen=True, slots=True)
+class ShellResult:
+    exit_code: int
+    stdout: str
+    stderr: str
 
 
 class Shell:
@@ -10,8 +19,13 @@ class Shell:
         self._workspace = workspace
         self._timeout = timeout
 
-    async def execute(self, command: str) -> CommandResult:
+    async def execute(self, command: str) -> ShellResult:
         """Run a shell command in the task workspace and return output and exit code."""
-        return await self._environment.execute(
+        result = await self._environment.execute(
             ["sh", "-c", command], cwd=self._workspace.path, timeout=self._timeout
+        )
+        return ShellResult(
+            result.exit_code,
+            result.stdout.decode("utf-8", errors="replace"),
+            result.stderr.decode("utf-8", errors="replace"),
         )

@@ -26,8 +26,8 @@ class EnvironmentOperationError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class CommandResult:
     exit_code: int
-    stdout: str
-    stderr: str
+    stdout: bytes
+    stderr: bytes
 
 
 class Environment:
@@ -43,11 +43,15 @@ class Environment:
         *,
         cwd: str | None = None,
         timeout: float = 30.0,
+        max_output_bytes: int = _MAX_OUTPUT_BYTES,
     ) -> CommandResult:
         if not argv or not argv[0]:
             raise ValueError("argv must contain an executable")
         if not 0 < timeout <= 600:
             raise ValueError("timeout must be between 0 and 600 seconds")
+
+        if not 0 < max_output_bytes <= 5 * 1024 * 1024:
+            raise ValueError("output limit must be between 1 byte and 5 MiB")
 
         self._require_usable()
         handle: ExecHandle | None = None
@@ -66,9 +70,9 @@ class Environment:
                         raise TimeoutError("stream returned after its deadline")
                     if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
                         data = event.data or b""
-                        if len(stdout) + len(stderr) + len(data) > _MAX_OUTPUT_BYTES:
+                        if len(stdout) + len(stderr) + len(data) > max_output_bytes:
                             raise EnvironmentOperationError(
-                                "command output exceeds 1 MiB limit"
+                                f"command output exceeds {max_output_bytes} byte limit"
                             )
                         target = (
                             stdout
@@ -83,8 +87,8 @@ class Environment:
                         completed = True
                         return CommandResult(
                             event.code,
-                            stdout.decode("utf-8", errors="replace"),
-                            stderr.decode("utf-8", errors="replace"),
+                            bytes(stdout),
+                            bytes(stderr),
                         )
                     elif event.event_type == ExecEventType.FAILED:
                         completed = True
@@ -161,10 +165,18 @@ async def _stop_command(handle: ExecHandle) -> None:
 
 @asynccontextmanager
 async def open_environment(
-    *, image: str = "python:3.11"
+    *,
+    image: str,
+    cpus: int = 2,
+    memory: int = 1024,
+    network: Network | None = None,
 ) -> AsyncGenerator[Environment]:
     """Own one temporary VM for a task; do not pass host mounts or credentials."""
     async with await Sandbox.create(
-        f"xi-{uuid4().hex}", image=image, cpus=2, memory=1024, network=Network.none()
+        f"xi-{uuid4().hex}",
+        image=image,
+        cpus=cpus,
+        memory=memory,
+        network=Network.none() if network is None else network,
     ) as sandbox:
         yield Environment(sandbox)

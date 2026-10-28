@@ -3,10 +3,10 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_core import workspace as module
+from xi_core import git as module
 from xi_core.environment import CommandResult, Environment
-from xi_core.git import create_archive
-from xi_core.workspace import Workspace, WorkspaceError, prepare_repository
+from xi_core.git import GitError, PreparedRepository, create_archive, prepare_repository
+from xi_core.workspace import Workspace
 
 
 @pytest.mark.parametrize(
@@ -30,12 +30,14 @@ async def test_prepare_in_existing_environment(
     def archive(source: Path, destination: Path) -> None:
         archives.append(destination)
         if failure == "archive":
-            raise WorkspaceError("archive failed")
+            raise GitError("archive failed")
         original(source, destination)
 
     async def transfer(source: Path, destination: str) -> None:
         assert source.is_file()
-        assert destination == "/tmp/xi-source.tar"
+        assert destination.startswith("/tmp/xi-source-") and destination.endswith(
+            ".tar"
+        )
         if failure == "transfer":
             raise RuntimeError("transfer failed")
 
@@ -48,33 +50,37 @@ async def test_prepare_in_existing_environment(
         if argv[0] == "mkdir":
             assert cwd is None
             return CommandResult(
-                1 if failure == "existing_target" else 0, "", "target exists"
+                1 if failure == "existing_target" else 0, b"", b"target exists"
             )
         # The host snapshot is no longer retained during guest setup.
         assert not archives[0].parent.exists()
-        assert cwd == "/workspace/repo"
+        assert cwd == "/custom/project"
         assert timeout == 120
         output = (
             "a" * 40
             if argv[:2] == ("git", "rev-parse") and failure != "invalid_baseline"
             else ""
         )
-        return CommandResult(1 if failure == "setup" else 0, output, "setup failed")
+        return CommandResult(
+            1 if failure == "setup" else 0, output.encode(), b"setup failed"
+        )
 
     environment.execute = AsyncMock(side_effect=execute)
     environment.copy_from_host = AsyncMock(side_effect=transfer)
     monkeypatch.setattr(module, "create_archive", archive)
     if failure == "none":
-        assert await prepare_repository(environment, repo) == Workspace(
-            "/workspace/repo", "a" * 40
-        )
+        assert await prepare_repository(
+            environment, repo, path="/custom/project"
+        ) == PreparedRepository(Workspace("/custom/project"), "a" * 40)
         commands = [call.args[0] for call in environment.execute.await_args_list]
         assert ("git", "add", "--force", "-A") in commands
         assert ("git", "commit", "--allow-empty", "-m", "sandbox baseline") in commands
-        assert ("rm", "--", "/tmp/xi-source.tar") in commands
+        assert any(
+            cmd[0] == "rm" and cmd[-1].startswith("/tmp/xi-source-") for cmd in commands
+        )
         assert ("git", "update-ref", "refs/xi/baseline", "a" * 40) in commands
     else:
-        expected = RuntimeError if failure == "transfer" else WorkspaceError
+        expected = RuntimeError if failure == "transfer" else GitError
         message = {
             "archive": "archive failed",
             "transfer": "transfer failed",
@@ -83,7 +89,7 @@ async def test_prepare_in_existing_environment(
             "invalid_baseline": "invalid baseline commit ID",
         }[failure]
         with pytest.raises(expected, match=message):
-            await prepare_repository(environment, repo)
+            await prepare_repository(environment, repo, path="/custom/project")
     assert archives and not archives[0].parent.exists()
     assert (repo / ".git/index").read_bytes() == index
     assert (repo / "tracked.txt").read_bytes() == b"original\n"
@@ -102,3 +108,11 @@ async def test_prepare_in_existing_environment(
     }
     if failure in {"archive", "existing_target"}:
         environment.copy_from_host.assert_not_awaited()
+
+
+@pytest.mark.parametrize("path", ["relative", "/", "//", "/a/../b", "/a\0b"])
+async def test_invalid_repository_destination(repo: Path, path: str) -> None:
+    environment = MagicMock(spec=Environment)
+    with pytest.raises(ValueError, match="repository path"):
+        await prepare_repository(environment, repo, path=path)
+    environment.execute.assert_not_called()
