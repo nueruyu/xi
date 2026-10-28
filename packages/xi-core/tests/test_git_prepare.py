@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from xi_core import git as module
 from xi_core.environment import CommandResult, Environment
-from xi_core.git import GitError, PreparedRepository, create_archive, prepare_repository
+from xi_core.git import GitError, GitRepository, create_archive, prepare_repository
 from xi_core.workspace import Workspace
 
 
@@ -70,8 +70,8 @@ async def test_prepare_in_existing_environment(
     monkeypatch.setattr(module, "create_archive", archive)
     if failure == "none":
         assert await prepare_repository(
-            environment, repo, path="/custom/project"
-        ) == PreparedRepository(Workspace("/custom/project"), "a" * 40)
+            environment, source=repo, path="/custom/project"
+        ) == (GitRepository(Workspace("/custom/project")), "a" * 40)
         commands = [call.args[0] for call in environment.execute.await_args_list]
         assert ("git", "add", "--force", "-A") in commands
         assert ("git", "commit", "--allow-empty", "-m", "sandbox baseline") in commands

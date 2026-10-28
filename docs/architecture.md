@@ -5,16 +5,16 @@ xi-cli (unchanged help/version entry point) -> xi-core
 
 Trusted task caller
     open_environment(image=..., ...) -> Environment -> Microsandbox 0.7.11
-        prepare_repository(environment, source, path=...) -> PreparedRepository
-        Shell(environment, repo.workspace).execute(command) -> ShellResult (text)
-        collect_diff(environment, repo) -> patch bytes
+        prepare_repository(environment, source, path=...) -> (GitRepository, base_commit)
+        Shell(environment, repository.workspace).execute(command) -> ShellResult (text)
+        collect_diff(environment, repository, base_commit=...) -> patch bytes
 ```
 
 `Environment` is a concrete Microsandbox capability for argv execution and binary
 filesystem operations. It knows nothing about Git, repositories, Sefia, or LLMs.
 `Workspace` is a frozen path value with no Git state, VM handle, or lifecycle.
-`git.py` owns `PreparedRepository(workspace, baseline_commit)`, preparation,
-snapshot construction, collection, and `GitError`. `Shell` owns an Environment,
+`git.py` owns `GitRepository(workspace)`, preparation, snapshot construction,
+collection, and `GitError`. `Shell` owns an Environment,
 Workspace, and trusted-caller timeout; its only public method is
 `execute(command: str)`. The CLI remains help/version only; there is no agent loop.
 
@@ -100,15 +100,20 @@ requires Python and explicitly selects `python:3.11`, still unverified/unpinned.
 
 Extraction preserves permissions. Guest Git is initialized with `git add --force
 -A` to include tracked-but-ignored source files and an allow-empty baseline
-commit. PreparedRepository holds that full ID in host memory. A guest
-`refs/xi/baseline` ref pins the object during ordinary amend/rebase and GC;
-moving/deleting the ref does not change the trusted comparison ID.
+commit. Preparation returns `(GitRepository(workspace), base_commit)`.
+The caller retains the ID in host memory separately from the repository value
+and passes it explicitly as `base_commit` to collection. GitRepository identifies
+a Git repository on a Workspace and holds no comparison state. A guest
+`refs/xi/baseline` ref pins the preparation commit during ordinary amend/rebase
+and GC; moving/deleting the ref does not change the caller-held ID.
 
 ## Change collection
 
-`collect_diff` verifies the recorded ID and checks that its commit exists.
-Comparison always uses that ID, rather than current HEAD, so committing,
-amending, or switching branches does not erase task changes.
+`collect_diff` validates the explicitly supplied `base_commit` ID and checks
+that its commit exists. Callers choose the comparison base independently of
+the GitRepository value. Comparing to the retained preparation ID, rather than
+current HEAD, means committing, amending, or switching branches does not erase
+task changes.
 `--no-replace-objects` avoids guest replacement refs redirecting the comparison.
 Missing objects and Git failures are errors, not empty successes. This tolerates
 normal Git use; it is not authenticated integrity protection for arbitrary

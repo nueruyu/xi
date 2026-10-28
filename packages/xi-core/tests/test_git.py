@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from xi_core import git as module
 from xi_core.environment import CommandResult, Environment, EnvironmentOperationError
-from xi_core.git import GitError, PreparedRepository, collect_diff, create_archive
+from xi_core.git import GitError, GitRepository, collect_diff, create_archive
 from xi_core.workspace import Workspace
 
 
@@ -143,12 +143,15 @@ async def test_collect_diff(mode: str) -> None:
             ),
         ]
     )
-    repo = PreparedRepository(Workspace("/different/repo"), "a" * 40)
+    repository = GitRepository(Workspace("/different/repo"))
     if mode == "success":
-        assert await collect_diff(environment, repo) == b"patch\xff"
+        assert (
+            await collect_diff(environment, repository, base_commit="a" * 40)
+            == b"patch\xff"
+        )
     else:
         with pytest.raises((GitError, EnvironmentOperationError)):
-            await collect_diff(environment, repo)
+            await collect_diff(environment, repository, base_commit="a" * 40)
     assert environment.execute.await_args.kwargs == {
         "cwd": "/different/repo",
         "max_output_bytes": 5 * 1024 * 1024,
@@ -189,7 +192,7 @@ async def test_collects_committed_and_uncommitted_changes(
     git(repo, "commit", "-m", "baseline")
     baseline = git(repo, "rev-parse", "HEAD").strip()
     git(repo, "update-ref", "refs/xi/baseline", baseline)
-    workspace = PreparedRepository(Workspace(str(repo)), baseline)
+    repository = GitRepository(Workspace(str(repo)))
     (repo / "tracked.txt").write_text("new code\n")
     (repo / "new.txt").write_text("new file\n")
     (repo / "obsolete.txt").unlink()
@@ -207,18 +210,18 @@ async def test_collects_committed_and_uncommitted_changes(
         git(repo, "update-ref", "refs/xi/baseline", "HEAD")
     if operation == "replace":
         git(repo, "replace", baseline, "HEAD")
-    patch = await collect_diff(local_environment, workspace)
+    patch = await collect_diff(local_environment, repository, base_commit=baseline)
     assert b"+new code" in patch
     assert b"new file mode" in patch and b"b/new.txt" in patch
     assert b"deleted file mode" in patch and b"a/obsolete.txt" in patch
 
 
 @pytest.mark.parametrize("baseline", ["", "HEAD", "x" * 40, "a" * 39])
-async def test_missing_or_invalid_baseline_rejected(baseline: str) -> None:
+async def test_missing_or_invalid_base_commit_rejected(baseline: str) -> None:
     environment = MagicMock(spec=Environment)
-    with pytest.raises(GitError, match="valid preparation baseline"):
+    with pytest.raises(GitError, match="base commit must be a full commit ID"):
         await collect_diff(
-            environment, PreparedRepository(Workspace("/repo"), baseline)
+            environment, GitRepository(Workspace("/repo")), base_commit=baseline
         )
     environment.execute.assert_not_called()
 
@@ -235,12 +238,12 @@ async def test_missing_baseline_object_rejected(
     (repo / ".git/objects" / oid[:2] / oid[2:]).unlink()
     with pytest.raises(
         GitError,
-        match="baseline is missing or invalid"
+        match="base commit is missing or invalid"
         if kind == "commit"
         else "Guest command exited",
     ):
         await collect_diff(
-            local_environment, PreparedRepository(Workspace(str(repo)), baseline)
+            local_environment, GitRepository(Workspace(str(repo))), base_commit=baseline
         )
     local_environment.read.assert_not_awaited()
 
@@ -261,10 +264,10 @@ async def test_diff_preserves_index_and_staged_unstaged_state(
     staged = git(repo, "diff", "--cached", "--binary")
     # Snapshot status before byte comparison: status itself may refresh the index.
     status = git(repo, "--no-optional-locks", "status", "--porcelain")
-    prepared = PreparedRepository(Workspace(str(repo)), baseline)
+    repository = GitRepository(Workspace(str(repo)))
     first, second = await asyncio.gather(
-        collect_diff(local_environment, prepared),
-        collect_diff(local_environment, prepared),
+        collect_diff(local_environment, repository, base_commit=baseline),
+        collect_diff(local_environment, repository, base_commit=baseline),
     )
     assert first == second
     assert b"+unstaged\xff" in first and b"+staged" not in first
@@ -317,7 +320,7 @@ async def test_diff_needs_no_guest_python_and_cleans_private_index(
     import shutil
 
     baseline = git(repo, "rev-parse", "HEAD").strip()
-    prepared = PreparedRepository(Workspace(str(repo)), baseline)
+    repository = GitRepository(Workspace(str(repo)))
     (repo / "tracked.txt").write_text("changed\n")
     binaries = tmp_path / "bin"
     binaries.mkdir()
@@ -338,8 +341,8 @@ async def test_diff_needs_no_guest_python_and_cleans_private_index(
     monkeypatch.setenv("PATH", str(binaries))
     assert shutil.which("python3") is None
     first, second = await asyncio.gather(
-        collect_diff(local_environment, prepared),
-        collect_diff(local_environment, prepared),
+        collect_diff(local_environment, repository, base_commit=baseline),
+        collect_diff(local_environment, repository, base_commit=baseline),
     )
     assert first == second and b"+changed" in first
     assert all(not Path(path).exists() for path in record.read_text().splitlines())
@@ -349,7 +352,7 @@ async def test_diff_needs_no_guest_python_and_cleans_private_index(
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "diff.algorithm")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "invalid-algorithm")
     with pytest.raises(GitError, match="Guest command exited"):
-        await collect_diff(local_environment, prepared)
+        await collect_diff(local_environment, repository, base_commit=baseline)
     assert (repo / ".git/index").read_bytes() == before
     paths = record.read_text().splitlines()
     assert len(paths) == len(set(paths)) == 3
@@ -371,10 +374,36 @@ async def test_diff_with_split_or_missing_index(
     (repo / "tracked.txt").write_text("changed\n")
     before = (repo / ".git/index").read_bytes() if index_mode == "split" else None
     patch = await collect_diff(
-        local_environment, PreparedRepository(Workspace(str(repo)), baseline)
+        local_environment, GitRepository(Workspace(str(repo))), base_commit=baseline
     )
     assert b"+changed" in patch
     if before is None:
         assert not (repo / ".git/index").exists()
     else:
         assert (repo / ".git/index").read_bytes() == before
+
+
+async def test_repository_has_no_comparison_state_and_accepts_different_bases(
+    repo: Path,
+    local_environment: MagicMock,
+) -> None:
+    from dataclasses import fields
+
+    repository = GitRepository(Workspace(str(repo)))
+    assert {field.name for field in fields(repository)} == {"workspace"}
+    original = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "tracked.txt").write_text("intermediate\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "intermediate")
+    intermediate = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "tracked.txt").write_text("current\n")
+
+    original_patch = await collect_diff(
+        local_environment, repository, base_commit=original
+    )
+    intermediate_patch = await collect_diff(
+        local_environment, repository, base_commit=intermediate
+    )
+    assert b"-original\n" in original_patch
+    assert b"-intermediate\n" in intermediate_patch
+    assert b"+current\n" in original_patch and b"+current\n" in intermediate_patch

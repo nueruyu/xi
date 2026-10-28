@@ -73,12 +73,14 @@ socket, or host source mounts are provided to the VM.
 
 API ownership is split across `environment.py` (VM/process/binary FS operations),
 `workspace.py` (Workspace path only), `shell.py` (only `execute(command)` as a
-model-facing text capability), and `git.py` (PreparedRepository, preparation,
+model-facing text capability), and `git.py` (GitRepository, preparation,
 raw tree snapshot, and diff collection). Git failures use `GitError`, defined
 in `git.py`; generic workspace operations define no Git errors.
-PreparedRepository holds its Workspace and baseline commit ID in trusted host
-memory; a guest `refs/xi/baseline` ref protects the object during normal
-amend/rebase/GC. Collection uses the host ID, not HEAD or the current guest ref,
+GitRepository holds only its Workspace. Preparation returns the repository and
+its baseline commit ID as a tuple; trusted callers retain that ID separately
+and pass it explicitly to `collect_diff(..., base_commit=...)`. A guest
+`refs/xi/baseline` ref protects the preparation commit during normal amendment,
+rebase, and GC. Collection uses the supplied ID, not HEAD or the current guest ref,
 and rejects missing/invalid objects. This tolerates ordinary Git operations,
 not arbitrary metadata tampering. Git blobs are read through one
 `cat-file --batch` process per snapshot.

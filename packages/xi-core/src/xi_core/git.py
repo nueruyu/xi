@@ -21,14 +21,13 @@ class GitError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class PreparedRepository:
+class GitRepository:
     workspace: Workspace
-    baseline_commit: str
 
 
 async def prepare_repository(
-    environment: Environment, repo: Path, *, path: str = "/workspace/repo"
-) -> PreparedRepository:
+    environment: Environment, source: Path, *, path: str = "/workspace/repo"
+) -> tuple[GitRepository, str]:
     """Place a clean trusted Git HEAD in an existing VM's unused guest path."""
     target = PurePosixPath(path)
     if (
@@ -50,7 +49,7 @@ async def prepare_repository(
 
     with tempfile.TemporaryDirectory(prefix="xi-archive-") as directory:
         archive = Path(directory) / "source.tar"
-        await asyncio.to_thread(create_archive, repo.resolve(), archive)
+        await asyncio.to_thread(create_archive, source.resolve(), archive)
         await environment.mkdir(str(target.parent))
         # Unlike recursive SDK mkdir, this atomically refuses an existing target.
         await setup("mkdir", "--", workspace.path, cwd=None)
@@ -72,11 +71,11 @@ async def prepare_repository(
     baseline = raw_baseline.decode("ascii")
     # This ref protects normal amend/rebase + GC; the trusted ID lives outside the VM.
     await setup("git", "update-ref", "refs/xi/baseline", baseline)
-    return PreparedRepository(workspace, baseline)
+    return GitRepository(workspace), baseline
 
 
 # Use a private copy of the index: observing changes must preserve staged state.
-# Only the baseline ID is passed as data; paths are discovered inside the guest.
+# Only the comparison ID is passed as data; paths are discovered inside the guest.
 _DIFF = """set -eu
 temporary=$(mktemp -d /tmp/xi-index-XXXXXXXXXX)
 trap 'rm -rf -- "$temporary"' 0
@@ -93,22 +92,21 @@ git --no-replace-objects diff --cached --binary --no-ext-diff --no-textconv "$1"
 """
 
 
-async def collect_diff(environment: Environment, repo: PreparedRepository) -> bytes:
-    """Observe current file contents against preparation without changing the index."""
-    baseline = repo.baseline_commit
-    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", baseline) is None:
-        raise GitError("repository has no valid preparation baseline")
+async def collect_diff(
+    environment: Environment, repository: GitRepository, *, base_commit: str
+) -> bytes:
+    """Observe current file contents against a commit without changing the index."""
+    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", base_commit) is None:
+        raise GitError("base commit must be a full commit ID")
     checked = await environment.execute(
-        ["git", "--no-replace-objects", "cat-file", "-e", f"{baseline}^{{commit}}"],
-        cwd=repo.workspace.path,
+        ["git", "--no-replace-objects", "cat-file", "-e", f"{base_commit}^{{commit}}"],
+        cwd=repository.workspace.path,
     )
     if checked.exit_code:
-        raise GitError(
-            "preparation baseline is missing or invalid; refusing diff collection"
-        )
+        raise GitError("base commit is missing or invalid; refusing diff collection")
     result = await environment.execute(
-        ["sh", "-c", _DIFF, "xi-diff", baseline],
-        cwd=repo.workspace.path,
+        ["sh", "-c", _DIFF, "xi-diff", base_commit],
+        cwd=repository.workspace.path,
         max_output_bytes=5 * 1024 * 1024,
     )
     _require_guest_success(result)

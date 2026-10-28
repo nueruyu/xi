@@ -89,8 +89,8 @@ async def test_vm_edit_test_diff_and_isolation(
     index = (repo / ".git/index").read_bytes()
     head = git(repo, "rev-parse", "HEAD")
     async with open_environment(image="python:3.11") as environment:
-        prepared = await prepare_repository(environment, repo)
-        workspace = prepared.workspace
+        repository, base_commit = await prepare_repository(environment, repo)
+        workspace = repository.workspace
         shell = Shell(environment, workspace)
         assert (
             await environment.read(f"{workspace.path}/calculator.py")
@@ -138,7 +138,7 @@ async def test_vm_edit_test_diff_and_isolation(
             await environment.execute(["rm", "obsolete.py"], cwd=workspace.path)
         ).exit_code == 0
         guest_index = await environment.read(f"{workspace.path}/.git/index")
-        patch = await collect_diff(environment, prepared)
+        patch = await collect_diff(environment, repository, base_commit=base_commit)
         assert await environment.read(f"{workspace.path}/.git/index") == guest_index
         assert b"diff --git a/calculator.py b/calculator.py" in patch
         assert b"new file mode" in patch and b"b/new.py" in patch
@@ -146,7 +146,10 @@ async def test_vm_edit_test_diff_and_isolation(
         assert b"+    return a + b" in patch
         committed = await shell.execute("git add -A && git commit -m 'task result'")
         assert committed.exit_code == 0, committed.stderr
-        assert await collect_diff(environment, prepared) == patch
+        assert (
+            await collect_diff(environment, repository, base_commit=base_commit)
+            == patch
+        )
         assert_host_unchanged(repo, index, head)
         with pytest.raises(
             EnvironmentOperationError, match="command output exceeds 1048576"

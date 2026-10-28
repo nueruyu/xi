@@ -48,10 +48,12 @@ async def check_repository(
     source: Path, image: str, command: str
 ) -> tuple[ShellResult, bytes]:
     async with open_environment(image=image) as environment:
-        repo = await prepare_repository(environment, source, path="/workspace/project")
-        shell = Shell(environment, repo.workspace)
+        repository, base_commit = await prepare_repository(
+            environment, source, path="/workspace/project"
+        )
+        shell = Shell(environment, repository.workspace)
         result = await shell.execute(command)
-        patch = await collect_diff(environment, repo)
+        patch = await collect_diff(environment, repository, base_commit=base_commit)
         return result, patch
 ```
 
@@ -60,8 +62,8 @@ or add a CLI command. Workspace is a cwd, not a security boundary: Shell may
 access other paths **inside the VM**. Expose only Shell, not Environment, to a
 future model. Workspace state is lost when the environment is destroyed;
 VM snapshots/resumption are not implemented. Changes are compared against the
-preparation baseline even if Shell commits them; missing baseline metadata fails
-clearly instead of returning an empty patch. Collection preserves the guest index
+explicitly supplied base commit even if Shell commits them; missing comparison
+metadata fails clearly instead of returning an empty patch. Collection preserves the guest index
 and its staging state. Environment output and patches are bytes; Shell decodes
 text for Sefia with UTF-8 replacement. Guest Python is not required by the core
 operations. Select an image with Git, the documented preparation tools, and your
