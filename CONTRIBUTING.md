@@ -120,6 +120,27 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
+## Coding E2E (opt-in, real VM and LLM)
+
+The `coding_e2e` marker runs a real model with Sefia and a real Microsandbox
+VM. The model is granted only `Shell.execute`; the test independently checks
+that `calculator.py` exists, runs the generated `add` function, checks the Git
+patch, and verifies that the source checkout was not changed.
+
+Use a dedicated, revocable, low-budget provider key and a host supporting
+Linux KVM or macOS Apple Silicon virtualization:
+
+```sh
+uv run --locked --env-file .env pytest -m coding_e2e -q
+```
+
+The existing `LLM E2E` manual GitHub Actions workflow contains two independent
+jobs: `live-smoke` and `coding-smoke`. The coding job enables KVM, runs the
+existing Microsandbox E2E first, then runs the paid coding E2E. Its provider
+secret is available only to the coding test step, not to checkout or package
+installation; no key is passed to the guest VM. Run only on a reviewed/trusted
+branch. A unit-test pass does not prove VM boot, isolation, or live inference.
+
 ## Live E2E (opt-in)
 
 Use a separate low-budget, revocable provider test key. Copy `.env.example` to
@@ -138,11 +159,12 @@ that live inference works.
 For the manual **LLM E2E** workflow:
 
 1. An owner configures `XI_E2E_OPENAI_API_KEY` in GitHub repository Actions secrets.
-2. Merge the workflow into default `main` before trying to dispatch it through
-   GitHub Actions. Bootstrap PR creation does not trigger this workflow.
-3. Dispatch only on a reviewed, trusted branch. Review workflows, dependencies,
-   and tests first: checked-out code can read the key even on GitHub-hosted runners.
-4. Inspect the actual workflow result before reporting E2E success.
+2. The workflow already exists on default `main`. Review the branch and its
+   dependencies/workflow changes before manually selecting that branch in Actions.
+3. Start the workflow on the reviewed branch. The `coding-smoke` job must first
+   pass the real `sandbox_e2e` tests before running the paid `coding_e2e` test.
+4. Inspect both job results and the actual VM/model test logs before reporting
+   E2E success. Never claim success from mocked tests or an unrun workflow.
 
 The provider key is scoped only to the live smoke-test step, which also checks
 that it is present. Checkout, setup, and dependency installation receive no
