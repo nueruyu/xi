@@ -1,8 +1,8 @@
 # xi
 
 xi is an early-stage coding-agent project. This repository currently provides
-its Python monorepo foundation and command-line entry point; coding tasks are
-not implemented yet.
+its Python monorepo foundation, command-line entry point, and a core isolated
+repository workspace; agent-driven coding tasks are not implemented yet.
 
 ## Packages
 
@@ -31,6 +31,54 @@ uv run --locked ruff format --check .
 uv run --locked pyright
 uv run --locked pytest
 ```
+
+## Isolated repository workspace
+
+The trusted caller owns one Microsandbox environment per task, prepares a clean,
+committed local repository, and uses a Shell capability inside that same VM:
+
+```python
+from pathlib import Path
+from xi_core.environment import open_environment
+from xi_core.git import collect_diff, prepare_repository
+from xi_core.shell import Shell, ShellResult
+
+
+async def check_repository(
+    source: Path, image: str, command: str
+) -> tuple[ShellResult, bytes]:
+    async with open_environment(image=image) as environment:
+        repository, base_commit = await prepare_repository(
+            environment, source, path="/workspace/project"
+        )
+        shell = Shell(environment, repository.workspace)
+        result = await shell.execute(command)
+        patch = await collect_diff(environment, repository, base_commit=base_commit)
+        return result, patch
+```
+
+This does not infer a coding task, share host source mounts, apply the patch,
+or add a CLI command. Workspace is a cwd, not a security boundary: Shell may
+access other paths **inside the VM**. Expose only Shell, not Environment, to a
+future model. Workspace state is lost when the environment is destroyed;
+VM snapshots/resumption are not implemented. Changes are compared against the
+explicitly supplied base commit even if Shell commits them; missing comparison
+metadata fails clearly instead of returning an empty patch. Collection preserves the guest index
+and its staging state. Environment output and patches are bytes; Shell decodes
+text for Sefia with UTF-8 replacement. Guest Python is not required by the core
+operations. Select an image with Git, the documented preparation tools, and your
+project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbox
+network policy; networking is disabled by default. See the
+[policy example](docs/architecture.md#environment-configuration) for selective access.
+
+VM behavior is not verified here because KVM is unavailable. On supported hardware:
+
+```sh
+uv run --locked pytest -m sandbox_e2e -vv
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md#sandbox-e2e-opt-in-no-llm) for prerequisites
+and limits. Ordinary CI needs no virtualization.
 
 ## Live LLM test
 

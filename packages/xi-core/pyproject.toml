@@ -5,6 +5,7 @@ description = "Core library for the xi coding agent."
 requires-python = ">=3.11"
 dependencies = [
     "sefios[litellm]>=0.6.0,<0.7.0",
+    "microsandbox==0.7.11",
 ]
 
 [build-system]
