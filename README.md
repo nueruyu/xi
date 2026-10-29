@@ -80,6 +80,24 @@ uv run --locked pytest -m sandbox_e2e -vv
 See [CONTRIBUTING.md](CONTRIBUTING.md#sandbox-e2e-opt-in-no-llm) for prerequisites
 and limits. Ordinary CI needs no virtualization.
 
+## Minimal coding inference
+
+`xi_core.coding.CodingService` is a single Sefia inference service with the
+existing `Shell` capability. It does not create a VM or alter host files.
+
+The opt-in coding E2E starts a real Microsandbox VM, asks a real model to create
+`calculator.py`, independently executes the generated code, checks a Git diff,
+and verifies the host checkout was unchanged.
+
+```sh
+uv run --locked --env-file .env pytest -m coding_e2e -q
+```
+
+The local test needs a supported virtualization host and `OPENAI_API_KEY`.
+The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
+provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
+code; test code on the runner can read the dedicated provider secret.
+
 ## Live LLM test
 
 To opt in locally, copy `.env.example` to `.env`, set `OPENAI_API_KEY`, then run:
