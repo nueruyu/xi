@@ -165,6 +165,27 @@ secret is available only to the coding test step, not to checkout or package
 installation; no key is passed to the guest VM. Run only on a reviewed/trusted
 branch. A unit-test pass does not prove VM boot, isolation, or live inference.
 
+## Concept selection eval (opt-in)
+
+The concept eval measures candidate selection and identity-kind classification
+only. The incident-response case offers 26 names. The reference oracle records
+required meaning groups, admissible alternatives, and out-of-scope choices in
+`evals/concept_modeling/gold_rationale.md`. Equivalent names are accepted,
+while selecting both counts as redundancy. Optional concepts are neutral for
+selection F1, but must have an admissible kind when included.
+
+```sh
+uv run --locked --no-sync python -m evals.concept_modeling.run \
+  --repeats 3 --output artifacts/concept-eval.json
+```
+
+Run after `uv sync --all-packages --dev --locked` and with a low-budget
+`OPENAI_API_KEY`. The existing manual **LLM E2E** workflow performs the same
+experiment using the repository secret and uploads the report. The evaluated
+skill remains unchanged in this revision. Do not compare v2 scores to v1:
+question, output schema, oracle, and metrics have changed. No score threshold
+can fail CI; provider and evaluation execution errors still fail the job.
+
 ## Live E2E (opt-in)
 
 Use a separate low-budget, revocable provider test key. Copy `.env.example` to

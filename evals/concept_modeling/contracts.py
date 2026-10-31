@@ -5,78 +5,49 @@ from pydantic import BaseModel, ConfigDict
 
 ConceptName = Literal[
     "alert",
-    "notification",
+    "monitoring",
     "incident",
-    "incident_case",
-    "triage",
+    "notification",
     "investigation",
+    "issue",
     "assignee",
-    "operator",
-    "user",
-]
-ConceptKind = Literal["managed", "external_record", "role"]
-AttributeName = Literal[
-    "alert_id",
-    "detector_id",
-    "monitored_resource_id",
-    "detected_at",
-    "observed_condition",
-    "root_cause",
-    "delivery_destination",
-    "delivery_status",
-    "case_id",
-    "related_alert_ids",
-    "assignee_id",
+    "delivery",
     "response_status",
-    "restored_at",
-    "restoration_notes",
-    "person_id",
-    "account_credentials",
-    "triage_priority",
-    "investigation_progress",
+    "incident_case",
+    "operator",
+    "restoration_record",
+    "triage",
+    "user",
+    "monitoring_rule",
+    "incident_response",
+    "assignment",
+    "bug_fix",
+    "detector",
+    "task",
+    "evidence",
+    "recovery_operation",
+    "monitored_resource",
+    "investigation_result",
+    "account",
+    "response_history",
 ]
-OperationName = Literal[
-    "detect_anomaly",
-    "deliver_notification",
-    "link_alert",
-    "assign_investigator",
-    "start_investigation",
-    "record_restoration",
-    "complete_response",
-    "manage_account",
-    "change_alert_content",
-]
-RelationName = Literal[
-    "case_references_alerts",
-    "case_owns_alert_lifecycle",
-    "alert_owns_case",
-    "case_references_assignee",
-    "case_owns_assignee_identity",
-    "investigation_owns_case",
-    "notification_owns_alert",
-]
+ConceptKind = Literal["entity", "value", "entity|value"]
 
 
 @dataclass(frozen=True, slots=True)
 class ModelingProblem:
     description: str
     concept_options: tuple[str, ...]
-    attribute_options: tuple[str, ...]
-    operation_options: tuple[str, ...]
-    relation_options: tuple[str, ...]
 
 
-class ConceptNode(BaseModel):
+class ConceptSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: ConceptName
     kind: ConceptKind
-    attributes: list[AttributeName]
-    operations: list[OperationName]
 
 
 class ModelingAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    concepts: list[ConceptNode]
-    relations: list[RelationName]
+    concepts: list[ConceptSelection]

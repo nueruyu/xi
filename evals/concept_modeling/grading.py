@@ -1,133 +1,129 @@
-from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import get_args
 
-from .contracts import ModelingAnswer
+from .contracts import ConceptKind, ConceptName, ModelingAnswer
 
-T = TypeVar("T", bound=Hashable)
+# Each group names one required meaning; alternatives are acceptable labels.
+_REQUIRED: dict[str, tuple[frozenset[ConceptName], frozenset[ConceptKind]]] = {
+    "incoming_signal": (frozenset({"alert", "notification"}), frozenset({"entity"})),
+    "response_case": (
+        frozenset({"incident", "incident_case", "incident_response"}),
+        frozenset({"entity"}),
+    ),
+    "assigned_person": (
+        frozenset({"assignee"}),
+        frozenset({"entity", "value", "entity|value"}),
+    ),
+    "response_state": (frozenset({"response_status"}), frozenset({"value"})),
+}
 
-_EXPECTED = ModelingAnswer.model_validate(
+# Admissible representations not required to satisfy the stated specification.
+_OPTIONAL: dict[ConceptName, frozenset[ConceptKind]] = {
+    "operator": frozenset({"entity", "value", "entity|value"}),
+    "restoration_record": frozenset({"value"}),
+    "monitored_resource": frozenset({"entity", "value", "entity|value"}),
+    "investigation": frozenset({"value"}),
+    "response_history": frozenset({"value"}),
+}
+
+_FORBIDDEN: frozenset[ConceptName] = frozenset(
     {
-        "concepts": [
-            {
-                "name": "alert",
-                "kind": "external_record",
-                "attributes": [
-                    "alert_id",
-                    "detector_id",
-                    "monitored_resource_id",
-                    "detected_at",
-                    "observed_condition",
-                ],
-                "operations": [],
-            },
-            {
-                "name": "incident_case",
-                "kind": "managed",
-                "attributes": [
-                    "case_id",
-                    "related_alert_ids",
-                    "assignee_id",
-                    "response_status",
-                    "restored_at",
-                    "restoration_notes",
-                ],
-                "operations": [
-                    "link_alert",
-                    "assign_investigator",
-                    "start_investigation",
-                    "record_restoration",
-                    "complete_response",
-                ],
-            },
-            {
-                "name": "assignee",
-                "kind": "role",
-                "attributes": ["person_id"],
-                "operations": [],
-            },
-        ],
-        "relations": ["case_references_alerts", "case_references_assignee"],
+        "monitoring",
+        "issue",
+        "delivery",
+        "triage",
+        "user",
+        "monitoring_rule",
+        "assignment",
+        "bug_fix",
+        "detector",
+        "task",
+        "evidence",
+        "recovery_operation",
+        "investigation_result",
+        "account",
     }
 )
-
-
-def _canonical(name: str) -> str:
-    return "incident_case" if name == "incident" else name
-
-
-def _f1(actual: set[T], expected: set[T]) -> float:
-    if not actual and not expected:
-        return 1.0
-    if not actual or not expected:
-        return 0.0
-    return round(2 * len(actual & expected) / (len(actual) + len(expected)), 4)
+_REQUIRED_NAMES = frozenset(name for names, _ in _REQUIRED.values() for name in names)
+assert not (_REQUIRED_NAMES & _OPTIONAL.keys())
+assert not (_REQUIRED_NAMES & _FORBIDDEN)
+assert not (_OPTIONAL.keys() & _FORBIDDEN)
+assert _REQUIRED_NAMES | _OPTIONAL.keys() | _FORBIDDEN == set(get_args(ConceptName))
 
 
 @dataclass(frozen=True, slots=True)
 class Grade:
-    concept_f1: float
-    attribute_f1: float
-    operation_f1: float
-    relation_f1: float
+    selection_precision: float
+    selection_recall: float
+    selection_f1: float
+    kind_accuracy: float
+    missing: tuple[str, ...]
+    extra: tuple[str, ...]
+    duplicate: tuple[str, ...]
+    wrong_kind: tuple[str, ...]
+    optional: tuple[str, ...]
     exact: bool
 
     @property
     def mean(self) -> float:
-        return round(
-            (self.concept_f1 + self.attribute_f1 + self.operation_f1 + self.relation_f1)
-            / 4,
-            4,
-        )
+        return round((self.selection_f1 + self.kind_accuracy) / 2, 4)
 
 
 def grade(answer: ModelingAnswer) -> Grade:
-    names = [_canonical(node.name) for node in answer.concepts]
-    duplicate_concepts = len(names) != len(set(names))
-    duplicate_attributes = any(
-        len(node.attributes) != len(set(node.attributes)) for node in answer.concepts
-    )
-    duplicate_operations = any(
-        len(node.operations) != len(set(node.operations)) for node in answer.concepts
-    )
-    duplicate_relations = len(answer.relations) != len(set(answer.relations))
+    missing: list[str] = []
+    extra: list[str] = []
+    duplicate: list[str] = []
+    wrong_kind: list[str] = []
+    optional: list[str] = []
+    classified: list[bool] = []
+    matched = 0
 
-    expected_concepts = {
-        (_canonical(node.name), node.kind) for node in _EXPECTED.concepts
-    }
-    actual_concepts = {(_canonical(node.name), node.kind) for node in answer.concepts}
-    expected_attributes = {
-        (_canonical(node.name), attribute)
-        for node in _EXPECTED.concepts
-        for attribute in node.attributes
-    }
-    actual_attributes = {
-        (_canonical(node.name), attribute)
-        for node in answer.concepts
-        for attribute in node.attributes
-    }
-    expected_operations = {
-        (_canonical(node.name), operation)
-        for node in _EXPECTED.concepts
-        for operation in node.operations
-    }
-    actual_operations = {
-        (_canonical(node.name), operation)
-        for node in answer.concepts
-        for operation in node.operations
-    }
+    for meaning, (names, allowed_kinds) in _REQUIRED.items():
+        selected = [node for node in answer.concepts if node.name in names]
+        if not selected:
+            missing.append(meaning)
+            continue
+        matched += 1
+        classified.append(all(node.kind in allowed_kinds for node in selected))
+        wrong_kind.extend(
+            node.name for node in selected if node.kind not in allowed_kinds
+        )
+        duplicate.extend(node.name for node in selected[1:])
 
-    concept_f1 = 0.0 if duplicate_concepts else _f1(actual_concepts, expected_concepts)
-    attribute_f1 = (
-        0.0 if duplicate_attributes else _f1(actual_attributes, expected_attributes)
+    for name, allowed_kinds in _OPTIONAL.items():
+        selected = [node for node in answer.concepts if node.name == name]
+        if not selected:
+            continue
+        optional.append(name)
+        classified.append(all(node.kind in allowed_kinds for node in selected))
+        wrong_kind.extend(
+            node.name for node in selected if node.kind not in allowed_kinds
+        )
+        duplicate.extend(node.name for node in selected[1:])
+
+    extra.extend(node.name for node in answer.concepts if node.name in _FORBIDDEN)
+    false_positives = len(extra) + len(duplicate)
+    false_negatives = len(missing)
+    precision = (
+        matched / (matched + false_positives) if matched + false_positives else 0.0
     )
-    operation_f1 = (
-        0.0 if duplicate_operations else _f1(actual_operations, expected_operations)
+    recall = matched / (matched + false_negatives) if matched + false_negatives else 0.0
+    f1 = (
+        2 * matched / (2 * matched + false_positives + false_negatives)
+        if matched + false_positives + false_negatives
+        else 0.0
     )
-    relation_f1 = (
-        0.0
-        if duplicate_relations
-        else _f1(set(answer.relations), set(_EXPECTED.relations))
+    kind_accuracy = sum(classified) / len(classified) if classified else 0.0
+
+    return Grade(
+        selection_precision=round(precision, 4),
+        selection_recall=round(recall, 4),
+        selection_f1=round(f1, 4),
+        kind_accuracy=round(kind_accuracy, 4),
+        missing=tuple(missing),
+        extra=tuple(extra),
+        duplicate=tuple(duplicate),
+        wrong_kind=tuple(wrong_kind),
+        optional=tuple(optional),
+        exact=not (missing or extra or duplicate or wrong_kind),
     )
-    scores = (concept_f1, attribute_f1, operation_f1, relation_f1)
-    return Grade(*scores, exact=all(score == 1.0 for score in scores))

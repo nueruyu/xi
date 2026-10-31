@@ -11,10 +11,9 @@ class ConceptModelingService:
     async def model(
         self, problem: ModelingProblem, skill: ConceptBoundarySkill | None
     ) -> ModelingAnswer:
-        """Model the application's concepts from the problem using only its options.
+        """Select the required concepts and classify their identity semantics.
 
-        For each selected concept, return its kind, attributes, and operations.
-        Return the relationships between selected concepts. Do not create classes.
-        Apply the skill when one is provided. Do not add unsupported concepts.
+        Use only the options in the problem. Omit concepts that are not needed.
+        Apply the provided skill when present. Return no implementation design.
         """
         ...

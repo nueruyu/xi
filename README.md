@@ -122,6 +122,23 @@ The manual **LLM E2E** workflow also includes a `concept-eval` job that uploads
 existing dedicated OpenAI test key. A single case and three repetitions do not
 establish generalizable skill improvement; scores are diagnostic only.
 
+## Concept selection evaluation (opt-in)
+
+The concept-modeling eval asks a real LLM to select only the concepts needed
+for an incident-response work-management application and classify each as
+`entity`, `value`, or `entity|value`. There are 26 fixed candidate names,
+including plausible but out-of-scope alternatives. It does not generate code,
+inspect a VM, or score attributes, operations, or relationships.
+
+The existing manual **LLM E2E** workflow runs this evaluation with and without
+the unchanged `ConceptBoundarySkill` v0 (three times per condition) and uploads
+`concept-eval-report` JSON. Scores measure matching a restricted, documented
+oracle, not general architectural correctness. They are not comparable with
+the previous `incident_response_v1` four-axis evaluation.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md#concept-selection-eval-opt-in)
+and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
+
 ## Live LLM test
 
 To opt in locally, copy `.env.example` to `.env`, set `OPENAI_API_KEY`, then run:
