@@ -98,6 +98,30 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
+## Concept boundary skill evaluation
+
+The first xi skill evaluation targets conceptual modeling, not code generation.
+Given a fixed incident-response application specification and multiple-choice
+concept, attribute, operation, and relationship options, Sefia returns a
+structured conceptual model. A deterministic grader compares the result with
+one explicitly defined expected model. `Incident` and `IncidentCase` are treated
+as equivalent labels only when used for the same managed concept.
+
+`ConceptBoundarySkill` has just three small groups of judgment rules. The
+experiment compares three independent model runs without a skill to three
+runs with skill v0, using the same task, output schema, and model. There is no
+LLM judge, VM, code generator, or automated skill optimization in this evaluation.
+
+```sh
+uv run --locked --env-file .env python -m evals.concept_modeling.run \
+  --repeats 3 --output artifacts/concept-eval.json
+```
+
+The manual **LLM E2E** workflow also includes a `concept-eval` job that uploads
+`concept-eval-report` as an artifact. Both local and hosted runs require the
+existing dedicated OpenAI test key. A single case and three repetitions do not
+establish generalizable skill improvement; scores are diagnostic only.
+
 ## Live LLM test
 
 To opt in locally, copy `.env.example` to `.env`, set `OPENAI_API_KEY`, then run:

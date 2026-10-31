@@ -20,6 +20,7 @@ dev = [
 testpaths = [
     "apps/xi-cli/tests",
     "packages/xi-core/tests",
+    "evals",
 ]
 addopts = ["--import-mode=importlib", "-m", "not e2e and not sandbox_e2e and not coding_e2e"]
 asyncio_mode = "auto"
@@ -42,6 +43,7 @@ include = [
     "apps/xi-cli/tests",
     "packages/xi-core/src",
     "packages/xi-core/tests",
+    "evals",
 ]
 exclude = [".venv", "**/__pycache__"]
 venvPath = "."

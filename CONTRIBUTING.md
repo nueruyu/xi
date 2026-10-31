@@ -120,6 +120,30 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
+## Concept modeling evaluation (opt-in, live LLM, no VM)
+
+The concept evaluation is a paid LLM experiment, not a production feature.
+Run its deterministic grading tests without credentials using the ordinary
+`uv run --locked pytest` command, or run the real comparison with
+`OPENAI_API_KEY` set:
+
+```sh
+uv run --locked --env-file .env python -m evals.concept_modeling.run \
+  --repeats 3 --output artifacts/concept-eval.json
+```
+
+The `LLM E2E` manual workflow has a separate `concept-eval` job. Its API key is
+scoped only to the evaluation execution step. The report artifact contains
+validated selections and numeric scores; it must never contain API keys or
+other credentials. Use a reviewed, trusted branch for manual dispatch.
+
+The grader intentionally does not use an LLM judge. It checks candidate concepts,
+attribute and operation ownership, and reference versus lifecycle relations.
+Some names can be equivalent; `incident` and `incident_case` share a canonical
+label for scoring. Do not edit the expected answer to improve a live score, and
+do not add case-specific hints to the skill. This initial single-case result is
+diagnostic, not proof of skill generalization.
+
 ## Coding E2E (opt-in, real VM and LLM)
 
 The `coding_e2e` marker runs a real model with Sefia and a real Microsandbox

@@ -82,3 +82,44 @@ jobs:
             exit 1
           fi
           uv run --locked --no-sync pytest -m coding_e2e -q
+
+  concept-eval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.12.23"
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.11
+
+      - name: Sync
+        run: uv sync --all-packages --dev --locked --python 3.11
+
+      - name: Evaluate concept boundary skill
+        env:
+          OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
+          XI_E2E_MODEL: gpt-4o-mini
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."
+            exit 1
+          fi
+          uv run --locked --no-sync python -m evals.concept_modeling.run \
+            --repeats 3 --output artifacts/concept-eval.json
+
+      - name: Upload concept eval report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: concept-eval-report
+          path: artifacts/concept-eval.json
+          if-no-files-found: warn
