@@ -26,11 +26,20 @@ def test_skill_is_typed_and_independent_of_the_problem_vocabulary() -> None:
         .joinpath("concept_selection.md")
         .read_text(encoding="utf-8")
     )
-    assert skill.guidance.startswith("# Domain Concept Selection")
+    assert skill.guidance.startswith("# Concept Selection")
+    assert [line for line in skill.guidance.splitlines() if line.startswith("## ")] == [
+        "## 1. Extract concepts",
+        "## 2. Select concepts",
+        "## 3. Determine how to handle each concept",
+        "## 4. Verify sufficiency",
+    ]
     assert all(
         term not in skill.guidance
         for term in (
             "Update-Oriented",
+            "Domain",
+            "business",
+            "container",
             "managed_entity",
             "entity_reference",
             "entity_snapshot",

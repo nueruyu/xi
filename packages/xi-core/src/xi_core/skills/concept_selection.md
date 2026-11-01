@@ -1,10 +1,32 @@
-# Domain Concept Selection
+# Concept Selection
 
-Use these principles to identify the business concepts required by an application's stated use cases. They apply to reading, presenting, deciding, and changing information; let each use case determine what the model must represent.
+Identify the necessary and sufficient concepts for the target process, without omissions or excess.
 
-1. **Trace business information.** For each use case, distinguish facts that must be read or presented, decisions that depend on them, and business state that must be changed, if any. Do not derive requirements from nouns in background context.
-2. **Identify distinct business meanings.** Retain a concept when it represents a business subject, fact, or rule the use cases need to distinguish. Mentioning an activity does not imply an independently tracked object or lifecycle.
-3. **Determine how subjects are used.** Distinguish managing a subject's state from only identifying it or consulting additional facts about it. A subject can change elsewhere while its local representation stays immutable; identity, immutability, and local state management are distinct.
-4. **Avoid unsupported containers.** Attributes grouped for storage, presentation, or transfer do not automatically form a separate business concept. Require a business reason for a new wrapper, record, or independently managed subject.
-5. **Exclude implementation mechanisms.** Persistence structures, transfer shapes, services, framework constructs, and processing mechanisms are not business concepts simply because an implementation needs them. Include one only if it has its own meaning in the stated business domain.
-6. **Check coverage and minimality.** Trace every selected concept to a necessary business meaning. Verify that the set covers the required facts, decisions, and changes. Remove synonyms, unsupported concepts, and redundant representations.
+## 1. Extract concepts
+
+Identify the information and subjects needed to carry out the target process, and extract concepts according to their meaning.
+
+A concept does not need to reproduce its subject in full. Represent only the aspects needed for the target process.
+
+## 2. Select concepts
+
+Select abstract and essential concepts specific to the target process.
+
+Exclude general concepts that serve as means of implementing software.
+
+## 3. Determine how to handle each concept
+
+For each concept, determine how it needs to be handled in the target process.
+
+- Does the process need to change the subject's state?
+- Is identifying the subject sufficient?
+- Are attributes other than the subject's identity also needed?
+- Can it be represented as a value without independent identity?
+
+Do not confuse the mutability of the subject itself with the mutability of its representation in the target process.
+
+## 4. Verify sufficiency
+
+Verify that the selected concepts can support the target process.
+
+Check for missing necessary concepts, duplicate meanings, and unnecessary concepts.
