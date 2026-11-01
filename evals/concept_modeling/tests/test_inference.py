@@ -4,7 +4,6 @@ from importlib.resources import files
 
 from sefia.inference import Capability
 from sefia.tool_collectors import DefaultToolCollector
-
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling.inference import ConceptModelingService
@@ -16,6 +15,7 @@ def test_concept_modeling_has_no_tools() -> None:
         [Capability(ConceptModelingService(), None)]
     )
     assert registry.get_all() == []
+
 
 def test_skill_is_typed_and_independent_of_the_problem_vocabulary() -> None:
     skill = read_skill()

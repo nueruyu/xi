@@ -31,16 +31,16 @@ def read_skill() -> ConceptSelectionSkill:
 async def evaluate(model: str, repeats: int) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
-    skill = read_skill()
+    loaded_skill = read_skill()
     runs: list[dict[str, object]] = []
     averages: dict[str, dict[str, float]] = {}
 
-    for condition, skill in (("baseline", None), ("skill_v2", skill)):
+    for condition, active_skill in (("baseline", None), ("skill_v2", loaded_skill)):
         grades: list[Grade] = []
         for iteration in range(1, repeats + 1):
             scope = SessionScope(model=model, max_steps=6)
             async with scope.session(session_id=f"xi-concept-eval-{uuid4().hex}"):
-                answer = await ConceptModelingService().model(PROBLEM, skill)
+                answer = await ConceptModelingService().model(PROBLEM, active_skill)
             result = grade(answer)
             grades.append(result)
             runs.append(
@@ -62,7 +62,7 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
         "repeats_per_condition": repeats,
         "skill_version": SKILL_VERSION,
         "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
-        "skill_sha256": sha256(skill.guidance.encode("utf-8")).hexdigest(),
+        "skill_sha256": sha256(loaded_skill.guidance.encode("utf-8")).hexdigest(),
         "runs": runs,
         "summary": {
             "baseline": averages["baseline"],
