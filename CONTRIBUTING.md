@@ -147,13 +147,23 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v3, with a fresh scope/session per run.
-The report records case `incident_response_update_v6`, Skill version `v3`, full
-answers, selection/kind/joint metrics and diagnostics, condition means,
-`delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
-credentials in this report. Low scores do not fail the experiment; missing
-credentials, provider errors, and invalid structured output do.
+The runner compares three conditions: `baseline`, `skill_v3`, and
+`skill_v3_two_stage`. The first two still use the same `gpt-4o-mini` model,
+rendered task, schema, candidate order, and fresh session settings. The third
+uses the same model to describe the concrete operations of each use case from
+the application scope and six use cases only; it receives no candidate names
+or Skill. In a separate fresh session, the model receives the original task,
+the generated breakdown as non-authoritative context, and Skill v3. All
+conditions use the same final response schema and deterministic grading.
+
+The report records case `incident_response_update_v6`, Skill version `v3`,
+complete answers and reasons, the intermediate `operation_analysis` on each
+two-stage run, grading diagnostics, three condition means, original and augmented
+prompt hashes, and Joint F1 differences from baseline and Skill v3. No
+intermediate content is graded. Three repeats require twelve provider calls
+rather than six. Never put provider credentials in the report. Low scores do
+not fail the experiment; missing credentials, provider errors, and invalid
+structured output do.
 
 The restricted oracle has six required meanings (one candidate per meaning)
 and 26 excluded candidates. There are no unscored candidates. The former
@@ -165,9 +175,10 @@ unsupported concepts, duplicate aliases, and wrong required kinds. The
 `restoration_record` exclusion applies to this task only. See
 [gold_rationale.md](evals/concept_modeling/gold_rationale.md) for every judgment.
 
-The existing manual **LLM E2E** workflow runs the live comparison and uploads
-`concept-eval-report`. Use a reviewed, trusted branch; the secret is scoped only
-to the evaluation step, after dependency installation. The existing provider
+The existing manual **LLM E2E** workflow runs the live comparison across all
+three conditions and uploads `concept-eval-report`. Use a reviewed, trusted
+branch; the secret is scoped only to the evaluation step, after dependency
+installation. The existing provider
 and coding/VM jobs remain independent. Inspect actual artifact values before
 claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
 or oracle after seeing results. The v6 scope definition differs from

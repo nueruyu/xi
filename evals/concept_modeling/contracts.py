@@ -79,3 +79,25 @@ class ModelingAnswer(BaseModel):
     concepts: list[ConceptSelection] = Field(
         description="The concepts selected for the supplied modeling problem."
     )
+
+
+class UseCaseOperations(BaseModel):
+    """Concrete processing required by one specified use case."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(
+        min_length=1,
+        description="The use case name from the supplied specification.",
+    )
+    operations: list[str] = Field(
+        description="Concrete application operations needed for this use case.",
+    )
+
+
+class OperationAnalysis(BaseModel):
+    """The processing breakdown of the specified use cases."""
+
+    model_config = ConfigDict(extra="forbid")
+    use_cases: list[UseCaseOperations] = Field(
+        description="All use cases and their concrete operations, in the given order.",
+    )

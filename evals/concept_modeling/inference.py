@@ -1,13 +1,21 @@
 from sefios import domain
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from .contracts import ModelingAnswer, ModelingProblem
+from .contracts import ModelingAnswer, ModelingProblem, OperationAnalysis
 
 infer = domain("xi.concept_modeling_eval").infer
 
 
 class ConceptModelingService:
     """Select concepts needed by the processing described in a modeling problem."""
+
+    @infer
+    async def elaborate(self, problem: ModelingProblem) -> OperationAnalysis:
+        """Describe the concrete application operations required by each use case.
+
+        Stay within the supplied requirements. Do not select or classify concepts.
+        """
+        ...
 
     @infer
     async def model(
