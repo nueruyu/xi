@@ -98,7 +98,7 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Concept modeling evaluation (v5)
+## Concept modeling evaluation (v6)
 
 This opt-in evaluation asks a real model to select the necessary concepts
 for six incident-response use cases, whether used for reading, decision-making,
@@ -108,6 +108,9 @@ and the reusable Skill v3 are English Markdown resources, not Python prompts.
 The same rendered problem, candidate order, output schema, model, and session
 settings are used with no skill and with Skill v3, three times per condition.
 The case is change-oriented; the Skill is not restricted to changes.
+The problem specifies which information this application uses from external
+systems and which external responsibilities are outside its scope. In particular,
+the application examines monitoring reports but does not handle staff notifications.
 
 There are 32 explicitly defined candidate meanings in
 `evals/concept_modeling/candidates.md`. The oracle has six required concepts
@@ -128,10 +131,10 @@ The existing manual **LLM E2E** workflow runs the same experiment and uploads
 and SHA-256 hashes of the rendered problem and Skill text. Each selection
 includes an explanation retained in the report but excluded from scoring. No tools, VM, code
 generator, or LLM judge are used by this evaluation. A single case and three
-repetitions do not establish generalizable improvement. V5 scores cannot be
+repetitions do not establish generalizable improvement. V6 scores cannot be
 compared directly with previous problems and metrics.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v5-opt-in)
+See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v6-opt-in)
 and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
 
 ## Live LLM test

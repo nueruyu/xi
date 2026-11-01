@@ -1,10 +1,16 @@
 # Concept Modeling: Incident Response
 
-## Application context
+## Application scope
 
-The application helps an operations team manage its response to failures affecting multiple systems. An external monitoring platform observes anomalies, provides reports describing the affected system, the observation, and when it occurred, and separately sends notifications to staff. Similar reports may arrive repeatedly, even when they concern the same operational problem.
+Operational failure handling involves multiple systems and activities. The application being modeled is responsible for coordinating and tracking responses to operational problems, not for handling the entire process from anomaly detection to system repair.
 
-Monitoring, notification delivery, repair of the affected systems, and staff account administration happen outside this application.
+An external monitoring system detects anomalies and produces reports containing the affected system, observed condition, and observation time. This application receives these reports and uses their contents to determine which reports concern the same operational problem. Multiple reports may concern the same problem. The reports themselves are not modified by this application.
+
+The monitoring system also sends notifications directly to staff. Notification messages and their delivery information are not received, referenced, or managed by this application.
+
+This application handles the work of organizing responses, assigning investigators, tracking response progress, and recording restoration information.
+
+Monitoring, notification delivery, actual system repair, and staff account administration are responsibilities of other systems.
 
 ## Change use cases
 
@@ -17,11 +23,15 @@ Monitoring, notification delivery, repair of the affected systems, and staff acc
 
 ## Modeling task
 
-Identify the **necessary and sufficient concepts this application must handle** across the described use cases, whether the processing reads information, uses information to make decisions, or changes state. Include only concepts needed to express the processing, not implementation or presentation mechanisms.
+Identify the necessary and sufficient concepts for the processing performed by **this application**, within the responsibilities and boundaries defined above.
 
-Include a concept when it has its own distinct meaning in the specified processing, even if it could be represented as an attribute of another concept. Do not automatically list every attribute: select only candidates that represent distinct required concepts.
+Consider all information the application needs to read, use, or change to fulfill its use cases.
 
-Select from the following candidates only. Omit candidates that are not necessary, and do not select multiple names for the same meaning.
+Include concepts with their own distinct meaning in the target processing, even when they could be represented as attributes of other concepts. Do not automatically enumerate every attribute.
+
+Do not include concepts merely because they appear in the broader workflow involving other systems. Conversely, a concept managed by another system may still be necessary if this application uses its information.
+
+Select from the following candidates only. Omit unnecessary candidates and avoid duplicate meanings.
 
 {candidates}
 

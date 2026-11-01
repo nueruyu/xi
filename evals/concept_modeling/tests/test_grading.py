@@ -174,7 +174,7 @@ def test_old_contract_is_rejected() -> None:
 
 
 def test_problem_candidates_and_oracle_contract() -> None:
-    assert CASE_ID == "incident_response_update_v5"
+    assert CASE_ID == "incident_response_update_v6"
     options = get_args(ConceptName)
     assert len(options) == len(set(options)) == 32
     assert "operator" not in options
@@ -262,10 +262,28 @@ def test_reason_is_saved_with_answer_but_does_not_affect_grading() -> None:
     assert all(item["reason"] for item in report_answer["concepts"])
 
 
-def test_problem_explicitly_covers_reads_changes_and_attribute_concepts() -> None:
+def test_problem_explicitly_defines_processing_scope() -> None:
     description = PROBLEM.description
-    assert "whether the processing reads information" in description
-    assert "or changes state" in description
-    assert "even if it could be represented as an attribute" in description
-    assert "Do not automatically list every attribute" in description
-    assert "free-text reason" in description
+    scope = description.split("## Change use cases", 1)[0]
+    task = description.split("## Modeling task", 1)[1]
+
+    assert "## Application scope" in scope
+    assert "This application receives these reports and uses their contents" in scope
+    assert "Notification messages and their delivery information are not received, referenced, or managed by this application." in scope
+    assert "This application handles the work of organizing responses" in scope
+    assert "actual system repair, and staff account administration" in scope
+    assert "within the responsibilities and boundaries defined above" in task
+    assert "all information the application needs to read, use, or change" in task
+    assert "even when they could be represented as attributes of other concepts" in task
+    assert "a concept managed by another system may still be necessary" in task
+    assert "broader workflow involving other systems" in task
+    assert "free-text reason" in task
+
+
+def test_change_use_cases_remain_six() -> None:
+    use_cases = PROBLEM.description.split("## Change use cases", 1)[1].split(
+        "## Modeling task", 1
+    )[0]
+    for number in range(1, 7):
+        assert use_cases.count(f"{number}. **") == 1
+    assert "7. **" not in use_cases
