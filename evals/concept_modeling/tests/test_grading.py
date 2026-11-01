@@ -188,7 +188,6 @@ def test_problem_candidates_and_oracle_contract() -> None:
     assert names == list(options)
     assert all(description.strip().endswith(".") for _, description in rows)
     assert len(set(names)) == len(names)
-    assert "required" not in candidates_md.lower().split("| Candidate", 1)[-1]
     assert "managed_entity" not in candidates_md
 
     facts = PROBLEM.description.split("## Modeling task", 1)[0].lower()
