@@ -214,7 +214,7 @@ def test_problem_candidates_and_oracle_contract() -> None:
     assert "No candidate is optional" in oracle
     for name in options:
         assert f"\x60{name}\x60" in oracle
-    assert "unscored" not in grade(reference()).__dict__
+    assert not hasattr(grade(reference()), "unscored")
 
 
 def test_inference_result_fields_have_schema_descriptions() -> None:
