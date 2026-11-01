@@ -8,6 +8,12 @@ Identify the information and subjects needed to carry out the target process, an
 
 A concept does not need to reproduce its subject in full. Represent only the aspects needed for the target process.
 
+For each required operation, identify the subjects or occurrences whose information must be read, compared, or associated, as well as the subjects whose state must be changed.
+
+Determine what each required piece of information describes, and match it to a concept according to its meaning, even when the requirements and candidate names use different terms.
+
+Do not overlook a subject merely because it is externally managed, remains unchanged, or is associated with another selected concept.
+
 ## 2. Select concepts
 
 Select abstract and essential concepts specific to the target process.
@@ -30,3 +36,7 @@ Do not confuse the mutability of the subject itself with the mutability of its r
 Verify that the selected concepts can support the target process.
 
 Check for missing necessary concepts, duplicate meanings, and unnecessary concepts.
+
+For every required read, comparison, decision, association, and state change, verify that the selected concepts account for the subjects and information involved.
+
+Remove concepts that add no distinct meaning required by the target process.

@@ -125,7 +125,7 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
 `evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v3 is the packaged
+filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v4 is the packaged
 `xi_core/skills/concept_selection.md` resource. Python loads these files without
 duplicating the business specification or judgment rules in prompt literals.
 The update-only evaluation task defines the four model roles; the reusable Skill
@@ -147,42 +147,30 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The runner compares three conditions: `baseline`, `skill_v3`, and
-`skill_v3_two_stage`. The first two still use the same `gpt-4o-mini` model,
-rendered task, schema, candidate order, and fresh session settings. The third
-uses the same model and the reusable Operation Elaboration Skill to describe
-each concrete operation and its required `reads` and `changes` from the
-application scope and six use cases. It receives no candidate names or Concept
-Selection Skill in this stage. In a separate fresh session, the model receives
-the original task, the generated breakdown as non-authoritative context, and
-Concept Selection Skill v3. All
-conditions use the same final response schema and deterministic grading.
-
-The report records case `incident_response_update_v6`, Skill version `v3`,
-complete answers and reasons, the intermediate `operation_analysis` (including
-each operation's description, reads, and changes) on each two-stage run, grading
-diagnostics, three condition means, original and augmented prompt hashes, both
-Skill hashes and the operation Skill version, and Joint F1 differences from
-baseline and Skill v3. No
-intermediate content is graded. Three repeats require twelve provider calls
-rather than six. Never put provider credentials in the report. Low scores do
-not fail the experiment; missing credentials, provider errors, and invalid
-structured output do.
+The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
+settings compare baseline with Skill v4, with a fresh scope/session per run.
+Skill v4 strengthens the mapping from required information and subjects to
+concepts and verifies that all required operations are represented without
+adding unnecessary concepts.
+The report records case `incident_response_update_v6`, Skill version `v4`, full
+answers, selection/kind/joint metrics and diagnostics, condition means,
+`delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
+credentials in this report. Low scores do not fail the experiment; missing
+credentials, provider errors, and invalid structured output do.
 
 The restricted oracle has six required meanings (one candidate per meaning)
 and 26 excluded candidates. There are no unscored candidates. The former
 `operator` and `monitored_resource` choices have been removed, and
 `incident` and `incident_response` are not aliases of `incident_case`.
-Repeated selections still incur penalties. Kind accuracy is conditional on selected
-required meanings. Joint F1 also accounts for omitted required meanings,
-unsupported concepts, duplicate aliases, and wrong required kinds. The
+Repeated selections still incur penalties. Kind accuracy is conditional on
+selected required meanings. Joint F1 also accounts for omitted required
+meanings, unsupported concepts, duplicate selections, and wrong required kinds. The
 `restoration_record` exclusion applies to this task only. See
 [gold_rationale.md](evals/concept_modeling/gold_rationale.md) for every judgment.
 
-The existing manual **LLM E2E** workflow runs the live comparison across all
-three conditions and uploads `concept-eval-report`. Use a reviewed, trusted
-branch; the secret is scoped only to the evaluation step, after dependency
-installation. The existing provider
+The existing manual **LLM E2E** workflow runs the live comparison and uploads
+`concept-eval-report`. Use a reviewed, trusted branch; the secret is scoped only
+to the evaluation step, after dependency installation. The existing provider
 and coding/VM jobs remain independent. Inspect actual artifact values before
 claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
 or oracle after seeing results. The v6 scope definition differs from

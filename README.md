@@ -104,17 +104,12 @@ This opt-in evaluation asks a real model to select the necessary concepts
 for six incident-response use cases, whether used for reading, decision-making,
 or updating information, and classify their roles:
 `managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
-and the reusable Skill v3 are English Markdown resources, not Python prompts.
-The evaluation compares three conditions with three independent runs each:
-baseline (no Skill), Skill v3, and Skill v3 with a preceding operation-analysis
-step. The first two use exactly the same rendered problem, candidate order,
-output schema, model, and session settings. The third asks the same model to elaborate the concrete operations for each
-use case, with the information each operation reads and changes. It uses the
-independent, packaged Operation Elaboration Skill and only the application scope
-and use cases, not candidate names or the Concept Selection Skill. It then
-supplies the generated breakdown alongside the original problem and Concept
-Selection Skill v3 in a fresh, separate session. The breakdown is not authoritative
-over the original requirements.
+and the reusable Skill v4 are English Markdown resources, not Python prompts.
+The same rendered problem, candidate order, output schema, model, and session
+settings compare no Skill with Skill v4, three independent runs per condition.
+Skill v4 explicitly maps required information to its subject before selection
+and checks that every required read, comparison, decision, association, and
+state change is supported without adding redundant concepts.
 The case is change-oriented; the Skill is not restricted to changes.
 The problem specifies which information this application uses from external
 systems and which external responsibilities are outside its scope. In particular,
@@ -125,7 +120,8 @@ There are 32 explicitly defined candidate meanings in
 and 26 excluded candidates, with no optional or unscored candidates.
 Selection F1 measures concept coverage and redundancy; conditional kind accuracy
 measures roles among selected required meanings. **Joint F1** is the primary
-score and includes both selection and classification errors. Every selected candidate counts toward scoring. This oracle excludes
+score and includes both selection and classification errors. Every selected
+candidate counts toward scoring. This oracle excludes
 `restoration_record` as an unnecessary wrapper for this task, not as a general
 rule about record concepts.
 
@@ -134,17 +130,13 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The existing manual **LLM E2E** workflow runs all three conditions and uploads
-`concept-eval-report`. JSON includes every selection and its explanation,
-the model-generated operations and their `reads` and `changes` for the
-two-stage condition, diagnostics, per-condition averages, and comparisons of
-Joint F1. It also records SHA-256 hashes of the original task, both Skills,
-operation-analysis task, and each augmented task. The operation breakdown and
-explanations are not scored. There are
-four provider inferences per repetition (one baseline, one Skill v3, and two
-two-stage), so the three-repetition run makes twelve inference calls. No tools,
-VM, code generator, or LLM judge are used. A single case and three repetitions
-do not establish generalizable improvement.
+The existing manual **LLM E2E** workflow runs the same experiment and uploads
+`concept-eval-report`. JSON includes all answers, diagnostics, condition means,
+and SHA-256 hashes of the rendered problem and Skill text. Each selection
+includes an explanation retained in the report but excluded from scoring.
+No tools, VM, code generator, or LLM judge are used by this evaluation. A single case and three
+repetitions do not establish generalizable improvement. V6 scores cannot be
+compared directly with previous problems and metrics.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v6-opt-in)
 and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).

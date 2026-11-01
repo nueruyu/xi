@@ -5,35 +5,22 @@ from typing import Any, cast
 
 import pytest
 from xi_core.skills.concept_selection import ConceptSelectionSkill
-from xi_core.skills.operation_elaboration import OperationElaborationSkill
 
 from evals.concept_modeling import run as runner
-from evals.concept_modeling.case import OPERATIONS_PROBLEM, PROBLEM
+from evals.concept_modeling.case import PROBLEM
 from evals.concept_modeling.contracts import (
     ConceptSelection,
     ModelingAnswer,
     ModelingProblem,
-    Operation,
-    OperationAnalysis,
-    UseCaseOperations,
-)
-
-_CASE_NAMES = (
-    "Open a response",
-    "Associate a later report",
-    "Assign an investigator",
-    "Begin investigation",
-    "Record restoration",
-    "Complete the response",
 )
 
 
 @pytest.mark.asyncio
-async def test_three_conditions_use_independent_sessions_and_report_operations(
+async def test_single_stage_comparison_and_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sessions: list[str] = []
-    events: list[str] = []
+    calls: list[str] = []
     original = PROBLEM.description
 
     class FakeScope:
@@ -46,151 +33,76 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
             sessions.append(session_id)
             yield
 
-    selections = [
-        ConceptSelection(
-            name="alert",
-            kind="entity_snapshot",
-            reason="Read the anomaly report's contents.",
-        ),
-        ConceptSelection(
-            name="incident_case",
-            kind="managed_entity",
-            reason="Manage the response work.",
-        ),
-        ConceptSelection(
-            name="assignee",
-            kind="entity_reference",
-            reason="Identify the investigator.",
-        ),
-        ConceptSelection(
-            name="response_status",
-            kind="value",
-            reason="Track progress.",
-        ),
-        ConceptSelection(
-            name="restoration_time",
-            kind="value",
-            reason="Record the restoration timestamp.",
-        ),
-        ConceptSelection(
-            name="restoration_description",
-            kind="value",
-            reason="Record what was restored.",
-        ),
+    expected = [
+        ("alert", "entity_snapshot"),
+        ("incident_case", "managed_entity"),
+        ("assignee", "entity_reference"),
+        ("response_status", "value"),
+        ("restoration_time", "value"),
+        ("restoration_description", "value"),
     ]
 
     class FakeService:
-        async def elaborate(
-            self, problem: ModelingProblem, skill: OperationElaborationSkill
-        ) -> OperationAnalysis:
-            assert problem.description == OPERATIONS_PROBLEM.description
-            assert "### Candidate meanings" not in problem.description
-            assert isinstance(skill, OperationElaborationSkill)
-            assert "Identify required information" in skill.guidance
-            assert "Do not introduce additional requirements" in skill.guidance
-            events.append("elaborate")
-            return OperationAnalysis(
-                use_cases=[
-                    UseCaseOperations(
-                        name=name,
-                        operations=[
-                            Operation(
-                                description=f"Perform the processing for {name}.",
-                                reads=[
-                                    "Affected system from the monitoring report",
-                                    "Observed condition from the monitoring report",
-                                ],
-                                changes=["Association of report with response"],
-                            )
-                        ],
-                    )
-                    for name in _CASE_NAMES
-                ]
-            )
-
         async def model(
             self, problem: ModelingProblem, skill: ConceptSelectionSkill | None
         ) -> ModelingAnswer:
-            if skill is None:
-                assert problem.description == original
-                events.append("baseline")
-                return ModelingAnswer(concepts=[])
-            if "## Model-generated use-case operations" in problem.description:
-                assert "### Candidate meanings" in problem.description
-                assert '"name": "Open a response"' in problem.description
-                assert '"reads": [' in problem.description
-                assert '"changes": [' in problem.description
-                assert "Affected system from the monitoring report" in (
-                    problem.description
-                )
-                events.append("two_stage")
-                return ModelingAnswer(concepts=selections)
             assert problem.description == original
-            events.append("skill_v3")
-            return ModelingAnswer(concepts=selections[:1])
+            if skill is None:
+                calls.append("baseline")
+                return ModelingAnswer(concepts=[])
+            assert isinstance(skill, ConceptSelectionSkill)
+            assert skill.guidance == runner.read_skill().guidance
+            calls.append("skill_v4")
+            return ModelingAnswer(
+                concepts=[
+                    ConceptSelection.model_validate(
+                        {
+                            "name": name,
+                            "kind": kind,
+                            "reason": "The processing requires this distinct concept.",
+                        }
+                    )
+                    for name, kind in expected
+                ]
+            )
 
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
     monkeypatch.setattr(runner, "ConceptModelingService", FakeService)
 
     report = await runner.evaluate(model="test-model", repeats=2)
 
-    assert events == [
-        "baseline",
-        "baseline",
-        "skill_v3",
-        "skill_v3",
-        "elaborate",
-        "two_stage",
-        "elaborate",
-        "two_stage",
-    ]
-    assert len(sessions) == len(set(sessions)) == 8
+    assert calls == ["baseline", "baseline", "skill_v4", "skill_v4"]
+    assert len(sessions) == len(set(sessions)) == 4
     assert PROBLEM.description == original
+    assert report["skill_version"] == "v4"
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
-    assert report["operation_skill_version"] == "v1"
-    assert (
-        report["operation_skill_sha256"]
-        == sha256(runner.read_operation_skill().guidance.encode("utf-8")).hexdigest()
-    )
-    assert (
-        report["operation_task_sha256"]
-        == sha256(OPERATIONS_PROBLEM.description.encode("utf-8")).hexdigest()
-    )
+    assert report["skill_sha256"] == sha256(
+        runner.read_skill().guidance.encode("utf-8")
+    ).hexdigest()
+    assert "operation_task_sha256" not in report
+    assert "operation_skill_sha256" not in report
 
     runs = cast(list[dict[str, Any]], report["runs"])
-    assert [run["condition"] for run in runs] == (
-        ["baseline", "baseline"]
-        + ["skill_v3", "skill_v3"]
-        + ["skill_v3_two_stage", "skill_v3_two_stage"]
-    )
+    assert [run["condition"] for run in runs] == [
+        "baseline",
+        "baseline",
+        "skill_v4",
+        "skill_v4",
+    ]
     assert all(
         "operation_analysis" not in run and "augmented_task_sha256" not in run
-        for run in runs[:4]
+        for run in runs
     )
-    assert all(
-        len(run["operation_analysis"]["use_cases"]) == len(_CASE_NAMES)
-        for run in runs[4:]
+    assert runs[2]["answer"]["concepts"][0]["reason"] == (
+        "The processing requires this distinct concept."
     )
-    assert runs[4]["operation_analysis"]["use_cases"][0]["operations"][0]["reads"] == [
-        "Affected system from the monitoring report",
-        "Observed condition from the monitoring report",
-    ]
-    assert runs[4]["operation_analysis"]["use_cases"][0]["operations"][0][
-        "changes"
-    ] == ["Association of report with response"]
-    assert all(len(run["augmented_task_sha256"]) == 64 for run in runs[4:])
-    assert runs[4]["answer"]["concepts"][0]["reason"] == (
-        "Read the anomaly report's contents."
-    )
-    assert runs[4]["grade"]["exact"]
+    assert runs[2]["grade"]["exact"]
 
     summary = cast(dict[str, Any], report["summary"])
+    assert set(summary) == {"baseline", "skill_v4", "delta_joint_f1"}
     assert summary["baseline"]["joint_f1"] == 0.0
-    assert summary["skill_v3"]["joint_f1"] < 1.0
-    assert summary["skill_v3_two_stage"]["joint_f1"] == 1.0
-    assert summary["delta_joint_f1"] > 0
-    assert summary["delta_two_stage_vs_skill_v3_joint_f1"] > 0
-    assert summary["delta_two_stage_vs_baseline_joint_f1"] == 1.0
+    assert summary["skill_v4"]["joint_f1"] == 1.0
+    assert summary["delta_joint_f1"] == 1.0
 
 
 @pytest.mark.asyncio
