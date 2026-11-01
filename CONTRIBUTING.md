@@ -125,9 +125,11 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
 `evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled from the 34 candidate literals. Skill v1 is the packaged
+filled from the 34 candidate literals. The reusable Skill v2 is the packaged
 `xi_core/skills/concept_selection.md` resource. Python loads these files without
 duplicating the business specification or judgment rules in prompt literals.
+The update-only evaluation task defines the four model roles; the reusable Skill
+has no task-specific role labels and is carried in a typed dataclass.
 The oracle and its rationale stay in eval-only code and are never inference
 inputs. Run ordinary grading/loading tests without credentials using pytest.
 
@@ -140,8 +142,8 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 ```
 
 The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v1, with a fresh scope/session per run.
-The report records case `incident_response_update_v3`, Skill version `v1`, full
+settings compare baseline with Skill v2, with a fresh scope/session per run.
+The report records case `incident_response_update_v3`, Skill version `v2`, full
 answers, selection/kind/joint metrics and diagnostics, condition means,
 `delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
 credentials in this report. Low scores do not fail the experiment; missing

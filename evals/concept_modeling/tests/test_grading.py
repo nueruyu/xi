@@ -188,3 +188,7 @@ def test_problem_and_skill_markdown_are_external_and_generic() -> None:
     )
     oracle = Path(__file__).parents[1].joinpath("gold_rationale.md").read_text()
     assert "restoration_record" in oracle
+    assert all(
+        kind not in skill
+        for kind in ("managed_entity", "entity_reference", "entity_snapshot")
+    )

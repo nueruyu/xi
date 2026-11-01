@@ -103,9 +103,10 @@ code; test code on the runner can read the dedicated provider secret.
 This opt-in evaluation asks a real model to select the necessary business
 concepts for six incident-response change use cases and classify their roles:
 `managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
-and the six-rule Skill v1 are English Markdown resources, not Python prompts.
+and the reusable Skill v2 are English Markdown resources, not Python prompts.
 The same rendered problem, candidate order, output schema, model, and session
-settings are used with no skill and with Skill v1, three times per condition.
+settings are used with no skill and with Skill v2, three times per condition.
+The case is change-oriented; the Skill is not restricted to changes.
 
 There are 34 fixed candidates. The documented oracle has six required meanings
 (eight accepted labels), two unscored ambiguities, and 24 excluded candidates.
