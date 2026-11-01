@@ -3,57 +3,77 @@ import asyncio
 import json
 import os
 from dataclasses import asdict
+from hashlib import sha256
+from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
 from sefios import SessionScope
-from xi_core.skills.concept_boundary import SKILL_V0
 
 from .case import CASE_ID, PROBLEM
-from .grading import grade
+from .grading import Grade, grade
 from .inference import ConceptModelingService
+
+SKILL_VERSION = "v1"
+
+
+def read_skill() -> str:
+    return (
+        files("xi_core.skills")
+        .joinpath("concept_selection.md")
+        .read_text(encoding="utf-8")
+    )
 
 
 async def evaluate(model: str, repeats: int) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
+    skill_text = read_skill()
     runs: list[dict[str, object]] = []
-    averages: dict[str, float] = {}
+    averages: dict[str, dict[str, float]] = {}
 
-    for condition, skill in (("baseline", None), ("skill_v0", SKILL_V0)):
-        scores: list[float] = []
+    for condition, skill in (("baseline", None), ("skill_v1", skill_text)):
+        grades: list[Grade] = []
         for iteration in range(1, repeats + 1):
             scope = SessionScope(model=model, max_steps=6)
             async with scope.session(session_id=f"xi-concept-eval-{uuid4().hex}"):
                 answer = await ConceptModelingService().model(PROBLEM, skill)
             result = grade(answer)
-            scores.append(result.mean)
+            grades.append(result)
             runs.append(
                 {
                     "condition": condition,
                     "iteration": iteration,
                     "answer": answer.model_dump(mode="json"),
-                    "grade": {**asdict(result), "mean": result.mean},
+                    "grade": {**asdict(result), "score": result.score},
                 }
             )
-        averages[condition] = round(sum(scores) / len(scores), 4)
+        averages[condition] = {
+            metric: round(sum(getattr(item, metric) for item in grades) / repeats, 4)
+            for metric in ("selection_f1", "kind_accuracy", "joint_f1")
+        }
 
     return {
         "case_id": CASE_ID,
         "model": model,
         "repeats_per_condition": repeats,
-        "skill_version": "v0",
+        "skill_version": SKILL_VERSION,
+        "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
+        "skill_sha256": sha256(skill_text.encode("utf-8")).hexdigest(),
         "runs": runs,
         "summary": {
-            "baseline_mean": averages["baseline"],
-            "skill_v0_mean": averages["skill_v0"],
-            "delta": round(averages["skill_v0"] - averages["baseline"], 4),
+            "baseline": averages["baseline"],
+            "skill_v1": averages["skill_v1"],
+            "delta_joint_f1": round(
+                averages["skill_v1"]["joint_f1"] - averages["baseline"]["joint_f1"],
+                4,
+            ),
         },
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Concept boundary skill evaluation")
+    parser = argparse.ArgumentParser(description="Update concept modeling evaluation")
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )

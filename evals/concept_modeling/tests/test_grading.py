@@ -1,267 +1,190 @@
+import re
+from importlib.resources import files
+from pathlib import Path
 from typing import get_args
 
 import pytest
 from pydantic import ValidationError
-from xi_core.skills.concept_boundary import SKILL_V0
 
 from evals.concept_modeling.case import CASE_ID, PROBLEM
 from evals.concept_modeling.contracts import (
-    ConceptKind,
     ConceptName,
     ConceptSelection,
     ModelingAnswer,
+    ModelKind,
 )
 from evals.concept_modeling.grading import grade
 
 
-def example_answer() -> ModelingAnswer:
+def reference() -> ModelingAnswer:
     return ModelingAnswer(
         concepts=[
-            ConceptSelection(name="alert", kind="entity"),
-            ConceptSelection(name="incident_case", kind="entity"),
-            ConceptSelection(name="assignee", kind="entity|value"),
+            ConceptSelection(name="alert", kind="entity_snapshot"),
+            ConceptSelection(name="incident_case", kind="managed_entity"),
+            ConceptSelection(name="assignee", kind="entity_reference"),
             ConceptSelection(name="response_status", kind="value"),
+            ConceptSelection(name="restoration_time", kind="value"),
+            ConceptSelection(name="restoration_description", kind="value"),
         ]
     )
 
 
-def test_reference_answer() -> None:
-    result = grade(example_answer())
-    assert result.exact and result.mean == 1.0
-    assert result.selection_f1 == result.kind_accuracy == 1.0
+def test_reference_exact() -> None:
+    score = grade(reference())
+    assert score.exact
+    assert score.score == score.joint_f1 == 1.0
+    assert score.selection_f1 == score.kind_accuracy == 1.0
 
 
-@pytest.mark.parametrize("signal", ["alert", "notification"])
-@pytest.mark.parametrize("case", ["incident_case", "incident", "incident_response"])
-def test_acceptable_names(signal: str, case: str) -> None:
-    answer = example_answer()
-    answer.concepts[0] = ConceptSelection.model_validate(
-        {"name": signal, "kind": "entity"}
-    )
+@pytest.mark.parametrize("alias", ["incident_case", "incident", "incident_response"])
+def test_case_aliases(alias: str) -> None:
+    answer = reference()
     answer.concepts[1] = ConceptSelection.model_validate(
-        {"name": case, "kind": "entity"}
+        {"name": alias, "kind": "managed_entity"}
     )
     assert grade(answer).exact
 
 
-@pytest.mark.parametrize("kind", ["entity", "value", "entity|value"])
-def test_assignee_allows_both_representations(kind: ConceptKind) -> None:
-    answer = example_answer()
-    answer.concepts[2].kind = kind
-    assert grade(answer).exact
-
-
-def test_alias_duplicates_reduce_f1_without_erasing_other_matches() -> None:
-    answer = example_answer()
-    answer.concepts.append(ConceptSelection(name="incident", kind="entity"))
+def test_alias_redundancy_does_not_erase_other_matches() -> None:
+    answer = reference()
+    answer.concepts.append(ConceptSelection(name="incident", kind="managed_entity"))
     result = grade(answer)
-    assert result.duplicate == ("incident",)
+    assert result.duplicate == ("incident_case",)
     assert 0 < result.selection_f1 < 1
     assert result.selection_recall == 1.0
     assert not result.exact
+    assert grade(ModelingAnswer(concepts=list(reversed(answer.concepts)))) == result
 
 
-def test_duplicate_kind_grading_does_not_depend_on_order() -> None:
-    answer = example_answer()
-    answer.concepts.append(ConceptSelection(name="incident", kind="value"))
-    reversed_answer = ModelingAnswer(concepts=list(reversed(answer.concepts)))
-    assert grade(answer).kind_accuracy == grade(reversed_answer).kind_accuracy
-    assert grade(answer).mean == grade(reversed_answer).mean
-
-
-def test_literal_duplicates_reduce_f1() -> None:
-    answer = example_answer()
-    answer.concepts.append(ConceptSelection(name="alert", kind="entity"))
-    result = grade(answer)
-    assert result.duplicate == ("alert",)
-    assert result.selection_f1 < 1
-
-
-def test_unsupported_candidates_reduce_precision() -> None:
-    answer = example_answer()
-    answer.concepts.extend(
-        [
-            ConceptSelection(name="monitoring", kind="entity"),
-            ConceptSelection(name="delivery", kind="value"),
-            ConceptSelection(name="bug_fix", kind="value"),
-        ]
-    )
-    result = grade(answer)
-    assert result.extra == ("monitoring", "delivery", "bug_fix")
-    assert result.selection_recall == 1.0
-    assert result.selection_precision < 1.0
-    assert not result.exact
-
-
-def test_missing_concept_reduces_recall() -> None:
-    answer = example_answer()
-    answer.concepts = [
-        node for node in answer.concepts if node.name != "response_status"
-    ]
-    result = grade(answer)
-    assert result.missing == ("response_state",)
-    assert result.selection_recall == 0.75
-    assert not result.exact
-
-
-def test_wrong_kind_does_not_change_concept_selection_score() -> None:
-    answer = example_answer()
-    answer.concepts[0].kind = "value"
+def test_wrong_kind_is_separate_from_selection() -> None:
+    answer = reference()
+    answer.concepts[0] = ConceptSelection(name="alert", kind="entity_reference")
     result = grade(answer)
     assert result.selection_f1 == 1.0
-    assert result.kind_accuracy < 1.0
+    assert result.kind_accuracy == 0.8333
+    assert result.joint_f1 == 0.8333
     assert result.wrong_kind == ("alert",)
     assert not result.exact
 
 
-def test_entity_or_value_is_not_a_wildcard_for_required_entities() -> None:
-    answer = example_answer()
-    answer.concepts[1].kind = "entity|value"
-    assert grade(answer).wrong_kind == ("incident_case",)
+def test_unscored_concepts_never_increase_or_decrease_scores() -> None:
+    baseline = grade(reference())
+    for kind in get_args(ModelKind):
+        answer = reference()
+        answer.concepts.extend(
+            [
+                ConceptSelection.model_validate({"name": "operator", "kind": kind}),
+                ConceptSelection.model_validate(
+                    {"name": "monitored_resource", "kind": kind}
+                ),
+            ]
+        )
+        result = grade(answer)
+        assert result.score == baseline.score
+        assert result.selection_f1 == baseline.selection_f1
+        assert result.kind_accuracy == baseline.kind_accuracy
+        assert result.exact
+        assert result.unscored == ("monitored_resource", "operator")
 
 
-def test_admissible_optional_concepts_are_neutral_to_selection() -> None:
-    answer = example_answer()
-    answer.concepts.extend(
-        [
-            ConceptSelection(name="operator", kind="value"),
-            ConceptSelection(name="restoration_record", kind="value"),
-            ConceptSelection(name="monitored_resource", kind="entity|value"),
-            ConceptSelection(name="investigation", kind="value"),
-            ConceptSelection(name="response_history", kind="value"),
-        ]
-    )
+def test_unscored_duplicates_still_penalized() -> None:
+    answer = reference()
+    answer.concepts += [
+        ConceptSelection(name="operator", kind="value"),
+        ConceptSelection(name="operator", kind="entity_reference"),
+    ]
     result = grade(answer)
-    assert result.exact
-    assert result.selection_f1 == 1.0
-    assert set(result.optional) == {
-        "operator",
+    assert result.duplicate == ("operator",)
+    assert result.score < 1.0
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
         "restoration_record",
-        "monitored_resource",
+        "database",
+        "table",
+        "dto",
+        "command",
+        "service",
+        "entity",
+        "monitoring",
+        "delivery",
+        "bug_fix",
+        "notification",
         "investigation",
-        "response_history",
-    }
-
-
-def test_optional_kind_is_checked() -> None:
-    answer = example_answer()
-    answer.concepts.append(ConceptSelection(name="investigation", kind="entity"))
-    result = grade(answer)
-    assert result.selection_f1 == 1.0
-    assert result.wrong_kind == ("investigation",)
-    assert not result.exact
-
-
-def test_unselected_all_is_not_exact() -> None:
-    result = grade(ModelingAnswer(concepts=[]))
-    assert result.selection_f1 == 0.0
-    assert len(result.missing) == 4
-    assert not result.exact
-
-
-def test_candidate_contract() -> None:
-    assert CASE_ID == "incident_response_concepts_v2"
-    assert len(PROBLEM.concept_options) == 26
-    assert set(PROBLEM.concept_options) == set(get_args(ConceptName))
-    assert set(get_args(ConceptKind)) == {"entity", "value", "entity|value"}
-    assert "固有の識別子" not in PROBLEM.description
-    assert "個別に管理する要件はない" not in PROBLEM.description
-    assert (
-        "関係するものをまとめ" in PROBLEM.description
-        or "関連するものをまとめ" in PROBLEM.description
+    ],
+)
+def test_excluded_concept_penalty(candidate: str) -> None:
+    answer = reference()
+    answer.concepts.append(
+        ConceptSelection.model_validate({"name": candidate, "kind": "value"})
     )
-    instructions = " ".join(
-        (*SKILL_V0.identification, *SKILL_V0.responsibility, *SKILL_V0.verification)
-    ).lower()
-    assert all(word not in instructions for word in ("alert", "incident", "assignee"))
+    result = grade(answer)
+    assert result.extra == (candidate,)
+    assert result.score < 1.0
+    assert result.selection_precision < 1.0
 
 
-def test_invalid_candidate_and_kind() -> None:
+def test_missing_concept_penalty() -> None:
+    answer = reference()
+    answer.concepts = [x for x in answer.concepts if x.name != "restoration_time"]
+    result = grade(answer)
+    assert result.missing == ("restoration_time",)
+    assert result.selection_recall == 0.8333
+    assert result.score < 1.0
+
+
+def test_empty_answer() -> None:
+    result = grade(ModelingAnswer(concepts=[]))
+    assert not result.exact
+    assert len(result.missing) == 6
+    assert result.selection_f1 == result.kind_accuracy == result.score == 0.0
+
+
+def test_old_contract_is_rejected() -> None:
+    for kind in ("entity", "value|entity", "entity|value", "external_record"):
+        with pytest.raises(ValidationError):
+            ConceptSelection.model_validate({"name": "alert", "kind": kind})
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": "unexpected", "kind": "entity"})
-    with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": "alert", "kind": "managed"})
+        ConceptSelection.model_validate({"name": "new_item", "kind": "value"})
     with pytest.raises(ValidationError):
         ModelingAnswer.model_validate({"concepts": [], "relations": []})
 
 
-def test_order_independence() -> None:
-    answer = example_answer()
-    reversed_answer = ModelingAnswer(concepts=list(reversed(answer.concepts)))
-    result = grade(reversed_answer)
-    assert result.exact and result.mean == 1.0
-
-
-def test_gold_document_partition_and_grader_agree() -> None:
-    import re
-    from pathlib import Path
-
-    document = (Path(__file__).parents[1] / "gold_rationale.md").read_text()
-    required_text = document.split("## Required meanings\n", 1)[1].split(
-        "## Admissible but not required\n", 1
-    )[0]
-    optional_text = document.split("## Admissible but not required\n", 1)[1].split(
-        "## Outside this application's necessary concept set\n", 1
-    )[0]
-    forbidden_text = document.split(
-        "## Outside this application's necessary concept set\n", 1
-    )[1].split("## Limits\n", 1)[0]
-    required = [
-        (meaning, re.findall(r"`([^`]+)`", names), re.findall(r"`([^`]+)`", kinds))
-        for meaning, names, kinds in re.findall(
-            r"^- `([^`]+)`: (.*?); kind ([^\n]+)\.",
-            required_text,
-            flags=re.M | re.S,
+def test_problem_and_skill_markdown_are_external_and_generic() -> None:
+    assert CASE_ID == "incident_response_update_v3"
+    assert len(get_args(ConceptName)) == 34
+    assert set(get_args(ModelKind)) == {
+        "managed_entity",
+        "entity_reference",
+        "entity_snapshot",
+        "value",
+    }
+    problem_md = Path(__file__).parents[1].joinpath("problem.md").read_text()
+    assert problem_md.count("{candidates}") == 1
+    assert "{candidates}" not in PROBLEM.description
+    for name in get_args(ConceptName):
+        assert f"- `{name}`" in PROBLEM.description
+    facts = PROBLEM.description.split("## Modeling task", 1)[0].lower()
+    assert not any(
+        x in facts
+        for x in (
+            "unique identifier",
+            "primary key",
+            "entity_snapshot",
+            "entity_reference",
         )
-    ]
-    optional = re.findall(r"^- `([^`]+)`: (any kind|`value`);", optional_text, re.M)
-    forbidden = re.findall(r"^- `([^`]+)`: ", forbidden_text, re.M)
-    required_names = [name for _, names, _ in required for name in names]
-    optional_names = [name for name, _ in optional]
-    assert len(required) == 4 and len(required_names) == 7
-    assert len(optional_names) == 5 and len(forbidden) == 14
-    all_names = required_names + optional_names + forbidden
-    assert len(all_names) == len(set(all_names)) == 26
-    assert set(all_names) == set(PROBLEM.concept_options)
-
-    # Check the documented partition and kinds through the public grader.
-    for name in all_names:
-        for kind in get_args(ConceptKind):
-            result = grade(
-                ModelingAnswer(
-                    concepts=[
-                        ConceptSelection.model_validate({"name": name, "kind": kind})
-                    ]
-                )
-            )
-            if name in required_names:
-                meaning, _, kinds = next(
-                    group for group in required if name in group[1]
-                )
-                assert result.selection_precision == 1.0
-                assert result.selection_recall == 0.25
-                assert result.selection_f1 == 0.4
-                assert set(result.missing) == {g[0] for g in required} - {meaning}
-                assert result.kind_accuracy == float(kind in kinds)
-                assert result.extra == result.optional == ()
-            elif name in optional_names:
-                allowed = next(
-                    kinds for candidate, kinds in optional if candidate == name
-                )
-                assert result.selection_f1 == 0.0
-                assert len(result.missing) == 4
-                assert result.optional == (name,)
-                assert result.extra == ()
-                assert result.kind_accuracy == float(
-                    allowed == "any kind" or kind == "value"
-                )
-            else:
-                assert result.selection_f1 == result.kind_accuracy == 0.0
-                assert len(result.missing) == 4
-                assert result.extra == (name,)
-                assert result.optional == ()
-            assert result.duplicate == ()
-            assert result.wrong_kind == (
-                (name,) if result.kind_accuracy == 0 and name not in forbidden else ()
-            )
-            assert not result.exact
+    )
+    skill = files("xi_core.skills").joinpath("concept_selection.md").read_text()
+    assert skill and all(
+        not re.search(rf"\b{word}\b", skill.lower())
+        for word in (
+            "incident",
+            "alert",
+            "assignee",
+            "restoration_record",
+        )
+    )
+    oracle = Path(__file__).parents[1].joinpath("gold_rationale.md").read_text()
+    assert "restoration_record" in oracle

@@ -1,37 +1,17 @@
+from pathlib import Path
 from typing import get_args
 
 from .contracts import ConceptName, ModelingProblem
 
-CASE_ID = "incident_response_concepts_v2"
+CASE_ID = "incident_response_update_v3"
 
-PROBLEM = ModelingProblem(
-    description=(
-        "アプリケーションの目的：\n"
-        "複数のシステムで発生する障害について、対応状況、担当者、復旧の経緯を管理するアプリケーションを開発する。\n"
-        "\n"
-        "業務仕様：\n"
-        "外部の監視システムは、異常を検知すると運用担当者へ知らせる。"
-        "同じ問題に由来する知らせが繰り返し届くこともある。\n"
-        "運用担当者は、届いた情報を確認し、関連するものをまとめて対応を管理する。\n"
-        "必要に応じて調査担当者を割り当てる。担当者は途中で変更でき、"
-        "未割当のまま対応が進む場合もある。\n"
-        "調査担当者は調査を開始し、復旧した日時と内容を記録する。"
-        "対応は未着手から調査中を経て完了となる。"
-        "復旧後も、調査や記録作業が続く場合がある。\n"
-        "運用担当者と調査担当者は、同じ人物が兼任することもある。\n"
-        "異常の監視、知らせの配送、実際の復旧操作、人物のアカウント管理は、"
-        "このアプリケーションでは行わない。\n"
-        "\n"
-        "課題：\n"
-        "このアプリケーションの目的と仕様に対して、必要十分な概念を候補から過不足なく選択する。"
-        "仕様で要求される情報・状態・振る舞いを、意味上の区別を失わず表現できる集合とする。"
-        "業務に登場するだけでは採用せず、重複・不要な概念を除外する。\n"
-        "選択した各概念を次のいずれかに分類する。\n"
-        "entity：属性値とは独立した同一性で対象を区別する。\n"
-        "value：独立した同一性を必要とせず、内容によって表現する。\n"
-        "entity|value：仕様上、どちらの表現も合理的に成立する。\n"
-        "候補外の概念は出力しない。選択しない候補は出力しない。"
-        "クラス、ファイル配置、UI、DB構造は設計しない。"
-    ),
-    concept_options=get_args(ConceptName),
-)
+
+def load_problem() -> ModelingProblem:
+    template = Path(__file__).with_name("problem.md").read_text(encoding="utf-8")
+    if template.count("{candidates}") != 1:
+        raise ValueError("Expected exactly one candidate placeholder")
+    candidates = "\n".join(f"- `{name}`" for name in get_args(ConceptName))
+    return ModelingProblem(description=template.replace("{candidates}", candidates))
+
+
+PROBLEM = load_problem()

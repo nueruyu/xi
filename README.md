@@ -98,45 +98,37 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Concept boundary skill evaluation
+## Update-oriented concept modeling evaluation (v3)
 
-The first xi skill evaluation targets conceptual modeling, not code generation.
-Given a fixed incident-response application specification and multiple-choice
-concept, attribute, operation, and relationship options, Sefia returns a
-structured conceptual model. A deterministic grader compares the result with
-one explicitly defined expected model. `Incident` and `IncidentCase` are treated
-as equivalent labels only when used for the same managed concept.
+This opt-in evaluation asks a real model to select the necessary business
+concepts for six incident-response change use cases and classify their roles:
+`managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
+and the six-rule Skill v1 are English Markdown resources, not Python prompts.
+The same rendered problem, candidate order, output schema, model, and session
+settings are used with no skill and with Skill v1, three times per condition.
 
-`ConceptBoundarySkill` has just three small groups of judgment rules. The
-experiment compares three independent model runs without a skill to three
-runs with skill v0, using the same task, output schema, and model. There is no
-LLM judge, VM, code generator, or automated skill optimization in this evaluation.
+There are 34 fixed candidates. The documented oracle has six required meanings
+(eight accepted labels), two unscored ambiguities, and 24 excluded candidates.
+Selection F1 measures concept coverage and redundancy; conditional kind accuracy
+measures roles among selected required meanings. **Joint F1** is the primary
+score and includes both selection and classification errors. Neutral candidates
+cannot raise or lower scores when selected once. This oracle excludes
+`restoration_record` as an unnecessary wrapper for this task, not as a general
+rule about record concepts.
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The manual **LLM E2E** workflow also includes a `concept-eval` job that uploads
-`concept-eval-report` as an artifact. Both local and hosted runs require the
-existing dedicated OpenAI test key. A single case and three repetitions do not
-establish generalizable skill improvement; scores are diagnostic only.
+The existing manual **LLM E2E** workflow runs the same experiment and uploads
+`concept-eval-report`. JSON includes all answers, diagnostics, condition means,
+and SHA-256 hashes of the rendered problem and Skill text. No tools, VM, code
+generator, or LLM judge are used by this evaluation. A single case and three
+repetitions do not establish generalizable improvement. V3 scores cannot be
+compared directly with the different v1/v2 problems and metrics.
 
-## Concept selection evaluation (opt-in)
-
-The concept-modeling eval asks a real LLM to select only the concepts needed
-for an incident-response work-management application and classify each as
-`entity`, `value`, or `entity|value`. There are 26 fixed candidate names,
-including plausible but out-of-scope alternatives. It does not generate code,
-inspect a VM, or score attributes, operations, or relationships.
-
-The existing manual **LLM E2E** workflow runs this evaluation with and without
-the unchanged `ConceptBoundarySkill` v0 (three times per condition) and uploads
-`concept-eval-report` JSON. Scores measure matching a restricted, documented
-oracle, not general architectural correctness. They are not comparable with
-the previous `incident_response_v1` four-axis evaluation.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md#concept-selection-eval-opt-in)
+See [CONTRIBUTING.md](CONTRIBUTING.md#update-oriented-concept-eval-v3-opt-in)
 and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
 
 ## Live LLM test

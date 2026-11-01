@@ -120,29 +120,50 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
-## Concept modeling evaluation (opt-in, live LLM, no VM)
+## Update-oriented concept eval v3 (opt-in)
 
-The concept evaluation is a paid LLM experiment, not a production feature.
-Run its deterministic grading tests without credentials using the ordinary
-`uv run --locked pytest` command, or run the real comparison with
-`OPENAI_API_KEY` set:
+This paid, tool-free Sefia experiment measures concept selection and model roles
+for six change use cases. The English problem is
+`evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
+filled from the 34 candidate literals. Skill v1 is the packaged
+`xi_core/skills/concept_selection.md` resource. Python loads these files without
+duplicating the business specification or judgment rules in prompt literals.
+The oracle and its rationale stay in eval-only code and are never inference
+inputs. Run ordinary grading/loading tests without credentials using pytest.
+
+After locked workspace sync, use a dedicated, revocable, low-budget provider
+key to opt into the live comparison:
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The `LLM E2E` manual workflow has a separate `concept-eval` job. Its API key is
-scoped only to the evaluation execution step. The report artifact contains
-validated selections and numeric scores; it must never contain API keys or
-other credentials. Use a reviewed, trusted branch for manual dispatch.
+The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
+settings compare baseline with Skill v1, with a fresh scope/session per run.
+The report records case `incident_response_update_v3`, Skill version `v1`, full
+answers, selection/kind/joint metrics and diagnostics, condition means,
+`delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
+credentials in this report. Low scores do not fail the experiment; missing
+credentials, provider errors, and invalid structured output do.
 
-The grader intentionally does not use an LLM judge. It checks candidate concepts,
-attribute and operation ownership, and reference versus lifecycle relations.
-Some names can be equivalent; `incident` and `incident_case` share a canonical
-label for scoring. Do not edit the expected answer to improve a live score, and
-do not add case-specific hints to the skill. This initial single-case result is
-diagnostic, not proof of skill generalization.
+The restricted oracle has six required meaning groups, eight accepted names,
+two unscored names, and 24 excluded names. `operator` and `monitored_resource`
+are neutral in both selection and classification regardless of kind; literal
+duplicates still incur penalties. Kind accuracy is conditional on selected
+required meanings. Joint F1 also accounts for omitted required meanings,
+unsupported concepts, duplicate aliases, and wrong required kinds. The
+`restoration_record` exclusion applies to this task only. See
+[gold_rationale.md](evals/concept_modeling/gold_rationale.md) for every judgment.
+
+The existing manual **LLM E2E** workflow runs the live comparison and uploads
+`concept-eval-report`. Use a reviewed, trusted branch; the secret is scoped only
+to the evaluation step, after dependency installation. The existing provider
+and coding/VM jobs remain independent. Inspect actual artifact values before
+claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
+or oracle after seeing results. V1/v2 and v3 have different questions, skills,
+and metrics; their scores are not comparable. One case and three repetitions
+per condition do not establish significance or skill generalization.
 
 ## Coding E2E (opt-in, real VM and LLM)
 
@@ -164,27 +185,6 @@ existing Microsandbox E2E first, then runs the paid coding E2E. Its provider
 secret is available only to the coding test step, not to checkout or package
 installation; no key is passed to the guest VM. Run only on a reviewed/trusted
 branch. A unit-test pass does not prove VM boot, isolation, or live inference.
-
-## Concept selection eval (opt-in)
-
-The concept eval measures candidate selection and identity-kind classification
-only. The incident-response case offers 26 names. The reference oracle records
-required meaning groups, admissible alternatives, and out-of-scope choices in
-`evals/concept_modeling/gold_rationale.md`. Equivalent names are accepted,
-while selecting both counts as redundancy. Optional concepts are neutral for
-selection F1, but must have an admissible kind when included.
-
-```sh
-uv run --locked --no-sync python -m evals.concept_modeling.run \
-  --repeats 3 --output artifacts/concept-eval.json
-```
-
-Run after `uv sync --all-packages --dev --locked` and with a low-budget
-`OPENAI_API_KEY`. The existing manual **LLM E2E** workflow performs the same
-experiment using the repository secret and uploads the report. The evaluated
-skill remains unchanged in this revision. Do not compare v2 scores to v1:
-question, output schema, oracle, and metrics have changed. No score threshold
-can fail CI; provider and evaluation execution errors still fail the job.
 
 ## Live E2E (opt-in)
 

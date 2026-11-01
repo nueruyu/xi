@@ -1,54 +1,30 @@
 from dataclasses import dataclass
 from typing import get_args
 
-from .contracts import ConceptKind, ConceptName, ModelingAnswer
+from .contracts import ConceptName, ModelingAnswer, ModelKind
 
-# Each group names one required meaning; alternatives are acceptable labels.
-_REQUIRED: dict[str, tuple[frozenset[ConceptName], frozenset[ConceptKind]]] = {
-    "incoming_signal": (frozenset({"alert", "notification"}), frozenset({"entity"})),
+_REQUIRED: dict[str, tuple[frozenset[ConceptName], ModelKind]] = {
+    "incoming_report": (frozenset({"alert"}), "entity_snapshot"),
     "response_case": (
         frozenset({"incident", "incident_case", "incident_response"}),
-        frozenset({"entity"}),
+        "managed_entity",
     ),
-    "assigned_person": (
-        frozenset({"assignee"}),
-        frozenset({"entity", "value", "entity|value"}),
-    ),
-    "response_state": (frozenset({"response_status"}), frozenset({"value"})),
+    "investigator": (frozenset({"assignee"}), "entity_reference"),
+    "response_state": (frozenset({"response_status"}), "value"),
+    "restoration_time": (frozenset({"restoration_time"}), "value"),
+    "restoration_description": (frozenset({"restoration_description"}), "value"),
 }
 
-# Admissible representations not required to satisfy the stated specification.
-_OPTIONAL: dict[ConceptName, frozenset[ConceptKind]] = {
-    "operator": frozenset({"entity", "value", "entity|value"}),
-    "restoration_record": frozenset({"value"}),
-    "monitored_resource": frozenset({"entity", "value", "entity|value"}),
-    "investigation": frozenset({"value"}),
-    "response_history": frozenset({"value"}),
-}
-
-_FORBIDDEN: frozenset[ConceptName] = frozenset(
-    {
-        "monitoring",
-        "issue",
-        "delivery",
-        "triage",
-        "user",
-        "monitoring_rule",
-        "assignment",
-        "bug_fix",
-        "detector",
-        "task",
-        "evidence",
-        "recovery_operation",
-        "investigation_result",
-        "account",
-    }
-)
+_UNSCORED = frozenset({"operator", "monitored_resource"})
 _REQUIRED_NAMES = frozenset(name for names, _ in _REQUIRED.values() for name in names)
-assert not (_REQUIRED_NAMES & _OPTIONAL.keys())
-assert not (_REQUIRED_NAMES & _FORBIDDEN)
-assert not (_OPTIONAL.keys() & _FORBIDDEN)
-assert _REQUIRED_NAMES | _OPTIONAL.keys() | _FORBIDDEN == set(get_args(ConceptName))
+_EXCLUDED = frozenset(get_args(ConceptName)) - _REQUIRED_NAMES - _UNSCORED
+assert not (_REQUIRED_NAMES & _UNSCORED)
+assert len(_REQUIRED_NAMES) == 8 and len(_UNSCORED) == 2 and len(_EXCLUDED) == 24
+
+
+def _f1(tp: int, fp: int, fn: int) -> float:
+    denom = 2 * tp + fp + fn
+    return round(2 * tp / denom, 4) if denom else 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,73 +33,71 @@ class Grade:
     selection_recall: float
     selection_f1: float
     kind_accuracy: float
+    joint_f1: float
     missing: tuple[str, ...]
     extra: tuple[str, ...]
     duplicate: tuple[str, ...]
     wrong_kind: tuple[str, ...]
-    optional: tuple[str, ...]
+    unscored: tuple[str, ...]
     exact: bool
 
     @property
-    def mean(self) -> float:
-        return round((self.selection_f1 + self.kind_accuracy) / 2, 4)
+    def score(self) -> float:
+        return self.joint_f1
 
 
 def grade(answer: ModelingAnswer) -> Grade:
     missing: list[str] = []
-    extra: list[str] = []
-    duplicate: list[str] = []
-    wrong_kind: list[str] = []
-    optional: list[str] = []
-    classified: list[bool] = []
-    matched = 0
+    duplicates: list[str] = []
+    wrong_kinds: list[str] = []
+    found = 0
+    correctly_classified = 0
 
-    for meaning, (names, allowed_kinds) in _REQUIRED.items():
-        selected = [node for node in answer.concepts if node.name in names]
+    for meaning, (names, required_kind) in _REQUIRED.items():
+        selected = sorted(
+            (node for node in answer.concepts if node.name in names),
+            key=lambda node: node.name,
+        )
         if not selected:
             missing.append(meaning)
             continue
-        matched += 1
-        classified.append(all(node.kind in allowed_kinds for node in selected))
-        wrong_kind.extend(
-            node.name for node in selected if node.kind not in allowed_kinds
-        )
-        duplicate.extend(node.name for node in selected[1:])
+        found += 1
+        duplicates.extend(node.name for node in selected[1:])
+        wrong_kinds.extend(node.name for node in selected if node.kind != required_kind)
+        if all(node.kind == required_kind for node in selected):
+            correctly_classified += 1
 
-    for name, allowed_kinds in _OPTIONAL.items():
+    for name in sorted(_UNSCORED):
         selected = [node for node in answer.concepts if node.name == name]
-        if not selected:
-            continue
-        optional.append(name)
-        classified.append(all(node.kind in allowed_kinds for node in selected))
-        wrong_kind.extend(
-            node.name for node in selected if node.kind not in allowed_kinds
-        )
-        duplicate.extend(node.name for node in selected[1:])
+        duplicates.extend(node.name for node in selected[1:])
 
-    extra.extend(node.name for node in answer.concepts if node.name in _FORBIDDEN)
-    false_positives = len(extra) + len(duplicate)
-    false_negatives = len(missing)
-    precision = (
-        matched / (matched + false_positives) if matched + false_positives else 0.0
+    extra = sorted(node.name for node in answer.concepts if node.name in _EXCLUDED)
+    unscored = sorted({node.name for node in answer.concepts if node.name in _UNSCORED})
+    selection_fp = len(extra) + len(duplicates)
+    selection_fn = len(missing)
+    selection_precision = (
+        found / (found + selection_fp) if found + selection_fp else 0.0
     )
-    recall = matched / (matched + false_negatives) if matched + false_negatives else 0.0
-    f1 = (
-        2 * matched / (2 * matched + false_positives + false_negatives)
-        if matched + false_positives + false_negatives
-        else 0.0
+    selection_recall = found / len(_REQUIRED)
+    selection_f1 = _f1(found, selection_fp, selection_fn)
+    kind_accuracy = correctly_classified / found if found else 0.0
+    wrong_groups = found - correctly_classified
+    joint_f1 = _f1(
+        correctly_classified,
+        selection_fp + wrong_groups,
+        selection_fn + wrong_groups,
     )
-    kind_accuracy = sum(classified) / len(classified) if classified else 0.0
 
     return Grade(
-        selection_precision=round(precision, 4),
-        selection_recall=round(recall, 4),
-        selection_f1=round(f1, 4),
+        selection_precision=round(selection_precision, 4),
+        selection_recall=round(selection_recall, 4),
+        selection_f1=selection_f1,
         kind_accuracy=round(kind_accuracy, 4),
-        missing=tuple(missing),
+        joint_f1=joint_f1,
+        missing=tuple(sorted(missing)),
         extra=tuple(extra),
-        duplicate=tuple(duplicate),
-        wrong_kind=tuple(wrong_kind),
-        optional=tuple(optional),
-        exact=not (missing or extra or duplicate or wrong_kind),
+        duplicate=tuple(sorted(duplicates)),
+        wrong_kind=tuple(sorted(wrong_kinds)),
+        unscored=tuple(unscored),
+        exact=not (missing or extra or duplicates or wrong_kinds),
     )

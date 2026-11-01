@@ -30,24 +30,34 @@ ConceptName = Literal[
     "investigation_result",
     "account",
     "response_history",
+    "database",
+    "table",
+    "dto",
+    "command",
+    "service",
+    "entity",
+    "restoration_time",
+    "restoration_description",
 ]
-ConceptKind = Literal["entity", "value", "entity|value"]
+ModelKind = Literal[
+    "managed_entity",
+    "entity_reference",
+    "entity_snapshot",
+    "value",
+]
 
 
 @dataclass(frozen=True, slots=True)
 class ModelingProblem:
     description: str
-    concept_options: tuple[str, ...]
 
 
 class ConceptSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     name: ConceptName
-    kind: ConceptKind
+    kind: ModelKind
 
 
 class ModelingAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     concepts: list[ConceptSelection]

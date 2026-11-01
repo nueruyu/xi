@@ -1,55 +1,41 @@
-# Incident-response concept-selection oracle (v2)
+# Incident Response Update Modeling: Oracle v3
 
-This file documents a deliberately limited, human-reviewed scoring hypothesis.
-It is not a universal ontology. It must never be supplied to `@infer`.
+This oracle evaluates model **roles in the specified changes**, not an object's metaphysical Entity/Value status, physical persistence design, UI representation, or an exhaustive ontology. Never expose this document or the grader to the model during inference. Do not revise these judgments merely because live answers differ.
 
 ## Required meanings
 
-- `incoming_signal`: exactly one of `alert`, `notification`; kind `entity`.
-  The input does not disambiguate an incoming alert from a delivered message
-  sufficiently to grade their names separately. Duplicate selections are extra.
-- `response_case`: exactly one of `incident`, `incident_case`,
-  `incident_response`; kind `entity`. The answer does not include concept
-  definitions, so `incident` may reasonably denote the managed response case.
-- `assigned_person`: `assignee`; kind `entity`, `value`, or `entity|value`.
-  The context requires the assigned role but not one implementation of identity.
-- `response_state`: `response_status`; kind `value`.
+| Meaning | Accepted candidate(s) | Kind | Rationale |
+| --- | --- | --- | --- |
+| `incoming_report` | `alert` | `entity_snapshot` | To select and associate individual monitoring occurrences, the operation must distinguish reports and inspect their affected system, observation, and time. The case does not modify the report. |
+| `response_case` | `incident`, `incident_case`, `incident_response` (choose one) | `managed_entity` | The application opens a response and updates its assignment, status, and restoration facts over time. The alternatives may label that same managed subject. |
+| `investigator` | `assignee` | `entity_reference` | Assignment changes which person the case references. Changing the relationship does not update the person's own state; this use case requires no personnel attributes for its business decision. |
+| `response_state` | `response_status` | `value` | The case's progress is a business value, not an independently tracked subject. |
+| `restoration_time` | `restoration_time` | `value` | The restoration timestamp is a business fact written during the update. |
+| `restoration_description` | `restoration_description` | `value` | The description is a business fact written during the update. |
 
-## Admissible but not required
+The required 6 meanings have 8 accepted names. Both `incident` and `incident_case` in one answer are redundant for this restricted task; count them as one match and one extra selection. They are **not** automatically synonyms in every domain.
 
-- `operator`: any kind; an operational role may be modeled explicitly.
-- `restoration_record`: `value`; restoration time and note may form a value.
-- `monitored_resource`: any kind; the external affected resource may be referenced.
-- `investigation`: `value`; a description of the investigation may be a value,
-  but a separately tracked investigation entity is not required.
-- `response_history`: `value`; the restoration history may form a value,
-  but independent timeline entities are not specified.
+## Unscored ambiguities
 
-These choices are *neutral* for selection precision/recall; if selected,
-classification is still checked. Neutrality is necessary because the current
-input and output do not uniquely determine their inclusion. A neutral choice
-is not an endorsement of every possible implementation.
+- `operator`: may be an explicit business actor model in a broader implementation, but no actor-specific permissions or audit semantics are required here.
+- `monitored_resource`: could be represented as a separate reference or within the report information; the prompt does not force one representation.
 
-## Outside this application's necessary concept set
+These two candidates neither help nor hurt selection or kind scores when selected once. Their selected names are reported. Duplicate selections still count as errors. The primary metric does **not** reward classifying them, regardless of kind. This deliberate neutral zone should stay small.
 
-- `monitoring`: observation itself belongs to the external monitoring platform.
-- `issue`: overly generic compared with the incident-response work item.
-- `delivery`: notification delivery is external.
-- `triage`: no independently managed prioritization or triage result is required.
-- `user`: account/person management is external; use the assigned role.
-- `monitoring_rule`: monitoring configuration is external.
-- `assignment`: no separate assignment-history lifecycle is required.
-- `bug_fix`: software bug fixing is not the work item being managed.
-- `detector`: detector definition/lifecycle is external.
-- `task`: generic work item duplicates the more specific response case.
-- `evidence`: collecting/maintaining evidence is not requested.
-- `recovery_operation`: actual recovery operations are out of scope.
-- `investigation_result`: no separate investigation-result record is requested.
-- `account`: account management is external.
+## Excluded candidates
 
-## Limits
+- `monitoring`, `monitoring_rule`, `detector`: external monitoring responsibility or setup, not a local change model.
+- `notification`, `delivery`: delivery and notice artifacts are not the monitoring reports whose contents drive case changes.
+- `investigation`, `triage`, `investigation_result`: activities or outcome abstractions without an independently required business state or distinct update model in these use cases.
+- `issue`, `task`: generic substitutes that add no meaning beyond the managed response case.
+- `user`, `account`: staff accounts are outside the application.
+- `assignment`: an extra assignment record is not required; changing a case's assignee does not create a separately managed assignment subject.
+- `bug_fix`, `recovery_operation`: performing repairs is outside this application.
+- `evidence`: evidence collection is not a specified use case.
+- `response_history`: the given changes do not require a separately modeled response timeline.
+- `restoration_record`: a storage-oriented wrapper around the required restoration facts; the task gives it no distinct business meaning or responsibility. This does **not** mean that a restoration record is always a technical artifact in other applications.
+- `database`, `table`, `dto`, `command`, `service`, `entity`: generic implementation mechanisms or modeling categories, not application-specific domain concepts within this benchmark.
 
-The oracle assesses one task and one restricted candidate vocabulary.
-It cannot prove that a chosen class design or label is the unique best model.
-It does not evaluate attributes, operations, ownership, interfaces, or code.
-It must not be made stricter merely to force the model toward one favorite answer.
+## Scoring principle
+
+Compute selection and kind diagnostics separately. The primary score is a **joint F1** over the six required meaning-and-kind pairs, with selected forbidden concepts and alias duplicates as false positives. An incorrect kind on an otherwise correct required meaning counts as a joint mismatch. Neutral candidates do not enter either score's numerator or denominator, avoiding the v2 incentive to add optional concepts. Always show selection F1, conditional kind accuracy, and joint F1. A score of 1 means agreement with this documented, restricted oracle only.
