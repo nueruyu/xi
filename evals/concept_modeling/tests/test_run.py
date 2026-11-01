@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from hashlib import sha256
 from typing import Any, cast
@@ -40,7 +40,7 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
             assert max_steps == 6
 
         @asynccontextmanager
-        async def session(self, session_id: str) -> AsyncIterator[None]:
+        async def session(self, session_id: str) -> AsyncGenerator[None]:
             sessions.append(session_id)
             yield
 
