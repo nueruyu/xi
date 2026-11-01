@@ -120,12 +120,12 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
-## Update-oriented concept eval v3 (opt-in)
+## Update-oriented concept eval v4 (opt-in)
 
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
 `evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled from the 34 candidate literals. The reusable Skill v3 is the packaged
+filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v3 is the packaged
 `xi_core/skills/concept_selection.md` resource. Python loads these files without
 duplicating the business specification or judgment rules in prompt literals.
 The update-only evaluation task defines the four model roles; the reusable Skill
@@ -143,16 +143,17 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 
 The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
 settings compare baseline with Skill v3, with a fresh scope/session per run.
-The report records case `incident_response_update_v3`, Skill version `v3`, full
+The report records case `incident_response_update_v4`, Skill version `v3`, full
 answers, selection/kind/joint metrics and diagnostics, condition means,
 `delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
 credentials in this report. Low scores do not fail the experiment; missing
 credentials, provider errors, and invalid structured output do.
 
-The restricted oracle has six required meaning groups, eight accepted names,
-two unscored names, and 24 excluded names. `operator` and `monitored_resource`
-are neutral in both selection and classification regardless of kind; literal
-duplicates still incur penalties. Kind accuracy is conditional on selected
+The restricted oracle has six required meanings (one candidate per meaning)
+and 26 excluded candidates. There are no unscored candidates. The former
+`operator` and `monitored_resource` choices have been removed, and
+`incident` and `incident_response` are not aliases of `incident_case`.
+Repeated selections still incur penalties. Kind accuracy is conditional on selected
 required meanings. Joint F1 also accounts for omitted required meanings,
 unsupported concepts, duplicate aliases, and wrong required kinds. The
 `restoration_record` exclusion applies to this task only. See
@@ -163,8 +164,8 @@ The existing manual **LLM E2E** workflow runs the live comparison and uploads
 to the evaluation step, after dependency installation. The existing provider
 and coding/VM jobs remain independent. Inspect actual artifact values before
 claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
-or oracle after seeing results. V1/v2 and v3 have different questions, skills,
-and metrics; their scores are not comparable. One case and three repetitions
+or oracle after seeing results. The new v4 task and scoring are not directly
+comparable to previous evaluation results. One case and three repetitions
 per condition do not establish significance or skill generalization.
 
 ## Coding E2E (opt-in, real VM and LLM)

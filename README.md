@@ -98,7 +98,7 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Update-oriented concept modeling evaluation (v3)
+## Update-oriented concept modeling evaluation (v4)
 
 This opt-in evaluation asks a real model to select the necessary business
 concepts for six incident-response change use cases and classify their roles:
@@ -108,12 +108,12 @@ The same rendered problem, candidate order, output schema, model, and session
 settings are used with no skill and with Skill v3, three times per condition.
 The case is change-oriented; the Skill is not restricted to changes.
 
-There are 34 fixed candidates. The documented oracle has six required meanings
-(eight accepted labels), two unscored ambiguities, and 24 excluded candidates.
+There are 32 explicitly defined candidate meanings in
+`evals/concept_modeling/candidates.md`. The oracle has six required concepts
+and 26 excluded candidates, with no optional or unscored candidates.
 Selection F1 measures concept coverage and redundancy; conditional kind accuracy
 measures roles among selected required meanings. **Joint F1** is the primary
-score and includes both selection and classification errors. Neutral candidates
-cannot raise or lower scores when selected once. This oracle excludes
+score and includes both selection and classification errors. Every selected candidate counts toward scoring. This oracle excludes
 `restoration_record` as an unnecessary wrapper for this task, not as a general
 rule about record concepts.
 
@@ -126,10 +126,10 @@ The existing manual **LLM E2E** workflow runs the same experiment and uploads
 `concept-eval-report`. JSON includes all answers, diagnostics, condition means,
 and SHA-256 hashes of the rendered problem and Skill text. No tools, VM, code
 generator, or LLM judge are used by this evaluation. A single case and three
-repetitions do not establish generalizable improvement. V3 scores cannot be
-compared directly with the different v1/v2 problems and metrics.
+repetitions do not establish generalizable improvement. V4 scores cannot be
+compared directly with previous problems and metrics.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#update-oriented-concept-eval-v3-opt-in)
+See [CONTRIBUTING.md](CONTRIBUTING.md#update-oriented-concept-eval-v4-opt-in)
 and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
 
 ## Live LLM test
