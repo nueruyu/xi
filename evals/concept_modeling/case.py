@@ -1,9 +1,8 @@
 from pathlib import Path
-from typing import get_args
 
-from .contracts import ConceptName, ModelingProblem
+from .contracts import ModelingProblem
 
-CASE_ID = "incident_response_update_v3"
+CASE_ID = "incident_response_update_v4"
 
 
 def load_problem() -> ModelingProblem:
@@ -11,7 +10,7 @@ def load_problem() -> ModelingProblem:
     template = Path(__file__).with_name("problem.md").read_text(encoding="utf-8")
     if template.count("{candidates}") != 1:
         raise ValueError("Expected exactly one candidate placeholder")
-    candidates = "\n".join(f"- `{name}`" for name in get_args(ConceptName))
+    candidates = Path(__file__).with_name("candidates.md").read_text(encoding="utf-8")
     return ModelingProblem(description=template.replace("{candidates}", candidates))
 
 
