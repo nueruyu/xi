@@ -148,9 +148,10 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
     assert PROBLEM.description == original
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
     assert report["operation_skill_version"] == "v1"
-    assert report["operation_skill_sha256"] == sha256(
-        runner.read_operation_skill().guidance.encode("utf-8")
-    ).hexdigest()
+    assert (
+        report["operation_skill_sha256"]
+        == sha256(runner.read_operation_skill().guidance.encode("utf-8")).hexdigest()
+    )
     assert (
         report["operation_task_sha256"]
         == sha256(OPERATIONS_PROBLEM.description.encode("utf-8")).hexdigest()
@@ -170,9 +171,7 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
         len(run["operation_analysis"]["use_cases"]) == len(_CASE_NAMES)
         for run in runs[4:]
     )
-    assert runs[4]["operation_analysis"]["use_cases"][0]["operations"][0][
-        "reads"
-    ] == [
+    assert runs[4]["operation_analysis"]["use_cases"][0]["operations"][0]["reads"] == [
         "Affected system from the monitoring report",
         "Observed condition from the monitoring report",
     ]
