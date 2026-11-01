@@ -184,7 +184,7 @@ def test_problem_candidates_and_oracle_contract() -> None:
         flags=re.MULTILINE,
     )
     assert len(rows) == 32
-    names = [name for name, description in rows]
+    names = [name for name, _ in rows]
     assert names == list(options)
     assert all(description.strip().endswith(".") for _, description in rows)
     assert len(set(names)) == len(names)
