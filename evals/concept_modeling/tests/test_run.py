@@ -12,8 +12,8 @@ from evals.concept_modeling.case import OPERATIONS_PROBLEM, PROBLEM
 from evals.concept_modeling.contracts import (
     ConceptSelection,
     ModelingAnswer,
-    Operation,
     ModelingProblem,
+    Operation,
     OperationAnalysis,
     UseCaseOperations,
 )

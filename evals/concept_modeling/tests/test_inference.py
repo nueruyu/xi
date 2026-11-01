@@ -8,7 +8,11 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 from xi_core.skills.operation_elaboration import OperationElaborationSkill
 
 from evals.concept_modeling.case import OPERATIONS_PROBLEM, PROBLEM, with_operations
-from evals.concept_modeling.contracts import Operation, OperationAnalysis, UseCaseOperations
+from evals.concept_modeling.contracts import (
+    Operation,
+    OperationAnalysis,
+    UseCaseOperations,
+)
 from evals.concept_modeling.inference import ConceptModelingService
 from evals.concept_modeling.run import read_operation_skill, read_skill
 
