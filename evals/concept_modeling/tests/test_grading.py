@@ -269,7 +269,10 @@ def test_problem_explicitly_defines_processing_scope() -> None:
 
     assert "## Application scope" in scope
     assert "This application receives these reports and uses their contents" in scope
-    assert "Notification messages and their delivery information are not received, referenced, or managed by this application." in scope
+    assert (
+        "Notification messages and their delivery information are not received, referenced, or managed by this application."
+        in scope
+    )
     assert "This application handles the work of organizing responses" in scope
     assert "actual system repair, and staff account administration" in scope
     assert "within the responsibilities and boundaries defined above" in task
