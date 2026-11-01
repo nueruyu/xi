@@ -25,12 +25,12 @@ Select from the following candidates only. Omit candidates that are not necessar
 
 {candidates}
 
-Classify each selected model by its **role in these change use cases** (not by whether the real-world subject can ever change):
+Classify each selected concept by its **role in the described processing** (not by whether the real-world subject can ever change):
 
-- `managed_entity`: This application manages changes to this identified business subject's state.
-- `entity_reference`: The operation needs to identify a business subject managed elsewhere, but does not need its other attributes to make the change.
-- `entity_snapshot`: The operation needs to identify a business subject managed elsewhere **and** read its other attributes to decide or validate the change. The representation is not itself changed here.
-- `value`: A date, status, description, or other simple or composite business value whose meaning does not depend on independent identity.
+- `managed_entity`: This application manages changes to the identified subject's state.
+- `entity_reference`: The processing needs to identify a subject managed elsewhere, but does not need its other attributes.
+- `entity_snapshot`: The processing needs to identify a subject managed elsewhere **and** read its other attributes. The representation is not itself changed here.
+- `value`: A date, status, description, or other simple or composite value whose meaning does not depend on independent identity.
 
 For each selected concept, include a free-text reason explaining why it is necessary for the specified processing and why its chosen kind fits. The reason is collected for debugging and is not graded.
 
