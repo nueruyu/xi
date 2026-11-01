@@ -75,9 +75,7 @@ def test_selecting_related_meanings_is_extra_not_duplicate() -> None:
 
 def test_duplicate_candidate_reduces_precision_and_f1() -> None:
     answer = reference()
-    answer.concepts.append(
-        selected(name="incident_case", kind="managed_entity")
-    )
+    answer.concepts.append(selected(name="incident_case", kind="managed_entity"))
     result = grade(answer)
     assert result.duplicate == ("incident_case",)
     assert result.extra == ()
@@ -164,9 +162,13 @@ def test_empty_answer() -> None:
 def test_old_contract_is_rejected() -> None:
     for kind in ("entity", "value|entity", "entity|value", "external_record"):
         with pytest.raises(ValidationError):
-            ConceptSelection.model_validate({"name": "alert", "kind": kind, "reason": "Invalid kind."})
+            ConceptSelection.model_validate(
+                {"name": "alert", "kind": kind, "reason": "Invalid kind."}
+            )
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": "new_item", "kind": "value", "reason": "Unknown candidate."})
+        ConceptSelection.model_validate(
+            {"name": "new_item", "kind": "value", "reason": "Unknown candidate."}
+        )
     with pytest.raises(ValidationError):
         ModelingAnswer.model_validate({"concepts": [], "relations": []})
 
@@ -243,9 +245,7 @@ def test_inference_result_fields_have_schema_descriptions() -> None:
 
 def test_reason_is_required_and_nonempty() -> None:
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate(
-            {"name": "alert", "kind": "entity_snapshot"}
-        )
+        ConceptSelection.model_validate({"name": "alert", "kind": "entity_snapshot"})
     with pytest.raises(ValidationError):
         ConceptSelection.model_validate(
             {"name": "alert", "kind": "entity_snapshot", "reason": ""}
