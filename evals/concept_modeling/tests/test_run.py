@@ -76,9 +76,10 @@ async def test_single_stage_comparison_and_report(
     assert PROBLEM.description == original
     assert report["skill_version"] == "v4"
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
-    assert report["skill_sha256"] == sha256(
-        runner.read_skill().guidance.encode("utf-8")
-    ).hexdigest()
+    assert (
+        report["skill_sha256"]
+        == sha256(runner.read_skill().guidance.encode("utf-8")).hexdigest()
+    )
     assert "operation_task_sha256" not in report
     assert "operation_skill_sha256" not in report
 
