@@ -49,15 +49,21 @@ ModelKind = Literal[
 
 @dataclass(frozen=True, slots=True)
 class ModelingProblem:
+    """The business context and task presented to the inference."""
+
     description: str
 
 
 class ConceptSelection(BaseModel):
+    """A selected business concept and its task-defined modeling role."""
+
     model_config = ConfigDict(extra="forbid")
     name: ConceptName
     kind: ModelKind
 
 
 class ModelingAnswer(BaseModel):
+    """The structured concept selections returned by the model."""
+
     model_config = ConfigDict(extra="forbid")
     concepts: list[ConceptSelection]

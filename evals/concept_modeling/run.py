@@ -9,30 +9,33 @@ from pathlib import Path
 from uuid import uuid4
 
 from sefios import SessionScope
+from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from .case import CASE_ID, PROBLEM
 from .grading import Grade, grade
 from .inference import ConceptModelingService
 
-SKILL_VERSION = "v1"
+SKILL_VERSION = "v2"
 
 
-def read_skill() -> str:
-    return (
+def read_skill() -> ConceptSelectionSkill:
+    """Read the packaged, task-independent modeling guidance."""
+    guidance = (
         files("xi_core.skills")
         .joinpath("concept_selection.md")
         .read_text(encoding="utf-8")
     )
+    return ConceptSelectionSkill(guidance=guidance)
 
 
 async def evaluate(model: str, repeats: int) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
-    skill_text = read_skill()
+    skill = read_skill()
     runs: list[dict[str, object]] = []
     averages: dict[str, dict[str, float]] = {}
 
-    for condition, skill in (("baseline", None), ("skill_v1", skill_text)):
+    for condition, skill in (("baseline", None), ("skill_v2", skill)):
         grades: list[Grade] = []
         for iteration in range(1, repeats + 1):
             scope = SessionScope(model=model, max_steps=6)
@@ -59,13 +62,13 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
         "repeats_per_condition": repeats,
         "skill_version": SKILL_VERSION,
         "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
-        "skill_sha256": sha256(skill_text.encode("utf-8")).hexdigest(),
+        "skill_sha256": sha256(skill.guidance.encode("utf-8")).hexdigest(),
         "runs": runs,
         "summary": {
             "baseline": averages["baseline"],
-            "skill_v1": averages["skill_v1"],
+            "skill_v2": averages["skill_v2"],
             "delta_joint_f1": round(
-                averages["skill_v1"]["joint_f1"] - averages["baseline"]["joint_f1"],
+                averages["skill_v2"]["joint_f1"] - averages["baseline"]["joint_f1"],
                 4,
             ),
         },
