@@ -91,9 +91,7 @@ def test_wrong_kind_is_separate_from_selection() -> None:
 @pytest.mark.parametrize("candidate", ["operator", "monitored_resource"])
 def test_removed_neutral_candidates_are_invalid(candidate: str) -> None:
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate(
-            {"name": candidate, "kind": "entity_reference"}
-        )
+        ConceptSelection.model_validate({"name": candidate, "kind": "entity_reference"})
 
 
 def test_duplicate_kind_grading_is_order_independent() -> None:
