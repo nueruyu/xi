@@ -83,12 +83,16 @@ def test_operation_analysis_is_embedded_without_changing_original_task() -> None
         ]
     )
     expanded = with_operations(analysis)
-    assert PROBLEM.description not in (OPERATIONS_PROBLEM.description, expanded.description)
+    assert PROBLEM.description not in (
+        OPERATIONS_PROBLEM.description,
+        expanded.description,
+    )
     assert expanded.description.startswith(
         PROBLEM.description.split("## Modeling task", 1)[0]
     )
-    assert expanded.description.split("## Modeling task", 1)[1] == (
-        PROBLEM.description.split("## Modeling task", 1)[1]
+    assert (
+        expanded.description.split("## Modeling task", 1)[1]
+        == (PROBLEM.description.split("## Modeling task", 1)[1])
     )
     assert '"name": "Associate a later report"' in expanded.description
     assert "Read the incoming report." in expanded.description

@@ -126,9 +126,10 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
     assert len(sessions) == len(set(sessions)) == 8
     assert PROBLEM.description == original
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
-    assert report["operation_task_sha256"] == sha256(
-        OPERATIONS_PROBLEM.description.encode("utf-8")
-    ).hexdigest()
+    assert (
+        report["operation_task_sha256"]
+        == sha256(OPERATIONS_PROBLEM.description.encode("utf-8")).hexdigest()
+    )
 
     runs = cast(list[dict[str, Any]], report["runs"])
     assert [run["condition"] for run in runs] == (
@@ -144,9 +145,7 @@ async def test_three_conditions_use_independent_sessions_and_report_operations(
         len(run["operation_analysis"]["use_cases"]) == len(_CASE_NAMES)
         for run in runs[4:]
     )
-    assert all(
-        len(run["augmented_task_sha256"]) == 64 for run in runs[4:]
-    )
+    assert all(len(run["augmented_task_sha256"]) == 64 for run in runs[4:])
     assert runs[4]["answer"]["concepts"][0]["reason"] == (
         "Read the anomaly report's contents."
     )
