@@ -108,11 +108,12 @@ and the reusable Skill v3 are English Markdown resources, not Python prompts.
 The evaluation compares three conditions with three independent runs each:
 baseline (no Skill), Skill v3, and Skill v3 with a preceding operation-analysis
 step. The first two use exactly the same rendered problem, candidate order,
-output schema, model, and session settings. The third asks the same model to
-enumerate concrete operations for each use case from the application scope and
-use cases, without candidate definitions or the Skill. It then supplies that
-generated breakdown alongside the original problem and Skill v3 for concept
-selection in a fresh, separate session. The breakdown is not authoritative
+output schema, model, and session settings. The third asks the same model to elaborate the concrete operations for each
+use case, with the information each operation reads and changes. It uses the
+independent, packaged Operation Elaboration Skill and only the application scope
+and use cases, not candidate names or the Concept Selection Skill. It then
+supplies the generated breakdown alongside the original problem and Concept
+Selection Skill v3 in a fresh, separate session. The breakdown is not authoritative
 over the original requirements.
 The case is change-oriented; the Skill is not restricted to changes.
 The problem specifies which information this application uses from external
@@ -135,10 +136,11 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 
 The existing manual **LLM E2E** workflow runs all three conditions and uploads
 `concept-eval-report`. JSON includes every selection and its explanation,
-the model-generated use-case operations for the two-stage condition, diagnostics,
-per-condition averages, and comparisons of Joint F1. It also records SHA-256
-hashes of the original task, Skill, operation-analysis task, and each augmented
-task. The operation descriptions and explanations are not scored. There are
+the model-generated operations and their `reads` and `changes` for the
+two-stage condition, diagnostics, per-condition averages, and comparisons of
+Joint F1. It also records SHA-256 hashes of the original task, both Skills,
+operation-analysis task, and each augmented task. The operation breakdown and
+explanations are not scored. There are
 four provider inferences per repetition (one baseline, one Skill v3, and two
 two-stage), so the three-repetition run makes twelve inference calls. No tools,
 VM, code generator, or LLM judge are used. A single case and three repetitions

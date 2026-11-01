@@ -81,6 +81,22 @@ class ModelingAnswer(BaseModel):
     )
 
 
+class Operation(BaseModel):
+    """An operation and the information it requires."""
+
+    model_config = ConfigDict(extra="forbid")
+    description: str = Field(
+        min_length=1,
+        description="The concrete operation performed by the target process.",
+    )
+    reads: list[str] = Field(
+        description="Existing information read or compared to carry out the operation.",
+    )
+    changes: list[str] = Field(
+        description="Information or state created, changed, recorded, or associated.",
+    )
+
+
 class UseCaseOperations(BaseModel):
     """Concrete processing required by one specified use case."""
 
@@ -89,8 +105,8 @@ class UseCaseOperations(BaseModel):
         min_length=1,
         description="The use case name from the supplied specification.",
     )
-    operations: list[str] = Field(
-        description="Concrete application operations needed for this use case.",
+    operations: list[Operation] = Field(
+        description="Concrete application operations and their information needs.",
     )
 
 

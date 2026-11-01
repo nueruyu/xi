@@ -1,5 +1,6 @@
 from sefios import domain
 from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi_core.skills.operation_elaboration import OperationElaborationSkill
 
 from .contracts import ModelingAnswer, ModelingProblem, OperationAnalysis
 
@@ -10,10 +11,13 @@ class ConceptModelingService:
     """Select concepts needed by the processing described in a modeling problem."""
 
     @infer
-    async def elaborate(self, problem: ModelingProblem) -> OperationAnalysis:
-        """Describe the concrete application operations required by each use case.
+    async def elaborate(
+        self, problem: ModelingProblem, skill: OperationElaborationSkill
+    ) -> OperationAnalysis:
+        """Describe the concrete operations and information required by each use case.
 
-        Stay within the supplied requirements. Do not select or classify concepts.
+        Follow the supplied problem and the skill's extraction guidance.
+        Return structured operations, not concepts or implementation design.
         """
         ...
 

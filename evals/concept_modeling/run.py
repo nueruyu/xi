@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from sefios import SessionScope
 from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi_core.skills.operation_elaboration import OperationElaborationSkill
 
 from .case import CASE_ID, OPERATIONS_PROBLEM, PROBLEM, with_operations
 from .contracts import OperationAnalysis
@@ -17,6 +18,7 @@ from .grading import Grade, grade
 from .inference import ConceptModelingService
 
 SKILL_VERSION = "v3"
+OPERATION_SKILL_VERSION = "v1"
 
 
 def read_skill() -> ConceptSelectionSkill:
@@ -29,10 +31,21 @@ def read_skill() -> ConceptSelectionSkill:
     return ConceptSelectionSkill(guidance=guidance)
 
 
+def read_operation_skill() -> OperationElaborationSkill:
+    """Read the packaged guidance for elaborating use-case operations."""
+    guidance = (
+        files("xi_core.skills")
+        .joinpath("operation_elaboration.md")
+        .read_text(encoding="utf-8")
+    )
+    return OperationElaborationSkill(guidance=guidance)
+
+
 async def evaluate(model: str, repeats: int) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
     loaded_skill = read_skill()
+    operation_skill = read_operation_skill()
     runs: list[dict[str, object]] = []
     averages: dict[str, dict[str, float]] = {}
 
@@ -46,7 +59,7 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
                 scope = SessionScope(model=model, max_steps=6)
                 async with scope.session(session_id=f"xi-concept-eval-{uuid4().hex}"):
                     operation_analysis = await ConceptModelingService().elaborate(
-                        OPERATIONS_PROBLEM
+                        OPERATIONS_PROBLEM, operation_skill
                     )
                 modeling_problem = with_operations(operation_analysis)
 
@@ -80,8 +93,12 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
         "model": model,
         "repeats_per_condition": repeats,
         "skill_version": SKILL_VERSION,
+        "operation_skill_version": OPERATION_SKILL_VERSION,
         "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
         "skill_sha256": sha256(loaded_skill.guidance.encode("utf-8")).hexdigest(),
+        "operation_skill_sha256": sha256(
+            operation_skill.guidance.encode("utf-8")
+        ).hexdigest(),
         "operation_task_sha256": sha256(
             OPERATIONS_PROBLEM.description.encode("utf-8")
         ).hexdigest(),

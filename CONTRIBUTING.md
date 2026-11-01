@@ -150,16 +150,20 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 The runner compares three conditions: `baseline`, `skill_v3`, and
 `skill_v3_two_stage`. The first two still use the same `gpt-4o-mini` model,
 rendered task, schema, candidate order, and fresh session settings. The third
-uses the same model to describe the concrete operations of each use case from
-the application scope and six use cases only; it receives no candidate names
-or Skill. In a separate fresh session, the model receives the original task,
-the generated breakdown as non-authoritative context, and Skill v3. All
+uses the same model and the reusable Operation Elaboration Skill to describe
+each concrete operation and its required `reads` and `changes` from the
+application scope and six use cases. It receives no candidate names or Concept
+Selection Skill in this stage. In a separate fresh session, the model receives
+the original task, the generated breakdown as non-authoritative context, and
+Concept Selection Skill v3. All
 conditions use the same final response schema and deterministic grading.
 
 The report records case `incident_response_update_v6`, Skill version `v3`,
-complete answers and reasons, the intermediate `operation_analysis` on each
-two-stage run, grading diagnostics, three condition means, original and augmented
-prompt hashes, and Joint F1 differences from baseline and Skill v3. No
+complete answers and reasons, the intermediate `operation_analysis` (including
+each operation's description, reads, and changes) on each two-stage run, grading
+diagnostics, three condition means, original and augmented prompt hashes, both
+Skill hashes and the operation Skill version, and Joint F1 differences from
+baseline and Skill v3. No
 intermediate content is graded. Three repeats require twelve provider calls
 rather than six. Never put provider credentials in the report. Low scores do
 not fail the experiment; missing credentials, provider errors, and invalid
