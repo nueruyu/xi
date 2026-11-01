@@ -192,3 +192,12 @@ def test_problem_and_skill_markdown_are_external_and_generic() -> None:
         kind not in skill
         for kind in ("managed_entity", "entity_reference", "entity_snapshot")
     )
+
+
+def test_inference_result_fields_have_schema_descriptions() -> None:
+    """Expose field meanings to structured-output schema consumers."""
+    properties = ConceptSelection.model_json_schema()["properties"]
+    assert properties["name"]["description"]
+    assert properties["kind"]["description"]
+    answer_properties = ModelingAnswer.model_json_schema()["properties"]
+    assert answer_properties["concepts"]["description"]
