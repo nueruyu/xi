@@ -1,4 +1,4 @@
-# Incident Response Update Modeling: Oracle v4
+# Incident Response Update Modeling: Oracle v5
 
 This oracle evaluates the model roles needed by the stated change use cases, not the full identity or lifecycle of real-world subjects. It is an evaluation hypothesis, not a universal model. Never supply this document or grading code to the model during inference.
 
@@ -35,6 +35,8 @@ There are 26 excluded candidates. No candidate is optional or excluded from scor
 
 ## Scoring
 
+Each selected concept includes a free-text `reason` for debugging. It is saved in the evaluation report but does not affect the score or oracle judgments.
+
 Selection F1 measures coverage of the six required names and false positives from excluded names or repeated selections. Conditional kind accuracy measures correctly classified required candidates that were selected. Joint F1 is the primary score; a wrong kind counts as a mismatch as well as incorrect selection or redundancy.
 
-This is a new case and scoring contract, not directly comparable to v3's score. The Skill v3 text and task use cases remain unchanged. Do not revise the gold based on evaluation outputs.
+This is a new task wording and output contract, not directly comparable to prior evaluation scores. The Skill v3 text and task use cases remain unchanged. Do not revise the gold based on evaluation outputs.

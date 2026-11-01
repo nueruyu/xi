@@ -98,10 +98,11 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Update-oriented concept modeling evaluation (v4)
+## Concept modeling evaluation (v5)
 
-This opt-in evaluation asks a real model to select the necessary business
-concepts for six incident-response change use cases and classify their roles:
+This opt-in evaluation asks a real model to select the necessary concepts
+for six incident-response use cases, whether used for reading, decision-making,
+or updating information, and classify their roles:
 `managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
 and the reusable Skill v3 are English Markdown resources, not Python prompts.
 The same rendered problem, candidate order, output schema, model, and session
@@ -124,12 +125,13 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 
 The existing manual **LLM E2E** workflow runs the same experiment and uploads
 `concept-eval-report`. JSON includes all answers, diagnostics, condition means,
-and SHA-256 hashes of the rendered problem and Skill text. No tools, VM, code
+and SHA-256 hashes of the rendered problem and Skill text. Each selection
+includes an explanation retained in the report but excluded from scoring. No tools, VM, code
 generator, or LLM judge are used by this evaluation. A single case and three
-repetitions do not establish generalizable improvement. V4 scores cannot be
+repetitions do not establish generalizable improvement. V5 scores cannot be
 compared directly with previous problems and metrics.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#update-oriented-concept-eval-v4-opt-in)
+See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v5-opt-in)
 and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
 
 ## Live LLM test

@@ -47,14 +47,14 @@ ModelKind = Literal[
 
 @dataclass(frozen=True, slots=True)
 class ModelingProblem:
-    """The business context and task presented to the inference."""
+    """The processing context and task presented to the inference."""
 
-    # Rendered business specification, modeling task, and candidate choices.
+    # Rendered specification, modeling task, and candidate choices.
     description: str
 
 
 class ConceptSelection(BaseModel):
-    """A selected business concept and its task-defined modeling role."""
+    """A selected concept and its task-defined modeling role."""
 
     model_config = ConfigDict(extra="forbid")
     name: ConceptName = Field(
@@ -62,6 +62,13 @@ class ConceptSelection(BaseModel):
     )
     kind: ModelKind = Field(
         description="The selected concept's role, using the problem's classification."
+    )
+    reason: str = Field(
+        min_length=1,
+        description=(
+            "Free-text reason for selecting this concept and assigning this role "
+            "in the specified processing."
+        ),
     )
 
 

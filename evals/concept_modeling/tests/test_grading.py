@@ -16,15 +16,26 @@ from evals.concept_modeling.contracts import (
 from evals.concept_modeling.grading import grade
 
 
+def selected(name: str, kind: str) -> ConceptSelection:
+    """Build a selection with a free-text reason for grading tests."""
+    return ConceptSelection.model_validate(
+        {
+            "name": name,
+            "kind": kind,
+            "reason": "Needed for the processing described in the task.",
+        }
+    )
+
+
 def reference() -> ModelingAnswer:
     return ModelingAnswer(
         concepts=[
-            ConceptSelection(name="alert", kind="entity_snapshot"),
-            ConceptSelection(name="incident_case", kind="managed_entity"),
-            ConceptSelection(name="assignee", kind="entity_reference"),
-            ConceptSelection(name="response_status", kind="value"),
-            ConceptSelection(name="restoration_time", kind="value"),
-            ConceptSelection(name="restoration_description", kind="value"),
+            selected(name="alert", kind="entity_snapshot"),
+            selected(name="incident_case", kind="managed_entity"),
+            selected(name="assignee", kind="entity_reference"),
+            selected(name="response_status", kind="value"),
+            selected(name="restoration_time", kind="value"),
+            selected(name="restoration_description", kind="value"),
         ]
     )
 
@@ -39,9 +50,7 @@ def test_reference_exact() -> None:
 @pytest.mark.parametrize("candidate", ["incident", "incident_response"])
 def test_related_concepts_are_not_aliases(candidate: str) -> None:
     answer = reference()
-    answer.concepts[1] = ConceptSelection.model_validate(
-        {"name": candidate, "kind": "managed_entity"}
-    )
+    answer.concepts[1] = selected(name=candidate, kind="managed_entity")
     result = grade(answer)
     assert result.missing == ("response_case",)
     assert result.extra == (candidate,)
@@ -53,8 +62,8 @@ def test_selecting_related_meanings_is_extra_not_duplicate() -> None:
     answer = reference()
     answer.concepts.extend(
         [
-            ConceptSelection(name="incident", kind="managed_entity"),
-            ConceptSelection(name="incident_response", kind="managed_entity"),
+            selected(name="incident", kind="managed_entity"),
+            selected(name="incident_response", kind="managed_entity"),
         ]
     )
     result = grade(answer)
@@ -67,7 +76,7 @@ def test_selecting_related_meanings_is_extra_not_duplicate() -> None:
 def test_duplicate_candidate_reduces_precision_and_f1() -> None:
     answer = reference()
     answer.concepts.append(
-        ConceptSelection(name="incident_case", kind="managed_entity")
+        selected(name="incident_case", kind="managed_entity")
     )
     result = grade(answer)
     assert result.duplicate == ("incident_case",)
@@ -79,7 +88,7 @@ def test_duplicate_candidate_reduces_precision_and_f1() -> None:
 
 def test_wrong_kind_is_separate_from_selection() -> None:
     answer = reference()
-    answer.concepts[0] = ConceptSelection(name="alert", kind="entity_reference")
+    answer.concepts[0] = selected(name="alert", kind="entity_reference")
     result = grade(answer)
     assert result.selection_f1 == 1.0
     assert result.kind_accuracy == 0.8333
@@ -91,12 +100,18 @@ def test_wrong_kind_is_separate_from_selection() -> None:
 @pytest.mark.parametrize("candidate", ["operator", "monitored_resource"])
 def test_removed_neutral_candidates_are_invalid(candidate: str) -> None:
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": candidate, "kind": "entity_reference"})
+        ConceptSelection.model_validate(
+            {
+                "name": candidate,
+                "kind": "entity_reference",
+                "reason": "Invalid candidate.",
+            }
+        )
 
 
 def test_duplicate_kind_grading_is_order_independent() -> None:
     answer = reference()
-    answer.concepts.append(ConceptSelection(name="alert", kind="entity_reference"))
+    answer.concepts.append(selected(name="alert", kind="entity_reference"))
     reversed_answer = ModelingAnswer(concepts=list(reversed(answer.concepts)))
     assert grade(answer) == grade(reversed_answer)
     assert grade(answer).wrong_kind == ("alert",)
@@ -123,9 +138,7 @@ def test_duplicate_kind_grading_is_order_independent() -> None:
 )
 def test_excluded_concept_penalty(candidate: str) -> None:
     answer = reference()
-    answer.concepts.append(
-        ConceptSelection.model_validate({"name": candidate, "kind": "value"})
-    )
+    answer.concepts.append(selected(name=candidate, kind="value"))
     result = grade(answer)
     assert result.extra == (candidate,)
     assert result.score < 1.0
@@ -151,15 +164,15 @@ def test_empty_answer() -> None:
 def test_old_contract_is_rejected() -> None:
     for kind in ("entity", "value|entity", "entity|value", "external_record"):
         with pytest.raises(ValidationError):
-            ConceptSelection.model_validate({"name": "alert", "kind": kind})
+            ConceptSelection.model_validate({"name": "alert", "kind": kind, "reason": "Invalid kind."})
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": "new_item", "kind": "value"})
+        ConceptSelection.model_validate({"name": "new_item", "kind": "value", "reason": "Unknown candidate."})
     with pytest.raises(ValidationError):
         ModelingAnswer.model_validate({"concepts": [], "relations": []})
 
 
 def test_problem_candidates_and_oracle_contract() -> None:
-    assert CASE_ID == "incident_response_update_v4"
+    assert CASE_ID == "incident_response_update_v5"
     options = get_args(ConceptName)
     assert len(options) == len(set(options)) == 32
     assert "operator" not in options
@@ -224,3 +237,35 @@ def test_inference_result_fields_have_schema_descriptions() -> None:
     assert properties["kind"]["description"]
     answer_properties = ModelingAnswer.model_json_schema()["properties"]
     assert answer_properties["concepts"]["description"]
+    assert properties["reason"]["description"]
+    assert "reason" in ConceptSelection.model_json_schema()["required"]
+
+
+def test_reason_is_required_and_nonempty() -> None:
+    with pytest.raises(ValidationError):
+        ConceptSelection.model_validate(
+            {"name": "alert", "kind": "entity_snapshot"}
+        )
+    with pytest.raises(ValidationError):
+        ConceptSelection.model_validate(
+            {"name": "alert", "kind": "entity_snapshot", "reason": ""}
+        )
+
+
+def test_reason_is_saved_with_answer_but_does_not_affect_grading() -> None:
+    answer = reference()
+    original_grade = grade(answer)
+    answer.concepts[0].reason = "A different explanation of the same choice."
+    assert grade(answer) == original_grade
+    report_answer = answer.model_dump(mode="json")
+    assert report_answer["concepts"][0]["reason"] == answer.concepts[0].reason
+    assert all(item["reason"] for item in report_answer["concepts"])
+
+
+def test_problem_explicitly_covers_reads_changes_and_attribute_concepts() -> None:
+    description = PROBLEM.description
+    assert "whether the processing reads information" in description
+    assert "or changes state" in description
+    assert "even if it could be represented as an attribute" in description
+    assert "Do not automatically list every attribute" in description
+    assert "free-text reason" in description

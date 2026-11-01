@@ -120,7 +120,7 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
-## Update-oriented concept eval v4 (opt-in)
+## Concept eval v5 (opt-in)
 
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
@@ -131,7 +131,11 @@ duplicating the business specification or judgment rules in prompt literals.
 The update-only evaluation task defines the four model roles; the reusable Skill
 has no task-specific role labels and is carried in a typed dataclass.
 The oracle and its rationale stay in eval-only code and are never inference
-inputs. Run ordinary grading/loading tests without credentials using pytest.
+inputs. The problem covers concepts needed for reading, decisions, and updates,
+including distinct concepts that could be attributes of another model.
+Each selected concept carries a free-text explanation, preserved in the JSON
+report but not used in scoring. Run ordinary grading/loading tests without
+credentials using pytest.
 
 After locked workspace sync, use a dedicated, revocable, low-budget provider
 key to opt into the live comparison:
@@ -143,7 +147,7 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 
 The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
 settings compare baseline with Skill v3, with a fresh scope/session per run.
-The report records case `incident_response_update_v4`, Skill version `v3`, full
+The report records case `incident_response_update_v5`, Skill version `v3`, full
 answers, selection/kind/joint metrics and diagnostics, condition means,
 `delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
 credentials in this report. Low scores do not fail the experiment; missing
@@ -164,8 +168,8 @@ The existing manual **LLM E2E** workflow runs the live comparison and uploads
 to the evaluation step, after dependency installation. The existing provider
 and coding/VM jobs remain independent. Inspect actual artifact values before
 claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
-or oracle after seeing results. The new v4 task and scoring are not directly
-comparable to previous evaluation results. One case and three repetitions
+or oracle after seeing results. The v5 wording and output contract are not
+directly comparable to previous evaluation results. One case and three repetitions
 per condition do not establish significance or skill generalization.
 
 ## Coding E2E (opt-in, real VM and LLM)

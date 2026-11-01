@@ -1,4 +1,4 @@
-# Update-Oriented Concept Modeling: Incident Response
+# Concept Modeling: Incident Response
 
 ## Application context
 
@@ -17,7 +17,9 @@ Monitoring, notification delivery, repair of the affected systems, and staff acc
 
 ## Modeling task
 
-Choose the **necessary and sufficient application-specific business concepts** for executing these change use cases. Consider which business information each operation must read, which business state it must change, and which referenced subjects it must distinguish. Do not add concepts solely because they occur in the surrounding workflow. Model domain meanings required by these changes rather than their technical implementation or presentation.
+Identify the **necessary and sufficient concepts this application must handle** across the described use cases, whether the processing reads information, uses information to make decisions, or changes state. Include only concepts needed to express the processing, not implementation or presentation mechanisms.
+
+Include a concept when it has its own distinct meaning in the specified processing, even if it could be represented as an attribute of another concept. Do not automatically list every attribute: select only candidates that represent distinct required concepts.
 
 Select from the following candidates only. Omit candidates that are not necessary, and do not select multiple names for the same meaning.
 
@@ -30,4 +32,6 @@ Classify each selected model by its **role in these change use cases** (not by w
 - `entity_snapshot`: The operation needs to identify a business subject managed elsewhere **and** read its other attributes to decide or validate the change. The representation is not itself changed here.
 - `value`: A date, status, description, or other simple or composite business value whose meaning does not depend on independent identity.
 
-Return only the selected candidate names with one of these four kinds. Do not propose implementation design.
+For each selected concept, include a free-text reason explaining why it is necessary for the specified processing and why its chosen kind fits. The reason is collected for debugging and is not graded.
+
+Return only the selected candidate names, kinds, and reasons. Do not propose implementation design.
