@@ -147,8 +147,10 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 3 --output artifacts/concept-eval.json
 ```
 
-The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
+The same `gpt-6-luna` model, rendered task, schema, candidate order, and session
 settings compare baseline with Skill v5, with a fresh scope/session per run.
+The concept evaluation runner and workflow default to Luna. The unrelated live
+provider smoke and coding E2E workflow jobs continue using `gpt-4o-mini`.
 Skill v5 follows three stages: extract concepts, classify concept roles,
 and verify necessity and sufficiency. Extraction derives implicit prerequisites
 and considers meaning, distinctness, abstraction level, conceptual layer,

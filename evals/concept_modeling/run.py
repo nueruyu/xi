@@ -84,7 +84,7 @@ def main() -> None:
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("OPENAI_API_KEY is required")
-    model = os.environ.get("XI_E2E_MODEL", "gpt-4o-mini")
+    model = os.environ.get("XI_E2E_MODEL", "gpt-6-luna")
     report = asyncio.run(evaluate(model, args.repeats))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
