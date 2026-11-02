@@ -104,28 +104,42 @@ async def test_single_stage_comparison_and_report(
     assert summary["delta_joint_f1"] == 1.0
 
 
-def test_luna_scope_disables_reasoning(monkeypatch: pytest.MonkeyPatch) -> None:
-    recorded: dict[str, object] = {}
+@pytest.mark.asyncio
+async def test_luna_evaluation_disables_reasoning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured: list[tuple[str, str, int]] = []
 
     class FakeClient:
         def __init__(self, model: str, reasoning_effort: str) -> None:
-            recorded["client_model"] = model
-            recorded["reasoning_effort"] = reasoning_effort
+            self.model = model
+            self.reasoning_effort = reasoning_effort
 
     class FakeScope:
         def __init__(self, llm_client: FakeClient, max_steps: int) -> None:
-            recorded["client"] = llm_client
-            recorded["max_steps"] = max_steps
+            configured.append(
+                (llm_client.model, llm_client.reasoning_effort, max_steps)
+            )
+
+        @asynccontextmanager
+        async def session(self, session_id: str) -> AsyncGenerator[None]:
+            yield
+
+    class FakeService:
+        async def model(
+            self, problem: ModelingProblem, skill: ConceptSelectionSkill | None
+        ) -> ModelingAnswer:
+            return ModelingAnswer(concepts=[])
 
     monkeypatch.setattr(runner, "LiteLLMClient", FakeClient)
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
+    monkeypatch.setattr(runner, "ConceptModelingService", FakeService)
 
-    runner._session_scope("gpt-6-luna")
+    report = await runner.evaluate(model="gpt-6-luna", repeats=1)
 
-    assert recorded["client_model"] == "gpt-6-luna"
-    assert recorded["reasoning_effort"] == "none"
-    assert isinstance(recorded["client"], FakeClient)
-    assert recorded["max_steps"] == 6
+    assert configured == [("gpt-6-luna", "none", 6)] * 2
+    assert report["reasoning_effort"] == "none"
+    assert report["repeats_per_condition"] == 1
 
 
 @pytest.mark.asyncio
