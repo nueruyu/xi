@@ -15,7 +15,7 @@ from .case import CASE_ID, PROBLEM
 from .grading import Grade, grade
 from .inference import ConceptModelingService
 
-SKILL_VERSION = "v4"
+SKILL_VERSION = "v5"
 
 
 def read_skill() -> ConceptSelectionSkill:
@@ -35,7 +35,7 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
     runs: list[dict[str, object]] = []
     averages: dict[str, dict[str, float]] = {}
 
-    for condition, active_skill in (("baseline", None), ("skill_v4", loaded_skill)):
+    for condition, active_skill in (("baseline", None), ("skill_v5", loaded_skill)):
         grades: list[Grade] = []
         for iteration in range(1, repeats + 1):
             scope = SessionScope(model=model, max_steps=6)
@@ -66,9 +66,9 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
         "runs": runs,
         "summary": {
             "baseline": averages["baseline"],
-            "skill_v4": averages["skill_v4"],
+            "skill_v5": averages["skill_v5"],
             "delta_joint_f1": round(
-                averages["skill_v4"]["joint_f1"] - averages["baseline"]["joint_f1"],
+                averages["skill_v5"]["joint_f1"] - averages["baseline"]["joint_f1"],
                 4,
             ),
         },

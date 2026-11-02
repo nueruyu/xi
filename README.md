@@ -104,12 +104,13 @@ This opt-in evaluation asks a real model to select the necessary concepts
 for six incident-response use cases, whether used for reading, decision-making,
 or updating information, and classify their roles:
 `managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
-and the reusable Skill v4 are English Markdown resources, not Python prompts.
+and the reusable Skill v5 are English Markdown resources, not Python prompts.
 The same rendered problem, candidate order, output schema, model, and session
-settings compare no Skill with Skill v4, three independent runs per condition.
-Skill v4 explicitly maps required information to its subject before selection
-and checks that every required read, comparison, decision, association, and
-state change is supported without adding redundant concepts.
+settings compare no Skill with Skill v5, three independent runs per condition.
+Skill v5 derives necessary concepts from both explicit requirements and
+implicit prerequisites, using meaning, distinctness, abstraction level, and
+the distinction between domain concepts and implementation mechanisms.
+It then classifies each concept's role and checks for omissions and excess.
 The case is change-oriented; the Skill is not restricted to changes.
 The problem specifies which information this application uses from external
 systems and which external responsibilities are outside its scope. In particular,

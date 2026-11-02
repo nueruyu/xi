@@ -125,7 +125,7 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
 `evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v4 is the packaged
+filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v5 is the packaged
 `xi_core/skills/concept_selection.md` resource. Python loads these files without
 duplicating the business specification or judgment rules in prompt literals.
 The update-only evaluation task defines the four model roles; the reusable Skill
@@ -148,11 +148,12 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 ```
 
 The same `gpt-4o-mini` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v4, with a fresh scope/session per run.
-Skill v4 strengthens the mapping from required information and subjects to
-concepts and verifies that all required operations are represented without
-adding unnecessary concepts.
-The report records case `incident_response_update_v6`, Skill version `v4`, full
+settings compare baseline with Skill v5, with a fresh scope/session per run.
+Skill v5 follows three stages: extract concepts, classify concept roles,
+and verify necessity and sufficiency. Extraction derives implicit prerequisites
+and considers meaning, distinctness, abstraction level, conceptual layer,
+and independence from names and representations.
+The report records case `incident_response_update_v6`, Skill version `v5`, full
 answers, selection/kind/joint metrics and diagnostics, condition means,
 `delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
 credentials in this report. Low scores do not fail the experiment; missing

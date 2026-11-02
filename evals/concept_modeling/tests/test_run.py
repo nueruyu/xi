@@ -52,7 +52,7 @@ async def test_single_stage_comparison_and_report(
                 return ModelingAnswer(concepts=[])
             assert isinstance(skill, ConceptSelectionSkill)
             assert skill.guidance == runner.read_skill().guidance
-            calls.append("skill_v4")
+            calls.append("skill_v5")
             return ModelingAnswer(
                 concepts=[
                     ConceptSelection.model_validate(
@@ -71,10 +71,10 @@ async def test_single_stage_comparison_and_report(
 
     report = await runner.evaluate(model="test-model", repeats=2)
 
-    assert calls == ["baseline", "baseline", "skill_v4", "skill_v4"]
+    assert calls == ["baseline", "baseline", "skill_v5", "skill_v5"]
     assert len(sessions) == len(set(sessions)) == 4
     assert PROBLEM.description == original
-    assert report["skill_version"] == "v4"
+    assert report["skill_version"] == "v5"
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
     assert (
         report["skill_sha256"]
@@ -87,8 +87,8 @@ async def test_single_stage_comparison_and_report(
     assert [run["condition"] for run in runs] == [
         "baseline",
         "baseline",
-        "skill_v4",
-        "skill_v4",
+        "skill_v5",
+        "skill_v5",
     ]
     assert all(
         "operation_analysis" not in run and "augmented_task_sha256" not in run
@@ -100,9 +100,9 @@ async def test_single_stage_comparison_and_report(
     assert runs[2]["grade"]["exact"]
 
     summary = cast(dict[str, Any], report["summary"])
-    assert set(summary) == {"baseline", "skill_v4", "delta_joint_f1"}
+    assert set(summary) == {"baseline", "skill_v5", "delta_joint_f1"}
     assert summary["baseline"]["joint_f1"] == 0.0
-    assert summary["skill_v4"]["joint_f1"] == 1.0
+    assert summary["skill_v5"]["joint_f1"] == 1.0
     assert summary["delta_joint_f1"] == 1.0
 
 
