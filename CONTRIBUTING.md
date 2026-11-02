@@ -125,7 +125,7 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 This paid, tool-free Sefia experiment measures concept selection and model roles
 for six change use cases. The English problem is
 `evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v5 is the packaged
+filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v6 is the packaged
 `xi_core/skills/concept_selection.md` resource. Python loads these files without
 duplicating the business specification or judgment rules in prompt literals.
 The update-only evaluation task defines the four model roles; the reusable Skill
@@ -148,17 +148,20 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
 ```
 
 The same `gpt-6-luna` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v5, with five fresh scope/session runs per
+settings compare baseline with Skill v6, with five fresh scope/session runs per
 condition. Luna's `reasoning_effort` is explicitly set to `none` through the
 LiteLLM client; the report includes this setting. Other models use their
 provider defaults.
 The concept evaluation runner and workflow default to Luna. The unrelated live
 provider smoke and coding E2E workflow jobs continue using `gpt-4o-mini`.
-Skill v5 follows three stages: extract concepts, classify concept roles,
-and verify necessity and sufficiency. Extraction derives implicit prerequisites
-and considers meaning, distinctness, abstraction level, conceptual layer,
-and independence from names and representations.
-The report records case `incident_response_update_v6`, Skill version `v5`, full
+Skill v6 identifies concepts and their required aspects separately for
+each process, then integrates or separates them across processes based on
+meaning, identity and responsibility. It verifies completeness, necessity,
+conceptual boundaries, roles and excess, and includes criteria for evaluating
+intermediate judgments. The Skill applies to a target domain and its analysis
+purpose, not solely to applications; this evaluation case remains application
+specific.
+The report records case `incident_response_update_v6`, Skill version `v6`, full
 answers, selection/kind/joint metrics and diagnostics, condition means,
 `delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
 credentials in this report. Low scores do not fail the experiment; missing

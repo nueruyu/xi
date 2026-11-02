@@ -26,11 +26,13 @@ def test_skill_is_typed_and_independent_of_the_problem_vocabulary() -> None:
         .joinpath("concept_selection.md")
         .read_text(encoding="utf-8")
     )
-    assert skill.guidance.startswith("# Concept Selection")
+    assert skill.guidance.startswith("# Concept Extraction and Integration")
     assert [line for line in skill.guidance.splitlines() if line.startswith("## ")] == [
-        "## 1. Extract concepts",
-        "## 2. Classify concept roles",
-        "## 3. Verify necessity and sufficiency",
+        "## 1. Extract concepts from each process",
+        "## 2. Integrate concepts across processes",
+        "## 3. Verify necessity, sufficiency, and boundaries",
+        "## 4. Evaluation criteria",
+        "## Core principles",
     ]
     assert all(
         term not in skill.guidance
@@ -48,42 +50,63 @@ def test_skill_is_typed_and_independent_of_the_problem_vocabulary() -> None:
     )
 
 
-def test_skill_v5_extracts_implicit_concepts_and_classifies_roles() -> None:
+def test_skill_v6_reconstructs_concepts_across_processes() -> None:
     guidance = read_skill().guidance
-    extraction = guidance.split("## 1. Extract concepts", 1)[1].split(
-        "## 2. Classify concept roles", 1
-    )[0]
-    roles = guidance.split("## 2. Classify concept roles", 1)[1].split(
-        "## 3. Verify necessity and sufficiency", 1
-    )[0]
-    verification = guidance.split("## 3. Verify necessity and sufficiency", 1)[1]
+    extraction, _, later = guidance.partition(
+        "## 2. Integrate concepts across processes"
+    )
+    integration, _, later = later.partition(
+        "## 3. Verify necessity, sufficiency, and boundaries"
+    )
+    validation, _, evaluation = later.partition("## 4. Evaluation criteria")
 
     assert [line for line in extraction.splitlines() if line.startswith("### ")] == [
-        "### 1. Understand the process",
-        "### 2. Identify required information and subjects",
-        "### 3. Derive implicit prerequisites",
-        "### 4. Extract concepts from meaning",
+        "### 1.1. Determine the meaning of the process",
+        "### 1.2. Identify the concepts that compose the process",
+        "### 1.3. Identify each concept's role and required aspects",
+        "### 1.4. Clarify each concept's meaning and boundaries",
     ]
-    assert "what information must be read or compared" in extraction
-    assert "even when they are not explicitly mentioned" in extraction
-    assert "Check whether the operation could be performed without them" in extraction
+    assert "Treat the process itself as a concept" in extraction
+    assert "implicitly necessary" in extraction
+    assert "what part of the required process could not take place" in extraction
     assert all(
-        perspective in extraction
-        for perspective in (
-            "**Meaning:**",
-            "**Distinctness:**",
-            "**Level of abstraction:**",
+        heading in extraction
+        for heading in (
+            "**Identity**",
+            "**Information access**",
+            "**State and change**",
+            "**Relationships**",
+            "**Necessity**",
             "**Conceptual layer:**",
-            "**Independence from names and representations:**",
         )
     )
-    assert "could be represented as an attribute of another concept" in extraction
-    assert "Exclude mere implementation mechanisms" in extraction
-    assert "Do not add speculative concepts" in extraction
-    assert "Does the process need to change the subject's state?" in roles
-    assert "Are attributes other than the subject's identity also needed?" in roles
-    assert "the nature of the subject itself" in roles
-    assert "missing necessary concepts, overlapping meanings" in verification
+
+    assert "### 2.1. Determine correspondences between concepts" in integration
+    assert "### 2.2. Integrate the aspects of corresponding concepts" in integration
+    assert "### 2.3. Decide when to integrate or separate concepts" in integration
+    assert "### 2.4. Determine the integrated conceptual structure" in integration
+    assert "Do not merge concepts solely because they share a name" in integration
+    assert "Do not simply add up role classifications" in integration
+    assert "do not separate concepts based on differences in information alone" in (
+        integration
+    )
+    assert "a particular class design or implementation method" in integration
+
+    assert all(
+        heading in validation
+        for heading in (
+            "### 3.1. Completeness",
+            "### 3.2. Necessity",
+            "### 3.3. Consistency of identity and boundaries",
+            "### 3.4. Accuracy of roles",
+            "### 3.5. Elimination of unnecessary concepts",
+        )
+    )
+    assert "changing a relationship to that subject" in validation
+    assert "not only from the final list of concepts" in evaluation
+    assert "If this concept were merged, separated, or removed" in evaluation
+    assert "the purpose of the analysis" in guidance
+    assert "application" not in guidance.lower()
 
 
 def test_inference_method_has_task_and_skill_docstring() -> None:

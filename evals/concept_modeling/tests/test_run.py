@@ -52,7 +52,7 @@ async def test_single_stage_comparison_and_report(
                 return ModelingAnswer(concepts=[])
             assert isinstance(skill, ConceptSelectionSkill)
             assert skill.guidance == runner.read_skill().guidance
-            calls.append("skill_v5")
+            calls.append("skill_v6")
             return ModelingAnswer(
                 concepts=[
                     ConceptSelection.model_validate(
@@ -71,10 +71,10 @@ async def test_single_stage_comparison_and_report(
 
     report = await runner.evaluate(model="test-model", repeats=5)
 
-    assert calls == ["baseline"] * 5 + ["skill_v5"] * 5
+    assert calls == ["baseline"] * 5 + ["skill_v6"] * 5
     assert len(sessions) == len(set(sessions)) == 10
     assert PROBLEM.description == original
-    assert report["skill_version"] == "v5"
+    assert report["skill_version"] == "v6"
     assert report["repeats_per_condition"] == 5
     assert report["reasoning_effort"] is None
     assert report["task_sha256"] == sha256(original.encode("utf-8")).hexdigest()
@@ -86,7 +86,7 @@ async def test_single_stage_comparison_and_report(
     assert "operation_skill_sha256" not in report
 
     runs = cast(list[dict[str, Any]], report["runs"])
-    assert [run["condition"] for run in runs] == ["baseline"] * 5 + ["skill_v5"] * 5
+    assert [run["condition"] for run in runs] == ["baseline"] * 5 + ["skill_v6"] * 5
     assert [run["iteration"] for run in runs] == list(range(1, 6)) * 2
     assert all(
         "operation_analysis" not in run and "augmented_task_sha256" not in run
@@ -98,9 +98,9 @@ async def test_single_stage_comparison_and_report(
     assert runs[5]["grade"]["exact"]
 
     summary = cast(dict[str, Any], report["summary"])
-    assert set(summary) == {"baseline", "skill_v5", "delta_joint_f1"}
+    assert set(summary) == {"baseline", "skill_v6", "delta_joint_f1"}
     assert summary["baseline"]["joint_f1"] == 0.0
-    assert summary["skill_v5"]["joint_f1"] == 1.0
+    assert summary["skill_v6"]["joint_f1"] == 1.0
     assert summary["delta_joint_f1"] == 1.0
 
 
