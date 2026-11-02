@@ -115,7 +115,7 @@ jobs:
             exit 1
           fi
           uv run --locked --no-sync python -m evals.concept_modeling.run \
-            --repeats 3 --output artifacts/concept-eval.json
+            --repeats 5 --output artifacts/concept-eval.json
 
       - name: Upload concept eval report
         if: always()

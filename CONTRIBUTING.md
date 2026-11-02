@@ -144,11 +144,14 @@ key to opt into the live comparison:
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 3 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ```
 
 The same `gpt-6-luna` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v5, with a fresh scope/session per run.
+settings compare baseline with Skill v5, with five fresh scope/session runs per
+condition. Luna's `reasoning_effort` is explicitly set to `none` through the
+LiteLLM client; the report includes this setting. Other models use their
+provider defaults.
 The concept evaluation runner and workflow default to Luna. The unrelated live
 provider smoke and coding E2E workflow jobs continue using `gpt-4o-mini`.
 Skill v5 follows three stages: extract concepts, classify concept roles,
@@ -177,7 +180,7 @@ to the evaluation step, after dependency installation. The existing provider
 and coding/VM jobs remain independent. Inspect actual artifact values before
 claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
 or oracle after seeing results. The v6 scope definition differs from
-previous evaluation tasks; scores are not directly comparable. One case and three repetitions
+previous evaluation tasks; scores are not directly comparable. One case and five repetitions
 per condition do not establish significance or skill generalization.
 
 ## Coding E2E (opt-in, real VM and LLM)

@@ -106,7 +106,7 @@ or updating information, and classify their roles:
 `managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
 and the reusable Skill v5 are English Markdown resources, not Python prompts.
 The same rendered problem, candidate order, output schema, model, and session
-settings compare no Skill with Skill v5, three independent runs per condition.
+settings compare no Skill with Skill v5, five independent runs per condition.
 Skill v5 derives necessary concepts from both explicit requirements and
 implicit prerequisites, using meaning, distinctness, abstraction level, and
 the distinction between domain concepts and implementation mechanisms.
@@ -128,15 +128,17 @@ rule about record concepts.
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 3 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ```
 
 The existing manual **LLM E2E** workflow runs the same experiment and uploads
 `concept-eval-report`. JSON includes all answers, diagnostics, condition means,
 and SHA-256 hashes of the rendered problem and Skill text. Each selection
 includes an explanation retained in the report but excluded from scoring.
-No tools, VM, code generator, or LLM judge are used by this evaluation. A single case and three
-repetitions do not establish generalizable improvement. V6 scores cannot be
+No tools, VM, code generator, or LLM judge are used by this evaluation.
+Luna requests explicitly set `reasoning_effort="none"` via `LiteLLMClient`; other
+models retain their provider defaults. The report records the requested effort.
+A single case and five repetitions do not establish generalizable improvement. V6 scores cannot be
 compared directly with previous problems and metrics.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v6-opt-in)

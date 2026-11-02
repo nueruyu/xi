@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
+from sefia_litellm import LiteLLMClient
 from sefios import SessionScope
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
@@ -16,6 +17,8 @@ from .grading import Grade, grade
 from .inference import ConceptModelingService
 
 SKILL_VERSION = "v5"
+LUNA_MODEL = "gpt-6-luna"
+LUNA_REASONING_EFFORT = "none"
 
 
 def read_skill() -> ConceptSelectionSkill:
@@ -28,6 +31,18 @@ def read_skill() -> ConceptSelectionSkill:
     return ConceptSelectionSkill(guidance=guidance)
 
 
+def _session_scope(model: str) -> SessionScope:
+    if model == LUNA_MODEL:
+        return SessionScope(
+            llm_client=LiteLLMClient(
+                model=model,
+                reasoning_effort=LUNA_REASONING_EFFORT,
+            ),
+            max_steps=6,
+        )
+    return SessionScope(model=model, max_steps=6)
+
+
 async def evaluate(model: str, repeats: int) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
@@ -38,7 +53,7 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
     for condition, active_skill in (("baseline", None), ("skill_v5", loaded_skill)):
         grades: list[Grade] = []
         for iteration in range(1, repeats + 1):
-            scope = SessionScope(model=model, max_steps=6)
+            scope = _session_scope(model)
             async with scope.session(session_id=f"xi-concept-eval-{uuid4().hex}"):
                 answer = await ConceptModelingService().model(PROBLEM, active_skill)
             result = grade(answer)
@@ -59,6 +74,7 @@ async def evaluate(model: str, repeats: int) -> dict[str, object]:
     return {
         "case_id": CASE_ID,
         "model": model,
+        "reasoning_effort": LUNA_REASONING_EFFORT if model == LUNA_MODEL else None,
         "repeats_per_condition": repeats,
         "skill_version": SKILL_VERSION,
         "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
@@ -80,7 +96,7 @@ def main() -> None:
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--repeats", type=int, default=5)
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("OPENAI_API_KEY is required")
