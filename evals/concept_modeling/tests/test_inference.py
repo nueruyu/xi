@@ -42,7 +42,7 @@ def test_skill_is_typed_and_unchanged_by_benchmark() -> None:
     ]
     assert all(
         term not in skill.guidance
-        for term in ("ReviewRun", "InvoiceDocument", "DraftOrder", "Runtime")
+        for term in ("InferenceManager", "InferenceAPICall", "InferenceRun")
     )
 
 
@@ -62,7 +62,10 @@ def test_inference_methods_separate_review_and_judging() -> None:
     judgment = inspect.getdoc(DesignEvaluationService.judge)
     assert generation is not None
     assert "free text" in generation
-    assert "valid, invalid, or underdetermined" in generation
+    assert "ideal refactoring" in generation
+    assert "Ignore migration costs" in generation
+    assert "conceptual boundary" not in generation
+    assert "class splitting" not in generation
     assert "supplied skill's general guidance" in generation
     assert judgment is not None
     assert "structured judgments" in judgment
