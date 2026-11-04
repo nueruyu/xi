@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from pydantic import ValidationError
@@ -17,6 +18,9 @@ from evals.concept_modeling.contracts import (
     EvaluationResult,
 )
 from evals.concept_modeling.grading import grade
+
+
+Verdict = Literal["satisfied", "missing", "contradicted", "uncertain"]
 
 
 def test_case_hides_rubric_and_predefined_concept_candidates() -> None:
@@ -70,7 +74,7 @@ def test_free_text_result_requires_only_one_field() -> None:
 
 
 def _evaluation(
-    changes: dict[str, str] | None = None,
+    changes: dict[str, Verdict] | None = None,
 ) -> EvaluationResult:
     changes = changes or {}
     return EvaluationResult(

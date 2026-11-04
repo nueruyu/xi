@@ -206,7 +206,8 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
         * 2
     )
     assert report["model_reasoning_effort"] == "none"
-    assert report["summary"]["delta_score"] == 0.0
+    summary = cast(dict[str, Any], report["summary"])
+    assert summary["delta_score"] == 0.0
 
 
 @pytest.mark.asyncio
