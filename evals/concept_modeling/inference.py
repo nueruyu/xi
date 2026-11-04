@@ -3,38 +3,39 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from .contracts import (
     AnalysisAnswer,
+    DesignProblem,
     EvaluationResult,
     JudgingProblem,
-    ModelingProblem,
 )
 
-infer = domain("xi.concept_modeling_eval").infer
+infer = domain("xi.design_boundary_eval").infer
 
 
-class ConceptModelingService:
-    """Analyze the processes and concepts implied by the supplied requirements."""
+class DesignReviewService:
+    """Assess the conceptual boundaries expressed by a proposed design."""
 
     @infer
-    async def model(
-        self, problem: ModelingProblem, skill: ConceptSelectionSkill | None
+    async def review(
+        self, problem: DesignProblem, skill: ConceptSelectionSkill | None
     ) -> AnalysisAnswer:
-        """Analyze the requirements and describe the necessary processes,
-        concepts, their roles, and their relationships in free text.
+        """Evaluate the supplied design against its requirements in free text.
 
+        State whether the design is valid, invalid, or underdetermined.
+        Explain any conceptual boundary error, its consequences, and minimal repair.
+        Do not recommend class splitting merely to increase the number of classes.
         Apply the supplied skill's general guidance only when one is present.
-        Do not produce a software implementation design.
         """
         ...
 
 
-class ConceptEvaluationService:
-    """Independently evaluate a generated analysis against private criteria."""
+class DesignEvaluationService:
+    """Independently assess a review using case-specific hidden criteria."""
 
     @infer
     async def judge(self, problem: JudgingProblem) -> EvaluationResult:
-        """Evaluate each criterion using only the response and rubric provided.
+        """Assess each criterion using only the supplied review and rubric.
 
-        Follow the supplied judging rules and return structured judgments.
+        Follow the judging rules and return structured judgments.
         Do not add criteria or compute a total score.
         """
         ...

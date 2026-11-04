@@ -12,26 +12,19 @@ from sefia_litellm import LiteLLMClient
 from sefios import SessionScope
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from .case import (
-    CASE_ID,
-    CRITERIA_TEXT,
-    CRITERION_IDS,
-    JUDGE_TEMPLATE,
-    PROBLEM,
-    judging_problem,
-)
+from .case import CASES, JUDGE_TEMPLATE, SUITE_ID, judging_problem
 from .grading import Grade, grade
-from .inference import ConceptEvaluationService, ConceptModelingService
+from .inference import DesignEvaluationService, DesignReviewService
 
 SKILL_VERSION = "v6"
 DEFAULT_MODEL = "gpt-6-luna"
-DEFAULT_JUDGE_MODEL = "gpt-5.4-mini"
+DEFAULT_JUDGE_MODEL = "gpt-6"
 LUNA_REASONING_EFFORT = "none"
 JUDGE_REASONING_EFFORT = "medium"
 
 
 def read_skill() -> ConceptSelectionSkill:
-    """Read the packaged, task-independent modeling guidance."""
+    """Read packaged general-purpose guidance, unchanged across evaluation cases."""
     guidance = (
         files("xi_core.skills")
         .joinpath("concept_selection.md")
@@ -62,6 +55,10 @@ def _judge_scope(model: str) -> SessionScope:
     )
 
 
+def _hash(text: str) -> str:
+    return sha256(text.encode("utf-8")).hexdigest()
+
+
 def _mean(values: list[float]) -> float:
     return round(sum(values) / len(values), 4)
 
@@ -82,6 +79,27 @@ def _summarize(grades: list[Grade]) -> dict[str, int | float | None]:
     }
 
 
+def _comparison(
+    grades: dict[str, list[Grade]],
+) -> dict[str, object]:
+    baseline = _summarize(grades["baseline"])
+    skill = _summarize(grades["skill_v6"])
+    base_score, skill_score = baseline["mean_score"], skill["mean_score"]
+    return {
+        "baseline": baseline,
+        "skill_v6": skill,
+        "delta_score": (
+            round(skill_score - base_score, 4)
+            if isinstance(base_score, float) and isinstance(skill_score, float)
+            else None
+        ),
+    }
+
+
+def _blank_grades() -> dict[str, list[Grade]]:
+    return {"baseline": [], "skill_v6": []}
+
+
 async def evaluate(
     model: str, repeats: int, judge_model: str = DEFAULT_JUDGE_MODEL
 ) -> dict[str, object]:
@@ -90,74 +108,83 @@ async def evaluate(
 
     skill = read_skill()
     runs: list[dict[str, object]] = []
-    averages: dict[str, dict[str, int | float | None]] = {}
+    all_grades = _blank_grades()
+    by_case = {case.id: _blank_grades() for case in CASES}
+    by_kind = {kind: _blank_grades() for kind in ("flawed", "valid")}
 
-    for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
-        grades: list[Grade] = []
+    for case in CASES:
         for iteration in range(1, repeats + 1):
-            scope = _model_scope(model)
-            async with scope.session(session_id=f"xi-concept-gen-{uuid4().hex}"):
-                answer = await ConceptModelingService().model(PROBLEM, active_skill)
+            for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
+                scope = _model_scope(model)
+                async with scope.session(session_id=f"xi-design-gen-{uuid4().hex}"):
+                    answer = await DesignReviewService().review(
+                        case.problem, active_skill
+                    )
 
-            judge_input = judging_problem(answer)
-            judge_scope = _judge_scope(judge_model)
-            async with judge_scope.session(
-                session_id=f"xi-concept-judge-{uuid4().hex}"
-            ):
-                evaluation = await ConceptEvaluationService().judge(judge_input)
+                judge_input = judging_problem(case, answer)
+                judge_scope = _judge_scope(judge_model)
+                async with judge_scope.session(
+                    session_id=f"xi-design-judge-{uuid4().hex}"
+                ):
+                    evaluation = await DesignEvaluationService().judge(judge_input)
 
-            result = grade(evaluation, CRITERION_IDS)
-            grades.append(result)
-            runs.append(
-                {
-                    "condition": condition,
-                    "iteration": iteration,
-                    "answer": answer.result,
-                    "judgments": evaluation.model_dump(mode="json")["judgments"],
-                    "grade": asdict(result),
-                    "judge_input_sha256": sha256(
-                        judge_input.description.encode("utf-8")
-                    ).hexdigest(),
-                }
-            )
-        averages[condition] = _summarize(grades)
+                result = grade(evaluation, case.criterion_ids)
+                all_grades[condition].append(result)
+                by_case[case.id][condition].append(result)
+                by_kind[case.kind][condition].append(result)
+                runs.append(
+                    {
+                        "case_id": case.id,
+                        "condition": condition,
+                        "iteration": iteration,
+                        "answer": answer.result,
+                        "judgments": evaluation.model_dump(mode="json")["judgments"],
+                        "grade": asdict(result),
+                        "judge_input_sha256": _hash(judge_input.description),
+                    }
+                )
 
-    baseline_score = averages["baseline"]["mean_score"]
-    skill_score = averages["skill_v6"]["mean_score"]
     return {
-        "case_id": CASE_ID,
+        "suite_id": SUITE_ID,
         "model": model,
         "model_reasoning_effort": (
             LUNA_REASONING_EFFORT if model == DEFAULT_MODEL else None
         ),
         "judge_model": judge_model,
         "judge_reasoning_effort": JUDGE_REASONING_EFFORT,
-        "repeats_per_condition": repeats,
+        "repeats_per_condition_per_case": repeats,
         "skill_version": SKILL_VERSION,
-        "criterion_ids": list(CRITERION_IDS),
-        "task_sha256": sha256(PROBLEM.description.encode("utf-8")).hexdigest(),
-        "criteria_sha256": sha256(CRITERIA_TEXT.encode("utf-8")).hexdigest(),
-        "judge_prompt_sha256": sha256(JUDGE_TEMPLATE.encode("utf-8")).hexdigest(),
-        "skill_sha256": sha256(skill.guidance.encode("utf-8")).hexdigest(),
+        "cases": [
+            {
+                "id": case.id,
+                "kind": case.kind,
+                "criterion_ids": list(case.criterion_ids),
+                "problem_sha256": _hash(case.problem.description),
+                "criteria_sha256": _hash(case.criteria_text),
+            }
+            for case in CASES
+        ],
+        "judge_prompt_sha256": _hash(JUDGE_TEMPLATE),
+        "skill_sha256": _hash(skill.guidance),
         "runs": runs,
         "summary": {
-            "baseline": averages["baseline"],
-            "skill_v6": averages["skill_v6"],
-            "delta_score": (
-                round(skill_score - baseline_score, 4)
-                if isinstance(baseline_score, float) and isinstance(skill_score, float)
-                else None
-            ),
+            **_comparison(all_grades),
+            "by_case": {
+                case.id: _comparison(by_case[case.id]) for case in CASES
+            },
+            "by_kind": {
+                kind: _comparison(by_kind[kind]) for kind in ("flawed", "valid")
+            },
         },
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Concept analysis evaluation")
+    parser = argparse.ArgumentParser(description="Conceptual design review evaluation")
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )
-    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--repeats", type=int, default=1)
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("OPENAI_API_KEY is required")

@@ -122,42 +122,43 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-The evaluation compares no Skill (`baseline`) with the reusable Concept
-Extraction and Integration Skill v6 (`skill_v6`). Both analyze the same
-Japanese, fragmented stakeholder requirements from
-`evals/concept_modeling/problem.md` and return a single free-text result.
-They do not see a list of possible concepts or any evaluation criteria.
+The evaluation compares baseline against the unchanged Concept Extraction
+and Integration Skill v6 across six code-based conceptual boundary review cases:
+four deliberately flawed designs and two valid ones. Each case combines
+requirements and Python design code in cases/<id>/problem.md, with four
+private criteria in cases/<id>/criteria.md. Generation sees the problem,
+not the rubric, the expected validity, or any list of candidate defects.
 
-A **separate judge model** receives the source requirements, generated answer,
-12 fixed private criteria in `criteria.md`, and `judge.md` instructions.
-It returns one `satisfied`, `missing`, `contradicted`, or `uncertain`
-judgment per criterion, with evidence and an explanation. `grading.py`
-validates criterion coverage and computes deterministic scores. An uncertain
-verdict makes the exact score `null` and produces lower/upper bounds.
-Do not adjust the rubric based on model outputs: any change defines a new eval.
-The judge's reliability should be checked independently.
+The judge evaluates each free-text answer in an independent session, using
+the shared judge.md instructions and only that case's private criteria.
+It must distinguish genuine boundary errors from optional implementation
+style choices and avoid inventing defects in valid cases. The grading code
+enforces unique criterion IDs and preserves uncertainty as score bounds.
+Reports include raw answers, evidence, per-case results, flawed/valid
+summaries, and the source hashes needed for audit.
 
-The evaluation defaults to `gpt-6-luna` with
-`reasoning_effort="none"` for generation, and `gpt-5.4-mini` with
-`reasoning_effort="medium"` for judging. The two inference stages use
-separate fresh sessions; the judge never sees the Skill or the condition.
-The unrelated provider and coding E2E jobs stay on `gpt-4o-mini`.
+Generation defaults to gpt-6-luna with reasoning_effort="none"; the
+independent evaluator defaults to gpt-6 with reasoning_effort="medium".
+Both can be configured with XI_E2E_MODEL and XI_E2E_JUDGE_MODEL.
+The previous 12-item theater-props rubric is not comparable to this suite.
 
 Use a dedicated, revocable provider key to run the paid comparison:
 
-```sh
+~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 5 --output artifacts/concept-eval.json
-```
+  --repeats 1 --output artifacts/concept-eval.json
+~~~
 
-`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL` can override the model names.
-The manual **LLM E2E** workflow runs five independent repetitions per
-condition, totaling **10 generation plus 10 judge API calls**. It uploads
-`concept-eval-report` with the full analysis, judgment evidence, scores,
-uncertainties, and hashes of all fixed prompt resources. Ordinary CI does not
-use provider credentials. A single case and five repeats do not establish
-generalization; reasonable alternative conceptual models are not errors merely
-because of their naming or representation choices.
+The manual **LLM E2E** workflow defaults to one independent trial per
+case and condition (12 generation + 12 judge calls). Raise --repeats
+to 5 only after checking sampled judge decisions against the raw
+answers; that incurs 60 generation and 60 judge calls. Do not adjust
+criteria after seeing model outputs without recording a new suite version.
+The Skill guidance must remain general-purpose; do not bake in case answers.
+
+The workflow keeps the API key only in its live evaluation step. Ordinary
+CI performs mocked unit tests without secrets or paid model inference.
+A successful unit test run is not evidence of a live model improvement.
 
 ## Coding E2E (opt-in, real VM and LLM)
 

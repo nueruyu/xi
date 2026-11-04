@@ -86,7 +86,7 @@ jobs:
 
   concept-eval:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -109,14 +109,14 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
           XI_E2E_MODEL: gpt-6-luna
-          XI_E2E_JUDGE_MODEL: gpt-5.4-mini
+          XI_E2E_JUDGE_MODEL: gpt-6
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."
             exit 1
           fi
           uv run --locked --no-sync python -m evals.concept_modeling.run \
-            --repeats 5 --output artifacts/concept-eval.json
+            --repeats 1 --output artifacts/concept-eval.json
 
       - name: Upload concept eval report
         if: always()

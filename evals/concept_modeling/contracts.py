@@ -5,39 +5,39 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 @dataclass(frozen=True, slots=True)
-class ModelingProblem:
-    """Requirements supplied to the model being evaluated."""
+class DesignProblem:
+    """Requirements and design code supplied to the model under evaluation."""
 
     description: str
 
 
 @dataclass(frozen=True, slots=True)
 class JudgingProblem:
-    """Requirements, the generated answer, and private evaluation criteria."""
+    """Original problem, generated review, and private evaluation criteria."""
 
     description: str
 
 
 class AnalysisAnswer(BaseModel):
-    """Unconstrained natural-language analysis from the model."""
+    """Free-form review; no preselected defects or concept names."""
 
     model_config = ConfigDict(extra="forbid")
     result: str = Field(
         min_length=1,
-        description="The analysis of required processes, concepts, roles, and relations.",
+        description="Assessment, conceptual reasons, and minimal corrections if needed.",
     )
 
 
 class CriterionJudgment(BaseModel):
-    """Semantic judgment for one predefined private criterion."""
+    """Semantic judgment for one case-specific private criterion."""
 
     model_config = ConfigDict(extra="forbid")
     criterion_id: str = Field(description="Identifier of the evaluation criterion.")
     verdict: Literal["satisfied", "missing", "contradicted", "uncertain"] = Field(
-        description="Whether the generated answer satisfies the criterion."
+        description="Whether the review meets the criterion."
     )
     evidence: str | None = Field(
-        description="A short passage quoted from the answer, or null if absent."
+        description="A short passage quoted from the review, or null if absent."
     )
     reason: str = Field(
         min_length=1, description="Why the evidence supports the verdict."
@@ -45,7 +45,7 @@ class CriterionJudgment(BaseModel):
 
 
 class EvaluationResult(BaseModel):
-    """Judgments returned by the separate evaluator model."""
+    """Judgments returned by the independent evaluation model."""
 
     model_config = ConfigDict(extra="forbid")
     judgments: list[CriterionJudgment] = Field(
