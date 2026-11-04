@@ -19,18 +19,23 @@ from evals.concept_modeling.grading import grade
 IDS = CASES[0].criterion_ids
 
 
-def test_case_suite_has_private_case_specific_rubrics() -> None:
-    assert SUITE_ID == "design_boundary_review_v1"
-    assert len(CASES) == 6
-    assert len({case.id for case in CASES}) == 6
-    assert [case.kind for case in CASES] == ["flawed"] * 4 + ["valid"] * 2
-    assert len({id for case in CASES for id in case.criterion_ids}) == 24
+def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
+    assert SUITE_ID == "inference_refactoring_v1"
+    assert len(CASES) == 1
+    assert CASES[0].id == "inference_refactoring"
+    assert CASES[0].criterion_ids == ("M01", "A01", "R01", "C01")
 
     for case in CASES:
         assert len(case.criterion_ids) == 4
         assert "~~~python" in case.problem.description
-        assert "## 要件" in case.problem.description
         assert "## 質問" in case.problem.description
+        assert "修正にかかるコスト" in case.problem.description
+        assert "変更が不要" in case.problem.description
+        assert "呼び出しごとに生成される" in case.problem.description
+        assert all(
+            term not in case.problem.description
+            for term in ("抽象化", "命名", "責務", "間違っている箇所")
+        )
         assert "criteria" not in case.problem.description
         assert all(id not in case.problem.description for id in case.criterion_ids)
         directory = Path(__file__).parents[1] / "cases" / case.id
@@ -50,9 +55,6 @@ def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
             placeholder not in judged
             for placeholder in ("{problem}", "{answer}", "{criteria}")
         )
-        for other in CASES:
-            if other.id != case.id:
-                assert other.criteria_text not in judged
 
 
 def test_free_text_result_requires_one_field() -> None:
