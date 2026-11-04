@@ -19,7 +19,7 @@ from evals.concept_modeling.contracts import (
 
 
 @pytest.mark.asyncio
-async def test_six_case_comparison_with_private_llm_judging(
+async def test_single_case_comparison_with_private_llm_judging(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sessions: list[str] = []
@@ -118,16 +118,16 @@ async def test_six_case_comparison_with_private_llm_judging(
         for condition in ("baseline", "skill_v6")
     ]
     assert generator_calls == judge_calls == expected
-    assert len(sessions) == len(set(sessions)) == 48
-    assert sum(name.startswith("xi-design-gen-") for name in sessions) == 24
-    assert sum(name.startswith("xi-design-judge-") for name in sessions) == 24
+    assert len(sessions) == len(set(sessions)) == 8
+    assert sum(name.startswith("xi-design-gen-") for name in sessions) == 4
+    assert sum(name.startswith("xi-design-judge-") for name in sessions) == 4
     assert scope_settings == [
         entry
-        for _ in range(24)
+        for _ in range(4)
         for entry in [("test-model", None), ("test-judge", "medium")]
     ]
 
-    assert report["suite_id"] == "design_boundary_review_v1"
+    assert report["suite_id"] == "inference_refactoring_v1"
     assert report["model"] == "test-model"
     assert report["judge_model"] == "test-judge"
     assert report["judge_reasoning_effort"] == "medium"
@@ -143,7 +143,6 @@ async def test_six_case_comparison_with_private_llm_judging(
     case_meta = cast(list[dict[str, Any]], report["cases"])
     assert [item["id"] for item in case_meta] == [case.id for case in CASES]
     for entry, case in zip(case_meta, CASES, strict=True):
-        assert entry["kind"] == case.kind
         assert entry["criterion_ids"] == list(case.criterion_ids)
         assert (
             entry["problem_sha256"]
@@ -154,9 +153,9 @@ async def test_six_case_comparison_with_private_llm_judging(
         )
 
     runs = cast(list[dict[str, Any]], report["runs"])
-    assert len(runs) == 24
+    assert len(runs) == 4
     assert [(run["case_id"], run["condition"]) for run in runs] == expected
-    assert [run["iteration"] for run in runs] == [1, 1, 2, 2] * 6
+    assert [run["iteration"] for run in runs] == [1, 1, 2, 2]
     assert runs[0]["answer"] == f"{CASES[0].id} baseline answer"
     assert runs[1]["answer"] == f"{CASES[0].id} skill_v6 answer"
     assert runs[1]["judgments"][0]["criterion_id"] == CASES[0].criterion_ids[0]
@@ -168,16 +167,14 @@ async def test_six_case_comparison_with_private_llm_judging(
     summary = cast(dict[str, Any], report["summary"])
     assert summary["baseline"]["mean_score"] == 0.25
     assert summary["skill_v6"]["mean_score"] == 0.5
-    assert summary["baseline"]["run_count"] == 12
-    assert summary["skill_v6"]["run_count"] == 12
+    assert summary["baseline"]["run_count"] == 2
+    assert summary["skill_v6"]["run_count"] == 2
     assert summary["delta_score"] == 0.25
     for case in CASES:
         by_case = summary["by_case"][case.id]
         assert by_case["baseline"]["run_count"] == 2
         assert by_case["skill_v6"]["run_count"] == 2
         assert by_case["delta_score"] == 0.25
-    assert summary["by_kind"]["flawed"]["baseline"]["run_count"] == 8
-    assert summary["by_kind"]["valid"]["skill_v6"]["run_count"] == 4
 
 
 @pytest.mark.asyncio
@@ -233,7 +230,7 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
     report = await runner.evaluate(model="gpt-6-luna", repeats=1)
     assert configured == [
         entry
-        for _ in range(12)
+        for _ in range(2)
         for entry in [("gpt-6-luna", "none"), ("openai/gpt-6.1-sol", "medium")]
     ]
     assert report["model_reasoning_effort"] == "none"
