@@ -1,11 +1,10 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from hashlib import sha256
-
-from litellm import get_llm_provider
 from typing import Any, cast
 
 import pytest
+from litellm import get_llm_provider
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling import run as runner
