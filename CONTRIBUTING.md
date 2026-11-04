@@ -122,43 +122,45 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-The evaluation compares baseline against the unchanged Concept Extraction
-and Integration Skill v6 across six code-based conceptual boundary review cases:
-four deliberately flawed designs and two valid ones. Each case combines
-requirements and Python design code in cases/<id>/problem.md, with four
-private criteria in cases/<id>/criteria.md. Generation sees the problem,
-not the rubric, the expected validity, or any list of candidate defects.
+The evaluation compares the unchanged Concept Extraction and Integration
+Skill v6 against no Skill on **one** refactoring problem based on an
+`@infer` function's inference loop.
 
-The judge evaluates each free-text answer in an independent session, using
-the shared judge.md instructions and only that case's private criteria.
-It must distinguish genuine boundary errors from optional implementation
-style choices and avoid inventing defects in valid cases. The grading code
-enforces unique criterion IDs and preserves uncertainty as score bounds.
-Reports include raw answers, evidence, per-case results, flawed/valid
-summaries, and the source hashes needed for audit.
+The source code and neutral refactoring request are in
+`evals/concept_modeling/cases/inference_refactoring/problem.md`.
+The generator is asked to target an ideal design without regard to
+migration cost, compatibility, or implementation constraints; the
+request does not mention the specific design concerns. The private
+rubric in `cases/inference_refactoring/criteria.md` checks the quality
+of its reasoning about the design's concepts. It does not demand exact
+new class names, assume functional bugs, or mark reasonable alternatives
+wrong because of stylistic differences.
 
-Generation defaults to gpt-6-luna with reasoning_effort="none"; the
-independent evaluator defaults to openai/gpt-6.1-sol with reasoning_effort="medium".
-Both can be configured with XI_E2E_MODEL and XI_E2E_JUDGE_MODEL.
-The previous 12-item theater-props rubric is not comparable to this suite.
+The independent judge sees the task, the answer, the four private
+criteria, and `judge.md` instructions but not the Skill or condition
+label. Deterministic grading validates criterion coverage and reports
+missing, contradicted, and uncertain judgments separately. The report
+includes raw answers, evidence, scores, and hashes of the sources
+needed for audit.
 
-Use a dedicated, revocable provider key to run the paid comparison:
+Generation defaults to `gpt-6-luna` with `reasoning_effort="none"`;
+the judge defaults to `openai/gpt-6.1-sol` with
+`reasoning_effort="medium"`. Override them independently using
+`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 1 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow defaults to one independent trial per
-case and condition (12 generation + 12 judge calls). Raise --repeats
-to 5 only after checking sampled judge decisions against the raw
-answers; that incurs 60 generation and 60 judge calls. Do not adjust
-criteria after seeing model outputs without recording a new suite version.
-The Skill guidance must remain general-purpose; do not bake in case answers.
+The manual **LLM E2E** workflow makes 10 generation and 10 judge calls
+(five repetitions per condition). Credentials are scoped to the paid
+evaluation step. Ordinary CI runs mocked tests with no provider calls.
 
-The workflow keeps the API key only in its live evaluation step. Ordinary
-CI performs mocked unit tests without secrets or paid model inference.
-A successful unit test run is not evidence of a live model improvement.
+This is a new benchmark; prior six-case scores are not comparable.
+A subjective design rubric requires manual judge calibration before
+interpreting small differences. Do not use a live score to tailor the
+Skill or secretly adjust the rubric.
 
 ## Coding E2E (opt-in, real VM and LLM)
 
