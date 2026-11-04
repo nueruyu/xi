@@ -18,7 +18,7 @@ from .inference import DesignEvaluationService, DesignReviewService
 
 SKILL_VERSION = "v6"
 DEFAULT_MODEL = "gpt-6-luna"
-DEFAULT_JUDGE_MODEL = "gpt-6"
+DEFAULT_JUDGE_MODEL = "openai/gpt-6.1-sol"
 LUNA_REASONING_EFFORT = "none"
 JUDGE_REASONING_EFFORT = "medium"
 

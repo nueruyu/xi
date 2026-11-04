@@ -138,7 +138,7 @@ Reports include raw answers, evidence, per-case results, flawed/valid
 summaries, and the source hashes needed for audit.
 
 Generation defaults to gpt-6-luna with reasoning_effort="none"; the
-independent evaluator defaults to gpt-6 with reasoning_effort="medium".
+independent evaluator defaults to openai/gpt-6.1-sol with reasoning_effort="medium".
 Both can be configured with XI_E2E_MODEL and XI_E2E_JUDGE_MODEL.
 The previous 12-item theater-props rubric is not comparable to this suite.
 

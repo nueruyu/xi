@@ -1,6 +1,8 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from hashlib import sha256
+
+from litellm import get_llm_provider
 from typing import Any, cast
 
 import pytest
@@ -233,11 +235,17 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
     assert configured == [
         entry
         for _ in range(12)
-        for entry in [("gpt-6-luna", "none"), ("gpt-6", "medium")]
+        for entry in [("gpt-6-luna", "none"), ("openai/gpt-6.1-sol", "medium")]
     ]
     assert report["model_reasoning_effort"] == "none"
     summary = cast(dict[str, Any], report["summary"])
     assert summary["delta_score"] == 0.0
+
+
+
+def test_default_judge_model_resolves_to_openai() -> None:
+    model, provider, _, _ = get_llm_provider(runner.DEFAULT_JUDGE_MODEL)
+    assert (model, provider) == ("gpt-6.1-sol", "openai")
 
 
 @pytest.mark.asyncio

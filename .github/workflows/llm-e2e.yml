@@ -109,7 +109,7 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
           XI_E2E_MODEL: gpt-6-luna
-          XI_E2E_JUDGE_MODEL: gpt-6
+          XI_E2E_JUDGE_MODEL: openai/gpt-6.1-sol
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."

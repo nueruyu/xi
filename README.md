@@ -128,7 +128,7 @@ For a low-cost initial trial, the default is **one run per case and condition**:
 12 generation and 12 judge API calls. Increase --repeats to 5 for
 60 generation and 60 judge calls after inspecting and calibrating the rubric.
 Generation defaults to gpt-6-luna (reasoning_effort="none"); judgment uses
-gpt-6 (reasoning_effort="medium"). Both can be overridden independently.
+openai/gpt-6.1-sol (reasoning_effort="medium"). Both can be overridden independently.
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
