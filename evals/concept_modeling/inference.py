@@ -12,28 +12,27 @@ infer = domain("xi.design_boundary_eval").infer
 
 
 class DesignReviewService:
-    """Assess the conceptual boundaries expressed by a proposed design."""
+    """Propose a refactoring of the supplied design."""
 
     @infer
     async def review(
         self, problem: DesignProblem, skill: ConceptSelectionSkill | None
     ) -> AnalysisAnswer:
-        """Evaluate the supplied design against its requirements in free text.
+        """Propose the ideal refactoring and explain the changes in free text.
 
-        State whether the design is valid, invalid, or underdetermined.
-        Explain any conceptual boundary error, its consequences, and minimal repair.
-        Do not recommend class splitting merely to increase the number of classes.
-        Apply the supplied skill's general guidance only when one is present.
+        Ignore migration costs, compatibility requirements, and implementation
+        constraints. Leave unchanged anything you consider appropriate.
+        Apply the supplied skill's guidance only when one is present.
         """
         ...
 
 
 class DesignEvaluationService:
-    """Independently assess a review using case-specific hidden criteria."""
+    """Independently assess the refactoring using private criteria."""
 
     @infer
     async def judge(self, problem: JudgingProblem) -> EvaluationResult:
-        """Assess each criterion using only the supplied review and rubric.
+        """Assess each criterion using only the supplied answer and rubric.
 
         Follow the judging rules and return structured judgments.
         Do not add criteria or compute a total score.
