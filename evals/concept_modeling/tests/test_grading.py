@@ -23,8 +23,18 @@ def test_case_hides_rubric_and_predefined_concept_candidates() -> None:
     assert CASE_ID == "theater_props_fragmented_requirements_v1"
     assert len(CRITERION_IDS) == len(set(CRITERION_IDS)) == 12
     assert CRITERION_IDS == (
-        "P01", "P02", "P03", "P04", "P05", "P06",
-        "C01", "C02", "C03", "C04", "C05", "C06",
+        "P01",
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06",
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
     )
     assert "{candidates}" not in PROBLEM.description
     assert "P01" not in PROBLEM.description
@@ -68,9 +78,10 @@ def _evaluation(
             CriterionJudgment(
                 criterion_id=criterion_id,
                 verdict=changes.get(criterion_id, "satisfied"),
-                evidence="回答中の具体的な表現" if changes.get(
-                    criterion_id, "satisfied"
-                ) in ("satisfied", "contradicted") else None,
+                evidence="回答中の具体的な表現"
+                if changes.get(criterion_id, "satisfied")
+                in ("satisfied", "contradicted")
+                else None,
                 reason="根拠に基づく判断",
             )
             for criterion_id in CRITERION_IDS

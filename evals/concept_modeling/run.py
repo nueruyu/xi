@@ -145,8 +145,7 @@ async def evaluate(
             "skill_v6": averages["skill_v6"],
             "delta_score": (
                 round(skill_score - baseline_score, 4)
-                if isinstance(baseline_score, float)
-                and isinstance(skill_score, float)
+                if isinstance(baseline_score, float) and isinstance(skill_score, float)
                 else None
             ),
         },

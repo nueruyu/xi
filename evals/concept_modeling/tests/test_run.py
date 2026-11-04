@@ -86,9 +86,9 @@ async def test_free_text_comparison_and_private_llm_judging(
                         criterion_id=identifier,
                         verdict="satisfied" if identifier in supported else "missing",
                         evidence=excerpt if identifier in supported else None,
-                        reason="The answer explicitly supports this" if (
-                            identifier in supported
-                        ) else "No evidence in the answer.",
+                        reason="The answer explicitly supports this"
+                        if (identifier in supported)
+                        else "No evidence in the answer.",
                     )
                     for identifier in CRITERION_IDS
                 ]
@@ -124,12 +124,11 @@ async def test_free_text_comparison_and_private_llm_judging(
     assert report["criterion_ids"] == list(CRITERION_IDS)
     assert report["task_sha256"] == sha256(PROBLEM.description.encode()).hexdigest()
     assert report["criteria_sha256"] == sha256(CRITERIA_TEXT.encode()).hexdigest()
-    assert report["judge_prompt_sha256"] == sha256(
-        JUDGE_TEMPLATE.encode()
-    ).hexdigest()
-    assert report["skill_sha256"] == sha256(
-        runner.read_skill().guidance.encode()
-    ).hexdigest()
+    assert report["judge_prompt_sha256"] == sha256(JUDGE_TEMPLATE.encode()).hexdigest()
+    assert (
+        report["skill_sha256"]
+        == sha256(runner.read_skill().guidance.encode()).hexdigest()
+    )
 
     runs = cast(list[dict[str, Any]], report["runs"])
     assert len(runs) == 10
@@ -198,10 +197,14 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
 
     report = await runner.evaluate(model="gpt-6-luna", repeats=1)
 
-    assert configured == [
-        ("gpt-6-luna", "none"),
-        ("gpt-5.4-mini", "medium"),
-    ] * 2
+    assert (
+        configured
+        == [
+            ("gpt-6-luna", "none"),
+            ("gpt-5.4-mini", "medium"),
+        ]
+        * 2
+    )
     assert report["model_reasoning_effort"] == "none"
     assert report["summary"]["delta_score"] == 0.0
 
