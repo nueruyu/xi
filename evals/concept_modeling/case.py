@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 
 from .contracts import AnalysisAnswer, JudgingProblem, ModelingProblem
@@ -15,7 +14,9 @@ PROBLEM = ModelingProblem(description=_read("problem.md"))
 CRITERIA_TEXT = _read("criteria.md")
 JUDGE_TEMPLATE = _read("judge.md")
 CRITERION_IDS = tuple(
-    re.findall(r"^- \\*\\*([PC]\\d{2})\\*\\*: ", CRITERIA_TEXT, re.MULTILINE)
+    line.split("**")[1]
+    for line in CRITERIA_TEXT.splitlines()
+    if line.startswith("- **")
 )
 
 if len(CRITERION_IDS) != 12 or len(set(CRITERION_IDS)) != 12:
