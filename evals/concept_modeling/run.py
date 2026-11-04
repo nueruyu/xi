@@ -110,7 +110,6 @@ async def evaluate(
     runs: list[dict[str, object]] = []
     all_grades = _blank_grades()
     by_case = {case.id: _blank_grades() for case in CASES}
-    by_kind = {kind: _blank_grades() for kind in ("flawed", "valid")}
 
     for case in CASES:
         for iteration in range(1, repeats + 1):
@@ -131,7 +130,6 @@ async def evaluate(
                 result = grade(evaluation, case.criterion_ids)
                 all_grades[condition].append(result)
                 by_case[case.id][condition].append(result)
-                by_kind[case.kind][condition].append(result)
                 runs.append(
                     {
                         "case_id": case.id,
@@ -157,7 +155,6 @@ async def evaluate(
         "cases": [
             {
                 "id": case.id,
-                "kind": case.kind,
                 "criterion_ids": list(case.criterion_ids),
                 "problem_sha256": _hash(case.problem.description),
                 "criteria_sha256": _hash(case.criteria_text),
@@ -170,9 +167,6 @@ async def evaluate(
         "summary": {
             **_comparison(all_grades),
             "by_case": {case.id: _comparison(by_case[case.id]) for case in CASES},
-            "by_kind": {
-                kind: _comparison(by_kind[kind]) for kind in ("flawed", "valid")
-            },
         },
     }
 
@@ -182,7 +176,7 @@ def main() -> None:
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )
-    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--repeats", type=int, default=5)
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("OPENAI_API_KEY is required")
