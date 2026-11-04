@@ -29,13 +29,11 @@ class Trade:
 
 
 class PartyStore:
-    def get(self, party_id: str) -> Party:
-        ...
+    def get(self, party_id: str) -> Party: ...
 
 
 class TradeStore:
-    def save(self, trade: Trade) -> None:
-        ...
+    def save(self, trade: Trade) -> None: ...
 
 
 class TradeService:

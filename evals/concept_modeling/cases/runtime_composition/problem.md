@@ -27,11 +27,9 @@ class ReviewRepository:
     def __init__(self, database: Database):
         self.database = database
 
-    def get(self, review_id: str) -> Review:
-        ...
+    def get(self, review_id: str) -> Review: ...
 
-    def save(self, review: Review) -> None:
-        ...
+    def save(self, review: Review) -> None: ...
 
 
 class ReviewService:

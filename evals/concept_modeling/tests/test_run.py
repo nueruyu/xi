@@ -67,7 +67,9 @@ async def test_six_case_comparison_with_private_llm_judging(
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
             matches = [
-                case for case in CASES if case.problem.description in problem.description
+                case
+                for case in CASES
+                if case.problem.description in problem.description
             ]
             assert len(matches) == 1
             case = matches[0]
@@ -75,7 +77,8 @@ async def test_six_case_comparison_with_private_llm_judging(
             assert JUDGE_TEMPLATE != problem.description
             assert runner.read_skill().guidance not in problem.description
             condition = (
-                "skill_v6" if f"{case.id} skill_v6 answer" in problem.description
+                "skill_v6"
+                if f"{case.id} skill_v6 answer" in problem.description
                 else "baseline"
             )
             assert f"{case.id} {condition} answer" in problem.description
@@ -91,7 +94,9 @@ async def test_six_case_comparison_with_private_llm_judging(
                         criterion_id=identifier,
                         verdict="satisfied" if identifier in supported else "missing",
                         evidence=case.id if identifier in supported else None,
-                        reason="Explicitly supported" if identifier in supported else "Absent",
+                        reason="Explicitly supported"
+                        if identifier in supported
+                        else "Absent",
                     )
                     for identifier in case.criterion_ids
                 ]
@@ -139,12 +144,13 @@ async def test_six_case_comparison_with_private_llm_judging(
     for entry, case in zip(case_meta, CASES, strict=True):
         assert entry["kind"] == case.kind
         assert entry["criterion_ids"] == list(case.criterion_ids)
-        assert entry["problem_sha256"] == sha256(
-            case.problem.description.encode()
-        ).hexdigest()
-        assert entry["criteria_sha256"] == sha256(
-            case.criteria_text.encode()
-        ).hexdigest()
+        assert (
+            entry["problem_sha256"]
+            == sha256(case.problem.description.encode()).hexdigest()
+        )
+        assert (
+            entry["criteria_sha256"] == sha256(case.criteria_text.encode()).hexdigest()
+        )
 
     runs = cast(list[dict[str, Any]], report["runs"])
     assert len(runs) == 24
@@ -202,7 +208,9 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
             case = next(
-                case for case in CASES if case.problem.description in problem.description
+                case
+                for case in CASES
+                if case.problem.description in problem.description
             )
             return EvaluationResult(
                 judgments=[

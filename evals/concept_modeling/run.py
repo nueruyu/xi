@@ -169,9 +169,7 @@ async def evaluate(
         "runs": runs,
         "summary": {
             **_comparison(all_grades),
-            "by_case": {
-                case.id: _comparison(by_case[case.id]) for case in CASES
-            },
+            "by_case": {case.id: _comparison(by_case[case.id]) for case in CASES},
             "by_kind": {
                 kind: _comparison(by_kind[kind]) for kind in ("flawed", "valid")
             },

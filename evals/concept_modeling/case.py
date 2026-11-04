@@ -25,16 +25,12 @@ class DesignCase:
     criterion_ids: tuple[str, ...]
 
 
-def _load_case(
-    case_id: str, kind: Literal["flawed", "valid"]
-) -> DesignCase:
+def _load_case(case_id: str, kind: Literal["flawed", "valid"]) -> DesignCase:
     directory = _DIRECTORY / "cases" / case_id
     problem = (directory / "problem.md").read_text(encoding="utf-8")
     criteria = (directory / "criteria.md").read_text(encoding="utf-8")
     ids = tuple(
-        line.split("**")[1]
-        for line in criteria.splitlines()
-        if line.startswith("- **")
+        line.split("**")[1] for line in criteria.splitlines() if line.startswith("- **")
     )
     if len(ids) != 4 or len(set(ids)) != 4:
         raise ValueError(f"Expected four unique criteria for {case_id}")

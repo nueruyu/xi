@@ -46,9 +46,10 @@ def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
         assert answer.result in judged
         assert case.criteria_text in judged
         assert JUDGE_TEMPLATE != judged
-        assert all(placeholder not in judged for placeholder in (
-            "{problem}", "{answer}", "{criteria}"
-        ))
+        assert all(
+            placeholder not in judged
+            for placeholder in ("{problem}", "{answer}", "{criteria}")
+        )
         for other in CASES:
             if other.id != case.id:
                 assert other.criteria_text not in judged
@@ -91,9 +92,7 @@ def test_complete_evaluation_scores_one() -> None:
 
 
 def test_missing_and_contradicted_are_not_satisfied() -> None:
-    result = grade(
-        _evaluation({IDS[0]: "missing", IDS[1]: "contradicted"}), IDS
-    )
+    result = grade(_evaluation({IDS[0]: "missing", IDS[1]: "contradicted"}), IDS)
     assert result.satisfied == 2
     assert result.missing == result.contradicted == 1
     assert result.score == result.lower_bound == result.upper_bound == 0.5
