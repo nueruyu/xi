@@ -241,7 +241,6 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
     assert summary["delta_score"] == 0.0
 
 
-
 def test_default_judge_model_resolves_to_openai() -> None:
     model, provider, _, _ = get_llm_provider(runner.DEFAULT_JUDGE_MODEL)
     assert (model, provider) == ("gpt-6.1-sol", "openai")
