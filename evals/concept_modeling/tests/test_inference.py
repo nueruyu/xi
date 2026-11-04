@@ -66,7 +66,7 @@ def test_inference_methods_separate_review_and_judging() -> None:
     assert "Ignore migration costs" in generation
     assert "conceptual boundary" not in generation
     assert "class splitting" not in generation
-    assert "supplied skill's general guidance" in generation
+    assert "supplied skill's guidance" in generation
     assert judgment is not None
     assert "structured judgments" in judgment
     assert "Do not add criteria" in judgment
