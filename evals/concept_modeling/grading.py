@@ -1,91 +1,55 @@
 from dataclasses import dataclass
-from typing import get_args
 
-from .contracts import ConceptName, ModelingAnswer, ModelKind
-
-_REQUIRED: dict[str, tuple[frozenset[ConceptName], ModelKind]] = {
-    "incoming_report": (frozenset({"alert"}), "entity_snapshot"),
-    "response_case": (frozenset({"incident_case"}), "managed_entity"),
-    "investigator": (frozenset({"assignee"}), "entity_reference"),
-    "response_state": (frozenset({"response_status"}), "value"),
-    "restoration_time": (frozenset({"restoration_time"}), "value"),
-    "restoration_description": (frozenset({"restoration_description"}), "value"),
-}
-
-_REQUIRED_NAMES = frozenset(name for names, _ in _REQUIRED.values() for name in names)
-_EXCLUDED = frozenset(get_args(ConceptName)) - _REQUIRED_NAMES
-assert len(_REQUIRED_NAMES) == 6 and len(_EXCLUDED) == 26
-
-
-def _f1(tp: int, fp: int, fn: int) -> float:
-    denom = 2 * tp + fp + fn
-    return round(2 * tp / denom, 4) if denom else 0.0
+from .contracts import EvaluationResult
 
 
 @dataclass(frozen=True, slots=True)
 class Grade:
-    selection_precision: float
-    selection_recall: float
-    selection_f1: float
-    kind_accuracy: float
-    joint_f1: float
-    missing: tuple[str, ...]
-    extra: tuple[str, ...]
-    duplicate: tuple[str, ...]
-    wrong_kind: tuple[str, ...]
-    exact: bool
+    """Deterministic score of a semantic evaluator's fixed judgments."""
 
-    @property
-    def score(self) -> float:
-        return self.joint_f1
+    satisfied: int
+    missing: int
+    contradicted: int
+    uncertain: int
+    total: int
+    score: float | None
+    lower_bound: float
+    upper_bound: float
 
 
-def grade(answer: ModelingAnswer) -> Grade:
-    missing: list[str] = []
-    duplicates: list[str] = []
-    wrong_kinds: list[str] = []
-    found = 0
-    correctly_classified = 0
+def grade(evaluation: EvaluationResult, criterion_ids: tuple[str, ...]) -> Grade:
+    """Validate the rubric coverage and score only the evaluator's verdicts."""
+    expected = set(criterion_ids)
+    if not criterion_ids or len(expected) != len(criterion_ids):
+        raise ValueError("Expected a nonempty set of unique criterion IDs")
 
-    for meaning, (names, required_kind) in _REQUIRED.items():
-        selected = sorted(
-            (node for node in answer.concepts if node.name in names),
-            key=lambda node: node.name,
-        )
-        if not selected:
-            missing.append(meaning)
-            continue
-        found += 1
-        duplicates.extend(node.name for node in selected[1:])
-        wrong_kinds.extend(node.name for node in selected if node.kind != required_kind)
-        if all(node.kind == required_kind for node in selected):
-            correctly_classified += 1
+    actual = [item.criterion_id for item in evaluation.judgments]
+    if len(actual) != len(expected) or set(actual) != expected:
+        raise ValueError("Evaluation must judge each criterion exactly once")
 
-    extra = sorted(node.name for node in answer.concepts if node.name in _EXCLUDED)
-    selection_fp = len(extra) + len(duplicates)
-    selection_fn = len(missing)
-    selection_precision = (
-        found / (found + selection_fp) if found + selection_fp else 0.0
-    )
-    selection_recall = found / len(_REQUIRED)
-    selection_f1 = _f1(found, selection_fp, selection_fn)
-    kind_accuracy = correctly_classified / found if found else 0.0
-    wrong_groups = found - correctly_classified
-    joint_f1 = _f1(
-        correctly_classified,
-        selection_fp + wrong_groups,
-        selection_fn + wrong_groups,
-    )
+    counts = {
+        "satisfied": 0,
+        "missing": 0,
+        "contradicted": 0,
+        "uncertain": 0,
+    }
+    for item in evaluation.judgments:
+        counts[item.verdict] += 1
+        if item.verdict in ("satisfied", "contradicted") and not (
+            item.evidence and item.evidence.strip()
+        ):
+            raise ValueError(f"Missing evidence for {item.criterion_id}")
 
+    total = len(expected)
+    satisfied = counts["satisfied"]
+    uncertain = counts["uncertain"]
     return Grade(
-        selection_precision=round(selection_precision, 4),
-        selection_recall=round(selection_recall, 4),
-        selection_f1=selection_f1,
-        kind_accuracy=round(kind_accuracy, 4),
-        joint_f1=joint_f1,
-        missing=tuple(sorted(missing)),
-        extra=tuple(extra),
-        duplicate=tuple(sorted(duplicates)),
-        wrong_kind=tuple(sorted(wrong_kinds)),
-        exact=not (missing or extra or duplicates or wrong_kinds),
+        satisfied=satisfied,
+        missing=counts["missing"],
+        contradicted=counts["contradicted"],
+        uncertain=uncertain,
+        total=total,
+        score=round(satisfied / total, 4) if not uncertain else None,
+        lower_bound=round(satisfied / total, 4),
+        upper_bound=round((satisfied + uncertain) / total, 4),
     )

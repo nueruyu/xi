@@ -1,23 +1,40 @@
 from sefios import domain
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from .contracts import ModelingAnswer, ModelingProblem
+from .contracts import (
+    AnalysisAnswer,
+    EvaluationResult,
+    JudgingProblem,
+    ModelingProblem,
+)
 
 infer = domain("xi.concept_modeling_eval").infer
 
 
 class ConceptModelingService:
-    """Select concepts needed by the processing described in a modeling problem."""
+    """Analyze the processes and concepts implied by the supplied requirements."""
 
     @infer
     async def model(
         self, problem: ModelingProblem, skill: ConceptSelectionSkill | None
-    ) -> ModelingAnswer:
-        """Select the concepts necessary for the given problem.
+    ) -> AnalysisAnswer:
+        """Analyze the requirements and describe the necessary processes,
+        concepts, their roles, and their relationships in free text.
 
-        Follow the problem's candidate names and classification definitions.
-        Apply the skill's general selection guidance when one is provided.
-        Return each selection with its classification and free-text reason.
-        Do not return an implementation design.
+        Apply the supplied skill's general guidance only when one is present.
+        Do not produce a software implementation design.
+        """
+        ...
+
+
+class ConceptEvaluationService:
+    """Independently evaluate a generated analysis against private criteria."""
+
+    @infer
+    async def judge(self, problem: JudgingProblem) -> EvaluationResult:
+        """Evaluate each criterion using only the response and rubric provided.
+
+        Follow the supplied judging rules and return structured judgments.
+        Do not add criteria or compute a total score.
         """
         ...

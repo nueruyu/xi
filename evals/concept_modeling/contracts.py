@@ -3,79 +3,51 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ConceptName = Literal[
-    "alert",
-    "monitoring",
-    "incident",
-    "notification",
-    "investigation",
-    "issue",
-    "assignee",
-    "delivery",
-    "response_status",
-    "incident_case",
-    "restoration_record",
-    "triage",
-    "user",
-    "monitoring_rule",
-    "incident_response",
-    "assignment",
-    "bug_fix",
-    "detector",
-    "task",
-    "evidence",
-    "recovery_operation",
-    "investigation_result",
-    "account",
-    "response_history",
-    "database",
-    "table",
-    "dto",
-    "command",
-    "service",
-    "entity",
-    "restoration_time",
-    "restoration_description",
-]
-ModelKind = Literal[
-    "managed_entity",
-    "entity_reference",
-    "entity_snapshot",
-    "value",
-]
-
 
 @dataclass(frozen=True, slots=True)
 class ModelingProblem:
-    """The processing context and task presented to the inference."""
+    """Requirements supplied to the model being evaluated."""
 
-    # Rendered specification, modeling task, and candidate choices.
     description: str
 
 
-class ConceptSelection(BaseModel):
-    """A selected concept and its task-defined modeling role."""
+@dataclass(frozen=True, slots=True)
+class JudgingProblem:
+    """Requirements, the generated answer, and private evaluation criteria."""
+
+    description: str
+
+
+class AnalysisAnswer(BaseModel):
+    """Unconstrained natural-language analysis from the model."""
 
     model_config = ConfigDict(extra="forbid")
-    name: ConceptName = Field(
-        description="The selected concept's name from the supplied candidates."
+    result: str = Field(
+        min_length=1,
+        description="The analysis of required processes, concepts, roles, and relations.",
     )
-    kind: ModelKind = Field(
-        description="The selected concept's role, using the problem's classification."
+
+
+class CriterionJudgment(BaseModel):
+    """Semantic judgment for one predefined private criterion."""
+
+    model_config = ConfigDict(extra="forbid")
+    criterion_id: str = Field(description="Identifier of the evaluation criterion.")
+    verdict: Literal["satisfied", "missing", "contradicted", "uncertain"] = Field(
+        description="Whether the generated answer satisfies the criterion."
+    )
+    evidence: str | None = Field(
+        description="A short passage quoted from the answer, or null if absent."
     )
     reason: str = Field(
-        min_length=1,
-        description=(
-            "Free-text reason for selecting this concept and assigning this role "
-            "in the specified processing."
-        ),
+        min_length=1, description="Why the evidence supports the verdict."
     )
 
 
-class ModelingAnswer(BaseModel):
-    """The structured concept selections returned by the model."""
+class EvaluationResult(BaseModel):
+    """Judgments returned by the separate evaluator model."""
 
     model_config = ConfigDict(extra="forbid")
-    concepts: list[ConceptSelection] = Field(
-        description="The concepts selected for the supplied modeling problem."
+    judgments: list[CriterionJudgment] = Field(
+        description="One judgment per supplied criterion."
     )

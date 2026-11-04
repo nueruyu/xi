@@ -1,292 +1,137 @@
-import re
-from importlib.resources import files
 from pathlib import Path
-from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
-from evals.concept_modeling.case import CASE_ID, PROBLEM
+from evals.concept_modeling.case import (
+    CASE_ID,
+    CRITERIA_TEXT,
+    CRITERION_IDS,
+    JUDGE_TEMPLATE,
+    PROBLEM,
+    judging_problem,
+)
 from evals.concept_modeling.contracts import (
-    ConceptName,
-    ConceptSelection,
-    ModelingAnswer,
-    ModelKind,
+    AnalysisAnswer,
+    CriterionJudgment,
+    EvaluationResult,
 )
 from evals.concept_modeling.grading import grade
 
 
-def selected(name: str, kind: str) -> ConceptSelection:
-    """Build a selection with a free-text reason for grading tests."""
-    return ConceptSelection.model_validate(
-        {
-            "name": name,
-            "kind": kind,
-            "reason": "Needed for the processing described in the task.",
-        }
+def test_case_hides_rubric_and_predefined_concept_candidates() -> None:
+    assert CASE_ID == "theater_props_fragmented_requirements_v1"
+    assert len(CRITERION_IDS) == len(set(CRITERION_IDS)) == 12
+    assert CRITERION_IDS == (
+        "P01", "P02", "P03", "P04", "P05", "P06",
+        "C01", "C02", "C03", "C04", "C05", "C06",
     )
+    assert "{candidates}" not in PROBLEM.description
+    assert "P01" not in PROBLEM.description
+    assert "C01" not in PROBLEM.description
+    assert "## 評価条件" not in PROBLEM.description
+    assert "## 関係者からの発言" in PROBLEM.description
+    assert "明示されていない要件や概念を合理的に推測" in PROBLEM.description
+
+    source = Path(__file__).parents[1]
+    assert PROBLEM.description == (source / "problem.md").read_text("utf-8")
+    assert CRITERIA_TEXT == (source / "criteria.md").read_text("utf-8")
+    assert JUDGE_TEMPLATE == (source / "judge.md").read_text("utf-8")
 
 
-def reference() -> ModelingAnswer:
-    return ModelingAnswer(
-        concepts=[
-            selected(name="alert", kind="entity_snapshot"),
-            selected(name="incident_case", kind="managed_entity"),
-            selected(name="assignee", kind="entity_reference"),
-            selected(name="response_status", kind="value"),
-            selected(name="restoration_time", kind="value"),
-            selected(name="restoration_description", kind="value"),
-        ]
-    )
+def test_judging_prompt_uses_answer_and_private_rubric() -> None:
+    answer = AnalysisAnswer(result="独自の分析結果。")
+    judged = judging_problem(answer).description
+    assert PROBLEM.description in judged
+    assert answer.result in judged
+    assert CRITERIA_TEXT in judged
+    assert "{answer}" not in judged
+    assert "{criteria}" not in judged
+    assert "{problem}" not in judged
 
 
-def test_reference_exact() -> None:
-    score = grade(reference())
-    assert score.exact
-    assert score.score == score.joint_f1 == 1.0
-    assert score.selection_f1 == score.kind_accuracy == 1.0
-
-
-@pytest.mark.parametrize("candidate", ["incident", "incident_response"])
-def test_related_concepts_are_not_aliases(candidate: str) -> None:
-    answer = reference()
-    answer.concepts[1] = selected(name=candidate, kind="managed_entity")
-    result = grade(answer)
-    assert result.missing == ("response_case",)
-    assert result.extra == (candidate,)
-    assert result.duplicate == ()
-    assert not result.exact
-
-
-def test_selecting_related_meanings_is_extra_not_duplicate() -> None:
-    answer = reference()
-    answer.concepts.extend(
-        [
-            selected(name="incident", kind="managed_entity"),
-            selected(name="incident_response", kind="managed_entity"),
-        ]
-    )
-    result = grade(answer)
-    assert result.extra == ("incident", "incident_response")
-    assert result.duplicate == ()
-    assert result.selection_recall == 1.0
-    assert result.selection_f1 < 1.0
-
-
-def test_duplicate_candidate_reduces_precision_and_f1() -> None:
-    answer = reference()
-    answer.concepts.append(selected(name="incident_case", kind="managed_entity"))
-    result = grade(answer)
-    assert result.duplicate == ("incident_case",)
-    assert result.extra == ()
-    assert result.selection_recall == 1.0
-    assert 0.0 < result.selection_f1 < 1.0
-    assert not result.exact
-
-
-def test_wrong_kind_is_separate_from_selection() -> None:
-    answer = reference()
-    answer.concepts[0] = selected(name="alert", kind="entity_reference")
-    result = grade(answer)
-    assert result.selection_f1 == 1.0
-    assert result.kind_accuracy == 0.8333
-    assert result.joint_f1 == 0.8333
-    assert result.wrong_kind == ("alert",)
-    assert not result.exact
-
-
-@pytest.mark.parametrize("candidate", ["operator", "monitored_resource"])
-def test_removed_neutral_candidates_are_invalid(candidate: str) -> None:
+def test_free_text_result_requires_only_one_field() -> None:
+    assert AnalysisAnswer(result="自由記述で概念を説明する。").result
     with pytest.raises(ValidationError):
-        ConceptSelection.model_validate(
+        AnalysisAnswer.model_validate({"concepts": []})
+    with pytest.raises(ValidationError):
+        AnalysisAnswer.model_validate({"result": "", "concepts": []})
+    assert "result" in AnalysisAnswer.model_json_schema()["required"]
+
+
+def _evaluation(
+    changes: dict[str, str] | None = None,
+) -> EvaluationResult:
+    changes = changes or {}
+    return EvaluationResult(
+        judgments=[
+            CriterionJudgment(
+                criterion_id=criterion_id,
+                verdict=changes.get(criterion_id, "satisfied"),
+                evidence="回答中の具体的な表現" if changes.get(
+                    criterion_id, "satisfied"
+                ) in ("satisfied", "contradicted") else None,
+                reason="根拠に基づく判断",
+            )
+            for criterion_id in CRITERION_IDS
+        ]
+    )
+
+
+def test_complete_evaluation_scores_one() -> None:
+    result = grade(_evaluation(), CRITERION_IDS)
+    assert result.satisfied == 12
+    assert result.total == 12
+    assert result.score == result.lower_bound == result.upper_bound == 1.0
+    assert result.uncertain == result.contradicted == result.missing == 0
+
+
+def test_missing_and_contradicted_are_not_satisfied() -> None:
+    result = grade(
+        _evaluation({"P01": "missing", "C02": "contradicted"}), CRITERION_IDS
+    )
+    assert result.satisfied == 10
+    assert result.missing == result.contradicted == 1
+    assert result.score == result.lower_bound == result.upper_bound == 0.8333
+
+
+def test_uncertain_is_not_silently_scored_as_zero() -> None:
+    result = grade(_evaluation({"P01": "uncertain"}), CRITERION_IDS)
+    assert result.uncertain == 1
+    assert result.score is None
+    assert result.lower_bound == 0.9167
+    assert result.upper_bound == 1.0
+
+
+def test_missing_or_duplicate_criterion_id_rejected() -> None:
+    original = _evaluation()
+    with pytest.raises(ValueError, match="exactly once"):
+        grade(EvaluationResult(judgments=original.judgments[1:]), CRITERION_IDS)
+    with pytest.raises(ValueError, match="exactly once"):
+        grade(
+            EvaluationResult(
+                judgments=[*original.judgments[:-1], original.judgments[0]]
+            ),
+            CRITERION_IDS,
+        )
+    with pytest.raises(ValueError, match="unique"):
+        grade(original, (*CRITERION_IDS, "P01"))
+
+
+def test_positive_verdict_requires_evidence() -> None:
+    response = _evaluation()
+    response.judgments[0].evidence = None
+    with pytest.raises(ValueError, match="Missing evidence"):
+        grade(response, CRITERION_IDS)
+
+
+def test_evaluator_verdict_is_constrained() -> None:
+    with pytest.raises(ValidationError):
+        CriterionJudgment.model_validate(
             {
-                "name": candidate,
-                "kind": "entity_reference",
-                "reason": "Invalid candidate.",
+                "criterion_id": "P01",
+                "verdict": "partial",
+                "evidence": None,
+                "reason": "不許可",
             }
         )
-
-
-def test_duplicate_kind_grading_is_order_independent() -> None:
-    answer = reference()
-    answer.concepts.append(selected(name="alert", kind="entity_reference"))
-    reversed_answer = ModelingAnswer(concepts=list(reversed(answer.concepts)))
-    assert grade(answer) == grade(reversed_answer)
-    assert grade(answer).wrong_kind == ("alert",)
-
-
-@pytest.mark.parametrize(
-    "candidate",
-    [
-        "restoration_record",
-        "incident",
-        "incident_response",
-        "database",
-        "table",
-        "dto",
-        "command",
-        "service",
-        "entity",
-        "monitoring",
-        "delivery",
-        "bug_fix",
-        "notification",
-        "investigation",
-    ],
-)
-def test_excluded_concept_penalty(candidate: str) -> None:
-    answer = reference()
-    answer.concepts.append(selected(name=candidate, kind="value"))
-    result = grade(answer)
-    assert result.extra == (candidate,)
-    assert result.score < 1.0
-    assert result.selection_precision < 1.0
-
-
-def test_missing_concept_penalty() -> None:
-    answer = reference()
-    answer.concepts = [x for x in answer.concepts if x.name != "restoration_time"]
-    result = grade(answer)
-    assert result.missing == ("restoration_time",)
-    assert result.selection_recall == 0.8333
-    assert result.score < 1.0
-
-
-def test_empty_answer() -> None:
-    result = grade(ModelingAnswer(concepts=[]))
-    assert not result.exact
-    assert len(result.missing) == 6
-    assert result.selection_f1 == result.kind_accuracy == result.score == 0.0
-
-
-def test_old_contract_is_rejected() -> None:
-    for kind in ("entity", "value|entity", "entity|value", "external_record"):
-        with pytest.raises(ValidationError):
-            ConceptSelection.model_validate(
-                {"name": "alert", "kind": kind, "reason": "Invalid kind."}
-            )
-    with pytest.raises(ValidationError):
-        ConceptSelection.model_validate(
-            {"name": "new_item", "kind": "value", "reason": "Unknown candidate."}
-        )
-    with pytest.raises(ValidationError):
-        ModelingAnswer.model_validate({"concepts": [], "relations": []})
-
-
-def test_problem_candidates_and_oracle_contract() -> None:
-    assert CASE_ID == "incident_response_update_v6"
-    options = get_args(ConceptName)
-    assert len(options) == len(set(options)) == 32
-    assert "operator" not in options
-    assert "monitored_resource" not in options
-    assert set(get_args(ModelKind)) == {
-        "managed_entity",
-        "entity_reference",
-        "entity_snapshot",
-        "value",
-    }
-
-    directory = Path(__file__).parents[1]
-    problem_md = (directory / "problem.md").read_text(encoding="utf-8")
-    candidates_md = (directory / "candidates.md").read_text(encoding="utf-8")
-    assert problem_md.count("{candidates}") == 1
-    assert "{candidates}" not in PROBLEM.description
-    assert candidates_md in PROBLEM.description
-
-    rows = re.findall(
-        r"^\| \x60([a-z_]+)\x60 \| ([^|\n]+) \|$",
-        candidates_md,
-        flags=re.MULTILINE,
-    )
-    assert len(rows) == 32
-    names = [name for name, _ in rows]
-    assert names == list(options)
-    assert all(description.strip().endswith(".") for _, description in rows)
-    assert len(set(names)) == len(names)
-    assert "managed_entity" not in candidates_md
-
-    facts = PROBLEM.description.split("## Modeling task", 1)[0].lower()
-    assert not any(
-        term in facts
-        for term in (
-            "unique identifier",
-            "primary key",
-            "entity_snapshot",
-            "entity_reference",
-        )
-    )
-    skill = files("xi_core.skills").joinpath("concept_selection.md").read_text()
-    assert all(
-        not re.search(rf"\b{word}\b", skill.lower())
-        for word in ("incident", "alert", "assignee", "restoration_record")
-    )
-    assert all(
-        kind not in skill
-        for kind in ("managed_entity", "entity_reference", "entity_snapshot")
-    )
-
-    oracle = (directory / "gold_rationale.md").read_text(encoding="utf-8")
-    assert "No candidate is optional" in oracle
-    for name in options:
-        assert f"\x60{name}\x60" in oracle
-    assert not hasattr(grade(reference()), "unscored")
-
-
-def test_inference_result_fields_have_schema_descriptions() -> None:
-    """Expose field meanings to structured-output schema consumers."""
-    properties = ConceptSelection.model_json_schema()["properties"]
-    assert properties["name"]["description"]
-    assert properties["kind"]["description"]
-    answer_properties = ModelingAnswer.model_json_schema()["properties"]
-    assert answer_properties["concepts"]["description"]
-    assert properties["reason"]["description"]
-    assert "reason" in ConceptSelection.model_json_schema()["required"]
-
-
-def test_reason_is_required_and_nonempty() -> None:
-    with pytest.raises(ValidationError):
-        ConceptSelection.model_validate({"name": "alert", "kind": "entity_snapshot"})
-    with pytest.raises(ValidationError):
-        ConceptSelection.model_validate(
-            {"name": "alert", "kind": "entity_snapshot", "reason": ""}
-        )
-
-
-def test_reason_is_saved_with_answer_but_does_not_affect_grading() -> None:
-    answer = reference()
-    original_grade = grade(answer)
-    answer.concepts[0].reason = "A different explanation of the same choice."
-    assert grade(answer) == original_grade
-    report_answer = answer.model_dump(mode="json")
-    assert report_answer["concepts"][0]["reason"] == answer.concepts[0].reason
-    assert all(item["reason"] for item in report_answer["concepts"])
-
-
-def test_problem_explicitly_defines_processing_scope() -> None:
-    description = PROBLEM.description
-    scope = description.split("## Change use cases", 1)[0]
-    task = description.split("## Modeling task", 1)[1]
-
-    assert "## Application scope" in scope
-    assert "This application receives these reports and uses their contents" in scope
-    assert (
-        "Notification messages and their delivery information are not received, referenced, or managed by this application."
-        in scope
-    )
-    assert "This application handles the work of organizing responses" in scope
-    assert "actual system repair, and staff account administration" in scope
-    assert "within the responsibilities and boundaries defined above" in task
-    assert "all information the application needs to read, use, or change" in task
-    assert "even when they could be represented as attributes of other concepts" in task
-    assert "a concept managed by another system may still be necessary" in task
-    assert "broader workflow involving other systems" in task
-    assert "free-text reason" in task
-
-
-def test_change_use_cases_remain_six() -> None:
-    use_cases = PROBLEM.description.split("## Change use cases", 1)[1].split(
-        "## Modeling task", 1
-    )[0]
-    for number in range(1, 7):
-        assert use_cases.count(f"{number}. **") == 1
-    assert "7. **" not in use_cases

@@ -120,71 +120,44 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
-## Concept eval v6 (opt-in)
+## Concept eval (opt-in)
 
-This paid, tool-free Sefia experiment measures concept selection and model roles
-for six change use cases. The English problem is
-`evals/concept_modeling/problem.md`; its single `{candidates}` placeholder is
-filled with 32 candidate names and definitions from `evals/concept_modeling/candidates.md`. The reusable Skill v6 is the packaged
-`xi_core/skills/concept_selection.md` resource. Python loads these files without
-duplicating the business specification or judgment rules in prompt literals.
-The update-only evaluation task defines the four model roles; the reusable Skill
-has no task-specific role labels and is carried in a typed dataclass.
-The oracle and its rationale stay in eval-only code and are never inference
-inputs. The problem defines which external information the application consumes
-and which responsibilities and information are outside its scope. It covers
-concepts needed for reading, decisions, and updates, including distinct concepts
-that could be attributes of another model.
-Each selected concept carries a free-text explanation, preserved in the JSON
-report but not used in scoring. Run ordinary grading/loading tests without
-credentials using pytest.
+The evaluation compares no Skill (`baseline`) with the reusable Concept
+Extraction and Integration Skill v6 (`skill_v6`). Both analyze the same
+Japanese, fragmented stakeholder requirements from
+`evals/concept_modeling/problem.md` and return a single free-text result.
+They do not see a list of possible concepts or any evaluation criteria.
 
-After locked workspace sync, use a dedicated, revocable, low-budget provider
-key to opt into the live comparison:
+A **separate judge model** receives the source requirements, generated answer,
+12 fixed private criteria in `criteria.md`, and `judge.md` instructions.
+It returns one `satisfied`, `missing`, `contradicted`, or `uncertain`
+judgment per criterion, with evidence and an explanation. `grading.py`
+validates criterion coverage and computes deterministic scores. An uncertain
+verdict makes the exact score `null` and produces lower/upper bounds.
+Do not adjust the rubric based on model outputs: any change defines a new eval.
+The judge's reliability should be checked independently.
+
+The evaluation defaults to `gpt-6-luna` with
+`reasoning_effort="none"` for generation, and `gpt-5.4-mini` with
+`reasoning_effort="medium"` for judging. The two inference stages use
+separate fresh sessions; the judge never sees the Skill or the condition.
+The unrelated provider and coding E2E jobs stay on `gpt-4o-mini`.
+
+Use a dedicated, revocable provider key to run the paid comparison:
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 5 --output artifacts/concept-eval.json
 ```
 
-The same `gpt-6-luna` model, rendered task, schema, candidate order, and session
-settings compare baseline with Skill v6, with five fresh scope/session runs per
-condition. Luna's `reasoning_effort` is explicitly set to `none` through the
-LiteLLM client; the report includes this setting. Other models use their
-provider defaults.
-The concept evaluation runner and workflow default to Luna. The unrelated live
-provider smoke and coding E2E workflow jobs continue using `gpt-4o-mini`.
-Skill v6 identifies concepts and their required aspects separately for
-each process, then integrates or separates them across processes based on
-meaning, identity and responsibility. It verifies completeness, necessity,
-conceptual boundaries, roles and excess, and includes criteria for evaluating
-intermediate judgments. The Skill applies to a target domain and its analysis
-purpose, not solely to applications; this evaluation case remains application
-specific.
-The report records case `incident_response_update_v6`, Skill version `v6`, full
-answers, selection/kind/joint metrics and diagnostics, condition means,
-`delta_joint_f1`, and the rendered task/Skill SHA-256 hashes. Never put provider
-credentials in this report. Low scores do not fail the experiment; missing
-credentials, provider errors, and invalid structured output do.
-
-The restricted oracle has six required meanings (one candidate per meaning)
-and 26 excluded candidates. There are no unscored candidates. The former
-`operator` and `monitored_resource` choices have been removed, and
-`incident` and `incident_response` are not aliases of `incident_case`.
-Repeated selections still incur penalties. Kind accuracy is conditional on
-selected required meanings. Joint F1 also accounts for omitted required
-meanings, unsupported concepts, duplicate selections, and wrong required kinds. The
-`restoration_record` exclusion applies to this task only. See
-[gold_rationale.md](evals/concept_modeling/gold_rationale.md) for every judgment.
-
-The existing manual **LLM E2E** workflow runs the live comparison and uploads
-`concept-eval-report`. Use a reviewed, trusted branch; the secret is scoped only
-to the evaluation step, after dependency installation. The existing provider
-and coding/VM jobs remain independent. Inspect actual artifact values before
-claiming an evaluation result. Do not tune the task, Skill, model, repetitions,
-or oracle after seeing results. The v6 scope definition differs from
-previous evaluation tasks; scores are not directly comparable. One case and five repetitions
-per condition do not establish significance or skill generalization.
+`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL` can override the model names.
+The manual **LLM E2E** workflow runs five independent repetitions per
+condition, totaling **10 generation plus 10 judge API calls**. It uploads
+`concept-eval-report` with the full analysis, judgment evidence, scores,
+uncertainties, and hashes of all fixed prompt resources. Ordinary CI does not
+use provider credentials. A single case and five repeats do not establish
+generalization; reasonable alternative conceptual models are not errors merely
+because of their naming or representation choices.
 
 ## Coding E2E (opt-in, real VM and LLM)
 

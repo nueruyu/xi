@@ -1,47 +1,55 @@
-# Concept Modeling: Incident Response
+# 小道具の運用に関する要求整理
 
-## Application scope
+ある劇団で、小道具の運用を管理する仕組みを検討している。
 
-Operational failure handling involves multiple systems and activities. The application being modeled is responsible for coordinating and tracking responses to operational problems, not for handling the entire process from anomaly detection to system repair.
+関係者から次のような話が集まった。発言は整理されておらず、使われている言葉も必ずしも統一されていない。
 
-An external monitoring system detects anomalies and produces reports containing the affected system, observed condition, and observation time. This application receives these reports and uses their contents to determine which reports concern the same operational problem. Multiple reports may concern the same problem. The reports themselves are not modified by this application.
+## 関係者からの発言
 
-The monitoring system also sends notifications directly to staff. Notification messages and their delivery information are not received, referenced, or managed by this application.
+**舞台監督**
 
-This application handles the work of organizing responses, assigning investigators, tracking response progress, and recording restoration information.
+「同じ芝居を何度も上演するけど、昼公演と夜公演で使うものが違うこともあるんだよね。」
 
-Monitoring, notification delivery, actual system repair, and staff account administration are responsibilities of other systems.
+**演出担当**
 
-## Change use cases
+「台本に『銀の短剣』って書いてあっても、実際には木製の短剣を使うこともある。芝居の中では同じものとして扱っているよ。」
 
-1. **Open a response.** An operator reviews the reports and their contents, decides which occurrences belong to the same operational problem, and registers a response to coordinate the work for them.
-2. **Associate a later report.** When another report arrives, an operator compares its contents with the ongoing response and associates the relevant report with that response. The monitoring report is not edited.
-3. **Assign an investigator.** An operator selects a person to investigate the response, replaces that person when responsibility changes, or clears the assignment. An operator and an investigator may be the same person.
-4. **Begin investigation.** The investigator starts work and the response changes from `not_started` to `investigating`.
-5. **Record restoration.** A team member records when an affected system was restored and what was restored. This can happen before all response work is finished.
-6. **Complete the response.** Once the remaining response work is finished, the response changes to `completed`.
+**小道具担当**
 
-## Modeling task
+「倉庫には同じ形の短剣が3本ある。見た目は同じだけど、1本だけ壊れることもあるから、どれを使ったかは区別したい。」
 
-Identify the necessary and sufficient concepts for the processing performed by **this application**, within the responsibilities and boundaries defined above.
+**舞台監督**
 
-Consider all information the application needs to read, use, or change to fulfill its use cases.
+「同じ短剣が第1幕と第3幕で登場するんだけど、場面によって別のものを使う日もある。」
 
-Include concepts with their own distinct meaning in the target processing, even when they could be represented as attributes of other concepts. Do not automatically enumerate every attribute.
+**出演者**
 
-Do not include concepts merely because they appear in the broader workflow involving other systems. Conversely, a concept managed by another system may still be necessary if this application uses its information.
+「昨日の公演では、第3幕で使う予定だった短剣が直前に変更された。しかも途中でもう一度交換したんだ。後から何を使っていたか分かると助かる。」
 
-Select from the following candidates only. Omit unnecessary candidates and avoid duplicate meanings.
+**小道具担当**
 
-{candidates}
+「本番で実際に使ったものと、事前に決めていたものが違うことは結構ある。予定を書き換えるだけだと、何が起きたか分からなくなる。」
 
-Classify each selected concept by its **role in the described processing** (not by whether the real-world subject can ever change):
+**制作担当**
 
-- `managed_entity`: This application manages changes to the identified subject's state.
-- `entity_reference`: The processing needs to identify a subject managed elsewhere, but does not need its other attributes.
-- `entity_snapshot`: The processing needs to identify a subject managed elsewhere **and** read its other attributes. The representation is not itself changed here.
-- `value`: A date, status, description, or other simple or composite value whose meaning does not depend on independent identity.
+「同じ小道具を別の芝居でも使っている。ただ、別々の劇場で同じ時間帯に必要になったら、どちらかに別のものを用意しないといけない。」
 
-For each selected concept, include a free-text reason explaining why it is necessary for the specified processing and why its chosen kind fits. The reason is collected for debugging and is not graded.
+**小道具担当**
 
-Return only the selected candidate names, kinds, and reasons. Do not propose implementation design.
+「壊れたものは直してからまた使えるようにしたい。どの公演で壊れたのかも、後から調べたい。」
+
+**演出担当**
+
+「台本を改訂して、次の公演から使う小道具を変更することもある。でも、以前の公演で実際に使ったものまで変わったことにはしたくない。」
+
+**制作担当**
+
+「結局、特定の公演について、どの場面で何を使う予定だったか、実際には何を使ったか、それが今どこにあるかを確認できるようにしたい。」
+
+## 課題
+
+これらの要求を実現するために、対象領域で必要となる処理と、その処理を成立させる概念・役割・関係を整理してください。
+
+必要に応じて、明示されていない要件や概念を合理的に推測・補完して構いません。ただし、与えられた情報と推測による補完は区別してください。
+
+特定のプログラミング言語やデータベースを前提とした実装設計は不要です。

@@ -6,13 +6,19 @@ from sefia.inference import Capability
 from sefia.tool_collectors import DefaultToolCollector
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from evals.concept_modeling.inference import ConceptModelingService
+from evals.concept_modeling.inference import (
+    ConceptEvaluationService,
+    ConceptModelingService,
+)
 from evals.concept_modeling.run import read_skill
 
 
 def test_concept_modeling_has_no_tools() -> None:
     registry = DefaultToolCollector().collect(
-        [Capability(ConceptModelingService(), None)]
+        [
+            Capability(ConceptModelingService(), None),
+            Capability(ConceptEvaluationService(), None),
+        ]
     )
     assert registry.get_all() == []
 
@@ -109,8 +115,13 @@ def test_skill_v6_reconstructs_concepts_across_processes() -> None:
     assert "application" not in guidance.lower()
 
 
-def test_inference_method_has_task_and_skill_docstring() -> None:
-    instructions = inspect.getdoc(ConceptModelingService.model)
-    assert instructions is not None
-    assert "problem's candidate names and classification definitions" in instructions
-    assert "skill's general selection guidance" in instructions
+def test_inference_methods_separate_generation_from_judging() -> None:
+    generation = inspect.getdoc(ConceptModelingService.model)
+    judgment = inspect.getdoc(ConceptEvaluationService.judge)
+    assert generation is not None
+    assert "free text" in generation
+    assert "candidate names" not in generation
+    assert "supplied skill's general guidance" in generation
+    assert judgment is not None
+    assert "structured judgments" in judgment
+    assert "Do not add criteria" in judgment

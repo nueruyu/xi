@@ -98,53 +98,43 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Concept modeling evaluation (v6)
+## Concept analysis evaluation (opt-in)
 
-This opt-in evaluation asks a real model to select the necessary concepts
-for six incident-response use cases, whether used for reading, decision-making,
-or updating information, and classify their roles:
-`managed_entity`, `entity_reference`, `entity_snapshot`, or `value`. The problem
-and the reusable Skill v6 are English Markdown resources, not Python prompts.
-The same rendered problem, candidate order, output schema, model, and session
-settings compare no Skill with Skill v6, five independent runs per condition.
-Skill v6 treats processes as compositions of domain concepts. It extracts
-the roles and necessary aspects of each concept within individual processes,
-integrates or separates concepts across processes according to meaning,
-identity and responsibility, and verifies necessity, sufficiency and boundaries.
-Its evaluation criteria assess the intermediate judgments as well as the final
-conceptual structure. The reusable Skill is domain-scoped, not application-bound.
-The case is change-oriented; the Skill is not restricted to changes.
-The problem specifies which information this application uses from external
-systems and which external responsibilities are outside its scope. In particular,
-the application examines monitoring reports but does not handle staff notifications.
+This experiment evaluates whether the reusable
+[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md)
+helps a model discover processes, concepts, and relationships from fragmented
+stakeholder requirements without predefined concept candidates.
 
-There are 32 explicitly defined candidate meanings in
-`evals/concept_modeling/candidates.md`. The oracle has six required concepts
-and 26 excluded candidates, with no optional or unscored candidates.
-Selection F1 measures concept coverage and redundancy; conditional kind accuracy
-measures roles among selected required meanings. **Joint F1** is the primary
-score and includes both selection and classification errors. Every selected
-candidate counts toward scoring. This oracle excludes
-`restoration_record` as an unnecessary wrapper for this task, not as a general
-rule about record concepts.
+The Japanese theater-props problem in `evals/concept_modeling/problem.md` is
+identical for `baseline` and `skill_v6`; only the latter receives the Skill.
+Both return one free-text analysis. A separate LLM, in a fresh session, grades
+the answer against 12 **judge-only** criteria from `criteria.md` using
+`judge.md`. It evaluates meaning, not exact concept names or class layouts.
+Reasonable assumptions are allowed, and the judge must support its judgments
+with evidence from the answer.
+
+The deterministic scorer validates one judgment per criterion. If any judgment
+is `uncertain`, the exact score is unavailable and lower/upper bounds are
+reported instead of silently counting uncertainty as failure.
+
+Five independent repetitions per condition are run by default (10 generator
+and 10 judge calls). The generator defaults to `gpt-6-luna` with
+`reasoning_effort="none"`. The judge defaults to `gpt-5.4-mini` with
+`reasoning_effort="medium"`.
 
 ```sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 5 --output artifacts/concept-eval.json
 ```
 
-The existing manual **LLM E2E** workflow runs the same experiment and uploads
-`concept-eval-report`. JSON includes all answers, diagnostics, condition means,
-and SHA-256 hashes of the rendered problem and Skill text. Each selection
-includes an explanation retained in the report but excluded from scoring.
-No tools, VM, code generator, or LLM judge are used by this evaluation.
-Luna requests explicitly set `reasoning_effort="none"` via `LiteLLMClient`; other
-models retain their provider defaults. The report records the requested effort.
-A single case and five repetitions do not establish generalizable improvement. V6 scores cannot be
-compared directly with previous problems and metrics.
+The manual **LLM E2E** workflow uploads `concept-eval-report` with all
+generated analyses, criterion judgments, reasons and evidence, scores/bounds,
+and SHA-256 hashes for the problem, criteria, judge prompt, and Skill.
+Ordinary CI does not call the provider. A single case and five repeats
+cannot establish generalizable improvement; judge scores also require
+independent calibration.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-v6-opt-in)
-and [the evaluation oracle](evals/concept_modeling/gold_rationale.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-opt-in).
 
 ## Live LLM test
 
