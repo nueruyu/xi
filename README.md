@@ -98,50 +98,42 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Conceptual boundary review evaluation (opt-in)
+## Inference refactoring evaluation (opt-in)
 
-This experiment compares whether the reusable
-[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md)
-improves conceptual design reviews, rather than just producing a complete list
-of concepts from stakeholder requirements.
+This experiment compares refactoring proposals with and without the unchanged
+[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
 
-Six Japanese cases in [evals/concept_modeling/cases](evals/concept_modeling/cases)
-present business requirements and a proposed Python design. Four designs have
-subtle conceptual errors (effective decision vs review attempt, invoice vs PDF,
-order identity across states, and order vs shipment); two are valid (transaction
-roles of one party, Runtime composing services and repositories).
+One Japanese problem in
+[evals/concept_modeling/cases/inference_refactoring/problem.md](evals/concept_modeling/cases/inference_refactoring/problem.md)
+presents a simplified `@infer` execution loop with `InferenceManager`,
+`InferenceAPICall`, and `InferenceRun`. The model is simply asked how it
+would refactor the code toward an ideal design, ignoring cost, compatibility,
+and implementation constraints; unchanged parts may remain unchanged. The
+question does not disclose the aspects of the design being evaluated.
 
-Both conditions review **the same code and requirements**: baseline has no Skill;
-skill_v6 receives the unchanged, general-purpose Skill. Neither sees a list
-of expected defects, the case validity label, or private grading criteria.
-The answer is free text and may find a design correct, incorrect, or
-underdetermined; splitting classes is not automatically desirable.
+A separate LLM judge sees the original task, the free-form answer, and four
+private qualitative criteria about how the design's concepts correspond to
+their roles. It judges meaning and reasons rather than exact replacement
+names. A fresh session is used for every generation and judgment. The Skill
+and condition label are withheld from the judge; the criteria are withheld
+from the generator. Uncertain judgments produce score bounds, not a false
+precise score.
 
-Each case has four private criteria in its own criteria.md. A fresh, independent
-LLM session grades every generated review using the case-specific criteria
-and a common [judge prompt](evals/concept_modeling/judge.md), with quoted evidence.
-The judge does not see the Skill or experiment condition. Deterministic grading
-checks every criterion once and reports missing, contradicted, and uncertain
-judgments without treating uncertainties as definite failures.
-
-For a low-cost initial trial, the default is **one run per case and condition**:
-12 generation and 12 judge API calls. Increase --repeats to 5 for
-60 generation and 60 judge calls after inspecting and calibrating the rubric.
-Generation defaults to gpt-6-luna (reasoning_effort="none"); judgment uses
-openai/gpt-6.1-sol (reasoning_effort="medium"). Both can be overridden independently.
+The default runs five independent repetitions per condition (10 generation
+and 10 judgment calls). Generation defaults to gpt-6-luna with reasoning
+disabled; the judge defaults to openai/gpt-6.1-sol with medium reasoning.
+The complete answers, judgments, scores, and prompt/Skill hashes are saved.
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 1 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow uploads concept-eval-report with the complete
-answers and judgments, per-case and per-category scores (flawed/valid),
-aggregate score differences, and hashes of every prompt/criterion and Skill.
-Ordinary CI does not call a provider. This is a new benchmark: its scores
-are not comparable with previous theater-props concept extraction scores.
-LLM-judge calibration and more varied cases are needed before drawing strong
-conclusions from any small performance difference.
+The manual **LLM E2E** workflow uploads the `concept-eval-report` artifact;
+ordinary CI does not call an LLM provider. This is a new, qualitative,
+single-case benchmark and its scores are **not comparable** to the previous
+six-case benchmark. A few runs cannot establish generalizable improvement;
+the judge's judgments should be checked against raw responses.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-opt-in).
 
