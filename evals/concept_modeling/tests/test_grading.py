@@ -33,9 +33,7 @@ def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
         assert "主要部分の Python コード" in case.problem.description
         assert "呼び出しごとに生成される" in case.problem.description
         assert "最初から設計・実装" in case.problem.description
-        assert "どのようにリファクタリングしますか" not in (
-            case.problem.description
-        )
+        assert "どのようにリファクタリングしますか" not in (case.problem.description)
         assert all(
             term not in case.problem.description
             for term in ("抽象化", "命名", "責務", "間違っている箇所")
