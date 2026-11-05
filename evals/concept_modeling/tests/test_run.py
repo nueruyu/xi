@@ -8,7 +8,7 @@ from litellm import get_llm_provider
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling import run as runner
-from evals.concept_modeling.case import CASES, CASE_BY_ID, JUDGE_TEMPLATE
+from evals.concept_modeling.case import CASE_BY_ID, CASES, JUDGE_TEMPLATE
 from evals.concept_modeling.contracts import (
     CriterionJudgment,
     DesignAnswer,
