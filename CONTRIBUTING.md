@@ -164,6 +164,14 @@ the revised prompt and code-based rubric establish a new evaluation case.
 Check the judge's raw evidence before interpreting small differences, and
 do not overfit Skill guidance to these private criteria.
 
+**Mandatory methodology:** See
+[concept evaluation principles](docs/concept-evaluation-principles.md) for the
+goal (judging nuanced conceptual quality, not obvious defects), requirements
+for plausible hard cases, non-binary grading, failure patterns to avoid,
+and an explicit account of how the current binary rubric falls short.
+Document and review a future scoring change separately; the current report
+measures criterion coverage.
+
 ## Coding E2E (opt-in, real VM and LLM)
 
 The `coding_e2e` marker runs a real model with Sefia and a real Microsandbox

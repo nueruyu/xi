@@ -135,6 +135,10 @@ does not call a provider. This revised task and rubric form a **new benchmark**
 and must not be compared numerically with earlier refactoring or six-case runs.
 Judge calibration remains necessary, especially for naming preferences.
 
+Read [the concept-evaluation principles](docs/concept-evaluation-principles.md)
+before designing new cases or interpreting a score. The current metric is
+**criterion coverage**, not calibrated conceptual design quality.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-opt-in).
 
 ## Live LLM test
