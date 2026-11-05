@@ -14,7 +14,7 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from .case import CASES, JUDGE_TEMPLATE, SUITE_ID, judging_problem
 from .grading import Grade, grade
-from .inference import DesignEvaluationService, DesignReviewService
+from .inference import DesignEvaluationService, DesignGenerationService
 
 SKILL_VERSION = "v6"
 DEFAULT_MODEL = "gpt-6-luna"
@@ -116,7 +116,7 @@ async def evaluate(
             for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
                 scope = _model_scope(model)
                 async with scope.session(session_id=f"xi-design-gen-{uuid4().hex}"):
-                    answer = await DesignReviewService().review(
+                    answer = await DesignGenerationService().design(
                         case.problem, active_skill
                     )
 
@@ -172,7 +172,7 @@ async def evaluate(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Conceptual design review evaluation")
+    parser = argparse.ArgumentParser(description="Inference design evaluation")
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )

@@ -10,7 +10,7 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 from evals.concept_modeling import run as runner
 from evals.concept_modeling.case import CASES, JUDGE_TEMPLATE
 from evals.concept_modeling.contracts import (
-    AnalysisAnswer,
+    DesignAnswer,
     CriterionJudgment,
     DesignProblem,
     EvaluationResult,
@@ -53,9 +53,9 @@ async def test_single_case_comparison_with_private_llm_judging(
             yield
 
     class FakeGenerator:
-        async def review(
+        async def design(
             self, problem: DesignProblem, skill: ConceptSelectionSkill | None
-        ) -> AnalysisAnswer:
+        ) -> DesignAnswer:
             case = cases_by_problem[problem.description]
             assert case.criteria_text not in problem.description
             assert all(id not in problem.description for id in case.criterion_ids)
@@ -63,7 +63,7 @@ async def test_single_case_comparison_with_private_llm_judging(
             if skill is not None:
                 assert skill.guidance == runner.read_skill().guidance
             generator_calls.append((case.id, condition))
-            return AnalysisAnswer(result=f"{case.id} {condition} answer")
+            return DesignAnswer(result=f"{case.id} {condition} answer")
 
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
@@ -105,7 +105,7 @@ async def test_single_case_comparison_with_private_llm_judging(
 
     monkeypatch.setattr(runner, "LiteLLMClient", FakeClient)
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
-    monkeypatch.setattr(runner, "DesignReviewService", FakeGenerator)
+    monkeypatch.setattr(runner, "DesignGenerationService", FakeGenerator)
     monkeypatch.setattr(runner, "DesignEvaluationService", FakeJudge)
 
     report = await runner.evaluate(
@@ -127,7 +127,7 @@ async def test_single_case_comparison_with_private_llm_judging(
         for entry in [("test-model", None), ("test-judge", "medium")]
     ]
 
-    assert report["suite_id"] == "inference_refactoring_v1"
+    assert report["suite_id"] == "inference_refactoring_code_v2"
     assert report["model"] == "test-model"
     assert report["judge_model"] == "test-judge"
     assert report["judge_reasoning_effort"] == "medium"
@@ -198,10 +198,10 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
             yield
 
     class FakeGenerator:
-        async def review(
+        async def design(
             self, problem: DesignProblem, skill: ConceptSelectionSkill | None
-        ) -> AnalysisAnswer:
-            return AnalysisAnswer(result="設計の評価")
+        ) -> DesignAnswer:
+            return DesignAnswer(result="設計の評価")
 
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
@@ -224,7 +224,7 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
 
     monkeypatch.setattr(runner, "LiteLLMClient", FakeClient)
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
-    monkeypatch.setattr(runner, "DesignReviewService", FakeGenerator)
+    monkeypatch.setattr(runner, "DesignGenerationService", FakeGenerator)
     monkeypatch.setattr(runner, "DesignEvaluationService", FakeJudge)
 
     report = await runner.evaluate(model="gpt-6-luna", repeats=1)

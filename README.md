@@ -98,42 +98,42 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Inference refactoring evaluation (opt-in)
+## Inference design evaluation (opt-in)
 
-This experiment compares refactoring proposals with and without the unchanged
-[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+This experiment compares **new Python designs** generated with and without the
+unchanged [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
 
-One Japanese problem in
+The single Japanese task in
 [evals/concept_modeling/cases/inference_refactoring/problem.md](evals/concept_modeling/cases/inference_refactoring/problem.md)
-presents a simplified `@infer` execution loop with `InferenceManager`,
-`InferenceAPICall`, and `InferenceRun`. The model is simply asked how it
-would refactor the code toward an ideal design, ignoring cost, compatibility,
-and implementation constraints; unchanged parts may remain unchanged. The
-question does not disclose the aspects of the design being evaluated.
+shows an existing `@infer` loop and asks how the model would design and
+implement the same mechanism **from scratch**, without migration, compatibility,
+or implementation-cost constraints. The response must include Python code for
+the major components and an explanation. No specific naming or abstraction
+issues are revealed in the task.
 
-A separate LLM judge sees the original task, the free-form answer, and four
-private qualitative criteria about how the design's concepts correspond to
-their roles. It judges meaning and reasons rather than exact replacement
-names. A fresh session is used for every generation and judgment. The Skill
-and condition label are withheld from the judge; the criteria are withheld
-from the generator. Uncertain judgments produce score bounds, not a false
-precise score.
+The independent judge checks the **new code**, not just criticisms of the old
+implementation, using four private qualitative criteria. They evaluate the
+per-invocation orchestration role, the abstraction for obtaining the next
+inference action, the meaning of a step result, and the coherence of the
+resulting code. Specific replacement names, class counts, and unrelated
+infrastructure are not required. The judge receives neither the Skill nor the
+condition label, while the generator never sees the private criteria.
+Uncertain judgments yield score bounds rather than a precise score.
 
-The default runs five independent repetitions per condition (10 generation
-and 10 judgment calls). Generation defaults to gpt-6-luna with reasoning
-disabled; the judge defaults to openai/gpt-6.1-sol with medium reasoning.
-The complete answers, judgments, scores, and prompt/Skill hashes are saved.
+The default is five independent repetitions for each condition (10 generation
+and 10 judge calls). The generator is gpt-6-luna without reasoning; the judge
+is openai/gpt-6.1-sol with medium reasoning. Full proposed code, justifications,
+judgments, and hashes are stored in the report.
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow uploads the `concept-eval-report` artifact;
-ordinary CI does not call an LLM provider. This is a new, qualitative,
-single-case benchmark and its scores are **not comparable** to the previous
-six-case benchmark. A few runs cannot establish generalizable improvement;
-the judge's judgments should be checked against raw responses.
+The manual **LLM E2E** workflow uploads `concept-eval-report`. Ordinary CI
+does not call a provider. This revised task and rubric form a **new benchmark**
+and must not be compared numerically with earlier refactoring or six-case runs.
+Judge calibration remains necessary, especially for naming preferences.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-opt-in).
 

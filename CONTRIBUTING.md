@@ -122,45 +122,47 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-The evaluation compares the unchanged Concept Extraction and Integration
-Skill v6 against no Skill on **one** refactoring problem based on an
-`@infer` function's inference loop.
-
-The source code and neutral refactoring request are in
+This opt-in experiment compares designs generated with and without the
+unchanged Concept Extraction and Integration Skill v6. There is one Sefia-like
+`@infer` task in
 `evals/concept_modeling/cases/inference_refactoring/problem.md`.
-The generator is asked to target an ideal design without regard to
-migration cost, compatibility, or implementation constraints; the
-request does not mention the specific design concerns. The private
-rubric in `cases/inference_refactoring/criteria.md` checks the quality
-of its reasoning about the design's concepts. It does not demand exact
-new class names, assume functional bugs, or mark reasonable alternatives
-wrong because of stylistic differences.
 
-The independent judge sees the task, the answer, the four private
-criteria, and `judge.md` instructions but not the Skill or condition
-label. Deterministic grading validates criterion coverage and reports
-missing, contradicted, and uncertain judgments separately. The report
-includes raw answers, evidence, scores, and hashes of the sources
-needed for audit.
+The model is asked to design the mechanism **from scratch** and provide Python
+code with design rationale; it may ignore migration costs, compatibility,
+and other implementation constraints. The original code is context, not a
+required architecture. The generator is not told which concepts or names
+the private rubric checks.
 
-Generation defaults to `gpt-6-luna` with `reasoning_effort="none"`;
-the judge defaults to `openai/gpt-6.1-sol` with
-`reasoning_effort="medium"`. Override them independently using
-`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
+The four judge-only criteria in `cases/inference_refactoring/criteria.md`
+evaluate the semantics expressed in the **proposed code**: the unit of
+orchestration, the independence of a step-decision interface from an external
+API call, the distinction between an individual step decision and an entire
+inference run, and the coherence of the concrete flow. No particular new
+identifier or class structure is mandatory. A prose-only renaming suggestion
+cannot satisfy a criterion that requires an implemented design.
+
+The judge receives the original task, answer, criteria, and
+`evals/concept_modeling/judge.md`, but not the Skill or condition name.
+It returns evidence and one verdict per criterion. Deterministic grading
+reports uncertainty via score bounds, and raw code/answers, judgments, and
+source hashes are retained for audit.
+
+Generation uses `gpt-6-luna` with `reasoning_effort="none"`.
+The independent judge uses `openai/gpt-6.1-sol` with
+`reasoning_effort="medium"`. Override with `XI_E2E_MODEL` and
+`XI_E2E_JUDGE_MODEL`.
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow makes 10 generation and 10 judge calls
-(five repetitions per condition). Credentials are scoped to the paid
-evaluation step. Ordinary CI runs mocked tests with no provider calls.
-
-This is a new benchmark; prior six-case scores are not comparable.
-A subjective design rubric requires manual judge calibration before
-interpreting small differences. Do not use a live score to tailor the
-Skill or secretly adjust the rubric.
+The manual **LLM E2E** workflow executes 10 generations and 10 judgments.
+The API key is available only during the paid test step. Ordinary CI runs
+mocked tests with no provider calls. Previous scores are not comparable;
+the revised prompt and code-based rubric establish a new evaluation case.
+Check the judge's raw evidence before interpreting small differences, and
+do not overfit Skill guidance to these private criteria.
 
 ## Coding E2E (opt-in, real VM and LLM)
 

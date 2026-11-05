@@ -10,7 +10,7 @@ from evals.concept_modeling.case import (
     judging_problem,
 )
 from evals.concept_modeling.contracts import (
-    AnalysisAnswer,
+    DesignAnswer,
     CriterionJudgment,
     EvaluationResult,
 )
@@ -20,7 +20,7 @@ IDS = CASES[0].criterion_ids
 
 
 def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
-    assert SUITE_ID == "inference_refactoring_v1"
+    assert SUITE_ID == "inference_refactoring_code_v2"
     assert len(CASES) == 1
     assert CASES[0].id == "inference_refactoring"
     assert CASES[0].criterion_ids == ("M01", "A01", "R01", "C01")
@@ -29,9 +29,13 @@ def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
         assert len(case.criterion_ids) == 4
         assert "~~~python" in case.problem.description
         assert "## 質問" in case.problem.description
-        assert "修正にかかるコスト" in case.problem.description
-        assert "変更が不要" in case.problem.description
+        assert "修正コスト" in case.problem.description
+        assert "主要部分の Python コード" in case.problem.description
         assert "呼び出しごとに生成される" in case.problem.description
+        assert "最初から設計・実装" in case.problem.description
+        assert "どのようにリファクタリングしますか" not in (
+            case.problem.description
+        )
         assert all(
             term not in case.problem.description
             for term in ("抽象化", "命名", "責務", "間違っている箇所")
@@ -45,7 +49,7 @@ def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
 
 def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
     for case in CASES:
-        answer = AnalysisAnswer(result="独自の評価結果。")
+        answer = DesignAnswer(result="~~~python\nclass Runner: ...\n~~~")
         judged = judging_problem(case, answer).description
         assert case.problem.description in judged
         assert answer.result in judged
@@ -58,12 +62,12 @@ def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
 
 
 def test_free_text_result_requires_one_field() -> None:
-    assert AnalysisAnswer(result="妥当な設計。").result
+    assert DesignAnswer(result="~~~python\nasync def run(): ...\n~~~").result
     with pytest.raises(ValidationError):
-        AnalysisAnswer.model_validate({"concepts": []})
+        DesignAnswer.model_validate({"concepts": []})
     with pytest.raises(ValidationError):
-        AnalysisAnswer.model_validate({"result": "", "concepts": []})
-    assert "result" in AnalysisAnswer.model_json_schema()["required"]
+        DesignAnswer.model_validate({"result": "", "concepts": []})
+    assert "result" in DesignAnswer.model_json_schema()["required"]
 
 
 def _evaluation(changes: dict[str, str] | None = None) -> EvaluationResult:

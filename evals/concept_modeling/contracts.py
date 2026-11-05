@@ -18,13 +18,13 @@ class JudgingProblem:
     description: str
 
 
-class AnalysisAnswer(BaseModel):
-    """Free-form refactoring proposal."""
+class DesignAnswer(BaseModel):
+    """Python design proposal and explanation."""
 
     model_config = ConfigDict(extra="forbid")
     result: str = Field(
         min_length=1,
-        description="Proposed changes and their reasons.",
+        description="Python code for the proposed design and its rationale.",
     )
 
 

@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from .contracts import AnalysisAnswer, DesignProblem, JudgingProblem
+from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
-SUITE_ID = "inference_refactoring_v1"
+SUITE_ID = "inference_refactoring_code_v2"
 _DIRECTORY = Path(__file__).parent
 
 
@@ -38,7 +38,7 @@ CASES = (_load_case("inference_refactoring"),)
 JUDGE_TEMPLATE = (_DIRECTORY / "judge.md").read_text(encoding="utf-8")
 
 
-def judging_problem(case: DesignCase, answer: AnalysisAnswer) -> JudgingProblem:
+def judging_problem(case: DesignCase, answer: DesignAnswer) -> JudgingProblem:
     """Build private judge input without exposing the rubric during generation."""
     result = JUDGE_TEMPLATE
     for marker, value in (

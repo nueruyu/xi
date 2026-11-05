@@ -8,7 +8,7 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling.inference import (
     DesignEvaluationService,
-    DesignReviewService,
+    DesignGenerationService,
 )
 from evals.concept_modeling.run import read_skill
 
@@ -16,7 +16,7 @@ from evals.concept_modeling.run import read_skill
 def test_design_review_has_no_tools() -> None:
     registry = DefaultToolCollector().collect(
         [
-            Capability(DesignReviewService(), None),
+            Capability(DesignGenerationService(), None),
             Capability(DesignEvaluationService(), None),
         ]
     )
@@ -57,13 +57,13 @@ def test_skill_v6_preserves_separation_and_integration_checks() -> None:
     assert "If this concept were merged, separated, or removed" in guidance
 
 
-def test_inference_methods_separate_review_and_judging() -> None:
-    generation = inspect.getdoc(DesignReviewService.review)
+def test_inference_methods_separate_generation_and_judging() -> None:
+    generation = inspect.getdoc(DesignGenerationService.design)
     judgment = inspect.getdoc(DesignEvaluationService.judge)
     assert generation is not None
-    assert "free text" in generation
-    assert "ideal refactoring" in generation
-    assert "Ignore migration costs" in generation
+    assert "from scratch" in generation
+    assert "main code" in generation
+    assert "Ignore compatibility" in generation
     assert "conceptual boundary" not in generation
     assert "class splitting" not in generation
     assert "supplied skill's guidance" in generation
