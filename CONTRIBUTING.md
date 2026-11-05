@@ -181,9 +181,11 @@ Linux KVM or macOS Apple Silicon virtualization:
 uv run --locked --env-file .env pytest -m coding_e2e -q
 ```
 
-The existing `LLM E2E` manual GitHub Actions workflow contains two independent
-jobs: `live-smoke` and `coding-smoke`. The coding job enables KVM, runs the
-existing Microsandbox E2E first, then runs the paid coding E2E. Its provider
+The `LLM E2E` manual GitHub Actions workflow has a separate `concept-eval`
+job. The optional `live-smoke` and `coding-smoke` jobs are skipped by
+default and run only with `include_other_e2e` selected. The coding job
+enables KVM, runs the existing Microsandbox E2E first, then runs the paid
+coding E2E. Its provider
 secret is available only to the coding test step, not to checkout or package
 installation; no key is passed to the guest VM. Run only on a reviewed/trusted
 branch. A unit-test pass does not prove VM boot, isolation, or live inference.

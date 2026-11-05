@@ -132,12 +132,14 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
     assert len(case_meta) == 1
     assert case_meta[0]["id"] == case.id
     assert case_meta[0]["criterion_ids"] == list(case.criterion_ids)
-    assert case_meta[0]["problem_sha256"] == sha256(
-        case.problem.description.encode()
-    ).hexdigest()
-    assert case_meta[0]["criteria_sha256"] == sha256(
-        case.criteria_text.encode()
-    ).hexdigest()
+    assert (
+        case_meta[0]["problem_sha256"]
+        == sha256(case.problem.description.encode()).hexdigest()
+    )
+    assert (
+        case_meta[0]["criteria_sha256"]
+        == sha256(case.criteria_text.encode()).hexdigest()
+    )
 
     runs = cast(list[dict[str, Any]], report["runs"])
     assert len(runs) == 4

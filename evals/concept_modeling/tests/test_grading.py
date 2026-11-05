@@ -45,9 +45,9 @@ def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None
 
 
 def test_workflow_has_dropdown_and_runs_selected_case_only_by_default() -> None:
-    workflow = (
-        Path(__file__).parents[3] / ".github/workflows/llm-e2e.yml"
-    ).read_text("utf-8")
+    workflow = (Path(__file__).parents[3] / ".github/workflows/llm-e2e.yml").read_text(
+        "utf-8"
+    )
     assert "concept_case:" in workflow
     assert "type: choice" in workflow
     assert "default: webhook_delivery" in workflow

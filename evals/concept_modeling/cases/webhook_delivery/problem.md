@@ -34,10 +34,7 @@ class SendResult:
 
     @property
     def successful(self) -> bool:
-        return (
-            self.status_code is not None
-            and 200 <= self.status_code < 300
-        )
+        return self.status_code is not None and 200 <= self.status_code < 300
 
 
 @dataclass
@@ -53,9 +50,7 @@ class Webhook:
 
 
 class WebhookSender(Protocol):
-    async def send(
-        self, endpoint: Endpoint, event: Event
-    ) -> SendResult: ...
+    async def send(self, endpoint: Endpoint, event: Event) -> SendResult: ...
 
 
 class WebhookRepository(Protocol):

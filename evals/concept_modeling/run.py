@@ -126,9 +126,7 @@ async def evaluate(
 
             judge_input = judging_problem(case, answer)
             judge_scope = _judge_scope(judge_model)
-            async with judge_scope.session(
-                session_id=f"xi-design-judge-{uuid4().hex}"
-            ):
+            async with judge_scope.session(session_id=f"xi-design-judge-{uuid4().hex}"):
                 evaluation = await DesignEvaluationService().judge(judge_input)
 
             result = grade(evaluation, case.criterion_ids)

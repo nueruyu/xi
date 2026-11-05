@@ -94,9 +94,10 @@ uv run --locked --env-file .env pytest -m coding_e2e -q
 ```
 
 The local test needs a supported virtualization host and `OPENAI_API_KEY`.
-The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
-provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
-code; test code on the runner can read the dedicated provider secret.
+The manual **LLM E2E** workflow can optionally run the provider smoke and
+VM-backed coding jobs when `include_other_e2e` is selected. By default it
+runs only the chosen concept evaluation. Do not dispatch unreviewed code;
+runner test code can access the dedicated provider secret.
 
 ## Conceptual design evaluation (opt-in)
 
