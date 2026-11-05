@@ -12,7 +12,7 @@ from sefia_litellm import LiteLLMClient
 from sefios import SessionScope
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from .case import CASES, JUDGE_TEMPLATE, SUITE_ID, judging_problem
+from .case import CASE_BY_ID, JUDGE_TEMPLATE, SUITE_ID, judging_problem
 from .grading import Grade, grade
 from .inference import DesignEvaluationService, DesignGenerationService
 
@@ -73,8 +73,7 @@ def _summarize(grades: list[Grade]) -> dict[str, int | float | None]:
         ),
         "mean_lower_bound": _mean([item.lower_bound for item in grades]),
         "mean_upper_bound": _mean([item.upper_bound for item in grades]),
-        "uncertain_judgments": sum(item.uncertain for item in grades),
-        "contradicted_judgments": sum(item.contradicted for item in grades),
+        "unrated_judgments": sum(item.unrated for item in grades),
         "run_count": len(grades),
     }
 
@@ -101,49 +100,55 @@ def _blank_grades() -> dict[str, list[Grade]]:
 
 
 async def evaluate(
-    model: str, repeats: int, judge_model: str = DEFAULT_JUDGE_MODEL
+    model: str,
+    repeats: int,
+    case_id: str,
+    judge_model: str = DEFAULT_JUDGE_MODEL,
 ) -> dict[str, object]:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
+    if case_id not in CASE_BY_ID:
+        raise ValueError(f"Unknown design case: {case_id}")
 
+    case = CASE_BY_ID[case_id]
     skill = read_skill()
     runs: list[dict[str, object]] = []
     all_grades = _blank_grades()
-    by_case = {case.id: _blank_grades() for case in CASES}
+    by_case = {case.id: _blank_grades()}
 
-    for case in CASES:
-        for iteration in range(1, repeats + 1):
-            for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
-                scope = _model_scope(model)
-                async with scope.session(session_id=f"xi-design-gen-{uuid4().hex}"):
-                    answer = await DesignGenerationService().design(
-                        case.problem, active_skill
-                    )
-
-                judge_input = judging_problem(case, answer)
-                judge_scope = _judge_scope(judge_model)
-                async with judge_scope.session(
-                    session_id=f"xi-design-judge-{uuid4().hex}"
-                ):
-                    evaluation = await DesignEvaluationService().judge(judge_input)
-
-                result = grade(evaluation, case.criterion_ids)
-                all_grades[condition].append(result)
-                by_case[case.id][condition].append(result)
-                runs.append(
-                    {
-                        "case_id": case.id,
-                        "condition": condition,
-                        "iteration": iteration,
-                        "answer": answer.result,
-                        "judgments": evaluation.model_dump(mode="json")["judgments"],
-                        "grade": asdict(result),
-                        "judge_input_sha256": _hash(judge_input.description),
-                    }
+    for iteration in range(1, repeats + 1):
+        for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
+            scope = _model_scope(model)
+            async with scope.session(session_id=f"xi-design-gen-{uuid4().hex}"):
+                answer = await DesignGenerationService().design(
+                    case.problem, active_skill
                 )
+
+            judge_input = judging_problem(case, answer)
+            judge_scope = _judge_scope(judge_model)
+            async with judge_scope.session(
+                session_id=f"xi-design-judge-{uuid4().hex}"
+            ):
+                evaluation = await DesignEvaluationService().judge(judge_input)
+
+            result = grade(evaluation, case.criterion_ids)
+            all_grades[condition].append(result)
+            by_case[case.id][condition].append(result)
+            runs.append(
+                {
+                    "case_id": case.id,
+                    "condition": condition,
+                    "iteration": iteration,
+                    "answer": answer.result,
+                    "judgments": evaluation.model_dump(mode="json")["judgments"],
+                    "grade": asdict(result),
+                    "judge_input_sha256": _hash(judge_input.description),
+                }
+            )
 
     return {
         "suite_id": SUITE_ID,
+        "case_id": case_id,
         "model": model,
         "model_reasoning_effort": (
             LUNA_REASONING_EFFORT if model == DEFAULT_MODEL else None
@@ -159,30 +164,32 @@ async def evaluate(
                 "problem_sha256": _hash(case.problem.description),
                 "criteria_sha256": _hash(case.criteria_text),
             }
-            for case in CASES
         ],
         "judge_prompt_sha256": _hash(JUDGE_TEMPLATE),
         "skill_sha256": _hash(skill.guidance),
         "runs": runs,
         "summary": {
             **_comparison(all_grades),
-            "by_case": {case.id: _comparison(by_case[case.id]) for case in CASES},
+            "by_case": {case.id: _comparison(by_case[case.id])},
         },
     }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inference design evaluation")
+    parser = argparse.ArgumentParser(description="Conceptual design quality evaluation")
     parser.add_argument(
         "--output", type=Path, default=Path("artifacts/concept-eval.json")
     )
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--case", choices=CASE_BY_ID.keys(), required=True)
     args = parser.parse_args()
     if not os.environ.get("OPENAI_API_KEY"):
         parser.error("OPENAI_API_KEY is required")
     model = os.environ.get("XI_E2E_MODEL", DEFAULT_MODEL)
     judge_model = os.environ.get("XI_E2E_JUDGE_MODEL", DEFAULT_JUDGE_MODEL)
-    report = asyncio.run(evaluate(model, args.repeats, judge_model=judge_model))
+    report = asyncio.run(
+        evaluate(model, args.repeats, case_id=args.case, judge_model=judge_model)
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

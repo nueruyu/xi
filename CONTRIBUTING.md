@@ -122,55 +122,50 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-This opt-in experiment compares designs generated with and without the
-unchanged Concept Extraction and Integration Skill v6. There is one Sefia-like
-`@infer` task in
-`evals/concept_modeling/cases/inference_refactoring/problem.md`.
+Two design tasks are available, but **each run executes only one selected case**:
 
-The model is asked to design the mechanism **from scratch** and provide Python
-code with design rationale; it may ignore migration costs, compatibility,
-and other implementation constraints. The original code is context, not a
-required architecture. The generator is not told which concepts or names
-the private rubric checks.
+- `webhook_delivery`: webhook target registration, event fan-out, deliveries,
+  and individual send attempts.
+- `inference_refactoring`: designing a decorated inference function's
+  execution mechanism.
 
-The four judge-only criteria in `cases/inference_refactoring/criteria.md`
-evaluate the semantics expressed in the **proposed code**: the unit of
-orchestration, the independence of a step-decision interface from an external
-API call, the distinction between an individual step decision and an entire
-inference run, and the coherence of the concrete flow. No particular new
-identifier or class structure is mandatory. A prose-only renaming suggestion
-cannot satisfy a criterion that requires an implemented design.
+The GitHub Actions **LLM E2E** manual trigger has a `concept_case` dropdown
+(default: `webhook_delivery`). The `include_other_e2e` checkbox defaults
+to false to avoid rerunning independent provider and coding smoke jobs. Select
+the branch with the workflow changes before running; workflow input controls
+may require those changes to be present on the repository's default branch
+before they appear in GitHub's UI.
 
-The judge receives the original task, answer, criteria, and
-`evals/concept_modeling/judge.md`, but not the Skill or condition name.
-It returns evidence and one verdict per criterion. Deterministic grading
-reports uncertainty via score bounds, and raw code/answers, judgments, and
-source hashes are retained for audit.
-
-Generation uses `gpt-6-luna` with `reasoning_effort="none"`.
-The independent judge uses `openai/gpt-6.1-sol` with
-`reasoning_effort="medium"`. Override with `XI_E2E_MODEL` and
-`XI_E2E_JUDGE_MODEL`.
+Run locally with the required explicit case name:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 5 --output artifacts/concept-eval.json
+  --case webhook_delivery --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow executes 10 generations and 10 judgments.
-The API key is available only during the paid test step. Ordinary CI runs
-mocked tests with no provider calls. Previous scores are not comparable;
-the revised prompt and code-based rubric establish a new evaluation case.
-Check the judge's raw evidence before interpreting small differences, and
-do not overfit Skill guidance to these private criteria.
+The task asks for a **fresh Python design** and design rationale. The question
+does not reveal the evaluated concepts. Generation defaults to
+`gpt-6-luna` with `reasoning_effort="none"`; the independent judge defaults
+to `openai/gpt-6.1-sol` with `reasoning_effort="medium"`. Override using
+`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
 
-**Mandatory methodology:** See
-[concept evaluation principles](docs/concept-evaluation-principles.md) for the
-goal (judging nuanced conceptual quality, not obvious defects), requirements
-for plausible hard cases, non-binary grading, failure patterns to avoid,
-and an explicit account of how the current binary rubric falls short.
-Document and review a future scoring change separately; the current report
-measures criterion coverage.
+The judge independently rates four *private*, case-specific dimensions on
+a **1–5 conceptual-quality scale**. An adequate but imprecise model receives
+intermediate credit; matching preferred class names is not mandatory.
+The summary shows the average rating, **not the percentage of correct
+criteria**. When a dimension cannot be rated, the score is null with bounds.
+The report preserves all answers, evidence, reasons, selected case, and
+source hashes; the judge is never given the Skill or condition label.
+
+The default run performs five repetitions per condition (10 generations and
+10 independent judgments). LLM credentials are passed only to the paid
+evaluation step. Ordinary CI executes mocked tests without the provider.
+The previous binary-grading suite used different criteria and is **not
+numerically comparable**. See
+[concept evaluation principles](docs/concept-evaluation-principles.md) before
+interpreting a score or designing a new case. Do not overfit Skill guidance
+to these hidden evaluation criteria.
+
 
 ## Coding E2E (opt-in, real VM and LLM)
 

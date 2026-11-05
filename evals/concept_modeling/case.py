@@ -3,8 +3,9 @@ from pathlib import Path
 
 from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
-SUITE_ID = "inference_refactoring_code_v2"
+SUITE_ID = "concept_design_quality_v1"
 _DIRECTORY = Path(__file__).parent
+_CASE_IDS = ("inference_refactoring", "webhook_delivery")
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +24,7 @@ def _load_case(case_id: str) -> DesignCase:
         line.split("**")[1] for line in criteria.splitlines() if line.startswith("- **")
     )
     if len(ids) != 4 or len(set(ids)) != 4:
-        raise ValueError(f"Expected four unique criteria for {case_id}")
+        raise ValueError(f"Expected four unique dimensions for {case_id}")
     if not problem.strip() or "~~~python" not in problem:
         raise ValueError(f"Expected requirements and Python design for {case_id}")
     return DesignCase(
@@ -34,7 +35,8 @@ def _load_case(case_id: str) -> DesignCase:
     )
 
 
-CASES = (_load_case("inference_refactoring"),)
+CASES = tuple(_load_case(case_id) for case_id in _CASE_IDS)
+CASE_BY_ID = {case.id: case for case in CASES}
 JUDGE_TEMPLATE = (_DIRECTORY / "judge.md").read_text(encoding="utf-8")
 
 

@@ -165,25 +165,27 @@ for calibration where helpful, and consider possible ordering bias.
 - Record deviations and unresolved ambiguities honestly; an inconclusive
   outcome is valid evidence.
 
-## Current implementation versus intended methodology
+## Current implementation and limitations
 
-The existing `evals/concept_modeling` harness does **not yet fully implement**
-the qualitative evaluation described above:
+The harness now uses the intended **graded qualitative ratings** rather than
+the previous binary `satisfied/missing/contradicted` criterion coverage:
 
-| Component | Current behavior | Gap against the target |
+| Component | Current behavior | Remaining limitation |
 | --- | --- | --- |
-| `cases/inference_refactoring/problem.md` | Requests a new Python design and its rationale | Aligned with the current problem-setting goal |
-| `cases/inference_refactoring/criteria.md` | Four case-specific expected judgments (M01, A01, R01, C01) | Can reward reproducing a preferred interpretation of the three original concepts, rather than comparing degrees of conceptual precision |
-| `judge.md` | Assigns `satisfied`, `missing`, `contradicted`, or `uncertain` to each criterion | Cannot express that two plausible choices differ in quality without treating one as missing or contradictory |
-| `grading.py` | Counts satisfied criteria, producing a fraction of four (or an uncertainty interval) | This is **criterion coverage**, not a calibrated measurement of the design's overall conceptual quality |
-| C01 criterion | Checks for coherent Python flow and avoidance of gratuitous complexity | Useful supporting check, but too broad and mostly functional to measure fine-grained conceptual quality |
+| `cases/*/problem.md` | Two plausible domain modeling tasks, each asking for a fresh Python design | An example implementation still anchors the answer; evaluate this bias |
+| `cases/*/criteria.md` | Four private quality dimensions per case, focusing on scopes, lifecycles, and relations | Dimensions reflect evaluator judgment and may still favor their author's interpretation |
+| `judge.md` | Anchored ratings 1–5: poor, weak, reasonable, strong, exceptional | Ratings remain subjective and require calibration with multiple plausible designs |
+| `grading.py` | Arithmetic mean of the four ratings, with bounds for unrated dimensions | A numerical average is a rough quality index, not a scientifically validated measurement |
+| `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |
 
-The existing score should therefore be labeled and interpreted as
-**criterion coverage** until grading and judge instructions are revised and
-calibrated. This document states the intended methodology; it does **not**
-silently change the benchmark's scoring behavior or validate prior scores.
+A rating of 3 means a reasonable design, **not** 60% correctness. A gain in
+mean rating suggests the Skill may improve concept modeling on that case,
+subject to checking raw designs, judge evidence, and calibration. High scores
+must not be manufactured by writing obviously broken input code, leaking
+the intended abstraction in the task, or changing the rubric after observing
+answers.
 
-Before claiming a qualitative Skill advantage, calibrate the evaluator on
-multiple plausible alternatives (including alternatives that preserve the
-original names for good reasons), inspect the judgments, and update the
-scoring method in a separately reviewed change.
+This is a **new benchmark version**. The earlier 0–1 binary criterion-coverage
+scores cannot be compared directly to the 1–5 quality ratings. Selecting a
+new case does not automatically re-run previous cases; run each deliberately.
+

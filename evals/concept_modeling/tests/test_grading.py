@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from evals.concept_modeling.case import (
+    CASE_BY_ID,
     CASES,
     JUDGE_TEMPLATE,
     SUITE_ID,
@@ -19,33 +20,45 @@ from evals.concept_modeling.grading import grade
 IDS = CASES[0].criterion_ids
 
 
-def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
-    assert SUITE_ID == "inference_refactoring_code_v2"
-    assert len(CASES) == 1
-    assert CASES[0].id == "inference_refactoring"
-    assert CASES[0].criterion_ids == ("M01", "A01", "R01", "C01")
+def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None:
+    assert SUITE_ID == "concept_design_quality_v1"
+    assert set(CASE_BY_ID) == {"inference_refactoring", "webhook_delivery"}
+    assert [case.id for case in CASES] == list(CASE_BY_ID)
+    assert len({id_ for case in CASES for id_ in case.criterion_ids}) == 8
 
     for case in CASES:
         assert len(case.criterion_ids) == 4
         assert "~~~python" in case.problem.description
         assert "## 質問" in case.problem.description
-        assert "修正コスト" in case.problem.description
-        assert "主要部分の Python コード" in case.problem.description
-        assert "呼び出しごとに生成される" in case.problem.description
         assert "最初から設計・実装" in case.problem.description
+        assert "主要部分の Python コード" in case.problem.description
+        assert "修正コスト" in case.problem.description
         assert "どのようにリファクタリングしますか" not in (case.problem.description)
         assert all(
             term not in case.problem.description
             for term in ("抽象化", "命名", "責務", "間違っている箇所")
         )
-        assert "criteria" not in case.problem.description
-        assert all(id not in case.problem.description for id in case.criterion_ids)
+        assert all(id_ not in case.problem.description for id_ in case.criterion_ids)
         directory = Path(__file__).parents[1] / "cases" / case.id
         assert case.problem.description == (directory / "problem.md").read_text("utf-8")
         assert case.criteria_text == (directory / "criteria.md").read_text("utf-8")
 
 
-def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
+def test_workflow_has_dropdown_and_runs_selected_case_only_by_default() -> None:
+    workflow = (
+        Path(__file__).parents[3] / ".github/workflows/llm-e2e.yml"
+    ).read_text("utf-8")
+    assert "concept_case:" in workflow
+    assert "type: choice" in workflow
+    assert "default: webhook_delivery" in workflow
+    for case in CASES:
+        assert f"          - {case.id}" in workflow
+    assert '--case "$CONCEPT_CASE"' in workflow
+    assert workflow.count("if: " + chr(36) + "{{ inputs.include_other_e2e }}") == 2
+    assert "default: false" in workflow
+
+
+def test_judge_receives_only_the_selected_case_rubric_and_answer() -> None:
     for case in CASES:
         answer = DesignAnswer(result="~~~python\nclass Runner: ...\n~~~")
         judged = judging_problem(case, answer).description
@@ -57,60 +70,61 @@ def test_judge_receives_only_relevant_private_rubric_and_answer() -> None:
             placeholder not in judged
             for placeholder in ("{problem}", "{answer}", "{criteria}")
         )
+        for other in CASES:
+            if case.id != other.id:
+                assert other.criteria_text not in judged
 
 
-def test_free_text_result_requires_one_field() -> None:
+def test_free_form_design_result_requires_one_field() -> None:
     assert DesignAnswer(result="~~~python\nasync def run(): ...\n~~~").result
     with pytest.raises(ValidationError):
         DesignAnswer.model_validate({"concepts": []})
     with pytest.raises(ValidationError):
         DesignAnswer.model_validate({"result": "", "concepts": []})
-    assert "result" in DesignAnswer.model_json_schema()["required"]
 
 
-def _evaluation(changes: dict[str, str] | None = None) -> EvaluationResult:
-    changes = changes or {}
+def _evaluation(ratings: dict[str, int | None] | None = None) -> EvaluationResult:
+    ratings = ratings or {}
     return EvaluationResult(
         judgments=[
-            CriterionJudgment.model_validate(
-                {
-                    "criterion_id": criterion_id,
-                    "verdict": changes.get(criterion_id, "satisfied"),
-                    "evidence": "回答中の具体的な表現"
-                    if changes.get(criterion_id, "satisfied")
-                    in ("satisfied", "contradicted")
-                    else None,
-                    "reason": "根拠に基づく判断",
-                }
+            CriterionJudgment(
+                criterion_id=id_,
+                rating=ratings.get(id_, 4),
+                evidence="Evidence from design"
+                if ratings.get(id_, 4) is not None
+                else None,
+                reason="Qualitative comparison with scale anchors",
             )
-            for criterion_id in IDS
+            for id_ in IDS
         ]
     )
 
 
-def test_complete_evaluation_scores_one() -> None:
-    result = grade(_evaluation(), IDS)
-    assert result.satisfied == result.total == 4
-    assert result.score == result.lower_bound == result.upper_bound == 1.0
-    assert result.uncertain == result.contradicted == result.missing == 0
+def test_quality_ratings_are_averaged_not_passed_or_failed() -> None:
+    result = grade(
+        _evaluation(dict(zip(IDS, (2, 3, 4, 5), strict=True))),
+        IDS,
+    )
+    assert result.total == 4
+    assert result.rating_sum == 14
+    assert result.score == result.lower_bound == result.upper_bound == 3.5
+    assert result.unrated == 0
 
 
-def test_missing_and_contradicted_are_not_satisfied() -> None:
-    result = grade(_evaluation({IDS[0]: "missing", IDS[1]: "contradicted"}), IDS)
-    assert result.satisfied == 2
-    assert result.missing == result.contradicted == 1
-    assert result.score == result.lower_bound == result.upper_bound == 0.5
+def test_reasonable_but_imprecise_design_receives_intermediate_rating() -> None:
+    result = grade(_evaluation(dict.fromkeys(IDS, 3)), IDS)
+    assert result.score == 3.0
 
 
-def test_uncertain_is_not_silently_scored_as_zero() -> None:
-    result = grade(_evaluation({IDS[0]: "uncertain"}), IDS)
-    assert result.uncertain == 1
+def test_unratable_dimension_keeps_score_bounds() -> None:
+    result = grade(_evaluation({IDS[0]: None}), IDS)
+    assert result.unrated == 1
     assert result.score is None
-    assert result.lower_bound == 0.75
-    assert result.upper_bound == 1.0
+    assert result.lower_bound == 3.25
+    assert result.upper_bound == 4.25
 
 
-def test_missing_or_duplicate_criterion_id_rejected() -> None:
+def test_missing_or_duplicate_dimension_id_rejected() -> None:
     original = _evaluation()
     with pytest.raises(ValueError, match="exactly once"):
         grade(EvaluationResult(judgments=original.judgments[1:]), IDS)
@@ -125,20 +139,21 @@ def test_missing_or_duplicate_criterion_id_rejected() -> None:
         grade(original, (*IDS, IDS[0]))
 
 
-def test_positive_verdict_requires_evidence() -> None:
+def test_high_rating_requires_specific_design_evidence() -> None:
     response = _evaluation()
     response.judgments[0].evidence = None
-    with pytest.raises(ValueError, match="Missing evidence"):
+    with pytest.raises(ValueError, match="Missing design evidence"):
         grade(response, IDS)
 
 
-def test_evaluator_verdict_is_constrained() -> None:
-    with pytest.raises(ValidationError):
-        CriterionJudgment.model_validate(
-            {
-                "criterion_id": IDS[0],
-                "verdict": "partial",
-                "evidence": None,
-                "reason": "不許可",
-            }
-        )
+def test_ratings_outside_quality_scale_are_rejected() -> None:
+    for invalid in (0, 6):
+        with pytest.raises(ValidationError):
+            CriterionJudgment.model_validate(
+                {
+                    "criterion_id": IDS[0],
+                    "rating": invalid,
+                    "evidence": None,
+                    "reason": "Outside 1-5",
+                }
+            )

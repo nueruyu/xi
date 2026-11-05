@@ -98,48 +98,45 @@ The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
 provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
 code; test code on the runner can read the dedicated provider secret.
 
-## Inference design evaluation (opt-in)
+## Conceptual design evaluation (opt-in)
 
-This experiment compares **new Python designs** generated with and without the
-unchanged [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+This experiment compares fresh Python designs with and without the unchanged
+[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+Choose exactly one of two domain-modeling cases per run:
 
-The single Japanese task in
-[evals/concept_modeling/cases/inference_refactoring/problem.md](evals/concept_modeling/cases/inference_refactoring/problem.md)
-shows an existing `@infer` loop and asks how the model would design and
-implement the same mechanism **from scratch**, without migration, compatibility,
-or implementation-cost constraints. The response must include Python code for
-the major components and an explanation. No specific naming or abstraction
-issues are revealed in the task.
+- `webhook_delivery` — a webhook server, event fan-out, registered endpoints,
+  per-recipient delivery, and send attempts.
+- `inference_refactoring` — an `@infer` execution loop and the scope of its
+  inference-related concepts.
 
-The independent judge checks the **new code**, not just criticisms of the old
-implementation, using four private qualitative criteria. They evaluate the
-per-invocation orchestration role, the abstraction for obtaining the next
-inference action, the meaning of a step result, and the coherence of the
-resulting code. Specific replacement names, class counts, and unrelated
-infrastructure are not required. The judge receives neither the Skill nor the
-condition label, while the generator never sees the private criteria.
-Uncertain judgments yield score bounds rather than a precise score.
+The model designs the mechanism from scratch, presents Python code and explains
+its reasoning. The private evaluation uses **four qualitative dimensions rated
+1–5** (1 = poor, 3 = reasonable, 5 = exceptional) with citations to the
+generated design, not a binary checklist of preferred renames. Each condition
+is independently generated and judged five times by default. The score is a
+**mean quality rating on a 1–5 scale**, not a pass percentage; judge
+calibration and manual review remain necessary.
 
-The default is five independent repetitions for each condition (10 generation
-and 10 judge calls). The generator is gpt-6-luna without reasoning; the judge
-is openai/gpt-6.1-sol with medium reasoning. Full proposed code, justifications,
-judgments, and hashes are stored in the report.
+The workflow's **Run workflow** form offers a `concept_case` dropdown.
+By default only the selected concept-eval job runs; the optional
+`include_other_e2e` checkbox also enables provider and coding smoke jobs.
+To run locally, specify the case explicitly:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --repeats 5 --output artifacts/concept-eval.json
+  --case webhook_delivery --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The manual **LLM E2E** workflow uploads `concept-eval-report`. Ordinary CI
-does not call a provider. This revised task and rubric form a **new benchmark**
-and must not be compared numerically with earlier refactoring or six-case runs.
-Judge calibration remains necessary, especially for naming preferences.
+Generation defaults to `gpt-6-luna` without reasoning and judging to
+`openai/gpt-6.1-sol` with medium reasoning. The report contains the selected
+case ID, raw code, assessments, uncertainties, and hashes. The manual workflow
+uploads the `concept-eval-report` artifact; ordinary CI uses mocked tests.
 
-Read [the concept-evaluation principles](docs/concept-evaluation-principles.md)
-before designing new cases or interpreting a score. The current metric is
-**criterion coverage**, not calibrated conceptual design quality.
+The change to the grading scale creates a **new, non-comparable benchmark
+version**. Do not directly compare its scores with previous binary-criterion
+runs. Review the [evaluation principles](docs/concept-evaluation-principles.md)
+and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#concept-eval-opt-in).
 
 ## Live LLM test
 
