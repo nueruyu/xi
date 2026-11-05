@@ -20,8 +20,11 @@ class DesignGenerationService:
     ) -> DesignAnswer:
         """Design the supplied mechanism from scratch in Python.
 
-        Present the main code and explain the design. Ignore compatibility,
-        modification costs, and other implementation constraints.
+        Show only the essential Python code needed to communicate the design.
+        Omit transport, persistence, validation, and other peripheral
+        implementation details. Explain key design decisions
+        and reasons briefly, without a long walkthrough.
+        Ignore compatibility, modification costs, and other constraints.
         Apply the supplied skill's guidance only when one is present.
         """
         ...

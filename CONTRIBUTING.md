@@ -143,8 +143,11 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --case webhook_delivery --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The task asks for a **fresh Python design** and design rationale. The question
-does not reveal the evaluated concepts. Generation defaults to
+The task asks for a **fresh Python design** and a brief rationale, limiting
+the answer to the code necessary to convey the core concepts and their
+relationships. Peripheral implementation details may be omitted, and long
+walkthroughs are not required. The question does not reveal the evaluated
+concepts. Generation defaults to
 `gpt-6-luna` with `reasoning_effort="none"`; the independent judge defaults
 to `openai/gpt-6.1-sol` with `reasoning_effort="medium"`. Override using
 `XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
@@ -160,8 +163,9 @@ source hashes; the judge is never given the Skill or condition label.
 The default run performs five repetitions per condition (10 generations and
 10 independent judgments). LLM credentials are passed only to the paid
 evaluation step. Ordinary CI executes mocked tests without the provider.
-The previous binary-grading suite used different criteria and is **not
-numerically comparable**. See
+This concise-output prompt is versioned as `concept_design_quality_v2`.
+Past results, including the previous prompt format and binary-grading suite,
+are **not directly comparable**. See
 [concept evaluation principles](docs/concept-evaluation-principles.md) before
 interpreting a score or designing a new case. Do not overfit Skill guidance
 to these hidden evaluation criteria.

@@ -62,7 +62,9 @@ def test_inference_methods_separate_generation_and_judging() -> None:
     judgment = inspect.getdoc(DesignEvaluationService.judge)
     assert generation is not None
     assert "from scratch" in generation
-    assert "main code" in generation
+    assert "essential Python code" in generation
+    assert "other peripheral implementation details" in generation
+    assert "reasons briefly" in generation
     assert "Ignore compatibility" in generation
     assert "conceptual boundary" not in generation
     assert "class splitting" not in generation

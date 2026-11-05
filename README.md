@@ -110,8 +110,9 @@ Choose exactly one of two domain-modeling cases per run:
 - `inference_refactoring` — an `@infer` execution loop and the scope of its
   inference-related concepts.
 
-The model designs the mechanism from scratch, presents Python code and explains
-its reasoning. The private evaluation uses **four qualitative dimensions rated
+The model designs the mechanism from scratch, using compact Python code
+for the central concepts and their relationships, and briefly explains only
+the important decisions. Peripheral implementations can be omitted. The private evaluation uses **four qualitative dimensions rated
 1–5** (1 = poor, 3 = reasonable, 5 = exceptional) with citations to the
 generated design, not a binary checklist of preferred renames. Each condition
 is independently generated and judged five times by default. The score is a
@@ -133,9 +134,10 @@ Generation defaults to `gpt-6-luna` without reasoning and judging to
 case ID, raw code, assessments, uncertainties, and hashes. The manual workflow
 uploads the `concept-eval-report` artifact; ordinary CI uses mocked tests.
 
-The change to the grading scale creates a **new, non-comparable benchmark
-version**. Do not directly compare its scores with previous binary-criterion
-runs. Review the [evaluation principles](docs/concept-evaluation-principles.md)
+The shorter generation format is a **new benchmark version**
+(`concept_design_quality_v2`) even though the 1–5 evaluation scale is
+unchanged. Do not directly compare its scores with earlier prompt versions
+or the older binary-criterion runs. Review the [evaluation principles](docs/concept-evaluation-principles.md)
 and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 
