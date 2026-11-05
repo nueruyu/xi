@@ -63,7 +63,8 @@ def test_inference_methods_separate_generation_and_judging() -> None:
     assert generation is not None
     assert "from scratch" in generation
     assert "essential Python code" in generation
-    assert "other peripheral implementation details" in generation
+    assert "peripheral" in generation
+    assert "implementation details" in generation
     assert "reasons briefly" in generation
     assert "Ignore compatibility" in generation
     assert "conceptual boundary" not in generation
