@@ -33,9 +33,7 @@ def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None
             assert "利用者は通知を受け取るイベントの種類を選択できる" in (
                 case.problem.description
             )
-            assert "通知に失敗した場合は再試行したい" in (
-                case.problem.description
-            )
+            assert "通知に失敗した場合は再試行したい" in (case.problem.description)
             assert "必要最小限のPythonコード" in case.problem.description
             assert all(
                 term not in case.problem.description
