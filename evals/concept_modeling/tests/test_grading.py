@@ -21,20 +21,34 @@ IDS = CASES[0].criterion_ids
 
 
 def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None:
-    assert SUITE_ID == "concept_design_quality_v2"
+    assert SUITE_ID == "concept_design_quality_v3"
     assert set(CASE_BY_ID) == {"inference_refactoring", "webhook_delivery"}
     assert [case.id for case in CASES] == list(CASE_BY_ID)
     assert len({id_ for case in CASES for id_ in case.criterion_ids}) == 8
 
     for case in CASES:
         assert len(case.criterion_ids) == 4
-        assert "~~~python" in case.problem.description
-        assert "## 質問" in case.problem.description
-        assert "最初から設計・実装" in case.problem.description
-        assert "必要最小限の Python コード" in case.problem.description
-        assert "細かな実装や周辺コードは省略" in case.problem.description
-        assert "重要な判断とその理由だけを簡潔に" in case.problem.description
-        assert "修正コスト" in case.problem.description
+        if case.id == "webhook_delivery":
+            assert "~~~python" not in case.problem.description
+            assert "利用者は通知を受け取るイベントの種類を選択できる" in (
+                case.problem.description
+            )
+            assert "通知に失敗した場合は再試行したい" in (
+                case.problem.description
+            )
+            assert "必要最小限のPythonコード" in case.problem.description
+            assert all(
+                term not in case.problem.description
+                for term in ("Repository", "Endpoint", "Delivery", "永続化", "履歴")
+            )
+        else:
+            assert "~~~python" in case.problem.description
+            assert "## 質問" in case.problem.description
+            assert "最初から設計・実装" in case.problem.description
+            assert "必要最小限の Python コード" in case.problem.description
+            assert "細かな実装や周辺コードは省略" in case.problem.description
+            assert "重要な判断とその理由だけを簡潔に" in case.problem.description
+            assert "修正コスト" in case.problem.description
         assert "どのようにリファクタリングしますか" not in (case.problem.description)
         assert all(
             term not in case.problem.description

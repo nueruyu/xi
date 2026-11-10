@@ -44,11 +44,12 @@ Correctness and conceptual quality are different axes:
    coherent without making a class carry obviously unrelated identities or
    introducing a deliberately impossible operation.
 3. **Preserve enough context to reason, but do not provide the answer.**
-   Describe what the system does, key processes, and relevant lifecycle
-   facts. Do not tell the answering model which names, abstractions, or
-   responsibilities are suspect. Avoid gratuitous statements that reveal
-   the hidden rubric, such as declaring that an `API` abstraction cannot use
-   an external LLM.
+   Describe what the system should achieve without pre-defining the concepts
+   and lifecycle details that the model is meant to infer. Do not tell the
+   answering model which names, abstractions, or responsibilities are suspect.
+   A deliberately brief task is useful for testing reasonable completion
+   of missing requirements; missing information is not license to invent
+   unrelated features.
 4. **Ask for a fresh design when testing modeling rather than critique.**
    A request to "find abstraction errors" induces forced criticisms, while
    "refactor if necessary" induces conservative local edits. For the current
@@ -172,11 +173,18 @@ the previous binary `satisfied/missing/contradicted` criterion coverage:
 
 | Component | Current behavior | Remaining limitation |
 | --- | --- | --- |
-| `cases/*/problem.md` | Two plausible domain modeling tasks, each asking for a fresh Python design | An example implementation still anchors the answer; evaluate this bias |
+| `cases/*/problem.md` | The inference case includes example code; the Webhook case starts from a short feature request without example code | Their different context levels are intentional; results are not directly comparable across cases |
 | `cases/*/criteria.md` | Four private quality dimensions per case, focusing on scopes, lifecycles, and relations | Dimensions reflect evaluator judgment and may still favor their author's interpretation |
 | `judge.md` | Anchored ratings 1–5: poor, weak, reasonable, strong, exceptional | Ratings remain subjective and require calibration with multiple plausible designs |
 | `grading.py` | Arithmetic mean of the four ratings, with bounds for unrated dimensions | A numerical average is a rough quality index, not a scientifically validated measurement |
 | `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |
+
+For under-specified tasks, judge whether a design responsibly infers what is
+needed for the requested behavior and avoids gratuitous assumptions. Do not
+require unmentioned histories, persistence layers, distributed guarantees,
+or additional delivery mechanisms merely because they are common in real
+systems. An omission matters when it undermines the stated goal or a
+well-supported inference, not because an example solution included the feature.
 
 A rating of 3 means a reasonable design, **not** 60% correctness. A gain in
 mean rating suggests the Skill may improve concept modeling on that case,

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
-SUITE_ID = "concept_design_quality_v2"
+SUITE_ID = "concept_design_quality_v3"
 _DIRECTORY = Path(__file__).parent
 _CASE_IDS = ("inference_refactoring", "webhook_delivery")
 
@@ -25,8 +25,8 @@ def _load_case(case_id: str) -> DesignCase:
     )
     if len(ids) != 4 or len(set(ids)) != 4:
         raise ValueError(f"Expected four unique dimensions for {case_id}")
-    if not problem.strip() or "~~~python" not in problem:
-        raise ValueError(f"Expected requirements and Python design for {case_id}")
+    if not problem.strip():
+        raise ValueError(f"Empty design task for {case_id}")
     return DesignCase(
         id=case_id,
         problem=DesignProblem(description=problem),

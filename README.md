@@ -105,15 +105,16 @@ This experiment compares fresh Python designs with and without the unchanged
 [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
 Choose exactly one of two domain-modeling cases per run:
 
-- `webhook_delivery` — a webhook server, event fan-out, registered endpoints,
-  per-recipient delivery, and send attempts.
+- `webhook_delivery` — a deliberately underspecified request for event
+  notifications to user-chosen Webhook URLs, with event selection and retries.
+  No starter code or predefined domain model is supplied.
 - `inference_refactoring` — an `@infer` execution loop and the scope of its
   inference-related concepts.
 
 The model designs the mechanism from scratch, using compact Python code
 for the central concepts and their relationships, and briefly explains only
-the important decisions. Peripheral implementations can be omitted. The private evaluation uses **four qualitative dimensions rated
-1–5** (1 = poor, 3 = reasonable, 5 = exceptional) with citations to the
+the important decisions. Peripheral implementations can be omitted. The private
+evaluation uses **four qualitative dimensions rated 1–5** (1 = poor, 3 = reasonable, 5 = exceptional) with citations to the
 generated design, not a binary checklist of preferred renames. Each condition
 is independently generated and judged five times by default. The score is a
 **mean quality rating on a 1–5 scale**, not a pass percentage; judge
@@ -134,10 +135,10 @@ Generation defaults to `gpt-6-luna` without reasoning and judging to
 case ID, raw code, assessments, uncertainties, and hashes. The manual workflow
 uploads the `concept-eval-report` artifact; ordinary CI uses mocked tests.
 
-The shorter generation format is a **new benchmark version**
-(`concept_design_quality_v2`) even though the 1–5 evaluation scale is
-unchanged. Do not directly compare its scores with earlier prompt versions
-or the older binary-criterion runs. Review the [evaluation principles](docs/concept-evaluation-principles.md)
+The Webhook task now withholds example code and most domain decisions; its
+rubric evaluates justified inference rather than a fixed feature checklist.
+This creates benchmark version `concept_design_quality_v3`.
+Do not compare this version's scores directly with older prompt versions. Review the [evaluation principles](docs/concept-evaluation-principles.md)
 and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 

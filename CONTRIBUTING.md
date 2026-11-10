@@ -124,8 +124,9 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 Two design tasks are available, but **each run executes only one selected case**:
 
-- `webhook_delivery`: webhook target registration, event fan-out, deliveries,
-  and individual send attempts.
+- `webhook_delivery`: a short, intentionally incomplete request to send
+  selected events to user-chosen Webhook URLs and retry failures; no example
+  implementation or preconceived domain types are provided.
 - `inference_refactoring`: designing a decorated inference function's
   execution mechanism.
 
@@ -163,9 +164,10 @@ source hashes; the judge is never given the Skill or condition label.
 The default run performs five repetitions per condition (10 generations and
 10 independent judgments). LLM credentials are passed only to the paid
 evaluation step. Ordinary CI executes mocked tests without the provider.
-This concise-output prompt is versioned as `concept_design_quality_v2`.
-Past results, including the previous prompt format and binary-grading suite,
-are **not directly comparable**. See
+The shorter Webhook task and its case-specific rubric now evaluate what
+the model reasonably infers, not whether it invents histories, durable jobs,
+or extra delivery modes. It is versioned as `concept_design_quality_v3`.
+Scores from earlier task versions are **not directly comparable**. See
 [concept evaluation principles](docs/concept-evaluation-principles.md) before
 interpreting a score or designing a new case. Do not overfit Skill guidance
 to these hidden evaluation criteria.
