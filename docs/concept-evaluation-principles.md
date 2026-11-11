@@ -94,6 +94,16 @@ Evaluate the **resulting design, especially its proposed code**; use prose to
 interpret the code, but do not substitute a well-worded critique for a design
 that was not implemented in the answer.
 
+For a case with a **private reference answer**, specify the desired conceptual
+meaning *before the next experiment*, explaining why the problem entails those
+concepts and relationships. This is a target answer, not merely a list of
+generic judging criteria. Compare submitted code against the target's semantic
+meaning, not against its incidental implementation or names. A different code
+structure can be fully correct if it expresses the same relationships. Do not
+invent hidden requirements to justify a penalty, or treat an explicit ID or
+state field as proof of correct conceptual identity. If no reference answer
+exists for a case, the evaluator still uses its case-specific dimensions.
+
 Assess these dimensions qualitatively and with evidence:
 
 - **Concept precision:** Does each concept capture a coherent domain meaning,
@@ -138,6 +148,10 @@ for calibration where helpful, and consider possible ordering bias.
   with conceptual excellence.
 - Giving every coherent implementation full credit on an overly broad
   "overall quality" criterion.
+- Reserving the highest rating for elaborate explanations rather than accurate
+  concepts expressed in the code.
+- Treating the reference answer as an exact class/field checklist, or inventing
+  a hypothetical requirement to criticize a semantically equivalent design.
 - Counting criteria met as if a 50% score meant the design's quality was 50%.
 - Overweighting the author's preferred class layout or adding an arbitrary
   class-count requirement.
@@ -174,8 +188,8 @@ the previous binary `satisfied/missing/contradicted` criterion coverage:
 | Component | Current behavior | Remaining limitation |
 | --- | --- | --- |
 | `cases/*/problem.md` | The inference case includes example code; the Webhook case starts from a short feature request without example code | Their different context levels are intentional; results are not directly comparable across cases |
-| `cases/*/criteria.md` | Four private quality dimensions per case, focusing on scopes, lifecycles, and relations | Dimensions reflect evaluator judgment and may still favor their author's interpretation |
-| `judge.md` | Anchored ratings 1–5: poor, weak, reasonable, strong, exceptional | Ratings remain subjective and require calibration with multiple plausible designs |
+| `cases/*/criteria.md` | Four private quality dimensions per case; Webhook now includes a concrete, judge-only semantic reference answer | The reference is one reasoned domain interpretation, not a unique class diagram or a validated gold standard |
+| `judge.md` | Anchored ratings 1–5 compare code to the reference's meanings when supplied | Ratings remain subjective; a reference introduced after inspecting earlier output can overfit and requires fresh validation |
 | `grading.py` | Arithmetic mean of the four ratings, with bounds for unrated dimensions | A numerical average is a rough quality index, not a scientifically validated measurement |
 | `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |
 

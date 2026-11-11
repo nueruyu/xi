@@ -164,10 +164,14 @@ source hashes; the judge is never given the Skill or condition label.
 The default run performs five repetitions per condition (10 generations and
 10 independent judgments). LLM credentials are passed only to the paid
 evaluation step. Ordinary CI executes mocked tests without the provider.
-The shorter Webhook task and its case-specific rubric now evaluate what
-the model reasonably infers, not whether it invents histories, durable jobs,
-or extra delivery modes. It is versioned as `concept_design_quality_v3`.
-Scores from earlier task versions are **not directly comparable**. See
+The Webhook case supplies the judge (not the designer) a **reference answer**
+defining a correct conceptual interpretation of the underspecified task. The
+judge rates the submitted code's semantic fit to that answer rather than
+ticking off class names, ID fields, or architectural patterns. The
+inference case retains its existing private dimensions without a new reference
+answer. The revised judge prompt and Webhook rubric are versioned as
+`concept_design_quality_v4`. Scores from earlier task versions are
+**not directly comparable**. See
 [concept evaluation principles](docs/concept-evaluation-principles.md) before
 interpreting a score or designing a new case. Do not overfit Skill guidance
 to these hidden evaluation criteria.

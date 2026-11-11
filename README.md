@@ -135,10 +135,13 @@ Generation defaults to `gpt-6-luna` without reasoning and judging to
 case ID, raw code, assessments, uncertainties, and hashes. The manual workflow
 uploads the `concept-eval-report` artifact; ordinary CI uses mocked tests.
 
-The Webhook task now withholds example code and most domain decisions; its
-rubric evaluates justified inference rather than a fixed feature checklist.
-This creates benchmark version `concept_design_quality_v3`.
-Do not compare this version's scores directly with older prompt versions. Review the [evaluation principles](docs/concept-evaluation-principles.md)
+The Webhook task withholds example code and most domain decisions. Its
+**judge-only reference answer** now describes the correct conceptual meanings
+(event, user subscription, individual delivery, and Webhook sending) and why
+their relationships matter; the judge assesses semantic equivalence, not exact
+class names or ID fields. This changes the judge's instructions and creates
+benchmark version `concept_design_quality_v4`. Do not compare its scores
+directly with previous versions. Review the [evaluation principles](docs/concept-evaluation-principles.md)
 and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
-SUITE_ID = "concept_design_quality_v3"
+SUITE_ID = "concept_design_quality_v4"
 _DIRECTORY = Path(__file__).parent
 _CASE_IDS = ("inference_refactoring", "webhook_delivery")
 

@@ -21,7 +21,7 @@ IDS = CASES[0].criterion_ids
 
 
 def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None:
-    assert SUITE_ID == "concept_design_quality_v3"
+    assert SUITE_ID == "concept_design_quality_v4"
     assert set(CASE_BY_ID) == {"inference_refactoring", "webhook_delivery"}
     assert [case.id for case in CASES] == list(CASE_BY_ID)
     assert len({id_ for case in CASES for id_ in case.criterion_ids}) == 8
@@ -35,6 +35,11 @@ def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None
             )
             assert "通知に失敗した場合は再試行したい" in (case.problem.description)
             assert "必要最小限のPythonコード" in case.problem.description
+            assert "## Reference answer:" in case.criteria_text
+            assert "The same event can produce independent deliveries" in (
+                case.criteria_text
+            )
+            assert "## Reference answer:" not in case.problem.description
             assert all(
                 term not in case.problem.description
                 for term in ("Repository", "Endpoint", "Delivery", "永続化", "履歴")
@@ -73,6 +78,7 @@ def test_workflow_has_dropdown_and_runs_selected_case_only_by_default() -> None:
 
 
 def test_judge_receives_only_the_selected_case_rubric_and_answer() -> None:
+    assert "reference answer as the target for correctness" in JUDGE_TEMPLATE
     for case in CASES:
         answer = DesignAnswer(result="~~~python\nclass Runner: ...\n~~~")
         judged = judging_problem(case, answer).description
