@@ -122,8 +122,10 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-Two design tasks are available, but **each run executes only one selected case**:
+Three design tasks are available, but **each run executes only one selected case**:
 
+- `document_review_publication`: editing, concurrent reviews of submitted
+  content, and publishing an approved, unchanging version.
 - `webhook_delivery`: a short, intentionally incomplete request to send
   selected events to user-chosen Webhook URLs and retry failures; no example
   implementation or preconceived domain types are provided.
@@ -131,7 +133,7 @@ Two design tasks are available, but **each run executes only one selected case**
   execution mechanism.
 
 The GitHub Actions **LLM E2E** manual trigger has a `concept_case` dropdown
-(default: `webhook_delivery`). The `include_other_e2e` checkbox defaults
+(default: `document_review_publication`). The `include_other_e2e` checkbox defaults
 to false to avoid rerunning independent provider and coding smoke jobs. Select
 the branch with the workflow changes before running; workflow input controls
 may require those changes to be present on the repository's default branch
@@ -141,7 +143,7 @@ Run locally with the required explicit case name:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --case webhook_delivery --repeats 5 --output artifacts/concept-eval.json
+  --case document_review_publication --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
 The task asks for a **fresh Python design** and a brief rationale, limiting
@@ -169,9 +171,12 @@ defining a correct conceptual interpretation of the underspecified task. The
 judge rates the submitted code's semantic fit to that answer rather than
 ticking off class names, ID fields, or architectural patterns. The
 inference case retains its existing private dimensions without a new reference
-answer. The revised judge prompt and Webhook rubric are versioned as
-`concept_design_quality_v4`. Scores from earlier task versions are
-**not directly comparable**. See
+answer. The new document case independently describes the correct meanings of
+editable documents, submitted content, reviews, and publication, with explicit
+1–5 anchors for each of its four dimensions. The suite is versioned as
+`concept_design_quality_v5` (Webhook and inference task prompts unchanged).
+Scores from different task versions or different cases are **not directly
+comparable**. See
 [concept evaluation principles](docs/concept-evaluation-principles.md) before
 interpreting a score or designing a new case. Do not overfit Skill guidance
 to these hidden evaluation criteria.

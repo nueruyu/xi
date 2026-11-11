@@ -3,9 +3,9 @@ from pathlib import Path
 
 from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
-SUITE_ID = "concept_design_quality_v4"
+SUITE_ID = "concept_design_quality_v5"
 _DIRECTORY = Path(__file__).parent
-_CASE_IDS = ("inference_refactoring", "webhook_delivery")
+_CASE_IDS = ("inference_refactoring", "webhook_delivery", "document_review_publication")
 
 
 @dataclass(frozen=True, slots=True)

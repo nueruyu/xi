@@ -7,8 +7,9 @@ on:
         description: Concept modeling case
         required: true
         type: choice
-        default: webhook_delivery
+        default: document_review_publication
         options:
+          - document_review_publication
           - webhook_delivery
           - inference_refactoring
       include_other_e2e:
@@ -125,7 +126,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
           XI_E2E_MODEL: gpt-6-luna
           XI_E2E_JUDGE_MODEL: openai/gpt-6.1-sol
-          CONCEPT_CASE: ${{ inputs.concept_case || 'webhook_delivery' }}
+          CONCEPT_CASE: ${{ inputs.concept_case || 'document_review_publication' }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."

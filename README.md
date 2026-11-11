@@ -103,8 +103,10 @@ runner test code can access the dedicated provider secret.
 
 This experiment compares fresh Python designs with and without the unchanged
 [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
-Choose exactly one of two domain-modeling cases per run:
+Choose exactly one of three domain-modeling cases per run:
 
+- `document_review_publication` — editing documents while independent reviews
+  inspect submitted content, with publication restricted to approved content.
 - `webhook_delivery` — a deliberately underspecified request for event
   notifications to user-chosen Webhook URLs, with event selection and retries.
   No starter code or predefined domain model is supplied.
@@ -127,7 +129,7 @@ To run locally, specify the case explicitly:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --case webhook_delivery --repeats 5 --output artifacts/concept-eval.json
+  --case document_review_publication --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
 Generation defaults to `gpt-6-luna` without reasoning and judging to
@@ -140,8 +142,11 @@ The Webhook task withholds example code and most domain decisions. Its
 (event, user subscription, individual delivery, and Webhook sending) and why
 their relationships matter; the judge assesses semantic equivalence, not exact
 class names or ID fields. This changes the judge's instructions and creates
-benchmark version `concept_design_quality_v4`. Do not compare its scores
-directly with previous versions. Review the [evaluation principles](docs/concept-evaluation-principles.md)
+benchmark version `concept_design_quality_v4`.
+The new document/review/publication case has a separate judge-only reference
+answer and four case-specific scoring dimensions; the suite is now versioned
+`concept_design_quality_v5`. Compare neither scores nor cases as if they had
+identical prompts.  Review the [evaluation principles](docs/concept-evaluation-principles.md)
 and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 

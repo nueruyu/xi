@@ -187,8 +187,8 @@ the previous binary `satisfied/missing/contradicted` criterion coverage:
 
 | Component | Current behavior | Remaining limitation |
 | --- | --- | --- |
-| `cases/*/problem.md` | The inference case includes example code; the Webhook case starts from a short feature request without example code | Their different context levels are intentional; results are not directly comparable across cases |
-| `cases/*/criteria.md` | Four private quality dimensions per case; Webhook now includes a concrete, judge-only semantic reference answer | The reference is one reasoned domain interpretation, not a unique class diagram or a validated gold standard |
+| `cases/*/problem.md` | The inference case includes example code; Webhook and document/review/publication cases start from requirements without example code | Different domains and context levels are intentional; results are not directly comparable across cases |
+| `cases/*/criteria.md` | Four private quality dimensions per case; Webhook and document cases have judge-only reference answers, and document criteria include explicit 1–5 anchors | A reference captures a reasoned domain interpretation, not a validated gold standard or a mandatory class diagram |
 | `judge.md` | Anchored ratings 1–5 compare code to the reference's meanings when supplied | Ratings remain subjective; a reference introduced after inspecting earlier output can overfit and requires fresh validation |
 | `grading.py` | Arithmetic mean of the four ratings, with bounds for unrated dimensions | A numerical average is a rough quality index, not a scientifically validated measurement |
 | `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |

@@ -114,7 +114,7 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
         for entry in [("test-model", None), ("test-judge", "medium")]
     ]
 
-    assert report["suite_id"] == "concept_design_quality_v4"
+    assert report["suite_id"] == "concept_design_quality_v5"
     assert report["case_id"] == case_id
     assert report["model"] == "test-model"
     assert report["judge_model"] == "test-judge"

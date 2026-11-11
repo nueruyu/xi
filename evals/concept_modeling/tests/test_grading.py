@@ -21,10 +21,14 @@ IDS = CASES[0].criterion_ids
 
 
 def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None:
-    assert SUITE_ID == "concept_design_quality_v4"
-    assert set(CASE_BY_ID) == {"inference_refactoring", "webhook_delivery"}
+    assert SUITE_ID == "concept_design_quality_v5"
+    assert set(CASE_BY_ID) == {
+        "inference_refactoring",
+        "webhook_delivery",
+        "document_review_publication",
+    }
     assert [case.id for case in CASES] == list(CASE_BY_ID)
-    assert len({id_ for case in CASES for id_ in case.criterion_ids}) == 8
+    assert len({id_ for case in CASES for id_ in case.criterion_ids}) == 12
 
     for case in CASES:
         assert len(case.criterion_ids) == 4
@@ -43,6 +47,27 @@ def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None
             assert all(
                 term not in case.problem.description
                 for term in ("Repository", "Endpoint", "Delivery", "永続化", "履歴")
+            )
+        elif case.id == "document_review_publication":
+            assert "~~~python" not in case.problem.description
+            assert "審査中も資料の編集は続けられ" in case.problem.description
+            assert "複数の審査が進行する" in case.problem.description
+            assert "公開されている内容は変わらない" in case.problem.description
+            assert "それまでの審査結果は残る" in case.problem.description
+            assert "必要最小限のPythonコード" in case.problem.description
+            assert "## 正解となる概念構造" in case.criteria_text
+            assert "資料と特定時点の内容" in case.criteria_text
+            assert "## 正解となる概念構造" not in case.problem.description
+            assert all(
+                term not in case.problem.description
+                for term in (
+                    "Document",
+                    "Revision",
+                    "Snapshot",
+                    "Publication",
+                    "ライフサイクル",
+                    "スナップショット",
+                )
             )
         else:
             assert "~~~python" in case.problem.description
@@ -69,7 +94,7 @@ def test_workflow_has_dropdown_and_runs_selected_case_only_by_default() -> None:
     )
     assert "concept_case:" in workflow
     assert "type: choice" in workflow
-    assert "default: webhook_delivery" in workflow
+    assert "default: document_review_publication" in workflow
     for case in CASES:
         assert f"          - {case.id}" in workflow
     assert '--case "$CONCEPT_CASE"' in workflow
