@@ -146,20 +146,19 @@ uv run --locked --env-file .env python -m evals.concept_modeling.run \
   --case document_review_publication --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-The task asks for a **fresh Python design** and a brief rationale, limiting
-the answer to the code necessary to convey the core concepts and their
-relationships. Peripheral implementation details may be omitted, and long
-walkthroughs are not required. The question does not reveal the evaluated
-concepts. Generation defaults to
+Webhook and document tasks request concise Python designs with brief
+rationales. The inference task restores its original
+`inference_refactoring_code_v2` problem and main-code generation
+instructions. The question does not reveal the evaluated concepts. Generation defaults to
 `gpt-6-luna` with `reasoning_effort="none"`; the independent judge defaults
 to `openai/gpt-6.1-sol` with `reasoning_effort="medium"`. Override using
 `XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
 
-The judge independently rates four *private*, case-specific dimensions on
-a **1–5 conceptual-quality scale**. An adequate but imprecise model receives
-intermediate credit; matching preferred class names is not mandatory.
-The summary shows the average rating, **not the percentage of correct
-criteria**. When a dimension cannot be rated, the score is null with bounds.
+Webhook and document cases use four private **1–5 qualitative ratings**.
+Inference instead uses the original four
+`satisfied / missing / contradicted / uncertain` judgments and reports the
+**0–1 fraction of satisfied criteria**. These scales are not comparable.
+When a dimension cannot be rated, the score is null with bounds.
 The report preserves all answers, evidence, reasons, selected case, and
 source hashes; the judge is never given the Skill or condition label.
 
@@ -170,13 +169,12 @@ The Webhook case supplies the judge (not the designer) a **reference answer**
 defining a correct conceptual interpretation of the underspecified task. The
 judge rates the submitted code's semantic fit to that answer rather than
 ticking off class names, ID fields, or architectural patterns. The
-inference case retains its existing private dimensions without a new reference
-answer. The new document case independently describes the correct meanings of
-editable documents, submitted content, reviews, and publication, with explicit
-1–5 anchors for each of its four dimensions. The suite is versioned as
-`concept_design_quality_v5` (Webhook and inference task prompts unchanged).
-Scores from different task versions or different cases are **not directly
-comparable**. See
+inference case restores its original binary-verdict rubric, dedicated judge,
+and generation prompt, under suite `inference_refactoring_code_v2`. The
+document case independently describes editable documents, submitted content,
+reviews, and publication with explicit 1–5 anchors. Webhook and document
+reports use `concept_design_quality_v5`. Scores from different cases or
+scales are **not directly comparable**. See
 [concept evaluation principles](docs/concept-evaluation-principles.md) before
 interpreting a score or designing a new case. Do not overfit Skill guidance
 to these hidden evaluation criteria.

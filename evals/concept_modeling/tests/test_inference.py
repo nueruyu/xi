@@ -12,6 +12,8 @@ from evals.concept_modeling.inference import (
 )
 from evals.concept_modeling.legacy_inference import (
     DesignEvaluationService as LegacyDesignEvaluationService,
+)
+from evals.concept_modeling.legacy_inference import (
     DesignGenerationService as LegacyDesignGenerationService,
 )
 from evals.concept_modeling.run import read_skill

@@ -6,8 +6,8 @@ from pydantic import ValidationError
 from evals.concept_modeling.case import (
     CASE_BY_ID,
     CASES,
-    JUDGE_TEMPLATE,
     INFERENCE_SUITE_ID,
+    JUDGE_TEMPLATE,
     SUITE_ID,
     judging_problem,
 )
@@ -19,7 +19,11 @@ from evals.concept_modeling.contracts import (
 from evals.concept_modeling.grading import grade
 from evals.concept_modeling.legacy_inference import (
     CriterionJudgment as LegacyCriterionJudgment,
+)
+from evals.concept_modeling.legacy_inference import (
     EvaluationResult as LegacyEvaluationResult,
+)
+from evals.concept_modeling.legacy_inference import (
     grade as legacy_grade,
 )
 

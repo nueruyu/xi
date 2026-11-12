@@ -182,15 +182,16 @@ for calibration where helpful, and consider possible ordering bias.
 
 ## Current implementation and limitations
 
-The harness now uses the intended **graded qualitative ratings** rather than
-the previous binary `satisfied/missing/contradicted` criterion coverage:
+Webhook and document cases use qualitative ratings. The inference case
+restores its original binary-verdict evaluation with separate generation and
+judging instructions. The scoring scales are not directly comparable:
 
 | Component | Current behavior | Remaining limitation |
 | --- | --- | --- |
 | `cases/*/problem.md` | The inference case includes example code; Webhook and document/review/publication cases start from requirements without example code | Different domains and context levels are intentional; results are not directly comparable across cases |
 | `cases/*/criteria.md` | Four private quality dimensions per case; Webhook and document cases have judge-only reference answers, and document criteria include explicit 1–5 anchors | A reference captures a reasoned domain interpretation, not a validated gold standard or a mandatory class diagram |
-| `judge.md` | Anchored ratings 1–5 compare code to the reference's meanings when supplied | Ratings remain subjective; a reference introduced after inspecting earlier output can overfit and requires fresh validation |
-| `grading.py` | Arithmetic mean of the four ratings, with bounds for unrated dimensions | A numerical average is a rough quality index, not a scientifically validated measurement |
+| `judge.md` and `cases/inference_refactoring/judge.md` | Webhook and document retain 1–5 ratings; inference uses its restored binary-verdict judge | Both judgment methods require independent validation |
+| `grading.py` and `legacy_inference.py` | Other cases average 1–5 ratings; inference uses its original 0–1 satisfied fraction and uncertainty bounds | The scales must not be compared directly |
 | `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |
 
 For under-specified tasks, judge whether a design responsibly infers what is
@@ -200,7 +201,9 @@ or additional delivery mechanisms merely because they are common in real
 systems. An omission matters when it undermines the stated goal or a
 well-supported inference, not because an example solution included the feature.
 
-A rating of 3 means a reasonable design, **not** 60% correctness. A gain in
+For the qualitative cases, a rating of 3 means a reasonable design,
+**not** 60% correctness. Inference's 0–1 fraction measures its private
+criteria marked `satisfied`. A gain in
 mean rating suggests the Skill may improve concept modeling on that case,
 subject to checking raw designs, judge evidence, and calibration. High scores
 must not be manufactured by writing obviously broken input code, leaking

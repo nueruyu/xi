@@ -23,7 +23,11 @@ from evals.concept_modeling.contracts import (
 )
 from evals.concept_modeling.legacy_inference import (
     CriterionJudgment as LegacyCriterionJudgment,
+)
+from evals.concept_modeling.legacy_inference import (
     EvaluationResult as LegacyEvaluationResult,
+)
+from evals.concept_modeling.legacy_inference import (
     JudgingProblem as LegacyJudgingProblem,
 )
 

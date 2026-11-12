@@ -113,14 +113,14 @@ Choose exactly one of three domain-modeling cases per run:
 - `inference_refactoring` — an `@infer` execution loop and the scope of its
   inference-related concepts.
 
-The model designs the mechanism from scratch, using compact Python code
-for the central concepts and their relationships, and briefly explains only
-the important decisions. Peripheral implementations can be omitted. The private
-evaluation uses **four qualitative dimensions rated 1–5** (1 = poor, 3 = reasonable, 5 = exceptional) with citations to the
-generated design, not a binary checklist of preferred renames. Each condition
-is independently generated and judged five times by default. The score is a
-**mean quality rating on a 1–5 scale**, not a pass percentage; judge
-calibration and manual review remain necessary.
+Webhook and document cases request compact Python designs and use **four
+qualitative 1–5 dimensions**. The inference case instead restores its original
+`inference_refactoring_code_v2` prompt and four binary criteria
+(`satisfied / missing / contradicted / uncertain`), scored as a **0–1
+satisfied-criteria fraction**. It has separate generation and judging prompts
+to prevent changes to the other cases from altering its experiment. Each
+condition is independently generated and judged five times by default.
+The two score scales are not comparable.
 
 The workflow's **Run workflow** form offers a `concept_case` dropdown.
 By default only the selected concept-eval job runs; the optional
@@ -146,8 +146,10 @@ benchmark version `concept_design_quality_v4`.
 The new document/review/publication case has a separate judge-only reference
 answer and four case-specific scoring dimensions; the suite is now versioned
 `concept_design_quality_v5`. Compare neither scores nor cases as if they had
-identical prompts.  Review the [evaluation principles](docs/concept-evaluation-principles.md)
+identical prompts. Review the [evaluation principles](docs/concept-evaluation-principles.md)
 and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
+The original inference benchmark was restored separately; the Webhook and
+document problem statements and judges are unchanged.
 
 
 ## Live LLM test

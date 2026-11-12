@@ -18,10 +18,20 @@ from .grading import Grade, grade
 from .inference import DesignEvaluationService, DesignGenerationService
 from .legacy_inference import (
     DesignEvaluationService as LegacyDesignEvaluationService,
+)
+from .legacy_inference import (
     DesignGenerationService as LegacyDesignGenerationService,
+)
+from .legacy_inference import (
     EvaluationResult as LegacyEvaluationResult,
+)
+from .legacy_inference import (
     Grade as LegacyGrade,
+)
+from .legacy_inference import (
     JudgingProblem as LegacyJudgingProblem,
+)
+from .legacy_inference import (
     grade as legacy_grade,
 )
 
