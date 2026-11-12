@@ -169,9 +169,10 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
     assert report["model_reasoning_effort"] is None
     assert report["repeats_per_condition_per_case"] == 2
     assert report["skill_version"] == "v6"
-    assert report["judge_prompt_sha256"] == sha256(
-        case.judge_template.encode()
-    ).hexdigest()
+    assert (
+        report["judge_prompt_sha256"]
+        == sha256(case.judge_template.encode()).hexdigest()
+    )
     assert (
         report["skill_sha256"]
         == sha256(runner.read_skill().guidance.encode()).hexdigest()

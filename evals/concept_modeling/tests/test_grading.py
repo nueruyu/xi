@@ -222,7 +222,6 @@ def test_ratings_outside_quality_scale_are_rejected() -> None:
             )
 
 
-
 def test_restored_inference_binary_grading() -> None:
     ids = CASE_BY_ID["inference_refactoring"].criterion_ids
     judgment = LegacyEvaluationResult(

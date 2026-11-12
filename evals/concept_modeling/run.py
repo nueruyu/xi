@@ -157,12 +157,11 @@ async def evaluate(
 
             judge_input = judging_problem(case, answer)
             judge_scope = _judge_scope(judge_model)
+            evaluation: LegacyEvaluationResult | EvaluationResult
             async with judge_scope.session(session_id=f"xi-design-judge-{uuid4().hex}"):
                 if case_id == "inference_refactoring":
-                    evaluation: LegacyEvaluationResult | EvaluationResult = (
-                        await LegacyDesignEvaluationService().judge(
-                            LegacyJudgingProblem(description=judge_input.description)
-                        )
+                    evaluation = await LegacyDesignEvaluationService().judge(
+                        LegacyJudgingProblem(description=judge_input.description)
                     )
                 else:
                     evaluation = await DesignEvaluationService().judge(judge_input)
@@ -186,7 +185,9 @@ async def evaluate(
             )
 
     return {
-        "suite_id": INFERENCE_SUITE_ID if case_id == "inference_refactoring" else SUITE_ID,
+        "suite_id": INFERENCE_SUITE_ID
+        if case_id == "inference_refactoring"
+        else SUITE_ID,
         "case_id": case_id,
         "model": model,
         "model_reasoning_effort": (
