@@ -12,9 +12,18 @@ from sefia_litellm import LiteLLMClient
 from sefios import SessionScope
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
-from .case import CASE_BY_ID, JUDGE_TEMPLATE, SUITE_ID, judging_problem
+from .case import CASE_BY_ID, INFERENCE_SUITE_ID, SUITE_ID, judging_problem
+from .contracts import EvaluationResult
 from .grading import Grade, grade
 from .inference import DesignEvaluationService, DesignGenerationService
+from .legacy_inference import (
+    DesignEvaluationService as LegacyDesignEvaluationService,
+    DesignGenerationService as LegacyDesignGenerationService,
+    EvaluationResult as LegacyEvaluationResult,
+    Grade as LegacyGrade,
+    JudgingProblem as LegacyJudgingProblem,
+    grade as legacy_grade,
+)
 
 SKILL_VERSION = "v6"
 DEFAULT_MODEL = "gpt-6-luna"
@@ -63,9 +72,9 @@ def _mean(values: list[float]) -> float:
     return round(sum(values) / len(values), 4)
 
 
-def _summarize(grades: list[Grade]) -> dict[str, int | float | None]:
+def _summarize(grades: list[Grade | LegacyGrade]) -> dict[str, int | float | None]:
     complete = all(item.score is not None for item in grades)
-    return {
+    summary: dict[str, int | float | None] = {
         "mean_score": (
             _mean([item.score for item in grades if item.score is not None])
             if complete
@@ -73,13 +82,22 @@ def _summarize(grades: list[Grade]) -> dict[str, int | float | None]:
         ),
         "mean_lower_bound": _mean([item.lower_bound for item in grades]),
         "mean_upper_bound": _mean([item.upper_bound for item in grades]),
-        "unrated_judgments": sum(item.unrated for item in grades),
         "run_count": len(grades),
     }
+    if grades and isinstance(grades[0], LegacyGrade):
+        summary["uncertain_judgments"] = sum(
+            item.uncertain for item in grades if isinstance(item, LegacyGrade)
+        )
+        summary["contradicted_judgments"] = sum(
+            item.contradicted for item in grades if isinstance(item, LegacyGrade)
+        )
+    else:
+        summary["unrated_judgments"] = sum(item.unrated for item in grades)
+    return summary
 
 
 def _comparison(
-    grades: dict[str, list[Grade]],
+    grades: dict[str, list[Grade | LegacyGrade]],
 ) -> dict[str, object]:
     baseline = _summarize(grades["baseline"])
     skill = _summarize(grades["skill_v6"])
@@ -95,7 +113,7 @@ def _comparison(
     }
 
 
-def _blank_grades() -> dict[str, list[Grade]]:
+def _blank_grades() -> dict[str, list[Grade | LegacyGrade]]:
     return {"baseline": [], "skill_v6": []}
 
 
@@ -120,16 +138,29 @@ async def evaluate(
         for condition, active_skill in (("baseline", None), ("skill_v6", skill)):
             scope = _model_scope(model)
             async with scope.session(session_id=f"xi-design-gen-{uuid4().hex}"):
-                answer = await DesignGenerationService().design(
-                    case.problem, active_skill
+                generator = (
+                    LegacyDesignGenerationService()
+                    if case_id == "inference_refactoring"
+                    else DesignGenerationService()
                 )
+                answer = await generator.design(case.problem, active_skill)
 
             judge_input = judging_problem(case, answer)
             judge_scope = _judge_scope(judge_model)
             async with judge_scope.session(session_id=f"xi-design-judge-{uuid4().hex}"):
-                evaluation = await DesignEvaluationService().judge(judge_input)
+                if case_id == "inference_refactoring":
+                    evaluation: LegacyEvaluationResult | EvaluationResult = (
+                        await LegacyDesignEvaluationService().judge(
+                            LegacyJudgingProblem(description=judge_input.description)
+                        )
+                    )
+                else:
+                    evaluation = await DesignEvaluationService().judge(judge_input)
 
-            result = grade(evaluation, case.criterion_ids)
+            if isinstance(evaluation, LegacyEvaluationResult):
+                result = legacy_grade(evaluation, case.criterion_ids)
+            else:
+                result = grade(evaluation, case.criterion_ids)
             all_grades[condition].append(result)
             by_case[case.id][condition].append(result)
             runs.append(
@@ -145,7 +176,7 @@ async def evaluate(
             )
 
     return {
-        "suite_id": SUITE_ID,
+        "suite_id": INFERENCE_SUITE_ID if case_id == "inference_refactoring" else SUITE_ID,
         "case_id": case_id,
         "model": model,
         "model_reasoning_effort": (
@@ -163,7 +194,7 @@ async def evaluate(
                 "criteria_sha256": _hash(case.criteria_text),
             }
         ],
-        "judge_prompt_sha256": _hash(JUDGE_TEMPLATE),
+        "judge_prompt_sha256": _hash(case.judge_template),
         "skill_sha256": _hash(skill.guidance),
         "runs": runs,
         "summary": {

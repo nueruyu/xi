@@ -4,6 +4,7 @@ from pathlib import Path
 from .contracts import DesignAnswer, DesignProblem, JudgingProblem
 
 SUITE_ID = "concept_design_quality_v5"
+INFERENCE_SUITE_ID = "inference_refactoring_code_v2"
 _DIRECTORY = Path(__file__).parent
 _CASE_IDS = ("inference_refactoring", "webhook_delivery", "document_review_publication")
 
@@ -14,6 +15,7 @@ class DesignCase:
     problem: DesignProblem
     criteria_text: str
     criterion_ids: tuple[str, ...]
+    judge_template: str
 
 
 def _load_case(case_id: str) -> DesignCase:
@@ -32,17 +34,22 @@ def _load_case(case_id: str) -> DesignCase:
         problem=DesignProblem(description=problem),
         criteria_text=criteria,
         criterion_ids=ids,
+        judge_template=(
+            (directory / "judge.md").read_text(encoding="utf-8")
+            if (directory / "judge.md").exists()
+            else JUDGE_TEMPLATE
+        ),
     )
 
 
+JUDGE_TEMPLATE = (_DIRECTORY / "judge.md").read_text(encoding="utf-8")
 CASES = tuple(_load_case(case_id) for case_id in _CASE_IDS)
 CASE_BY_ID = {case.id: case for case in CASES}
-JUDGE_TEMPLATE = (_DIRECTORY / "judge.md").read_text(encoding="utf-8")
 
 
 def judging_problem(case: DesignCase, answer: DesignAnswer) -> JudgingProblem:
     """Build private judge input without exposing the rubric during generation."""
-    result = JUDGE_TEMPLATE
+    result = case.judge_template
     for marker, value in (
         ("{problem}", case.problem.description),
         ("{answer}", answer.result),
