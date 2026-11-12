@@ -7,6 +7,7 @@ from evals.concept_modeling.case import (
     CASE_BY_ID,
     CASES,
     JUDGE_TEMPLATE,
+    INFERENCE_SUITE_ID,
     SUITE_ID,
     judging_problem,
 )
@@ -16,6 +17,11 @@ from evals.concept_modeling.contracts import (
     EvaluationResult,
 )
 from evals.concept_modeling.grading import grade
+from evals.concept_modeling.legacy_inference import (
+    CriterionJudgment as LegacyCriterionJudgment,
+    EvaluationResult as LegacyEvaluationResult,
+    grade as legacy_grade,
+)
 
 IDS = CASES[0].criterion_ids
 
@@ -73,10 +79,13 @@ def test_registered_cases_have_neutral_problems_and_private_dimensions() -> None
             assert "~~~python" in case.problem.description
             assert "## 質問" in case.problem.description
             assert "最初から設計・実装" in case.problem.description
-            assert "必要最小限の Python コード" in case.problem.description
-            assert "細かな実装や周辺コードは省略" in case.problem.description
-            assert "重要な判断とその理由だけを簡潔に" in case.problem.description
+            assert "主要部分の Python コード" in case.problem.description
+            assert "必要最小限の Python コード" not in case.problem.description
             assert "修正コスト" in case.problem.description
+            assert "Private criteria: inference_refactoring_code_v2" in (
+                case.criteria_text
+            )
+            assert INFERENCE_SUITE_ID == "inference_refactoring_code_v2"
         assert "どのようにリファクタリングしますか" not in (case.problem.description)
         assert all(
             term not in case.problem.description
@@ -111,6 +120,11 @@ def test_judge_receives_only_the_selected_case_rubric_and_answer() -> None:
         assert answer.result in judged
         assert case.criteria_text in judged
         assert JUDGE_TEMPLATE != judged
+        if case.id == "inference_refactoring":
+            assert case.judge_template != JUDGE_TEMPLATE
+            assert "For each private criterion, return exactly one verdict:" in judged
+        else:
+            assert case.judge_template == JUDGE_TEMPLATE
         assert all(
             placeholder not in judged
             for placeholder in ("{problem}", "{answer}", "{criteria}")
@@ -202,3 +216,43 @@ def test_ratings_outside_quality_scale_are_rejected() -> None:
                     "reason": "Outside 1-5",
                 }
             )
+
+
+
+def test_restored_inference_binary_grading() -> None:
+    ids = CASE_BY_ID["inference_refactoring"].criterion_ids
+    judgment = LegacyEvaluationResult(
+        judgments=[
+            LegacyCriterionJudgment(
+                criterion_id=identifier,
+                verdict=verdict,
+                evidence="code" if verdict in ("satisfied", "contradicted") else None,
+                reason="Evidence from code",
+            )
+            for identifier, verdict in zip(
+                ids, ("satisfied", "missing", "contradicted", "satisfied"), strict=True
+            )
+        ]
+    )
+    result = legacy_grade(judgment, ids)
+    assert result.score == result.lower_bound == result.upper_bound == 0.5
+    assert (result.satisfied, result.missing, result.contradicted) == (2, 1, 1)
+
+
+def test_restored_inference_uncertainty_bounds() -> None:
+    ids = CASE_BY_ID["inference_refactoring"].criterion_ids
+    judgment = LegacyEvaluationResult(
+        judgments=[
+            LegacyCriterionJudgment(
+                criterion_id=identifier,
+                verdict="uncertain" if i == 0 else "satisfied",
+                evidence=None if i == 0 else "code",
+                reason="Evidence from code",
+            )
+            for i, identifier in enumerate(ids)
+        ]
+    )
+    result = legacy_grade(judgment, ids)
+    assert result.score is None
+    assert result.lower_bound == 0.75
+    assert result.upper_bound == 1.0

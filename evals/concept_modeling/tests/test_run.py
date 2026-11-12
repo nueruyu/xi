@@ -8,13 +8,23 @@ from litellm import get_llm_provider
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling import run as runner
-from evals.concept_modeling.case import CASE_BY_ID, CASES, JUDGE_TEMPLATE
+from evals.concept_modeling.case import (
+    CASE_BY_ID,
+    CASES,
+    INFERENCE_SUITE_ID,
+    SUITE_ID,
+)
 from evals.concept_modeling.contracts import (
     CriterionJudgment,
     DesignAnswer,
     DesignProblem,
     EvaluationResult,
     JudgingProblem,
+)
+from evals.concept_modeling.legacy_inference import (
+    CriterionJudgment as LegacyCriterionJudgment,
+    EvaluationResult as LegacyEvaluationResult,
+    JudgingProblem as LegacyJudgingProblem,
 )
 
 
@@ -70,7 +80,7 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
             assert case.problem.description in problem.description
             assert case.criteria_text in problem.description
-            assert JUDGE_TEMPLATE != problem.description
+            assert case.judge_template != problem.description
             assert runner.read_skill().guidance not in problem.description
             for other in CASES:
                 if other.id != case.id:
@@ -95,10 +105,41 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
                 ]
             )
 
+    class FakeLegacyJudge:
+        async def judge(self, problem: LegacyJudgingProblem) -> LegacyEvaluationResult:
+            assert case.id == "inference_refactoring"
+            assert case.problem.description in problem.description
+            assert case.criteria_text in problem.description
+            assert "For each private criterion, return exactly one verdict:" in (
+                problem.description
+            )
+            condition = (
+                "skill_v6"
+                if f"{case.id} skill_v6 code" in problem.description
+                else "baseline"
+            )
+            judge_calls.append(condition)
+            supported = 2 if condition == "skill_v6" else 1
+            return LegacyEvaluationResult(
+                judgments=[
+                    LegacyCriterionJudgment(
+                        criterion_id=identifier,
+                        verdict="satisfied" if i < supported else "missing",
+                        evidence=(
+                            f"{case.id} {condition} code" if i < supported else None
+                        ),
+                        reason="Original binary evaluation",
+                    )
+                    for i, identifier in enumerate(case.criterion_ids)
+                ]
+            )
+
     monkeypatch.setattr(runner, "LiteLLMClient", FakeClient)
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
     monkeypatch.setattr(runner, "DesignGenerationService", FakeGenerator)
     monkeypatch.setattr(runner, "DesignEvaluationService", FakeJudge)
+    monkeypatch.setattr(runner, "LegacyDesignGenerationService", FakeGenerator)
+    monkeypatch.setattr(runner, "LegacyDesignEvaluationService", FakeLegacyJudge)
 
     report = await runner.evaluate(
         model="test-model", repeats=2, case_id=case_id, judge_model="test-judge"
@@ -114,7 +155,9 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
         for entry in [("test-model", None), ("test-judge", "medium")]
     ]
 
-    assert report["suite_id"] == "concept_design_quality_v5"
+    assert report["suite_id"] == (
+        INFERENCE_SUITE_ID if case_id == "inference_refactoring" else SUITE_ID
+    )
     assert report["case_id"] == case_id
     assert report["model"] == "test-model"
     assert report["judge_model"] == "test-judge"
@@ -122,7 +165,9 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
     assert report["model_reasoning_effort"] is None
     assert report["repeats_per_condition_per_case"] == 2
     assert report["skill_version"] == "v6"
-    assert report["judge_prompt_sha256"] == sha256(JUDGE_TEMPLATE.encode()).hexdigest()
+    assert report["judge_prompt_sha256"] == sha256(
+        case.judge_template.encode()
+    ).hexdigest()
     assert (
         report["skill_sha256"]
         == sha256(runner.read_skill().guidance.encode()).hexdigest()
@@ -149,16 +194,19 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
     assert runs[0]["answer"] == f"{case_id} baseline code"
     assert runs[1]["answer"] == f"{case_id} skill_v6 code"
     assert runs[1]["judgments"][0]["criterion_id"] == case.criterion_ids[0]
-    assert runs[0]["grade"]["score"] == 2.0
-    assert runs[1]["grade"]["score"] == 4.0
+    expected_baseline, expected_skill = (
+        (0.25, 0.5) if case_id == "inference_refactoring" else (2.0, 4.0)
+    )
+    assert runs[0]["grade"]["score"] == expected_baseline
+    assert runs[1]["grade"]["score"] == expected_skill
     assert "judge_input_sha256" in runs[0]
 
     summary = cast(dict[str, Any], report["summary"])
-    assert summary["baseline"]["mean_score"] == 2.0
-    assert summary["skill_v6"]["mean_score"] == 4.0
+    assert summary["baseline"]["mean_score"] == expected_baseline
+    assert summary["skill_v6"]["mean_score"] == expected_skill
     assert summary["baseline"]["run_count"] == 2
     assert summary["skill_v6"]["run_count"] == 2
-    assert summary["delta_score"] == 2.0
+    assert summary["delta_score"] == round(expected_skill - expected_baseline, 4)
     assert list(summary["by_case"]) == [case_id]
     assert summary["by_case"][case_id]["baseline"]["run_count"] == 2
 

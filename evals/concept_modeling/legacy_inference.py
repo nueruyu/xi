@@ -1,10 +1,9 @@
-from sefios import domain
-from xi_core.skills.concept_selection import ConceptSelectionSkill
-
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from sefios import domain
+from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from .contracts import DesignAnswer, DesignProblem
 
@@ -39,7 +38,6 @@ class EvaluationResult(BaseModel):
     judgments: list[CriterionJudgment] = Field(
         description="One judgment per supplied criterion."
     )
-
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +94,7 @@ def grade(evaluation: EvaluationResult, criterion_ids: tuple[str, ...]) -> Grade
         lower_bound=round(satisfied / total, 4),
         upper_bound=round((satisfied + uncertain) / total, 4),
     )
+
 
 infer = domain("xi.design_boundary_eval").infer
 
