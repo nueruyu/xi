@@ -10,8 +10,8 @@ from xi_core.skills.concept_selection import ConceptSelectionSkill
 from evals.concept_modeling import run as runner
 from evals.concept_modeling.case import CASES, JUDGE_TEMPLATE
 from evals.concept_modeling.contracts import (
-    DesignAnswer,
     CriterionJudgment,
+    DesignAnswer,
     DesignProblem,
     EvaluationResult,
     JudgingProblem,

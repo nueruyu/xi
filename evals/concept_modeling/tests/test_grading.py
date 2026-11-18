@@ -10,8 +10,8 @@ from evals.concept_modeling.case import (
     judging_problem,
 )
 from evals.concept_modeling.contracts import (
-    DesignAnswer,
     CriterionJudgment,
+    DesignAnswer,
     EvaluationResult,
 )
 from evals.concept_modeling.grading import grade
