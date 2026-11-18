@@ -94,16 +94,6 @@ Evaluate the **resulting design, especially its proposed code**; use prose to
 interpret the code, but do not substitute a well-worded critique for a design
 that was not implemented in the answer.
 
-For a case with a **private reference answer**, specify the desired conceptual
-meaning *before the next experiment*, explaining why the problem entails those
-concepts and relationships. This is a target answer, not merely a list of
-generic judging criteria. Compare submitted code against the target's semantic
-meaning, not against its incidental implementation or names. A different code
-structure can be fully correct if it expresses the same relationships. Do not
-invent hidden requirements to justify a penalty, or treat an explicit ID or
-state field as proof of correct conceptual identity. If no reference answer
-exists for a case, the evaluator still uses its case-specific dimensions.
-
 Assess these dimensions qualitatively and with evidence:
 
 - **Concept precision:** Does each concept capture a coherent domain meaning,
@@ -182,35 +172,19 @@ for calibration where helpful, and consider possible ordering bias.
 
 ## Current implementation and limitations
 
-Webhook and document cases use qualitative ratings. The inference case
-restores its original binary-verdict evaluation with separate generation and
-judging instructions. The scoring scales are not directly comparable:
+The single `inference_refactoring` case tests whether a model can recognize
+appropriate concepts in a decorated inference function's execution loop.
+The problem provides a plausible existing implementation and asks for a
+new Python design. The same general-purpose Skill is supplied only to the
+Skill-assisted condition.
 
-| Component | Current behavior | Remaining limitation |
-| --- | --- | --- |
-| `cases/*/problem.md` | The inference case includes example code; Webhook and document/review/publication cases start from requirements without example code | Different domains and context levels are intentional; results are not directly comparable across cases |
-| `cases/*/criteria.md` | Four private quality dimensions per case; Webhook and document cases have judge-only reference answers, and document criteria include explicit 1–5 anchors | A reference captures a reasoned domain interpretation, not a validated gold standard or a mandatory class diagram |
-| `judge.md` and `cases/inference_refactoring/judge.md` | Webhook and document retain 1–5 ratings; inference uses its restored binary-verdict judge | Both judgment methods require independent validation |
-| `grading.py` and `legacy_inference.py` | Other cases average 1–5 ratings; inference uses its original 0–1 satisfied fraction and uncertainty bounds | The scales must not be compared directly |
-| `run.py` | Requires `--case` and evaluates only that case with baseline and Skill conditions | Small numbers of stochastic samples do not establish generalizability |
+The judge assigns one of four verdicts (`satisfied`, `missing`,
+`contradicted`, or `uncertain`) to each of four private criteria.
+The score is the fraction of criteria marked `satisfied`; uncertainty
+produces bounds. This 0–1 criterion-coverage score is not a continuous
+measure of overall design quality.
 
-For under-specified tasks, judge whether a design responsibly infers what is
-needed for the requested behavior and avoids gratuitous assumptions. Do not
-require unmentioned histories, persistence layers, distributed guarantees,
-or additional delivery mechanisms merely because they are common in real
-systems. An omission matters when it undermines the stated goal or a
-well-supported inference, not because an example solution included the feature.
-
-For the qualitative cases, a rating of 3 means a reasonable design,
-**not** 60% correctness. Inference's 0–1 fraction measures its private
-criteria marked `satisfied`. A gain in
-mean rating suggests the Skill may improve concept modeling on that case,
-subject to checking raw designs, judge evidence, and calibration. High scores
-must not be manufactured by writing obviously broken input code, leaking
-the intended abstraction in the task, or changing the rubric after observing
-answers.
-
-This is a **new benchmark version**. The earlier 0–1 binary criterion-coverage
-scores cannot be compared directly to the 1–5 quality ratings. Selecting a
-new case does not automatically re-run previous cases; run each deliberately.
-
+The restored `inference_refactoring_code_v2` generator, judge and
+grading conditions match the earlier experiment. A small number of
+stochastic runs requires reviewing actual designs and judge evidence,
+not just score gaps.

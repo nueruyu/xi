@@ -3,15 +3,6 @@ name: LLM E2E
 on:
   workflow_dispatch:
     inputs:
-      concept_case:
-        description: Concept modeling case
-        required: true
-        type: choice
-        default: document_review_publication
-        options:
-          - document_review_publication
-          - webhook_delivery
-          - inference_refactoring
       include_other_e2e:
         description: Also run provider and coding E2E
         type: boolean
@@ -126,14 +117,12 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.XI_E2E_OPENAI_API_KEY }}
           XI_E2E_MODEL: gpt-6-luna
           XI_E2E_JUDGE_MODEL: openai/gpt-6.1-sol
-          CONCEPT_CASE: ${{ inputs.concept_case || 'document_review_publication' }}
         run: |
           if [ -z "$OPENAI_API_KEY" ]; then
             echo "::error::Set the XI_E2E_OPENAI_API_KEY repository secret before dispatch."
             exit 1
           fi
           uv run --locked --no-sync python -m evals.concept_modeling.run \
-            --case "$CONCEPT_CASE" \
             --repeats 5 --output artifacts/concept-eval.json
 
       - name: Upload concept eval report

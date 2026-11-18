@@ -10,12 +10,6 @@ from evals.concept_modeling.inference import (
     DesignEvaluationService,
     DesignGenerationService,
 )
-from evals.concept_modeling.legacy_inference import (
-    DesignEvaluationService as LegacyDesignEvaluationService,
-)
-from evals.concept_modeling.legacy_inference import (
-    DesignGenerationService as LegacyDesignGenerationService,
-)
 from evals.concept_modeling.run import read_skill
 
 
@@ -68,24 +62,11 @@ def test_inference_methods_separate_generation_and_judging() -> None:
     judgment = inspect.getdoc(DesignEvaluationService.judge)
     assert generation is not None
     assert "from scratch" in generation
-    assert "essential Python code" in generation
-    assert "peripheral" in generation
-    assert "implementation details" in generation
-    assert "reasons briefly" in generation
+    assert "main code" in generation
     assert "Ignore compatibility" in generation
     assert "conceptual boundary" not in generation
     assert "class splitting" not in generation
     assert "supplied skill's guidance" in generation
     assert judgment is not None
     assert "structured judgments" in judgment
-    assert "Do not add criteria" in judgment
-
-
-def test_restored_inference_generator_and_judge_prompts() -> None:
-    generation = inspect.getdoc(LegacyDesignGenerationService.design)
-    judgment = inspect.getdoc(LegacyDesignEvaluationService.judge)
-    assert generation is not None
-    assert "Present the main code and explain the design." in generation
-    assert "Show only the essential Python code" not in generation
-    assert judgment is not None
     assert "Do not add criteria" in judgment

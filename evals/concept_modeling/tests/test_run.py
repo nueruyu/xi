@@ -8,40 +8,25 @@ from litellm import get_llm_provider
 from xi_core.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling import run as runner
-from evals.concept_modeling.case import (
-    CASE_BY_ID,
-    CASES,
-    INFERENCE_SUITE_ID,
-    SUITE_ID,
-)
+from evals.concept_modeling.case import CASES, JUDGE_TEMPLATE
 from evals.concept_modeling.contracts import (
-    CriterionJudgment,
     DesignAnswer,
+    CriterionJudgment,
     DesignProblem,
     EvaluationResult,
     JudgingProblem,
 )
-from evals.concept_modeling.legacy_inference import (
-    CriterionJudgment as LegacyCriterionJudgment,
-)
-from evals.concept_modeling.legacy_inference import (
-    EvaluationResult as LegacyEvaluationResult,
-)
-from evals.concept_modeling.legacy_inference import (
-    JudgingProblem as LegacyJudgingProblem,
-)
 
 
-@pytest.mark.parametrize("case_id", tuple(CASE_BY_ID))
 @pytest.mark.asyncio
-async def test_only_selected_case_is_compared_with_private_llm_judging(
-    monkeypatch: pytest.MonkeyPatch, case_id: str
+async def test_single_case_comparison_with_private_llm_judging(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sessions: list[str] = []
-    generator_calls: list[str] = []
-    judge_calls: list[str] = []
+    generator_calls: list[tuple[str, str]] = []
+    judge_calls: list[tuple[str, str]] = []
     scope_settings: list[tuple[str, str | None]] = []
-    case = CASE_BY_ID[case_id]
+    cases_by_problem = {case.problem.description: case for case in CASES}
 
     class FakeClient:
         def __init__(self, model: str, reasoning_effort: str) -> None:
@@ -71,70 +56,50 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
         async def design(
             self, problem: DesignProblem, skill: ConceptSelectionSkill | None
         ) -> DesignAnswer:
-            assert problem == case.problem
+            case = cases_by_problem[problem.description]
             assert case.criteria_text not in problem.description
-            assert all(id_ not in problem.description for id_ in case.criterion_ids)
+            assert all(id not in problem.description for id in case.criterion_ids)
             condition = "baseline" if skill is None else "skill_v6"
             if skill is not None:
                 assert skill.guidance == runner.read_skill().guidance
-            generator_calls.append(condition)
-            return DesignAnswer(result=f"{case.id} {condition} code")
+            generator_calls.append((case.id, condition))
+            return DesignAnswer(result=f"{case.id} {condition} answer")
 
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
-            assert case.problem.description in problem.description
+            matches = [
+                case
+                for case in CASES
+                if case.problem.description in problem.description
+            ]
+            assert len(matches) == 1
+            case = matches[0]
             assert case.criteria_text in problem.description
-            assert case.judge_template != problem.description
+            assert JUDGE_TEMPLATE != problem.description
             assert runner.read_skill().guidance not in problem.description
-            for other in CASES:
-                if other.id != case.id:
-                    assert other.criteria_text not in problem.description
             condition = (
                 "skill_v6"
-                if f"{case.id} skill_v6 code" in problem.description
+                if f"{case.id} skill_v6 answer" in problem.description
                 else "baseline"
             )
-            assert f"{case.id} {condition} code" in problem.description
-            judge_calls.append(condition)
-            rating = 4 if condition == "skill_v6" else 2
+            assert f"{case.id} {condition} answer" in problem.description
+            judge_calls.append((case.id, condition))
+            supported = (
+                set(case.criterion_ids[:2])
+                if condition == "skill_v6"
+                else {case.criterion_ids[0]}
+            )
             return EvaluationResult(
                 judgments=[
                     CriterionJudgment(
-                        criterion_id=id_,
-                        rating=rating,
-                        evidence=f"{case.id} {condition} code",
-                        reason="Reasoned comparison with quality anchors",
-                    )
-                    for id_ in case.criterion_ids
-                ]
-            )
-
-    class FakeLegacyJudge:
-        async def judge(self, problem: LegacyJudgingProblem) -> LegacyEvaluationResult:
-            assert case.id == "inference_refactoring"
-            assert case.problem.description in problem.description
-            assert case.criteria_text in problem.description
-            assert "For each private criterion, return exactly one verdict:" in (
-                problem.description
-            )
-            condition = (
-                "skill_v6"
-                if f"{case.id} skill_v6 code" in problem.description
-                else "baseline"
-            )
-            judge_calls.append(condition)
-            supported = 2 if condition == "skill_v6" else 1
-            return LegacyEvaluationResult(
-                judgments=[
-                    LegacyCriterionJudgment(
                         criterion_id=identifier,
-                        verdict="satisfied" if i < supported else "missing",
-                        evidence=(
-                            f"{case.id} {condition} code" if i < supported else None
-                        ),
-                        reason="Original binary evaluation",
+                        verdict="satisfied" if identifier in supported else "missing",
+                        evidence=case.id if identifier in supported else None,
+                        reason="Explicitly supported"
+                        if identifier in supported
+                        else "Absent",
                     )
-                    for i, identifier in enumerate(case.criterion_ids)
+                    for identifier in case.criterion_ids
                 ]
             )
 
@@ -142,13 +107,16 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
     monkeypatch.setattr(runner, "SessionScope", FakeScope)
     monkeypatch.setattr(runner, "DesignGenerationService", FakeGenerator)
     monkeypatch.setattr(runner, "DesignEvaluationService", FakeJudge)
-    monkeypatch.setattr(runner, "LegacyDesignGenerationService", FakeGenerator)
-    monkeypatch.setattr(runner, "LegacyDesignEvaluationService", FakeLegacyJudge)
 
     report = await runner.evaluate(
-        model="test-model", repeats=2, case_id=case_id, judge_model="test-judge"
+        model="test-model", repeats=2, judge_model="test-judge"
     )
-    expected = ["baseline", "skill_v6", "baseline", "skill_v6"]
+    expected = [
+        (case.id, condition)
+        for case in CASES
+        for _ in range(2)
+        for condition in ("baseline", "skill_v6")
+    ]
     assert generator_calls == judge_calls == expected
     assert len(sessions) == len(set(sessions)) == 8
     assert sum(name.startswith("xi-design-gen-") for name in sessions) == 4
@@ -159,61 +127,54 @@ async def test_only_selected_case_is_compared_with_private_llm_judging(
         for entry in [("test-model", None), ("test-judge", "medium")]
     ]
 
-    assert report["suite_id"] == (
-        INFERENCE_SUITE_ID if case_id == "inference_refactoring" else SUITE_ID
-    )
-    assert report["case_id"] == case_id
+    assert report["suite_id"] == "inference_refactoring_code_v2"
     assert report["model"] == "test-model"
     assert report["judge_model"] == "test-judge"
     assert report["judge_reasoning_effort"] == "medium"
     assert report["model_reasoning_effort"] is None
     assert report["repeats_per_condition_per_case"] == 2
     assert report["skill_version"] == "v6"
-    assert (
-        report["judge_prompt_sha256"]
-        == sha256(case.judge_template.encode()).hexdigest()
-    )
+    assert report["judge_prompt_sha256"] == sha256(JUDGE_TEMPLATE.encode()).hexdigest()
     assert (
         report["skill_sha256"]
         == sha256(runner.read_skill().guidance.encode()).hexdigest()
     )
 
     case_meta = cast(list[dict[str, Any]], report["cases"])
-    assert len(case_meta) == 1
-    assert case_meta[0]["id"] == case.id
-    assert case_meta[0]["criterion_ids"] == list(case.criterion_ids)
-    assert (
-        case_meta[0]["problem_sha256"]
-        == sha256(case.problem.description.encode()).hexdigest()
-    )
-    assert (
-        case_meta[0]["criteria_sha256"]
-        == sha256(case.criteria_text.encode()).hexdigest()
-    )
+    assert [item["id"] for item in case_meta] == [case.id for case in CASES]
+    for entry, case in zip(case_meta, CASES, strict=True):
+        assert entry["criterion_ids"] == list(case.criterion_ids)
+        assert (
+            entry["problem_sha256"]
+            == sha256(case.problem.description.encode()).hexdigest()
+        )
+        assert (
+            entry["criteria_sha256"] == sha256(case.criteria_text.encode()).hexdigest()
+        )
 
     runs = cast(list[dict[str, Any]], report["runs"])
     assert len(runs) == 4
-    assert [run["case_id"] for run in runs] == [case_id] * 4
-    assert [run["condition"] for run in runs] == expected
+    assert [(run["case_id"], run["condition"]) for run in runs] == expected
     assert [run["iteration"] for run in runs] == [1, 1, 2, 2]
-    assert runs[0]["answer"] == f"{case_id} baseline code"
-    assert runs[1]["answer"] == f"{case_id} skill_v6 code"
-    assert runs[1]["judgments"][0]["criterion_id"] == case.criterion_ids[0]
-    expected_baseline, expected_skill = (
-        (0.25, 0.5) if case_id == "inference_refactoring" else (2.0, 4.0)
-    )
-    assert runs[0]["grade"]["score"] == expected_baseline
-    assert runs[1]["grade"]["score"] == expected_skill
+    assert runs[0]["answer"] == f"{CASES[0].id} baseline answer"
+    assert runs[1]["answer"] == f"{CASES[0].id} skill_v6 answer"
+    assert runs[1]["judgments"][0]["criterion_id"] == CASES[0].criterion_ids[0]
+    assert len(runs[1]["judgments"]) == 4
+    assert runs[0]["grade"]["score"] == 0.25
+    assert runs[1]["grade"]["score"] == 0.5
     assert "judge_input_sha256" in runs[0]
 
     summary = cast(dict[str, Any], report["summary"])
-    assert summary["baseline"]["mean_score"] == expected_baseline
-    assert summary["skill_v6"]["mean_score"] == expected_skill
+    assert summary["baseline"]["mean_score"] == 0.25
+    assert summary["skill_v6"]["mean_score"] == 0.5
     assert summary["baseline"]["run_count"] == 2
     assert summary["skill_v6"]["run_count"] == 2
-    assert summary["delta_score"] == round(expected_skill - expected_baseline, 4)
-    assert list(summary["by_case"]) == [case_id]
-    assert summary["by_case"][case_id]["baseline"]["run_count"] == 2
+    assert summary["delta_score"] == 0.25
+    for case in CASES:
+        by_case = summary["by_case"][case.id]
+        assert by_case["baseline"]["run_count"] == 2
+        assert by_case["skill_v6"]["run_count"] == 2
+        assert by_case["delta_score"] == 0.25
 
 
 @pytest.mark.asyncio
@@ -240,21 +201,24 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
         async def design(
             self, problem: DesignProblem, skill: ConceptSelectionSkill | None
         ) -> DesignAnswer:
-            return DesignAnswer(result="~~~python\nclass Delivery: ...\n~~~")
+            return DesignAnswer(result="設計の評価")
 
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:
-            case = CASE_BY_ID["webhook_delivery"]
-            assert case.problem.description in problem.description
+            case = next(
+                case
+                for case in CASES
+                if case.problem.description in problem.description
+            )
             return EvaluationResult(
                 judgments=[
                     CriterionJudgment(
-                        criterion_id=id_,
-                        rating=3,
-                        evidence="class Delivery",
-                        reason="Reasoned assessment",
+                        criterion_id=identifier,
+                        verdict="missing",
+                        evidence=None,
+                        reason="No evidence.",
                     )
-                    for id_ in case.criterion_ids
+                    for identifier in case.criterion_ids
                 ]
             )
 
@@ -263,9 +227,7 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
     monkeypatch.setattr(runner, "DesignGenerationService", FakeGenerator)
     monkeypatch.setattr(runner, "DesignEvaluationService", FakeJudge)
 
-    report = await runner.evaluate(
-        model="gpt-6-luna", repeats=1, case_id="webhook_delivery"
-    )
+    report = await runner.evaluate(model="gpt-6-luna", repeats=1)
     assert configured == [
         entry
         for _ in range(2)
@@ -282,8 +244,6 @@ def test_default_judge_model_resolves_to_openai() -> None:
 
 
 @pytest.mark.asyncio
-async def test_invalid_selection_and_zero_repeats_are_rejected() -> None:
-    with pytest.raises(ValueError, match="at least 1"):
-        await runner.evaluate(model="test-model", repeats=0, case_id="webhook_delivery")
-    with pytest.raises(ValueError, match="Unknown design case"):
-        await runner.evaluate(model="test-model", repeats=1, case_id="missing_case")
+async def test_zero_repeats_is_rejected() -> None:
+    with pytest.raises(ValueError, match="repeats must be at least 1"):
+        await runner.evaluate(model="test-model", repeats=0)

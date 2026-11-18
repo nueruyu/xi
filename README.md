@@ -101,56 +101,33 @@ runner test code can access the dedicated provider secret.
 
 ## Conceptual design evaluation (opt-in)
 
-This experiment compares fresh Python designs with and without the unchanged
-[Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
-Choose exactly one of three domain-modeling cases per run:
+The single `inference_refactoring` benchmark compares fresh Python designs
+with and without the unchanged [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+It asks the model to redesign an `@infer` execution loop from scratch
+and show key Python code.
 
-- `document_review_publication` — editing documents while independent reviews
-  inspect submitted content, with publication restricted to approved content.
-- `webhook_delivery` — a deliberately underspecified request for event
-  notifications to user-chosen Webhook URLs, with event selection and retries.
-  No starter code or predefined domain model is supplied.
-- `inference_refactoring` — an `@infer` execution loop and the scope of its
-  inference-related concepts.
+An independent judge evaluates four private criteria: the lifetime of one
+decorated-function invocation, the abstraction for choosing the next inference
+action, an individual decision versus an entire run, and conceptual
+coherence. Each criterion receives `satisfied`, `missing`,
+`contradicted`, or `uncertain`. The score is the 0–1 fraction of
+satisfied criteria, with uncertainty bounds. The report includes raw
+designs, judgments, and source hashes.
 
-Webhook and document cases request compact Python designs and use **four
-qualitative 1–5 dimensions**. The inference case instead restores its original
-`inference_refactoring_code_v2` prompt and four binary criteria
-(`satisfied / missing / contradicted / uncertain`), scored as a **0–1
-satisfied-criteria fraction**. It has separate generation and judging prompts
-to prevent changes to the other cases from altering its experiment. Each
-condition is independently generated and judged five times by default.
-The two score scales are not comparable.
-
-The workflow's **Run workflow** form offers a `concept_case` dropdown.
-By default only the selected concept-eval job runs; the optional
-`include_other_e2e` checkbox also enables provider and coding smoke jobs.
-To run locally, specify the case explicitly:
+Run locally with a configured provider key:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --case document_review_publication --repeats 5 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
 Generation defaults to `gpt-6-luna` without reasoning and judging to
-`openai/gpt-6.1-sol` with medium reasoning. The report contains the selected
-case ID, raw code, assessments, uncertainties, and hashes. The manual workflow
-uploads the `concept-eval-report` artifact; ordinary CI uses mocked tests.
+`openai/gpt-6.1-sol` with medium reasoning. The manual **LLM E2E** workflow
+runs this evaluation; `include_other_e2e` optionally enables independent
+provider and coding smoke tests. Ordinary CI uses mocked tests.
 
-The Webhook task withholds example code and most domain decisions. Its
-**judge-only reference answer** now describes the correct conceptual meanings
-(event, user subscription, individual delivery, and Webhook sending) and why
-their relationships matter; the judge assesses semantic equivalence, not exact
-class names or ID fields. This changes the judge's instructions and creates
-benchmark version `concept_design_quality_v4`.
-The new document/review/publication case has a separate judge-only reference
-answer and four case-specific scoring dimensions; the suite is now versioned
-`concept_design_quality_v5`. Compare neither scores nor cases as if they had
-identical prompts. Review the [evaluation principles](docs/concept-evaluation-principles.md)
-and [contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
-The original inference benchmark was restored separately; the Webhook and
-document problem statements and judges are unchanged.
-
+See [evaluation principles](docs/concept-evaluation-principles.md) and
+[contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 ## Live LLM test
 

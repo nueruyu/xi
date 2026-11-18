@@ -122,63 +122,35 @@ They do not bound total VM lifetime, disk usage, or host image acquisition. See
 
 ## Concept eval (opt-in)
 
-Three design tasks are available, but **each run executes only one selected case**:
+The single `inference_refactoring` task asks the model to design a decorated
+inference function's execution mechanism from scratch, showing its principal
+Python code and design rationale.
 
-- `document_review_publication`: editing, concurrent reviews of submitted
-  content, and publishing an approved, unchanging version.
-- `webhook_delivery`: a short, intentionally incomplete request to send
-  selected events to user-chosen Webhook URLs and retry failures; no example
-  implementation or preconceived domain types are provided.
-- `inference_refactoring`: designing a decorated inference function's
-  execution mechanism.
-
-The GitHub Actions **LLM E2E** manual trigger has a `concept_case` dropdown
-(default: `document_review_publication`). The `include_other_e2e` checkbox defaults
-to false to avoid rerunning independent provider and coding smoke jobs. Select
-the branch with the workflow changes before running; workflow input controls
-may require those changes to be present on the repository's default branch
-before they appear in GitHub's UI.
-
-Run locally with the required explicit case name:
+Run locally:
 
 ~~~sh
 uv run --locked --env-file .env python -m evals.concept_modeling.run \
-  --case document_review_publication --repeats 5 --output artifacts/concept-eval.json
+  --repeats 5 --output artifacts/concept-eval.json
 ~~~
 
-Webhook and document tasks request concise Python designs with brief
-rationales. The inference task restores its original
-`inference_refactoring_code_v2` problem and main-code generation
-instructions. The question does not reveal the evaluated concepts. Generation defaults to
-`gpt-6-luna` with `reasoning_effort="none"`; the independent judge defaults
-to `openai/gpt-6.1-sol` with `reasoning_effort="medium"`. Override using
+The manual **LLM E2E** workflow runs this one evaluation without a case
+selection input. `include_other_e2e` defaults to false.
+
+Generation uses `gpt-6-luna` with `reasoning_effort="none"`, and the
+independent judge uses `openai/gpt-6.1-sol` with
+`reasoning_effort="medium"` by default. Override using
 `XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
 
-Webhook and document cases use four private **1–5 qualitative ratings**.
-Inference instead uses the original four
-`satisfied / missing / contradicted / uncertain` judgments and reports the
-**0–1 fraction of satisfied criteria**. These scales are not comparable.
-When a dimension cannot be rated, the score is null with bounds.
-The report preserves all answers, evidence, reasons, selected case, and
-source hashes; the judge is never given the Skill or condition label.
+The judge rates four private criteria as `satisfied`, `missing`,
+`contradicted`, or `uncertain`, based on the generated code. The
+reported 0–1 score is the fraction marked satisfied, with score bounds
+for uncertain judgments. Five runs per condition are generated and
+judged by default. Reports contain raw answers, evidence and source hashes;
+condition labels and Skill contents are hidden from the judge.
 
-The default run performs five repetitions per condition (10 generations and
-10 independent judgments). LLM credentials are passed only to the paid
-evaluation step. Ordinary CI executes mocked tests without the provider.
-The Webhook case supplies the judge (not the designer) a **reference answer**
-defining a correct conceptual interpretation of the underspecified task. The
-judge rates the submitted code's semantic fit to that answer rather than
-ticking off class names, ID fields, or architectural patterns. The
-inference case restores its original binary-verdict rubric, dedicated judge,
-and generation prompt, under suite `inference_refactoring_code_v2`. The
-document case independently describes editable documents, submitted content,
-reviews, and publication with explicit 1–5 anchors. Webhook and document
-reports use `concept_design_quality_v5`. Scores from different cases or
-scales are **not directly comparable**. See
-[concept evaluation principles](docs/concept-evaluation-principles.md) before
-interpreting a score or designing a new case. Do not overfit Skill guidance
-to these hidden evaluation criteria.
-
+This is the original `inference_refactoring_code_v2` benchmark.
+See [evaluation principles](docs/concept-evaluation-principles.md).
+Do not tune Skill guidance to the private evaluation criteria.
 
 ## Coding E2E (opt-in, real VM and LLM)
 
