@@ -94,9 +94,40 @@ uv run --locked --env-file .env pytest -m coding_e2e -q
 ```
 
 The local test needs a supported virtualization host and `OPENAI_API_KEY`.
-The existing manual **LLM E2E** GitHub Actions workflow runs both the prior
-provider smoke and a separate VM + coding job. Do not dispatch it on unreviewed
-code; test code on the runner can read the dedicated provider secret.
+The manual **LLM E2E** workflow can optionally run the provider smoke and
+VM-backed coding jobs when `include_other_e2e` is selected. By default it
+runs only the chosen concept evaluation. Do not dispatch unreviewed code;
+runner test code can access the dedicated provider secret.
+
+## Conceptual design evaluation (opt-in)
+
+The single `inference_refactoring` benchmark compares fresh Python designs
+with and without the unchanged [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+It asks the model to redesign an `@infer` execution loop from scratch
+and show key Python code.
+
+An independent judge evaluates four private criteria: the lifetime of one
+decorated-function invocation, the abstraction for choosing the next inference
+action, an individual decision versus an entire run, and conceptual
+coherence. Each criterion receives `satisfied`, `missing`,
+`contradicted`, or `uncertain`. The score is the 0–1 fraction of
+satisfied criteria, with uncertainty bounds. The report includes raw
+designs, judgments, and source hashes.
+
+Run locally with a configured provider key:
+
+~~~sh
+uv run --locked --env-file .env python -m evals.concept_modeling.run \
+  --repeats 5 --output artifacts/concept-eval.json
+~~~
+
+Generation defaults to `gpt-6-luna` without reasoning and judging to
+`openai/gpt-6.1-sol` with medium reasoning. The manual **LLM E2E** workflow
+runs this evaluation; `include_other_e2e` optionally enables independent
+provider and coding smoke tests. Ordinary CI uses mocked tests.
+
+See [evaluation principles](docs/concept-evaluation-principles.md) and
+[contributor instructions](CONTRIBUTING.md#concept-eval-opt-in).
 
 ## Live LLM test
 

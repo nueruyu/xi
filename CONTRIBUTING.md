@@ -120,6 +120,38 @@ These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
 
+## Concept eval (opt-in)
+
+The single `inference_refactoring` task asks the model to design a decorated
+inference function's execution mechanism from scratch, showing its principal
+Python code and design rationale.
+
+Run locally:
+
+~~~sh
+uv run --locked --env-file .env python -m evals.concept_modeling.run \
+  --repeats 5 --output artifacts/concept-eval.json
+~~~
+
+The manual **LLM E2E** workflow runs this one evaluation without a case
+selection input. `include_other_e2e` defaults to false.
+
+Generation uses `gpt-6-luna` with `reasoning_effort="none"`, and the
+independent judge uses `openai/gpt-6.1-sol` with
+`reasoning_effort="medium"` by default. Override using
+`XI_E2E_MODEL` and `XI_E2E_JUDGE_MODEL`.
+
+The judge rates four private criteria as `satisfied`, `missing`,
+`contradicted`, or `uncertain`, based on the generated code. The
+reported 0–1 score is the fraction marked satisfied, with score bounds
+for uncertain judgments. Five runs per condition are generated and
+judged by default. Reports contain raw answers, evidence and source hashes;
+condition labels and Skill contents are hidden from the judge.
+
+This is the original `inference_refactoring_code_v2` benchmark.
+See [evaluation principles](docs/concept-evaluation-principles.md).
+Do not tune Skill guidance to the private evaluation criteria.
+
 ## Coding E2E (opt-in, real VM and LLM)
 
 The `coding_e2e` marker runs a real model with Sefia and a real Microsandbox
@@ -134,9 +166,11 @@ Linux KVM or macOS Apple Silicon virtualization:
 uv run --locked --env-file .env pytest -m coding_e2e -q
 ```
 
-The existing `LLM E2E` manual GitHub Actions workflow contains two independent
-jobs: `live-smoke` and `coding-smoke`. The coding job enables KVM, runs the
-existing Microsandbox E2E first, then runs the paid coding E2E. Its provider
+The `LLM E2E` manual GitHub Actions workflow has a separate `concept-eval`
+job. The optional `live-smoke` and `coding-smoke` jobs are skipped by
+default and run only with `include_other_e2e` selected. The coding job
+enables KVM, runs the existing Microsandbox E2E first, then runs the paid
+coding E2E. Its provider
 secret is available only to the coding test step, not to checkout or package
 installation; no key is passed to the guest VM. Run only on a reviewed/trusted
 branch. A unit-test pass does not prove VM boot, isolation, or live inference.

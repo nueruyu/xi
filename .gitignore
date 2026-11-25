@@ -21,3 +21,4 @@ htmlcov/
 .local/
 dist/
 build/
+artifacts/

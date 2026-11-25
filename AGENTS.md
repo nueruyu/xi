@@ -10,6 +10,10 @@ package boundaries.
 - Do not reimplement Sefia's inference, tool dispatch, or durable execution.
 - Verify changes with Ruff, Pyright, and pytest. Live LLM E2E is opt-in and must
   not be claimed as passed without a real provider run.
+- Keep concept modeling skills minimal and task-specific. Do not leak evaluation
+  answers or case-specific concepts into skill content. Separate skill, task,
+  output contract, and deterministic grading. A live score is an observation,
+  not permission to rewrite the gold answer or overfit the skill.
 - The minimal coding service grants only `Tools[Shell]`; never expose
   `Environment`, VM lifecycle, or host-transfer operations to the model.
   Coding E2E must use both a real VM and a real provider; mocks are not a
