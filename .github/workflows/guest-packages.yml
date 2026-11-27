@@ -30,5 +30,8 @@ jobs:
           test -c /dev/kvm
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Install uv and run a Python project in a session VM
-        run: uv run --locked --no-sync pytest -q -m sandbox_e2e packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_installs_uv_and_runs_pytest_from_pypi
+      - name: Check package downloads and shell timeouts in real VMs
+        run: >-
+          uv run --locked --no-sync pytest -q -m sandbox_e2e
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_installs_uv_and_runs_pytest_from_pypi
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_stalled_shell_reports_its_last_output

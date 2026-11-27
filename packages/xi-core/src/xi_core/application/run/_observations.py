@@ -27,6 +27,12 @@ class ToolOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolError:
+    name: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
 class LocalCommit:
     repository: str
     commit: str
@@ -50,6 +56,7 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolOutput
+    | ToolError
     | LocalCommit
     | WorkspaceDiff
     | DiffUnavailable

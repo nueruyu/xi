@@ -22,6 +22,9 @@ function ActivityRow({ event }: { event: Activity }) {
   if (event.kind === 'failed' || event.kind === 'interrupted') {
     return <p className="run-error" role="status">{event.text}</p>
   }
+  if (event.kind === 'tool_error') {
+    return <div className="run-error" role="status"><strong>Tool failed · {event.text}</strong><pre>{event.detail}</pre></div>
+  }
   if (event.kind === 'tool_call' || event.kind === 'tool_result') {
     const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
     if (!event.detail) return <div className="activity-row"><Terminal size={14} />{label}</div>

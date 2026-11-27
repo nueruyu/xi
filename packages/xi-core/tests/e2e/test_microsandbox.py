@@ -15,6 +15,7 @@ from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.shell import Shell
+from xi_core.workspace import Workspace
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"
@@ -280,3 +281,12 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
             assert "1 passed" in tests.stdout
     finally:
         await workspaces.delete(session.id)
+
+
+async def test_stalled_shell_reports_its_last_output() -> None:
+    async with open_environment(image="python:3.11") as environment:
+        shell = Shell(environment, Workspace("/tmp"), timeout=2)
+        async with asyncio.timeout(12):
+            with pytest.raises(ExecTimeoutError, match="stderr: waiting for response"):
+                await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
+            assert (await shell.execute("echo ready")).stdout.strip() == "ready"

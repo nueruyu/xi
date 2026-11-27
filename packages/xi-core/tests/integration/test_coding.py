@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from microsandbox import ExecTimeoutError
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -29,6 +30,7 @@ from xi_core.application.run import (
     SendFollowUpRequest,
     StopRun,
     ToolCall,
+    ToolError,
     ToolOutput,
     WorkspaceDiff,
 )
@@ -513,3 +515,46 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         await ExecuteWorkspaceCommand(workbench.workspace.attached).execute(
             request.run_id, "git status"
         )
+
+
+async def test_shell_timeout_is_recorded_before_workspace_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("stalled", "Install uv")
+    active = ActiveWorkspace(cast(Environment, object()), {})
+    cleanup, release = asyncio.Event(), asyncio.Event()
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        try:
+            yield active
+        finally:
+            cleanup.set()
+            await release.wait()
+
+    async def timeout(
+        self: ActiveWorkspace, command: str, repository: str | None
+    ) -> CommandOutput:
+        raise ExecTimeoutError("guest command exceeded 120 seconds")
+
+    monkeypatch.setattr(workbench.workspace, "open", open_workspace)
+    monkeypatch.setattr(ActiveWorkspace, "execute_command", timeout)
+    agent = workbench.agent(AgentTestModel(call_tools=["shell"]))
+
+    async def run() -> None:
+        async with workbench.workspace_host.open(request.run_id, workbench.session):
+            await agent.infer(request)
+
+    task = asyncio.create_task(run())
+    try:
+        await asyncio.wait_for(cleanup.wait(), timeout=5)
+        assert not task.done()
+        assert workbench.events[-1].observed == ToolError(
+            "shell", "guest command exceeded 120 seconds"
+        )
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
+    assert isinstance(task.exception(), ExecTimeoutError)

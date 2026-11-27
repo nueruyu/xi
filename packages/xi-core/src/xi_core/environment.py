@@ -61,7 +61,7 @@ class Environment:
             # One deadline covers admission and output, not just the stream.
             async with asyncio.timeout(timeout) as deadline:
                 handle = await self._sandbox.exec_stream(
-                    argv[0], list(argv[1:]), cwd=cwd
+                    argv[0], list(argv[1:]), cwd=cwd, timeout=timeout
                 )
                 if deadline.expired():
                     raise TimeoutError("admission returned after its deadline")
@@ -102,7 +102,13 @@ class Environment:
                     "command admission timed out; guest execution state unknown; "
                     "exit the environment context"
                 ) from exc
-            raise ExecTimeoutError(f"guest command exceeded {timeout} seconds") from exc
+            message = f"guest command exceeded {timeout} seconds"
+            for label, stream in (("stdout", stdout), ("stderr", stderr)):
+                if stream:
+                    message += (
+                        f"\n{label}: {stream[-2048:].decode(errors='replace').rstrip()}"
+                    )
+            raise ExecTimeoutError(message) from exc
         finally:
             if not completed:
                 if handle is None:
@@ -169,7 +175,11 @@ async def _stop_command(handle: ExecHandle) -> None:
                 # A command may have exited before the kill reached it.
                 pass
             # SDK wait discards remaining output rather than collecting it.
-            await handle.wait()
+            try:
+                await handle.wait()
+            except ExecTimeoutError:
+                # The SDK reports its own deadline here only after observing exit.
+                pass
     except Exception as exc:
         raise EnvironmentOperationError(
             "could not confirm guest command termination"

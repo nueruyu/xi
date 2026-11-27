@@ -244,3 +244,16 @@ test('groups changes by file path, including renames, and expands files independ
   await expect(source.locator('.diff-line.remove .hljs-number')).toHaveText('1')
   await expect(rename.locator('pre')).toHaveCount(0)
 })
+
+test('shows a shell timeout while the run is still cleaning up', async ({ page }) => {
+  const seed = history().at(-1)!
+  const run = { ...seed.runs[0], status: 'running' }
+  const fixture = { ...seed, runs: [run], events: [
+    { ...seed.events[0], kind: 'tool_call', text: 'shell', detail: 'python3 -m pip install uv' },
+    { ...seed.events[0], id: 2, kind: 'tool_error', text: 'shell', detail: 'guest command exceeded 120 seconds' },
+  ] }
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), fixture)
+  await page.goto('/sessions/long')
+  const error = page.locator('.run').getByRole('status').filter({ hasText: 'Tool failed · shell' })
+  await expect(error).toContainText('guest command exceeded 120 seconds')
+})

@@ -5,6 +5,7 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelResponse,
+    ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
 
@@ -15,6 +16,7 @@ from ...application.run import (
     InferenceRequest,
     ListPendingInstructions,
     RecordRunObservation,
+    ToolError,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
@@ -118,11 +120,21 @@ class PydanticCodingAgent(CodingAgent):
         ) -> None:
             await observe_stream(events, observe, delivered=live.delivered)
 
+        async def record_tool_error(
+            _ctx: RunContext, *, call: ToolCallPart, error: Exception, **_: object
+        ) -> None:
+            await observe(ToolError(call.tool_name, str(error) or type(error).__name__))
+            raise error
+
         agent = Agent(
             self._model,
             instructions=_instructions,
             name="xi_coding",
-            capabilities=[checkpoint, live.hooks()],
+            capabilities=[
+                checkpoint,
+                live.hooks(),
+                Hooks(tool_execute_error=record_tool_error),
+            ],
             defer_model_check=True,
             max_concurrency=1,
         )
