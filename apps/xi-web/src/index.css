@@ -241,6 +241,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .mock-badge { margin-left: 0; }
 .workspace-actions { display: flex; margin-inline-start: auto; align-items: center; gap: 2px; }
 .theme-select { display: flex; gap: 4px; align-items: center; color: var(--muted-foreground); }
+.session-header-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .session-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .session-context { position: relative; flex: none; font-size: .82rem; color: var(--muted-foreground); }
 .session-context summary, .file-diff summary { display: flex; align-items: center; gap: 6px; list-style: none; }
