@@ -57,7 +57,7 @@ test('scrolls the conversation from both outer margins and keeps the reading col
   if (!main || !header || !row || !feed) throw new Error('Session layout is missing')
   expect(header.width).toBe(1000)
   expect(row.x).toBe(header.x)
-  const scrollbarWidth = await panel.evaluate((node) => node.offsetWidth - node.clientWidth)
+  const scrollbarWidth = feed.width - await panel.evaluate((node) => node.clientWidth)
   expect(row.width).toBe(header.width - scrollbarWidth)
 
   const scrollTop = () => panel.evaluate((node) => node.scrollTop)
