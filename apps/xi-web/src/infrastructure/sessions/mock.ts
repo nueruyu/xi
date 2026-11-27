@@ -10,6 +10,7 @@ export class MockSessionGateway implements SessionGateway {
   private details = new Map<string, SessionDetail>()
   private pending = new Map<string, PublicationProposal>()
   private grants = new Map<string, PublicationScope[]>()
+  private submissions = new Map<string, { kind: 'queue' | 'follow-up'; runId: string; prompt: string }>()
   private listeners = new Map<string, Set<Listener>>()
 
   constructor(private environments: EnvironmentGateway) {
@@ -68,28 +69,48 @@ export class MockSessionGateway implements SessionGateway {
     this.details.delete(id)
     this.pending.delete(id)
     this.grants.delete(id)
+    for (const key of this.submissions.keys()) if (key.startsWith(`${id}:`)) this.submissions.delete(key)
     this.save()
   }
 
-  async sendMessage(id: string, prompt: string): Promise<Run> {
+  async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
     const model = this.detail(id)
+    const key = submissionId ? `${id}:${submissionId}` : undefined
+    const prior = key ? this.submissions.get(key) : undefined
+    if (prior) {
+      const existing = model.runs.find((run) => run.id === prior.runId)
+      if (!existing || prior.kind !== 'queue' || prior.prompt !== prompt) {
+        throw new Error('This submission was already used for a different instruction.')
+      }
+      return existing
+    }
     const run: Run = {
       id: crypto.randomUUID(), prompt, status: 'queued', createdAt: new Date().toISOString(),
       followUps: [],
     }
     this.details.set(id, { ...model, runs: [...model.runs, run] })
+    if (key) this.submissions.set(key, { kind: 'queue', runId: run.id, prompt })
     this.event(id, run.id, 'queued', 'Instruction queued.')
     this.startNext(id)
     return run
   }
 
-  async sendFollowUp(id: string, runId: string, prompt: string): Promise<void> {
+  async sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void> {
+    const key = submissionId ? `${id}:${submissionId}` : undefined
+    const prior = key ? this.submissions.get(key) : undefined
+    if (prior) {
+      if (prior.kind !== 'follow-up' || prior.runId !== runId || prior.prompt !== prompt) {
+        throw new Error('This submission was already used for a different instruction.')
+      }
+      return
+    }
     const run = this.detail(id).runs.find((item) => item.id === runId)
     if (!run) throw new Error('Run not found in this session.')
     if (run.status !== 'running') throw new Error('This run no longer accepts live instructions.')
     if (!prompt.trim()) throw new Error('Enter a follow-up instruction.')
     const instruction = { id: crypto.randomUUID(), prompt: prompt.trim(), delivered: false }
     this.updateRun(id, runId, (current) => ({ ...current, followUps: [...current.followUps, instruction] }))
+    if (key) this.submissions.set(key, { kind: 'follow-up', runId, prompt })
     this.event(id, runId, 'follow_up_accepted', '', null, instruction.id)
   }
 
@@ -193,6 +214,16 @@ export class MockSessionGateway implements SessionGateway {
     this.detail(id)
     const proposal = this.pending.get(id)
     return { pending: proposal ? [proposal] : [], grants: this.grants.get(id) ?? [] }
+  }
+
+  async getPublicationDiff(id: string, approvalId: string) {
+    const proposal = this.pending.get(id)
+    if (proposal?.id !== approvalId) throw new Error('This publication request is no longer pending.')
+    return {
+      baseCommit: 'a'.repeat(40),
+      commit: proposal.commit,
+      patch: 'diff --git a/example.py b/example.py\n--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@\n-old_value = 1\n+new_value = 2\n',
+    }
   }
 
   async decidePublication(id: string, approvalId: string, decision: ApprovalDecision) {

@@ -25,6 +25,7 @@ from xi_core.infrastructure.runtime import (
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteInstructionSubmissions,
     SqliteRuns,
     SqliteSessionQueryService,
     SqliteSessions,
@@ -59,6 +60,7 @@ class AppContainer:
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
         delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
+        read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
     ) -> None:
@@ -66,6 +68,7 @@ class AppContainer:
         self._delete_workspace = delete_workspace
         self._agent = agent
         self._open_workspace = open_workspace
+        self._read_publication_diff = read_publication_diff
         self._delete_model_history = delete_model_history
 
     @cached_property
@@ -83,6 +86,10 @@ class AppContainer:
     @cached_property
     def session_repository(self) -> SqliteSessions:
         return SqliteSessions(self.database)
+
+    @cached_property
+    def instruction_submissions(self) -> SqliteInstructionSubmissions:
+        return SqliteInstructionSubmissions(self.database)
 
     @cached_property
     def run_repository(self) -> SqliteRuns:
@@ -167,10 +174,21 @@ class AppContainer:
         )
 
     @cached_property
+    def publication_gateway(self) -> MicrosandboxPublicationGateway:
+        return MicrosandboxPublicationGateway(self.workspaces, GitHubPullRequests())
+
+    @cached_property
+    def get_publication_diff(self) -> publication.GetPublicationDiff:
+        return publication.GetPublicationDiff(
+            self.publication_authorization,
+            self._read_publication_diff or self.publication_gateway.review_diff,
+        )
+
+    @cached_property
     def publish_changes(self) -> publication.PublishChanges:
         return publication.PublishChanges(
             self.run_repository,
-            MicrosandboxPublicationGateway(self.workspaces, GitHubPullRequests()),
+            self.publication_gateway,
             self.publication_authorization,
             self.record_publication,
             self.transaction_scope,
@@ -225,7 +243,9 @@ class AppContainer:
 
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:
-        return run.SendFollowUp(self.run_repository, self.transaction_scope)
+        return run.SendFollowUp(
+            self.run_repository, self.instruction_submissions, self.transaction_scope
+        )
 
     @cached_property
     def cancel_queued_run(self) -> run.CancelQueuedRun:
@@ -243,6 +263,7 @@ class AppContainer:
         return run.SendMessage(
             self.session_repository,
             self.run_repository,
+            self.instruction_submissions,
             self.transaction_scope,
         )
 

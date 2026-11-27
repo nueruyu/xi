@@ -1,13 +1,16 @@
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
+import { PublicationReview } from './publication-review'
 
 function actionLabel(action: PublicationScope['action']) {
   return action === 'pull_request' ? 'Push and open a pull request' : 'Push commit'
 }
 
 export function PublicationApprovals({
-  pending, grants, busy, error, onDecide, onRevoke,
+  sessionId, pending, grants, busy, error, notice, onDecide, onRevoke,
 }: {
+  sessionId: string
+  notice?: string
   pending: readonly PublicationProposal[]
   grants: readonly PublicationScope[]
   busy: boolean
@@ -15,7 +18,7 @@ export function PublicationApprovals({
   onDecide: (approvalId: string, decision: ApprovalDecision) => void
   onRevoke: (scope: PublicationScope) => void
 }) {
-  if (!pending.length && !grants.length && !error) return null
+  if (!pending.length && !grants.length && !error && !notice) return null
   return <section className="publication-approvals" aria-label="Publishing approvals">
     {pending.map((proposal) => <article key={proposal.id} className="publication-card">
       <h2>Approval required</h2>
@@ -30,6 +33,7 @@ export function PublicationApprovals({
       {proposal.action === 'pull_request' && <p>If this branch has an open pull request, xi reuses it.</p>}
       <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>
       <div className="publication-actions">
+        <PublicationReview sessionId={sessionId} proposal={proposal} />
         <Button type="button" disabled={busy} onClick={() => onDecide(proposal.id, 'once')}>Allow once</Button>
         <Button type="button" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'session')}>Allow for this session</Button>
         <Button type="button" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'deny')}>Deny</Button>
@@ -46,6 +50,7 @@ export function PublicationApprovals({
         </li>)}
       </ul>
     </details>}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </section>
 }

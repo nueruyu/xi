@@ -6,6 +6,7 @@ from ._dto import (
     SendMessageResponse,
     run_dto,
 )
+from ._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from ._observations import (
     AgentText,
     DiffUnavailable,
@@ -45,6 +46,8 @@ __all__ = [
     "ExecutionObservation",
     "FinishRun",
     "InstructionDeliveryView",
+    "InstructionSubmissions",
+    "SubmittedInstruction",
     "LocalCommit",
     "Observe",
     "PerformRun",

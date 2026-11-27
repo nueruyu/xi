@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...domain.run import RunStatus
@@ -8,12 +10,14 @@ class SendMessageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=1, max_length=100_000)
+    submission_id: UUID | None = None
 
 
 class SendFollowUpRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=1, max_length=100_000)
+    submission_id: UUID | None = None
 
 
 class FollowUpDTO(BaseModel):

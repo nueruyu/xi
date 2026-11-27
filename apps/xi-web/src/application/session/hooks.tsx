@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
 import { appendActivity } from './activity'
+import { clearStoredSubmission, type InstructionDraft } from './draft'
 import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
 
 const Gateway = createContext<SessionGateway | null>(null)
@@ -79,8 +80,11 @@ export function useSendMessage(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (text: string) => gateway.sendMessage(id, text),
-    onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    mutationFn: (draft: InstructionDraft) => gateway.sendMessage(id, draft.text, draft.submissionId),
+    onSuccess: (_, draft) => {
+      clearStoredSubmission(id, draft.submissionId)
+      return client.invalidateQueries({ queryKey: detailKey(id) })
+    },
   })
 }
 
@@ -88,8 +92,12 @@ export function useSendFollowUp(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ runId, text }: { runId: string; text: string }) => gateway.sendFollowUp(id, runId, text),
-    onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    mutationFn: ({ runId, draft }: { runId: string; draft: InstructionDraft }) =>
+      gateway.sendFollowUp(id, runId, draft.text, draft.submissionId),
+    onSuccess: (_, { draft }) => {
+      clearStoredSubmission(id, draft.submissionId)
+      return client.invalidateQueries({ queryKey: detailKey(id) })
+    },
     onError: () => client.invalidateQueries({ queryKey: detailKey(id) }),
   })
 }
@@ -112,6 +120,15 @@ export function useStopRun(id: string) {
   })
 }
 
+
+export function usePublicationDiff(sessionId: string, approvalId: string, open: boolean) {
+  const gateway = useGateway()
+  return useQuery({
+    queryKey: ['publication-diff', sessionId, approvalId],
+    queryFn: () => gateway.getPublicationDiff(sessionId, approvalId),
+    enabled: open,
+  })
+}
 
 export function usePublicationApprovals(id: string, active: boolean) {
   const gateway = useGateway()

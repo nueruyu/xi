@@ -70,6 +70,7 @@ from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteInstructionSubmissions,
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
@@ -375,7 +376,11 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
     request = await workbench.start("live", "Run one")
     prompts = ("Keep the public API", "Add tests as well")
     requests: list[list[str]] = []
-    send_follow_up = SendFollowUp(workbench.runs, workbench.transaction)
+    send_follow_up = SendFollowUp(
+        workbench.runs,
+        SqliteInstructionSubmissions(workbench.db),
+        workbench.transaction,
+    )
 
     async def send() -> None:
         for prompt in prompts:

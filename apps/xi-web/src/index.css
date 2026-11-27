@@ -156,3 +156,13 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 
 .cancel-queued { margin-left: auto; }
 .queued-count { font-size: .8rem; color: #52665b; }
+
+.review-backdrop { position: fixed; inset: 0; z-index: 50; background: #15282088; }
+.review-popup {
+  position: fixed; z-index: 51; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  display: grid; gap: 10px; width: min(800px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  overflow: auto; background: #fff; padding: 16px; border-radius: 14px; border: 1px solid var(--border);
+}
+.review-popup header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.review-popup pre { margin: 0; max-height: 60dvh; background: #ecf1ec; border-radius: 7px; }
+.review-revision { color: #52665b; }

@@ -134,3 +134,73 @@ async def test_reusing_a_pull_request_keeps_its_existing_title(
     assert await GitHubPullRequests().create(
         repo, "New title", "Body"
     ) == GitHubPullRequest("https://github.com/example/one/pull/1", "Existing title")
+
+
+async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collections.abc import Sequence
+    from unittest.mock import AsyncMock
+
+    from xi_core.domain.publication import PublicationTarget, PushProposal
+    from xi_core.domain.run import RunId
+    from xi_core.environment import CommandResult, Environment
+    from xi_core.infrastructure.github import GitHubPullRequests
+    from xi_core.infrastructure.microsandbox import (
+        ActiveWorkspace,
+        MicrosandboxPublicationGateway,
+        MicrosandboxWorkspaces,
+    )
+
+    source = RepositorySource("example/one")
+    base = _git("rev-parse", "HEAD", cwd=repo)
+
+    def commit(value: str) -> str:
+        (repo / "tracked.txt").write_text(value + "\n")
+        _git("add", "tracked.txt", cwd=repo)
+        _git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.test",
+            "commit",
+            "-qm",
+            value,
+            cwd=repo,
+        )
+        return _git("rev-parse", "HEAD", cwd=repo)
+
+    reviewed = commit("Proposed contents")
+    commit("Later contents")
+    (repo / "tracked.txt").write_text("Uncommitted contents\n")
+    target = PublicationTarget(source.slug, "xi/session-one")
+    prepared = PreparedRepository(
+        source, tmp_path / "bare", base, "main", target.branch, str(repo)
+    )
+    environment = Environment(AsyncMock())
+
+    async def execute(
+        argv: Sequence[str], *, cwd: str, timeout: float, max_output_bytes: int
+    ) -> CommandResult:
+        result = subprocess.run(argv, cwd=cwd, capture_output=True, check=False)
+        assert len(result.stdout) <= max_output_bytes
+        return CommandResult(result.returncode, result.stdout, result.stderr)
+
+    monkeypatch.setattr(environment, "execute", execute)
+    workspaces = MicrosandboxWorkspaces(
+        tmp_path, author_name="xi", author_email="xi@example.test"
+    )
+    workspace = ActiveWorkspace(environment, {source.slug: prepared})
+
+    def attached(_: RunId) -> ActiveWorkspace:
+        return workspace
+
+    monkeypatch.setattr(workspaces, "attached", attached)
+    preview = await MicrosandboxPublicationGateway(
+        workspaces, GitHubPullRequests()
+    ).review_diff(RunId("test"), PushProposal(target, reviewed))
+
+    assert preview.base_commit == base
+    assert "+Proposed contents" in preview.patch
+    assert "Later contents" not in preview.patch
+    assert "Uncommitted contents" not in preview.patch

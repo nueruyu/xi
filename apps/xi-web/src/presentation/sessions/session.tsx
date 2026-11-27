@@ -46,7 +46,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const followUp = useSendFollowUp(sessionId)
   const stop = useStopRun(sessionId)
   const cancel = useCancelQueuedRun(sessionId)
-  const [text, setText] = useSessionDraft(sessionId)
+  const { draft, setText, clear } = useSessionDraft(sessionId)
+  const text = draft?.text ?? ''
+  const overLimit = text.length > 100_000
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
@@ -80,6 +82,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const stopping = current?.status === 'stopping' || stop.isPending
   const sending = send.isPending || followUp.isPending
   const pending = approvals.query.data?.pending.filter((proposal) => !stopping && proposal.runId === current?.id) ?? []
+  const decisionExpired = Boolean(approvals.decide.error && approvals.query.data &&
+    !approvals.query.data.pending.some(proposal => proposal.id === approvals.decide.variables?.approvalId))
   const diffs = latestDiffs(events)
   return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
     if (view === 'conversation' || view === 'changes') setTab(view)
@@ -110,6 +114,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       </div>
     </header>
     <TabsContent value="changes" className="feed">
+      {current && <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>}
       {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
       {[...diffs].map(([repository, event]) => <section className="diff panel" key={repository}>
         <h2>{repository}</h2>
@@ -154,43 +159,48 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <div className="composer-wrap">
       {tab === 'conversation' && awayFromLatest && <Button className="jump-latest" type="button"
         size="sm" variant="outline" onClick={jumpToLatest}>Jump to latest</Button>}
-      <PublicationApprovals pending={pending} grants={approvals.query.data?.grants ?? []}
+      <PublicationApprovals sessionId={sessionId} pending={pending} grants={approvals.query.data?.grants ?? []}
         busy={approvals.decide.isPending || approvals.revoke.isPending}
-        error={approvals.decide.error?.message ?? approvals.revoke.error?.message ?? (active ? approvals.query.error?.message : undefined)}
+        notice={decisionExpired ? 'This request is no longer pending. Check the run for the outcome.' : undefined}
+        error={(decisionExpired ? undefined : approvals.decide.error?.message) ?? approvals.revoke.error?.message ?? (active ? approvals.query.error?.message : undefined)}
         onDecide={(approvalId, decision) => approvals.decide.mutate({ approvalId, decision })}
         onRevoke={(scope) => approvals.revoke.mutate(scope)} />
       <form className="composer" onSubmit={(event) => {
         event.preventDefault()
-        if (!text.trim() || sending) return
+        if (!draft || !text.trim() || sending || overLimit) return
         followUp.reset()
-        send.mutate(text, { onSuccess: () => {
-          setText((draft) => draft === text ? '' : draft)
+        send.mutate(draft, { onSuccess: () => {
+          clear(draft.submissionId)
           jumpToLatest()
           setTab('conversation')
         } })
       }}>
-        <textarea aria-label="Instruction" placeholder="Give xi an instruction…" maxLength={100000} rows={3} value={text}
+        <textarea aria-label="Instruction" placeholder="Give xi an instruction…" aria-describedby="composer-hint" aria-invalid={overLimit || undefined} rows={3} value={text}
           onChange={(event) => setText(event.target.value)} disabled={session.deleting} />
         <div className="composer-tools">
           <div className="composer-actions">
             <Button size="sm" variant={current && !stopping ? 'outline' : 'default'} type="submit"
-              disabled={!text.trim() || sending || session.deleting}>
+              disabled={!text.trim() || sending || overLimit || session.deleting}>
               {active ? 'Queue next run' : 'Send instruction'}
             </Button>
             {current && !stopping && <Button size="sm" type="button"
-              disabled={!text.trim() || sending || session.deleting} onClick={() => {
+              disabled={!text.trim() || sending || overLimit || session.deleting} onClick={() => {
+                if (!draft) return
                 send.reset()
-                followUp.mutate({ runId: current.id, text }, { onSuccess: () => {
-                  setText((draft) => draft === text ? '' : draft)
+                followUp.mutate({ runId: current.id, draft }, { onSuccess: () => {
+                  clear(draft.submissionId)
                   jumpToLatest()
           setTab('conversation')
                 } })
               }}>Add to current run</Button>}
           </div>
         </div>
-        {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error)?.message}</p>}
+        {overLimit && <p role="alert">Instructions can contain up to 100,000 characters. Your text has been kept.</p>}
+        {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error) instanceof TypeError
+          ? 'Delivery could not be confirmed. Retry the same submission to avoid sending it twice.'
+          : (send.error || followUp.error)?.message}</p>}
       </form>
-      <p className="composer-hint">{current && !stopping
+      <p className="composer-hint" id="composer-hint">{current && !stopping
         ? pending.length ? 'The run is paused for approval. Live instructions wait until it resumes.'
           : 'Live instructions go to the current run at the next model call.'
         : active ? 'Queued runs start after the current run ends.' : 'xi asks before writing to GitHub.'}</p>

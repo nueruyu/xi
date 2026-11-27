@@ -606,6 +606,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
 
     from xi_core.application.publication import (
         PublicationCandidate,
+        PublicationDiff,
         PublicationGateway,
         PublishChanges,
         PullRequestLink,
@@ -656,7 +657,21 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
 
     def publishing_container(path: Path) -> AppContainer:
         agent = PublishingAgent()
-        container = _test_container(Settings(path), agent=agent)
+
+        async def read_diff(
+            run_id: RunId, proposal: PublicationProposal
+        ) -> PublicationDiff:
+            assert run_id.value
+            assert proposal.target.repository == "example/one"
+            assert proposal.commit == "a" * 40
+            return PublicationDiff("b" * 40, "+Review this committed change.")
+
+        container = AppContainer(
+            Settings(path),
+            agent=agent,
+            open_workspace=lambda _run, _session: nullcontext(),
+            read_publication_diff=read_diff,
+        )
         agent.publish = PublishChanges(
             container.run_repository,
             PublicationAdapter(container),
@@ -701,6 +716,18 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 202
         )
         approval_id = pending_id(client, approval_path)
+        diff_path = f"{approval_path}/{approval_id}/diff"
+        assert client.get(diff_path).json() == {
+            "base_commit": "b" * 40,
+            "commit": "a" * 40,
+            "patch": "+Review this committed change.",
+        }
+        assert (
+            client.get(
+                f"{other_path}/publication-approvals/{approval_id}/diff"
+            ).status_code
+            == 404
+        )
         assert pending_id(client, approval_path) == approval_id
         assert not any(
             item["kind"] == "pull_request" for item in client.get(path).json()["events"]
@@ -726,6 +753,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 204
         )
         wait_for(client, path, "failed")
+        assert client.get(diff_path).status_code == 404
         grants = client.get(approval_path).json()["grants"]
         assert grants == [
             {
@@ -893,3 +921,50 @@ def test_cancel_queued_run_does_not_start_it_or_cancel_other_work(
             "queued",
             "cancelled",
         ]
+
+
+async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    import httpx
+
+    container = AppContainer(Settings(tmp_path))
+    await container.database.initialize()
+    app = create_app(container, start_worker=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as client:
+        env = await client.post(
+            "/api/environments",
+            json={"name": "Testing", "repositories": ["example/one"]},
+        )
+        created = await client.post(
+            "/api/sessions", json={"environment_id": env.json()["environment"]["id"]}
+        )
+        path = f"/api/sessions/{created.json()['session']['id']}"
+        request = {"prompt": "First instruction", "submission_id": str(uuid4())}
+        first = await client.post(f"{path}/messages", json=request)
+        replay = await client.post(f"{path}/messages", json=request)
+        assert first.status_code == replay.status_code == 202
+        assert replay.json()["run"]["id"] == first.json()["run"]["id"]
+        different = await client.post(
+            f"{path}/messages", json={**request, "prompt": "Different"}
+        )
+        assert different.status_code == 409
+
+        started = await container.begin_next_run.execute()
+        assert started is not None
+        followups = f"{path}/runs/{started.run.id.value}/follow-ups"
+        assert (await client.post(followups, json=request)).status_code == 409
+        followup = {"prompt": "Live instruction", "submission_id": str(uuid4())}
+        assert (await client.post(followups, json=followup)).status_code == 202
+        await container.finish_run.execute(started.run.id, "completed", "Done")
+        assert (await client.post(followups, json=followup)).status_code == 202
+        view = (await client.get(path)).json()
+        assert len(view["runs"]) == 1
+        assert [item["prompt"] for item in view["runs"][0]["follow_ups"]] == [
+            "Live instruction"
+        ]
+        assert (
+            sum(event["kind"] == "follow_up_accepted" for event in view["events"]) == 1
+        )

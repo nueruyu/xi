@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS run_follow_ups (
     delivered INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS run_follow_ups_pending ON run_follow_ups(run_id, delivered);
+CREATE TABLE IF NOT EXISTS instruction_submissions (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    submission_id TEXT NOT NULL,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    instruction_id TEXT NOT NULL REFERENCES instructions(id) ON DELETE CASCADE,
+    PRIMARY KEY (session_id, submission_id)
+);
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

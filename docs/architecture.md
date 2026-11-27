@@ -13,19 +13,23 @@
   owns its lifecycle, and the session records which run has exclusive use of
   the workspace. The worker starts a queued run and reserves its workspace in
   one transaction. It settles the run and releases the reservation only after
-  cleanup. Runs in the same session execute in order. A run waiting for
+  cleanup. Runs in the same session execute in order. A queued run can be
+  cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
-  including instructions never delivered before the run stopped.
+  including instructions never delivered before the run stopped. An optional
+  client submission ID keeps retries from creating duplicate instructions.
 - **Publication** distinguishes a proposal, permission to carry it out, and
   the fact that a commit was pushed or a PR is available. A proposal identifies
   the repository, branch, commit, and any PR inputs. Instruction text grants no
   authority. One-time approval applies to that proposal alone. A session grant
   covers later proposals for the same action, repository and branch until
   revoked, the session is deleted, or the server restarts. PR permission covers
-  its prerequisite push, not separate push requests.
+  its prerequisite push, not separate push requests. Pending approval can
+  preview the proposed commit against the workspace baseline, independently
+  of the worktree snapshot captured at the end of the run.
 
 The API worker owns in-process tasks and brackets inference with workspace
 attachment and cleanup. The stop use case records the request on the run. The

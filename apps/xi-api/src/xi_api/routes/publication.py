@@ -14,6 +14,12 @@ def publication_routes(container: AppContainer) -> APIRouter:
     ) -> publication.PublicationApprovalsDTO:
         return await container.get_publication_approvals.execute(session_id)
 
+    @router.get("/{session_id}/publication-approvals/{approval_id}/diff")
+    async def publication_diff(
+        session_id: str, approval_id: str
+    ) -> publication.PublicationDiffDTO:
+        return await container.get_publication_diff.execute(session_id, approval_id)
+
     @router.post("/{session_id}/publication-approvals/revoke", status_code=204)
     async def revoke_publication(
         session_id: str, request: publication.PublicationScopeDTO

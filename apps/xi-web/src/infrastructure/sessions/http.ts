@@ -1,5 +1,5 @@
 import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
-import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
+import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session } from '@/domain/session'
 import { request } from '@/infrastructure/http'
 
@@ -74,13 +74,13 @@ export class HttpSessionGateway implements SessionGateway {
     await request<void>(sessionPath(id), 'DELETE')
   }
 
-  async sendMessage(id: string, prompt: string): Promise<Run> {
-    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt })
+  async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
+    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt, submission_id: submissionId })
     return toRun(data.run)
   }
 
-  async sendFollowUp(id: string, runId: string, prompt: string): Promise<void> {
-    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt })
+  async sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt, submission_id: submissionId })
   }
 
   async cancelQueuedRun(id: string, runId: string): Promise<void> {
@@ -94,6 +94,13 @@ export class HttpSessionGateway implements SessionGateway {
   async getPublicationApprovals(id: string): Promise<PublicationApprovals> {
     const data = await request<{ pending: ProposalDTO[]; grants: PublicationScope[] }>(`${sessionPath(id)}/publication-approvals`)
     return { grants: data.grants, pending: data.pending.map(({ run_id, base_branch, ...proposal }) => ({ ...proposal, runId: run_id, baseBranch: base_branch })) }
+  }
+
+  async getPublicationDiff(id: string, approvalId: string): Promise<PublicationDiff> {
+    const { base_commit, commit, patch } = await request<{ base_commit: string; commit: string; patch: string }>(
+      `${sessionPath(id)}/publication-approvals/${encodeURIComponent(approvalId)}/diff`,
+    )
+    return { baseCommit: base_commit, commit, patch }
   }
 
   async decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void> {

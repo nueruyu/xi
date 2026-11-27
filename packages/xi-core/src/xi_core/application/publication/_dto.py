@@ -37,6 +37,12 @@ class PublicationApprovalsDTO(BaseModel):
     grants: list[PublicationScopeDTO]
 
 
+class PublicationDiffDTO(BaseModel):
+    base_commit: str
+    commit: str
+    patch: str
+
+
 class DecidePublicationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

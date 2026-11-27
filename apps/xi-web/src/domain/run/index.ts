@@ -47,4 +47,10 @@ export interface PublicationApprovals {
   readonly grants: readonly PublicationScope[]
 }
 
+export interface PublicationDiff {
+  readonly baseCommit: string
+  readonly commit: string
+  readonly patch: string
+}
+
 export type ApprovalDecision = 'once' | 'session' | 'deny'
