@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from xi_core.domain.environment import EnvironmentSpec, RepositorySource
-from xi_core.domain.session import Run, RunEvent, Session
+from xi_core.domain.session import Instruction, Run, RunEvent, Session
 from xi_core.infrastructure.github import GitHubPullRequests, PreparedRepository
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
@@ -45,7 +45,10 @@ async def test_llm_creates_and_verifies_calculator(
     source = RepositorySource("example/calculator")
     spec = EnvironmentSpec("Live", "python:3.11", (source,))
     session = Session(uuid4().hex, "env", spec, "Calculator", "2026-01-01T00:00:00Z")
-    run = Run(uuid4().hex, session.id, _task, "none", "running", session.created_at)
+    instruction = Instruction(
+        uuid4().hex, session.id, _task, "none", session.created_at
+    )
+    run = Run(uuid4().hex, instruction, "running", session.created_at)
     original = _git(repo, "rev-parse", "HEAD")
     index = (repo / ".git/index").read_bytes()
 

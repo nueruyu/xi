@@ -3,8 +3,22 @@ from typing import cast
 
 from aiosqlite import Row
 
-from ...domain.environment import Environment, EnvironmentSpec, RepositorySource
-from ...domain.session import Publication, Run, RunEvent, RunStatus, Session
+from ...domain.environment import (
+    Environment,
+    EnvironmentRepository,
+    EnvironmentSpec,
+    RepositorySource,
+)
+from ...domain.session import (
+    Instruction,
+    Publication,
+    Run,
+    RunEvent,
+    RunRepository,
+    RunStatus,
+    Session,
+    SessionRepository,
+)
 from ._database import SqliteDatabase
 
 
@@ -28,12 +42,22 @@ def session_from_row(row: Row) -> Session:
     )
 
 
+run_details = """
+SELECT r.*, i.prompt, i.publication, i.created_at AS instruction_created_at
+FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
+"""
+
+
 def run_from_row(row: Row) -> Run:
     return Run(
         row["id"],
-        row["session_id"],
-        row["prompt"],
-        cast(Publication, row["publication"]),
+        Instruction(
+            row["initial_instruction_id"],
+            row["session_id"],
+            row["prompt"],
+            cast(Publication, row["publication"]),
+            row["instruction_created_at"],
+        ),
         cast(RunStatus, row["status"]),
         row["created_at"],
     )
@@ -54,7 +78,7 @@ def _repos(spec: EnvironmentSpec) -> str:
     return json.dumps([repo.slug for repo in spec.repositories])
 
 
-class SqliteEnvironments:
+class SqliteEnvironments(EnvironmentRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
@@ -88,7 +112,7 @@ class SqliteEnvironments:
             )
 
 
-class SqliteSessions:
+class SqliteSessions(SessionRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
@@ -116,6 +140,20 @@ class SqliteSessions:
                 ),
             )
 
+    async def add_instruction(self, instruction: Instruction) -> None:
+        async with self._db.write_connection() as connection:
+            await connection.execute(
+                """INSERT INTO instructions (id, session_id, prompt, publication, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (
+                    instruction.id,
+                    instruction.session_id,
+                    instruction.prompt,
+                    instruction.publication,
+                    instruction.created_at,
+                ),
+            )
+
     async def mark_deleting(self, session_id: str) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
@@ -127,19 +165,19 @@ class SqliteSessions:
             await connection.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
 
 
-class SqliteRuns:
+class SqliteRuns(RunRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
     async def add(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
-                "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)",
+                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
                 (
                     run.id,
                     run.session_id,
-                    run.prompt,
-                    run.publication,
+                    run.initial_instruction.id,
                     run.status,
                     run.created_at,
                 ),
@@ -156,7 +194,13 @@ class SqliteRuns:
     async def next_queued(self) -> Run | None:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                "SELECT * FROM runs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1"
+                run_details
+                + """
+                WHERE r.status = 'queued' AND NOT EXISTS (
+                    SELECT 1 FROM runs AS running
+                    WHERE running.session_id = r.session_id AND running.status = 'running'
+                )
+                ORDER BY r.rowid LIMIT 1"""
             )
             row = next(iter(rows), None)
             return None if row is None else run_from_row(row)
@@ -164,16 +208,17 @@ class SqliteRuns:
     async def previous(self, run: Run) -> list[str]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                """SELECT id FROM runs WHERE session_id = ? AND (created_at, id) < (?, ?)
-                   ORDER BY created_at DESC, id DESC""",
-                (run.session_id, run.created_at, run.id),
+                """SELECT id FROM runs WHERE session_id = ?
+                   AND rowid < (SELECT rowid FROM runs WHERE id = ?)
+                   ORDER BY rowid DESC""",
+                (run.session_id, run.id),
             )
             return [str(row["id"]) for row in rows]
 
     async def running(self) -> list[Run]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                "SELECT * FROM runs WHERE status = 'running'"
+                run_details + " WHERE r.status = 'running'"
             )
             return [run_from_row(row) for row in rows]
 

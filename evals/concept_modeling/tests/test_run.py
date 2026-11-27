@@ -201,7 +201,7 @@ async def test_luna_reasoning_is_disabled_only_for_generation(
         async def design(
             self, problem: DesignProblem, skill: ConceptSelectionSkill | None
         ) -> DesignAnswer:
-            return DesignAnswer(result="設計の評価")
+            return DesignAnswer(result="Evaluate the design")
 
     class FakeJudge:
         async def judge(self, problem: JudgingProblem) -> EvaluationResult:

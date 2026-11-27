@@ -1,11 +1,34 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
 import aiosqlite
 
-_schema = """
+from ...application import TransactionScope
+
+_instruction_table = """
+CREATE TABLE IF NOT EXISTS instructions (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    prompt TEXT NOT NULL,
+    publication TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (id, session_id)
+);
+"""
+
+_run_columns = """
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    initial_instruction_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (initial_instruction_id, session_id)
+        REFERENCES instructions(id, session_id) ON DELETE CASCADE
+"""
+
+_schema = f"""
 CREATE TABLE IF NOT EXISTS environments (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -22,17 +45,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     deleting INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS runs (
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    prompt TEXT NOT NULL,
-    publication TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
+{_instruction_table}
+CREATE TABLE IF NOT EXISTS runs ({_run_columns});
 CREATE INDEX IF NOT EXISTS runs_by_session ON runs(session_id, created_at);
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_run_per_session ON runs(session_id)
-    WHERE status IN ('queued', 'running');
+CREATE UNIQUE INDEX IF NOT EXISTS one_running_run_per_session ON runs(session_id)
+    WHERE status = 'running';
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -42,6 +59,24 @@ CREATE TABLE IF NOT EXISTS run_events (
     repository TEXT
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
+"""
+
+
+# The previous workbench stored the original user input on each run.
+# Preserve run IDs and event cursors; an existing run supplies its input ID once.
+_move_legacy_instructions = f"""
+PRAGMA foreign_keys = OFF;
+BEGIN IMMEDIATE;
+{_instruction_table}
+INSERT INTO instructions (id, session_id, prompt, publication, created_at)
+    SELECT id, session_id, prompt, publication, created_at FROM runs;
+CREATE TABLE upgraded_runs ({_run_columns});
+INSERT INTO upgraded_runs (id, session_id, initial_instruction_id, status, created_at)
+    SELECT id, session_id, id, status, created_at FROM runs ORDER BY rowid;
+DROP TABLE runs;
+ALTER TABLE upgraded_runs RENAME TO runs;
+COMMIT;
+PRAGMA foreign_keys = ON;
 """
 
 
@@ -65,6 +100,9 @@ class SqliteDatabase:
         self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         async with self._open() as connection:
             await connection.execute("PRAGMA journal_mode = WAL")
+            columns = await connection.execute_fetchall("PRAGMA table_info(runs)")
+            if any(column["name"] == "prompt" for column in columns):
+                await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
 
     @asynccontextmanager
@@ -99,3 +137,11 @@ class SqliteDatabase:
         if connection is None:
             raise RuntimeError("Database writes require a transaction scope.")
         yield connection
+
+
+class SqliteTransactionScope(TransactionScope):
+    def __init__(self, database: SqliteDatabase) -> None:
+        self._database = database
+
+    def __call__(self) -> AbstractAsyncContextManager[None]:
+        return self._database.transaction_scope()

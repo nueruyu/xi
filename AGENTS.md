@@ -14,9 +14,12 @@ package boundaries.
 - Host GitHub operations must use an explicit publication grant, the session
   repository and branch, and the server's Git authentication. Never mount or
   apply edits to the host checkout. Use Git bundles at the VM boundary.
+- Define Python interface classes as ABCs with explicit implementations. Use
+  callable types directly for single-function values rather than adding a class.
 - Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E
   requires both a real VM and a real provider. Mocks do not count as a pass.
 - Keep concept modeling skills minimal and task-specific. Do not leak case
   answers into skills. A live score is not permission to overfit the benchmark.
-- Keep comments and docstrings concise. Use English for code, docs, commits
-  and PRs.
+- Keep comments and docstrings concise. Write repository content, including
+  UI copy, tests and evaluation prompts, in English. Use escapes for Unicode
+  examples needed to preserve behavior. Write commits and PRs in English.

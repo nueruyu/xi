@@ -28,15 +28,15 @@ def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
     for case in CASES:
         assert len(case.criterion_ids) == 4
         assert "~~~python" in case.problem.description
-        assert "## 質問" in case.problem.description
-        assert "修正コスト" in case.problem.description
-        assert "主要部分の Python コード" in case.problem.description
-        assert "呼び出しごとに生成される" in case.problem.description
-        assert "最初から設計・実装" in case.problem.description
-        assert "どのようにリファクタリングしますか" not in (case.problem.description)
+        assert "## Question" in case.problem.description
+        assert "cost of changes" in case.problem.description
+        assert "main Python code" in case.problem.description
+        assert "for each invocation" in case.problem.description
+        assert "from scratch" in case.problem.description
+        assert "How would you refactor" not in (case.problem.description)
         assert all(
             term not in case.problem.description
-            for term in ("抽象化", "命名", "責務", "間違っている箇所")
+            for term in ("abstraction", "naming", "responsibility", "what is wrong")
         )
         assert "criteria" not in case.problem.description
         assert all(id not in case.problem.description for id in case.criterion_ids)
@@ -76,11 +76,11 @@ def _evaluation(changes: dict[str, str] | None = None) -> EvaluationResult:
                 {
                     "criterion_id": criterion_id,
                     "verdict": changes.get(criterion_id, "satisfied"),
-                    "evidence": "回答中の具体的な表現"
+                    "evidence": "Specific wording from the answer"
                     if changes.get(criterion_id, "satisfied")
                     in ("satisfied", "contradicted")
                     else None,
-                    "reason": "根拠に基づく判断",
+                    "reason": "Judgment supported by evidence",
                 }
             )
             for criterion_id in IDS
@@ -139,6 +139,6 @@ def test_evaluator_verdict_is_constrained() -> None:
                 "criterion_id": IDS[0],
                 "verdict": "partial",
                 "evidence": None,
-                "reason": "不許可",
+                "reason": "Not allowed",
             }
         )

@@ -13,10 +13,11 @@ export class MockSessionGateway implements SessionGateway {
     const saved = localStorage.getItem(storageKey)
     if (saved) {
       for (const detail of JSON.parse(saved) as SessionDetail[]) {
-        const runs = detail.runs.map((run): Run => Run.isActive(run) ? { ...run, status: 'interrupted' } : run)
+        const runs = detail.runs.map((run): Run => run.status === 'running' ? { ...run, status: 'interrupted' } : run)
         this.details.set(detail.session.id, { ...detail, runs })
       }
       this.save()
+      for (const id of this.details.keys()) this.startNext(id)
     }
   }
 
@@ -67,22 +68,30 @@ export class MockSessionGateway implements SessionGateway {
 
   async sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run> {
     const model = this.detail(id)
-    if (model.runs.some(Run.isActive)) throw new Error('This session already has an active run.')
-    const action = prompt.trim().toLowerCase().replace(/[.!。！\s]/g, '')
+    const action = prompt.trim().toLowerCase().replace(/[.!\u3002\uff01\s]/g, '')
     const run: Run = {
       id: crypto.randomUUID(), prompt, status: 'queued', createdAt: new Date().toISOString(),
-      publication: publication ?? (action === 'prまで作って' || action === 'openapullrequest' ? 'pull_request' : 'none'),
+      publication: publication ?? (action === 'pr\u307e\u3067\u4f5c\u3063\u3066' || action === 'openapullrequest' ? 'pull_request' : 'none'),
     }
     this.details.set(id, { ...model, runs: [...model.runs, run] })
-    this.event(id, run.id, 'queued', prompt)
+    this.event(id, run.id, 'queued', 'Instruction queued.')
+    this.startNext(id)
+    return run
+  }
 
-    const repository = model.session.repositories[0] ?? null
-    window.setTimeout(() => {
-      const active = this.detail(id)
-      this.details.set(id, { ...active, runs: active.runs.map((item) => item.id === run.id ? { ...item, status: 'running' } : item) })
-      this.event(id, run.id, 'started', 'Agent started.')
-      this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
-    }, 160)
+  private startNext(id: string) {
+    const state = this.detail(id)
+    if (state.runs.some((run) => run.status === 'running')) return
+    const run = state.runs.find((item) => item.status === 'queued')
+    if (!run) return
+
+    const repository = state.session.repositories[0] ?? null
+    this.details.set(id, {
+      ...state,
+      runs: state.runs.map((item) => item.id === run.id ? { ...item, status: 'running' } : item),
+    })
+    this.event(id, run.id, 'started', 'Agent started.')
+    this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
     window.setTimeout(() => {
       this.event(id, run.id, 'tool_result', 'shell', repository, 'exit code 0')
       this.event(id, run.id, 'diff', '+ Sample workspace change\n', repository)
@@ -92,8 +101,8 @@ export class MockSessionGateway implements SessionGateway {
       const active = this.detail(id)
       this.details.set(id, { ...active, runs: active.runs.map((item) => item.id === run.id ? { ...item, status: 'completed' } : item) })
       this.event(id, run.id, 'completed', 'Mock run completed. No real VM or GitHub request was used.')
+      this.startNext(id)
     }, 550)
-    return run
   }
 
   subscribe(id: string, after: number, listener: Listener) {

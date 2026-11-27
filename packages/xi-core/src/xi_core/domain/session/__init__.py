@@ -1,7 +1,8 @@
 from ._repository import RunRepository, SessionRepository
-from ._session import Publication, Run, RunEvent, RunStatus, Session
+from ._session import Instruction, Publication, Run, RunEvent, RunStatus, Session
 
 __all__ = [
+    "Instruction",
     "Publication",
     "Run",
     "RunEvent",

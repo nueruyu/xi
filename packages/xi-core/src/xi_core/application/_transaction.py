@@ -1,6 +1,7 @@
+from abc import ABC, abstractmethod
 from contextlib import AbstractAsyncContextManager
-from typing import Protocol
 
 
-class TransactionScope(Protocol):
+class TransactionScope(ABC):
+    @abstractmethod
     def __call__(self) -> AbstractAsyncContextManager[None]: ...

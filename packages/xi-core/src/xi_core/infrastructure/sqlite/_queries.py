@@ -1,14 +1,14 @@
-from ...application.sessions import SessionDetailQueryResult
+from ...application.sessions import SessionDetailQueryResult, SessionQueries
 from ...domain.session import RunEvent, Session
 from ._database import SqliteDatabase
-from ._repositories import event_from_row, run_from_row, session_from_row
+from ._repositories import event_from_row, run_details, run_from_row, session_from_row
 
 _event_columns = (
     "SELECT run_events.* FROM run_events JOIN runs ON runs.id = run_events.run_id"
 )
 
 
-class SqliteSessionQueries:
+class SqliteSessionQueries(SessionQueries):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
@@ -29,7 +29,7 @@ class SqliteSessionQueries:
             if session is None:
                 return None
             runs = await connection.execute_fetchall(
-                "SELECT * FROM runs WHERE session_id = ? ORDER BY created_at, id",
+                run_details + " WHERE r.session_id = ? ORDER BY r.rowid",
                 (session_id,),
             )
             events = await connection.execute_fetchall(

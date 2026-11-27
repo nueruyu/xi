@@ -149,7 +149,8 @@ for uncertain judgments. Five runs per condition are generated and
 judged by default. Reports contain raw answers, evidence and source hashes;
 condition labels and Skill contents are hidden from the judge.
 
-This is the original `inference_refactoring_code_v2` benchmark.
+This is the English edition of the `inference_refactoring_code_v2` benchmark.
+Compare scores only when the problem source hashes match.
 See [evaluation principles](docs/concept-evaluation-principles.md).
 Do not tune Skill guidance to the private evaluation criteria.
 

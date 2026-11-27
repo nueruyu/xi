@@ -22,13 +22,24 @@ class Session:
 
 
 @dataclass(frozen=True, slots=True)
-class Run:
+class Instruction:
     id: str
     session_id: str
     prompt: str
     publication: Publication
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    id: str
+    initial_instruction: Instruction
     status: RunStatus
     created_at: str
+
+    @property
+    def session_id(self) -> str:
+        return self.initial_instruction.session_id
 
 
 @dataclass(frozen=True, slots=True)

@@ -119,7 +119,7 @@ async def test_output_exact_limit_and_split_unicode() -> None:
         yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
 
     handle.__aiter__.side_effect = split
-    assert (await Environment(sdk).execute(["unicode"])).stdout == "あ".encode()
+    assert (await Environment(sdk).execute(["unicode"])).stdout == "\u3042".encode()
 
 
 @pytest.mark.parametrize(

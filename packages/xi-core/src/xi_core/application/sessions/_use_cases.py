@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from ...domain.environment import EnvironmentRepository
 from ...domain.session import (
+    Instruction,
     Publication,
     Run,
     RunEvent,
@@ -53,8 +54,8 @@ def _session_dto(session: Session) -> SessionDTO:
 def _run_dto(run: Run) -> RunDTO:
     return RunDTO(
         id=run.id,
-        prompt=run.prompt,
-        publication=run.publication,
+        prompt=run.initial_instruction.prompt,
+        publication=run.initial_instruction.publication,
         status=run.status,
         created_at=run.created_at,
     )
@@ -75,16 +76,21 @@ def _publication(request: SendMessageRequest) -> Publication:
     if "publication" in request.model_fields_set:
         return request.publication
     # Natural-language authority is deliberately limited to an explicit whole request.
-    action = "".join(request.prompt.strip().lower().rstrip(".!。！").split())
+    action = "".join(request.prompt.strip().lower().rstrip(".!\u3002\uff01").split())
     if action in {
-        "pr作成",
-        "prまで作って",
-        "prを作成して",
+        "pr\u4f5c\u6210",
+        "pr\u307e\u3067\u4f5c\u3063\u3066",
+        "pr\u3092\u4f5c\u6210\u3057\u3066",
         "openapullrequest",
         "createapr",
     }:
         return "pull_request"
-    if action in {"push", "pushして", "コミットしてpushして", "commitandpush"}:
+    if action in {
+        "push",
+        "push\u3057\u3066",
+        "\u30b3\u30df\u30c3\u30c8\u3057\u3066push\u3057\u3066",
+        "commitandpush",
+    }:
         return "push"
     return "none"
 
@@ -176,15 +182,16 @@ class SendMessage:
             session = await self._sessions.get(session_id)
             if session is None:
                 raise NotFoundError("Session not found.")
-            if session.deleting or await self._runs.has_active(session_id):
-                raise ConflictError(
-                    "The session is deleting or already has an active run."
-                )
-            run = Run(
-                uuid4().hex, session_id, prompt, _publication(request), "queued", _now()
+            if session.deleting:
+                raise ConflictError("The session is deleting.")
+            accepted_at = _now()
+            instruction = Instruction(
+                uuid4().hex, session_id, prompt, _publication(request), accepted_at
             )
+            run = Run(uuid4().hex, instruction, "queued", accepted_at)
+            await self._sessions.add_instruction(instruction)
             await self._runs.add(run)
-            await self._runs.append(RunEvent(run.id, "queued", prompt))
+            await self._runs.append(RunEvent(run.id, "queued", "Instruction queued."))
         return SendMessageResponse(run=_run_dto(run))
 
 

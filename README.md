@@ -46,13 +46,14 @@ loopback, not for deployment on a public interface.
 Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
 Existing sessions keep the VM image and repository list they were created with.
 All listed repositories are cloned on the first instruction, not when you
-navigate to the session. The **Changes** tab displays the latest saved diff for
+navigate to the session. You can submit a follow-up during an active run. It
+starts afterward without changing the current run. The **Changes** tab displays the latest saved diff for
 each repository. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
 Normal instructions have no publication tools. Select **Allow push** or
 **Allow push and PR** to authorize publication while giving a broader instruction,
-or send a standalone instruction such as `Open a pull request` or `PR まで作って`
+or send a standalone instruction such as `Open a pull request`
 in **Follow instruction** mode. Commit, push and PR results are recorded in the
 session. The server uses the host's GitHub authentication and pushes only the
 session branch, without passing credentials into the VM.

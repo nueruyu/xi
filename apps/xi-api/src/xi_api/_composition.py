@@ -13,6 +13,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteRuns,
     SqliteSessionQueries,
     SqliteSessions,
+    SqliteTransactionScope,
 )
 
 
@@ -48,6 +49,10 @@ class AppContainer:
     @cached_property
     def database(self) -> SqliteDatabase:
         return SqliteDatabase(self.settings.data / "xi.sqlite3")
+
+    @cached_property
+    def transaction_scope(self) -> SqliteTransactionScope:
+        return SqliteTransactionScope(self.database)
 
     @cached_property
     def environment_repository(self) -> SqliteEnvironments:
@@ -87,7 +92,7 @@ class AppContainer:
     @cached_property
     def save_environment(self) -> environments.SaveEnvironment:
         return environments.SaveEnvironment(
-            self.environment_repository, self.database.transaction_scope
+            self.environment_repository, self.transaction_scope
         )
 
     @cached_property
@@ -99,7 +104,7 @@ class AppContainer:
         return sessions.CreateSession(
             self.environment_repository,
             self.session_repository,
-            self.database.transaction_scope,
+            self.transaction_scope,
         )
 
     @cached_property
@@ -119,7 +124,7 @@ class AppContainer:
         return sessions.SendMessage(
             self.session_repository,
             self.run_repository,
-            self.database.transaction_scope,
+            self.transaction_scope,
         )
 
     @cached_property
@@ -129,13 +134,13 @@ class AppContainer:
             self.run_repository,
             self.runtime if self._workspaces is None else self._workspaces,
             self.coding_agent,
-            self.database.transaction_scope,
+            self.transaction_scope,
         )
 
     @cached_property
     def recover_interrupted_runs(self) -> sessions.RecoverInterruptedRuns:
         return sessions.RecoverInterruptedRuns(
-            self.run_repository, self.database.transaction_scope
+            self.run_repository, self.transaction_scope
         )
 
     @cached_property
@@ -144,5 +149,5 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.coding_agent,
-            self.database.transaction_scope,
+            self.transaction_scope,
         )

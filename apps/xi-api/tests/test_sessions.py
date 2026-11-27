@@ -4,11 +4,11 @@ from time import monotonic, sleep
 from fastapi.testclient import TestClient
 from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
-from xi_core.application.sessions import RecordEvent
+from xi_core.application.sessions import CodingAgent, RecordEvent, SessionWorkspaces
 from xi_core.domain.session import Run, RunEvent, Session
 
 
-class _Agent:
+class _Agent(CodingAgent):
     def __init__(self) -> None:
         self.runs: list[tuple[Session, Run]] = []
         self.deleted: list[str] = []
@@ -23,7 +23,7 @@ class _Agent:
         self.runs.append((session, run))
         await record(RunEvent(run.id, "tool_call", "shell", "git status"))
         await record(RunEvent(run.id, "diff", "+test", repository="example/one"))
-        if run.publication == "pull_request":
+        if run.initial_instruction.publication == "pull_request":
             await record(
                 RunEvent(
                     run.id,
@@ -38,7 +38,7 @@ class _Agent:
         self.deleted.append(conversation_id)
 
 
-class _Workspaces:
+class _Workspaces(SessionWorkspaces):
     def __init__(self) -> None:
         self.deleted: list[str] = []
 
@@ -100,7 +100,7 @@ def test_session_owns_workspace_history_and_publication(tmp_path: Path) -> None:
 
         for prompt, authority in [
             ("Implement the change without a PR", "none"),
-            ("PR まで作って", "pull_request"),
+            ("PR \u307e\u3067\u4f5c\u3063\u3066", "pull_request"),
         ]:
             response = client.post(
                 f"/api/sessions/{session}/messages", json={"prompt": prompt}
@@ -108,7 +108,10 @@ def test_session_owns_workspace_history_and_publication(tmp_path: Path) -> None:
             assert response.status_code == 202
             assert response.json()["run"]["publication"] == authority
             _wait_completed(client, session)
-        assert [r.publication for _, r in agent.runs] == ["none", "pull_request"]
+        assert [r.initial_instruction.publication for _, r in agent.runs] == [
+            "none",
+            "pull_request",
+        ]
         assert len(agent.runs[1][0].environment.repositories) == 2
 
     restarted = AppContainer(Settings(tmp_path), agent=agent, workspaces=workspaces)
@@ -123,7 +126,9 @@ def test_session_owns_workspace_history_and_publication(tmp_path: Path) -> None:
         assert workspaces.deleted == [session]
 
 
-def test_cross_origin_writes_and_concurrent_runs_are_rejected(tmp_path: Path) -> None:
+def test_cross_origin_writes_are_rejected_and_follow_ups_are_queued(
+    tmp_path: Path,
+) -> None:
     container = AppContainer(
         Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
     )
@@ -145,7 +150,13 @@ def test_cross_origin_writes_and_concurrent_runs_are_rejected(tmp_path: Path) ->
             ).status_code
             == 202
         )
-        assert client.post(url, json=payload).status_code == 409
+        assert client.post(url, json={"prompt": "Follow up"}).status_code == 202
+        detail = client.get(f"/api/sessions/{session}").json()
+        assert [run["status"] for run in detail["runs"]] == ["queued", "queued"]
+        assert [run["prompt"] for run in detail["runs"]] == [
+            payload["prompt"],
+            "Follow up",
+        ]
         assert client.delete(f"/api/sessions/{session}").status_code == 409
 
 
@@ -224,3 +235,124 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
         finally:
             server.should_exit = True
             await task
+
+
+async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    from xi_core.application import environments, sessions
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class BlockingAgent(_Agent):
+        async def run(
+            self,
+            session: Session,
+            run: Run,
+            previous_run_ids: list[str],
+            record: RecordEvent,
+        ) -> str:
+            if not self.runs:
+                started.set()
+                await release.wait()
+            return await super().run(session, run, previous_run_ids, record)
+
+    agent = BlockingAgent()
+    container = AppContainer(Settings(tmp_path), agent=agent, workspaces=_Workspaces())
+    await container.database.initialize()
+    environment = await container.save_environment.execute(
+        environments.SaveEnvironmentRequest(
+            name="Development", repositories=["example/one"]
+        )
+    )
+    session = await container.create_session.execute(
+        sessions.CreateSessionRequest(environment_id=environment.environment.id)
+    )
+    session_id = session.session.id
+    first = await container.send_message.execute(
+        session_id, sessions.SendMessageRequest(prompt="Inspect the worktree")
+    )
+    executing = asyncio.create_task(container.execute_next_run.execute())
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        second = await container.send_message.execute(
+            session_id,
+            sessions.SendMessageRequest(
+                prompt="Open a pull request", publication="pull_request"
+            ),
+        )
+        detail = await container.get_session.execute(session_id)
+        assert [run.id for run in detail.runs] == [first.run.id, second.run.id]
+        assert [run.status for run in detail.runs] == ["running", "queued"]
+        assert not await container.execute_next_run.execute()
+    finally:
+        release.set()
+        await executing
+
+    assert await container.execute_next_run.execute()
+    instructions = [run.initial_instruction for _, run in agent.runs]
+    assert [item.prompt for item in instructions] == [
+        "Inspect the worktree",
+        "Open a pull request",
+    ]
+    assert [item.publication for item in instructions] == ["none", "pull_request"]
+    assert len({item.id for item in instructions} | {first.run.id, second.run.id}) == 4
+    detail = await container.get_session.execute(session_id)
+    assert all(run.status == "completed" for run in detail.runs)
+
+
+def test_existing_runs_and_activity_survive_the_instruction_migration(
+    tmp_path: Path,
+) -> None:
+    from contextlib import closing
+    from sqlite3 import connect
+
+    with closing(connect(tmp_path / "xi.sqlite3")) as db:
+        db.executescript("""
+            CREATE TABLE environments (id TEXT PRIMARY KEY, name TEXT, image TEXT, repositories TEXT);
+            CREATE TABLE sessions (id TEXT PRIMARY KEY, environment_id TEXT REFERENCES environments(id),
+                name TEXT, image TEXT, repositories TEXT, title TEXT, created_at TEXT, deleting INTEGER);
+            CREATE TABLE runs (id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                prompt TEXT NOT NULL, publication TEXT NOT NULL, status TEXT NOT NULL,
+                created_at TEXT NOT NULL);
+            CREATE UNIQUE INDEX one_active_run_per_session ON runs(session_id)
+                WHERE status IN ('queued', 'running');
+            CREATE TABLE run_events (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+                text TEXT NOT NULL, detail TEXT, repository TEXT);
+            INSERT INTO environments VALUES ('env', 'Development', 'python', '["example/one"]');
+            INSERT INTO sessions VALUES ('session', 'env', 'Development', 'python', '["example/one"]',
+                'Work', '2026-01-01T00:00:00Z', 0);
+            INSERT INTO runs VALUES ('old', 'session', 'Check the repository', 'none', 'completed',
+                '2026-01-01T00:00:00Z');
+            INSERT INTO run_events VALUES (42, 'old', 'completed', 'Verified.', NULL, NULL);
+        """)
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
+    )
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        previous = client.get("/api/sessions/session").json()
+        assert previous["runs"][0]["id"] == "old"
+        assert previous["runs"][0]["prompt"] == "Check the repository"
+        assert previous["events"][0]["id"] == 42
+        assert previous["events"][0]["text"] == "Verified."
+        for prompt in ("First follow-up", "Second follow-up"):
+            assert (
+                client.post(
+                    "/api/sessions/session/messages", json={"prompt": prompt}
+                ).status_code
+                == 202
+            )
+        current = client.get("/api/sessions/session").json()
+        assert [run["status"] for run in current["runs"]] == [
+            "completed",
+            "queued",
+            "queued",
+        ]
+        assert [event["id"] for event in current["events"]] == [42, 43, 44]

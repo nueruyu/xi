@@ -18,7 +18,7 @@ from pydantic_ai.models import Model
 from pydantic_ai_harness import StepPersistence
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import RecordEvent
+from ...application.sessions import CodingAgent, RecordEvent
 from ...domain.session import Run, RunEvent, Session
 from ...shell import Shell
 from ...workspace import Workspace
@@ -97,7 +97,7 @@ async def _commit(
 async def _push(ctx: RunContext[ToolDependencies], repository: str) -> str:
     """Push committed changes to this session's branch on GitHub."""
     deps = ctx.deps
-    if deps.run.publication == "none":
+    if deps.run.initial_instruction.publication == "none":
         raise ModelRetry("The user did not authorize a push.")
     try:
         sha = await deps.workspace.push(repository)
@@ -112,7 +112,7 @@ async def _create_pull_request(
 ) -> str:
     """Push committed changes and create or retrieve the session's pull request."""
     deps = ctx.deps
-    if deps.run.publication != "pull_request":
+    if deps.run.initial_instruction.publication != "pull_request":
         raise ModelRetry("The user did not authorize a pull request.")
     try:
         repo = deps.workspace.repository(repository)
@@ -152,7 +152,7 @@ async def _history(
     return None
 
 
-class PydanticCodingAgent:
+class PydanticCodingAgent(CodingAgent):
     def __init__(
         self,
         workspaces: MicrosandboxWorkspaces,
@@ -192,9 +192,9 @@ class PydanticCodingAgent:
         )
         agent.tool(name="shell", sequential=True)(_shell)
         agent.tool(name="commit", sequential=True)(_commit)
-        if run.publication != "none":
+        if run.initial_instruction.publication != "none":
             agent.tool(name="push", sequential=True)(_push)
-        if run.publication == "pull_request":
+        if run.initial_instruction.publication == "pull_request":
             agent.tool(name="create_pull_request", sequential=True)(
                 _create_pull_request
             )
@@ -206,13 +206,13 @@ class PydanticCodingAgent:
             names = ", ".join(workspace.repositories)
             try:
                 result = await agent.run(
-                    run.prompt,
+                    run.initial_instruction.prompt,
                     conversation_id=session.id,
                     run_id=run.id,
                     message_history=history,
                     deps=deps,
                     event_stream_handler=_record_events,
-                    instructions=f"Session repositories: {names}. Publication authority: {run.publication}.",
+                    instructions=f"Session repositories: {names}. Publication authority: {run.initial_instruction.publication}.",
                     usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
                 )
             finally:

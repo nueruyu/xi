@@ -1,5 +1,5 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Protocol
 
 from ...domain.session import Run, RunEvent, Session
 
@@ -11,7 +11,10 @@ class SessionDetailQueryResult:
     events: list[RunEvent]
 
 
-class SessionQueries(Protocol):
+class SessionQueries(ABC):
+    @abstractmethod
     async def list_sessions(self) -> list[Session]: ...
+    @abstractmethod
     async def detail(self, session_id: str) -> SessionDetailQueryResult | None: ...
+    @abstractmethod
     async def events_after(self, session_id: str, cursor: int) -> list[RunEvent]: ...

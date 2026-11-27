@@ -108,7 +108,7 @@ def test_archive_limit(
 def test_archive_preserves_blob_bytes_paths_modes_and_symlinks(
     repo: Path, tmp_path: Path
 ) -> None:
-    name = "nested/" + "long" * 40 + "日本語\nfile"
+    name = "nested/" + "long" * 40 + "\u65e5\u672c\u8a9e\nfile"
     path = repo / name
     path.parent.mkdir()
     path.write_bytes(b"\x00\xff\r\nraw bytes\n")

@@ -1,12 +1,13 @@
+from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
-from typing import Protocol
 
 from ...domain.session import Run, RunEvent, Session
 
 RecordEvent = Callable[[RunEvent], Awaitable[None]]
 
 
-class CodingAgent(Protocol):
+class CodingAgent(ABC):
+    @abstractmethod
     async def run(
         self,
         session: Session,
@@ -15,8 +16,10 @@ class CodingAgent(Protocol):
         record: RecordEvent,
     ) -> str: ...
 
+    @abstractmethod
     async def delete_history(self, conversation_id: str) -> None: ...
 
 
-class SessionWorkspaces(Protocol):
+class SessionWorkspaces(ABC):
+    @abstractmethod
     async def delete(self, session: Session) -> None: ...

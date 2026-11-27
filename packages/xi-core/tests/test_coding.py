@@ -7,7 +7,7 @@ import pytest
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi_core.domain.environment import EnvironmentSpec, RepositorySource
-from xi_core.domain.session import Publication, Run, RunEvent, Session
+from xi_core.domain.session import Instruction, Publication, Run, RunEvent, Session
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
@@ -48,7 +48,12 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         events.append(event)
 
     run = Run(
-        "first", session.id, "Run one", publication, "running", session.created_at
+        "first",
+        Instruction(
+            "input-first", session.id, "Run one", publication, session.created_at
+        ),
+        "running",
+        session.created_at,
     )
     assert await agent.run(session, run, [], record) == "Done"
     requests = model.last_model_request_parameters
@@ -63,7 +68,12 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     assert await store.latest_snapshot(run_id=run.id) is not None
 
     second = Run(
-        "second", session.id, "Run two", publication, "running", session.created_at
+        "second",
+        Instruction(
+            "input-second", session.id, "Run two", publication, session.created_at
+        ),
+        "running",
+        session.created_at,
     )
     assert await agent.run(session, second, [run.id], record) == "Done"
     snapshot = await store.latest_snapshot(run_id=second.id)
@@ -87,7 +97,12 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
     spec = EnvironmentSpec("Testing", "python:3.11", (source,))
     session = Session("session", "env", spec, "Publishing", "2026-01-01T00:00:00Z")
     run = Run(
-        "run", session.id, "Open a PR", "pull_request", "running", session.created_at
+        "run",
+        Instruction(
+            "input-run", session.id, "Open a PR", "pull_request", session.created_at
+        ),
+        "running",
+        session.created_at,
     )
     repo = PreparedRepository(
         source,

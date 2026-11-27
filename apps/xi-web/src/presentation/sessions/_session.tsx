@@ -104,13 +104,15 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             <option value="push">Allow push</option>
             <option value="pull_request">Allow push and PR</option>
           </select></label>
-          <Button size="icon" type="submit" aria-label="Send instruction" disabled={!text.trim() || active || send.isPending || session.deleting}>
+          <Button size="icon" type="submit" aria-label="Send instruction" disabled={!text.trim() || send.isPending || session.deleting}>
             <ArrowUp size={19} />
           </Button>
         </div>
         {send.error && <p role="alert">{send.error.message}</p>}
       </form>
-      <p className="composer-hint">Changes stay in the session until you request publishing.</p>
+      <p className="composer-hint">{active
+        ? 'Follow-up instructions are queued until the current run finishes.'
+        : 'Changes stay in the session until you request publishing.'}</p>
     </div>
   </section>
 }

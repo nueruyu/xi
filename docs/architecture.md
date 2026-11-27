@@ -6,12 +6,19 @@
   repositories a session can access. A session takes a copy of that configuration.
 - **Session** owns its stable workspace and the sequence of user instructions.
   An instruction starts a run. Reading a session never boots its VM.
-- **Run** owns ordered activity and the Pydantic AI step record. The server records
-  the instruction and queues a run in one transaction. A local background worker
-  executes queued runs independently of browser connections. At most one run
-  uses a particular session at once. Interrupted runs are visible, never replayed
-  automatically. A later instruction can use the latest settled history and the
-  persisted working tree.
+- **Instruction** is a user contribution to a session, including its own
+  publication permission. Accepting it does not amend a run that is in progress.
+- **Run** is an execution with an initial instruction, lifecycle state, ordered
+  activity, and a Pydantic AI step record. The service records the instruction
+  and queues its run in one transaction. Follow-ups are accepted while a run
+  is active and start in order after it finishes.
+- A local background worker runs independently of the browser. At most one run
+  uses a session at once. An unexpected interruption ends the run without
+  deleting instructions or the working tree. Interrupted runs are never
+  replayed automatically. Later runs use the latest settled history.
+  Explicit stopping would change the run's lifecycle, not remove its inputs.
+  Applying a follow-up to a live run is a separate execution policy and would
+  need to record which instruction was applied at which model-call boundary.
 - **Workspace** is a named Microsandbox instance and its disk. The first run boots
   it and prepares all repositories. Later runs reattach or restart it. Stopping
   preserves the disk, not in-memory processes. Deletion removes local workspace,

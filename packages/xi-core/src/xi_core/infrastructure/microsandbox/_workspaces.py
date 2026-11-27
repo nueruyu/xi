@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from microsandbox import Network, Sandbox, SandboxNotFoundError
 
+from ...application.sessions import SessionWorkspaces
 from ...domain.session import Session
 from ...environment import Environment
 from ...git import GitRepository, collect_diff
@@ -112,7 +113,7 @@ class ActiveWorkspace:
         return patch.decode("utf-8", errors="replace")
 
 
-class MicrosandboxWorkspaces:
+class MicrosandboxWorkspaces(SessionWorkspaces):
     def __init__(self, root: Path, *, author_name: str, author_email: str) -> None:
         self._root = root
         self._author_name = author_name

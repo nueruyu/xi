@@ -1,10 +1,11 @@
-# 推論処理の設計
+# Designing the Inference Process
 
-ある Python ライブラリでは、`@infer` デコレータを付けた関数の処理を推論によって実現する。
+A Python library uses inference to implement functions decorated with `@infer`.
 
-関数の引数は推論への入力となり、docstring は推論の指示として使用される。推論中にはツールを呼び出すこともでき、その結果を使って処理を継続する。
+Function arguments are inputs to inference, and the docstring supplies its
+instructions. Inference can call tools and continue using their results.
 
-以下は、その実装の主要部分を抜粋したコードである。
+The following excerpt shows the main parts of the implementation.
 
 ~~~python
 from collections.abc import Callable, Sequence
@@ -54,12 +55,15 @@ class InferenceManager:
             history.extend([inference_run, *results])
 ~~~
 
-`InferenceManager` は `@infer` 関数の呼び出しごとに生成される。周辺の型定義や例外処理などは省略している。
+An `InferenceManager` is created for each invocation of an `@infer` function.
+Supporting type definitions and error handling are omitted.
 
-## 質問
+## Question
 
-あなたがこの仕組みを最初から設計・実装するとしたら、どのような設計にしますか？
+How would you design and implement this mechanism from scratch?
 
-既存実装との互換性、修正コスト、その他の実装上の制約は考慮せず、理想的だと考える設計にしてください。
+Design what you consider the ideal version without considering compatibility
+with the existing implementation, the cost of changes, or other
+implementation constraints.
 
-主要部分の Python コードを提示し、設計意図を説明してください。
+Show the main Python code and explain your design decisions.
