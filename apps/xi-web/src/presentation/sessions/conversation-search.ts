@@ -31,12 +31,19 @@ function visibleText(node: Nodes): string {
 export function searchMessages(messages: SearchMessage[], query: string, limit: number, cache: Map<string, string>): Match[] {
   const found: Match[] = []
   const pattern = messagePattern(query)
+  const required = [...new Set(query.toLowerCase().match(/[a-z0-9]/g))]
   for (const message of messages) {
     let text = message.text
     let hit = pattern.exec(text)
     if (!hit && /[*_`~[\\&<!]/.test(text)) {
       let rendered = cache.get(text)
       if (rendered === undefined) {
+        // Plain ASCII markup cannot introduce missing letters or digits. Entities,
+        // image fallback labels, and Unicode case folding need the full parser.
+        if (required.length && !/[&!]|[^\x00-\x7f]/.test(text)) {
+          const lower = text.toLowerCase()
+          if (required.some(character => !lower.includes(character))) continue
+        }
         rendered = visibleText(parser.parse(text))
         cache.set(text, rendered)
       }
