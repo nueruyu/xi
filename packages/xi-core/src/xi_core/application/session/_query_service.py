@@ -16,6 +16,7 @@ class SessionQueryService(ABC):
         session_id: SessionId,
         *,
         defer_patches: bool = False,
+        compact: bool = False,
         include_events: bool = True,
     ) -> SessionDetail | None: ...
 
@@ -23,6 +24,11 @@ class SessionQueryService(ABC):
     async def run_history(
         self, session_id: SessionId, run_id: RunId | None
     ) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def event(
+        self, session_id: SessionId, event_id: int
+    ) -> SessionTimelineEntry | None: ...
 
     @abstractmethod
     async def patch(self, session_id: SessionId, event_id: int) -> str | None: ...
@@ -37,6 +43,7 @@ class SessionQueryService(ABC):
         cursor: int,
         *,
         defer_patches: bool = False,
+        compact: bool = False,
         run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""

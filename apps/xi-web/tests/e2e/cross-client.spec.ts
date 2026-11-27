@@ -47,7 +47,7 @@ test('opens the conversation without a patch request and reuses the reviewed sna
       return route.fulfill({ json: 'diff --git a/demo b/demo\n--- a/demo\n+++ b/demo\n@@ -0,0 +1 @@\n+reviewed line\n' })
     }
     if (url.pathname.endsWith('/sessions/s')) {
-      expect(url.searchParams.get('defer_patches')).toBe('true')
+      expect(url.searchParams.get('compact')).toBe('true')
       return route.fulfill({ json: { session, runs: [], events: [{ id: 42, run_id: 'r', kind: 'diff',
         text: '', detail: 'deferred', repository: 'example/one' }] } })
     }
@@ -101,4 +101,37 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
   await expect(composer).toHaveValue('Continue')
   expect(cursors.slice(0, 2)).toEqual(['1', '1'])
   expect(detailReads).toBe(1)
+})
+
+test('loads large tool output on expansion and preserves its collapsed exit status', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
+    title: 'Shell results', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  const run = { id: 'r', prompt: 'Run tests', status: 'completed', follow_ups: [], created_at: session.created_at }
+  const call = { id: 1, run_id: 'r', kind: 'tool_call', text: 'shell', tool_call_id: 'c',
+    detail: JSON.stringify({ command: 'pytest' }), repository: null }
+  const result = { ...call, id: 2, kind: 'tool_result', detail: '{"exit_code":9}', detail_deferred: true }
+  let reads = 0
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return
+    if (path.endsWith('/events/2')) {
+      reads++
+      return route.fulfill({ json: { ...result, detail_deferred: false,
+        detail: JSON.stringify({ exit_code: 9, stdout: 'Before the failure', stderr: 'Test failed' }) } })
+    }
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs: [run], events: [call, result] } })
+    if (path.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const summary = page.locator('.tool-step summary')
+  await expect(summary).toContainText('Exit 9')
+  expect(reads).toBe(0)
+  for (let i = 0; i < 2; i++) {
+    await summary.click()
+    await expect(page.getByText('Test failed', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Copy stdout' })).toBeAttached()
+    await summary.click()
+  }
+  expect(reads).toBe(1)
 })

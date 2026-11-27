@@ -51,6 +51,7 @@ class SessionTimelineEntryDTO(BaseModel):
     repository: str | None
     tool_call_id: str | None = None
     observed_at: str | None = None
+    detail_deferred: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class GetSessionResponse(BaseModel):

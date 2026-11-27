@@ -1,5 +1,7 @@
 import { ChevronRight, Terminal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useSessionEvent } from '@/application/session'
+import { Button } from '@/presentation/ui/button'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import type { Activity, RunStatus } from '@/domain/run'
 
@@ -35,16 +37,40 @@ function Output({ label, text }: { label: string; text: string }) {
   return <div className="tool-output copy-group"><div className="output-heading"><span>{label}</span><CopyButton label={'Copy ' + label} text={text} /></div><pre tabIndex={0}>{text}</pre></div>
 }
 
-export function ToolStep({ call, result, progress, runStatus }: { call: Activity; result?: Activity; progress?: Activity; runStatus: RunStatus }) {
+function shellResult(result?: Activity) {
+  if (result?.text !== 'shell' || result.kind !== 'tool_result') return null
+  const data = fields(result.detail)
+  if (typeof data?.exit_code !== 'number') return null
+  if (result.detailDeferred) return { code: data.exit_code }
+  return typeof data.stdout === 'string' && typeof data.stderr === 'string'
+    ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr } : null
+}
+
+function ResultOutput({ result, output }: { result: Activity; output: ReturnType<typeof shellResult> }) {
+  if (!output) return result.detail && <Output label={result.kind === 'tool_error' ? 'Error' : 'Result'} text={result.detail} />
+  return <>
+    {output.stdout && <Output label="stdout" text={output.stdout} />}
+    {output.stderr && <Output label="stderr" text={output.stderr} />}
+    {!output.stdout && !output.stderr && <span className="quiet">No output.</span>}
+  </>
+}
+
+export function DeferredToolResult({ sessionId, eventId }: { sessionId: string; eventId: number }) {
+  const query = useSessionEvent(sessionId, eventId)
+  if (query.isError) return <div><p role="alert">{query.error.message}</p>
+    <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Retry output</Button></div>
+  if (!query.data) return <p role="status">Loading output…</p>
+  return <ResultOutput result={query.data} output={shellResult(query.data)} />
+}
+
+export function ToolStep({ sessionId, call, result, progress, runStatus }: { sessionId: string; call: Activity; result?: Activity; progress?: Activity; runStatus: RunStatus }) {
   const [open, setOpen] = useState(false)
   const args = useMemo(() => fields(call.detail), [call.detail])
   const shell = call.text === 'shell'
   const command = shell && typeof args?.command === 'string' ? args.command : null
   const description = command ?? args?.query ?? args?.path ?? args?.repository
-  const data = useMemo(() => shell && result?.kind === 'tool_result' ? fields(result.detail) : null, [shell, result])
+  const shellOutput = useMemo(() => shellResult(result), [result])
   const preview = useMemo(() => progress && result?.kind !== 'tool_result' ? fields(progress.detail) : null, [progress, result])
-  const shellOutput = data && typeof data.exit_code === 'number' && typeof data.stdout === 'string' && typeof data.stderr === 'string'
-    ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr } : null
   const running = !result && (runStatus === 'running' || runStatus === 'stopping')
   const failed = result?.kind === 'tool_error' || (shellOutput !== null && shellOutput.code !== 0)
   let state = 'No result'
@@ -69,12 +95,9 @@ export function ToolStep({ call, result, progress, runStatus }: { call: Activity
       {call.detail && <Output label={command ? 'Command' : 'Arguments'} text={command ?? formatToolDetail(call.detail)} />}
       {typeof preview?.stdout === 'string' && preview.stdout && <Output label="Latest stdout" text={preview.stdout} />}
       {typeof preview?.stderr === 'string' && preview.stderr && <Output label="Latest stderr" text={preview.stderr} />}
-      {shellOutput && <>
-        {shellOutput.stdout && <Output label="stdout" text={shellOutput.stdout} />}
-        {shellOutput.stderr && <Output label="stderr" text={shellOutput.stderr} />}
-        {!shellOutput.stdout && !shellOutput.stderr && <span className="quiet">No output.</span>}
-      </>}
-      {!shellOutput && result?.detail && <Output label={failed ? 'Error' : 'Result'} text={result.detail} />}
+      {result && (result.detailDeferred
+        ? <DeferredToolResult sessionId={sessionId} eventId={result.id} />
+        : <ResultOutput result={result} output={shellOutput} />)}
     </div>}
   </details>
     {!open && failure && <p className="tool-failure run-error" role="status">{failure.length > 240 ? failure.slice(0, 240) + '…' : failure}</p>}

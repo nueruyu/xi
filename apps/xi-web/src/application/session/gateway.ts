@@ -12,6 +12,7 @@ export interface SessionDetail {
 export interface SessionGateway {
   listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>
+  getEvent(id: string, eventId: number): Promise<Activity>
   getPatch(id: string, eventId: number): Promise<string>
   getSessionRuns(id: string): Promise<readonly Run[]>
   createSession(environmentId: string, title: string): Promise<Session>

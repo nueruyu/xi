@@ -32,6 +32,7 @@ interface RunEventDTO {
   run_id: string
   kind: string
   text: string
+  detail_deferred?: boolean
   tool_call_id?: string | null
   observed_at?: string | null
   detail: string | null
@@ -50,7 +51,7 @@ function toRun(dto: RunDTO): Run {
 }
 
 function toActivity(dto: RunEventDTO): Activity {
-  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, toolCallId: dto.tool_call_id, observedAt: dto.observed_at, detail: dto.detail, repository: dto.repository }
+  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, toolCallId: dto.tool_call_id, detailDeferred: dto.detail_deferred, observedAt: dto.observed_at, detail: dto.detail, repository: dto.repository }
 }
 
 function sessionPath(id: string) {
@@ -80,8 +81,12 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?defer_patches=true`)
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
+  }
+
+  async getEvent(id: string, eventId: number) {
+    return toActivity(await request<RunEventDTO>(`${sessionPath(id)}/events/${eventId}`))
   }
 
   getPatch(id: string, eventId: number) {
@@ -135,7 +140,7 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void {
-    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}&defer_patches=true`)
+    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}&compact=true`)
     source.onopen = () => onConnection?.('live')
     source.onerror = () => onConnection?.('disconnected')
     source.addEventListener('activity', (event: MessageEvent<string>) => {

@@ -36,6 +36,7 @@ class SessionTimelineEntry:
     repository: str | None
     tool_call_id: str | None = None
     observed_at: str | None = None
+    detail_deferred: bool = False
 
 
 @dataclass(frozen=True, slots=True)

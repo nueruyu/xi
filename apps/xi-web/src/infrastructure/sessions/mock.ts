@@ -60,6 +60,12 @@ export class MockSessionGateway implements SessionGateway {
     return this.detail(id)
   }
 
+  async getEvent(id: string, eventId: number) {
+    const event = this.detail(id).events.find(item => item.id === eventId)
+    if (!event) throw new Error('Event not found.')
+    return event
+  }
+
   async getPatch(id: string, eventId: number) {
     const event = this.detail(id).events.find(item => item.id === eventId && (item.kind === 'diff' || item.kind === 'run_diff') && item.detail === null)
     if (!event) throw new Error('Patch not found.')

@@ -1148,3 +1148,50 @@ def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> No
             other + "/run-history", params={"run_id": runs[0]["id"]}
         ).json()
         assert foreign["runs"] == [] and foreign["events"] == []
+
+
+def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import json
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        sid, other = _session(client, env), _session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Check"}).json()["run"][
+            "id"
+        ]
+        large = "result\n" * 2000
+        shell = json.dumps({"exit_code": 17, "stdout": large, "stderr": "broken"})
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail) VALUES (?, 'tool_result', ?, ?)",
+                [
+                    (rid, "shell", shell),
+                    (rid, "read_file", large),
+                    (rid, "shell", large),
+                    (rid, "shell", json.dumps(shell)),
+                    (rid, "read_file", "small"),
+                ],
+            )
+        full = client.get(path).json()["events"]
+        compact = client.get(path + "?compact=true").json()["events"]
+        assert compact[1]["detail_deferred"] and json.loads(compact[1]["detail"]) == {
+            "exit_code": 17
+        }
+        assert compact[2]["detail_deferred"] and compact[2]["detail"] is None
+        assert compact[3:] == full[3:]
+        for item, original in zip(compact[1:3], full[1:3], strict=True):
+            suffix = f"/events/{item['id']}"
+            assert client.get(path + suffix).json() == original
+            assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
+        streamed = asyncio.run(
+            container.list_session_events.execute(sid, 0, compact=True)
+        )
+        assert [e.model_dump() for e in streamed.events] == compact

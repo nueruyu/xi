@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs
 import { MessageMarkdown } from './message-markdown'
 import { FindMessage } from './find-message'
 import { FileDiffs } from './file-diffs'
-import { ToolStep, formatToolDetail } from './tool-step'
+import { DeferredToolResult, ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
 const historyPageSize = 50
@@ -22,8 +22,19 @@ function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: num
   return query.data ? <FileDiffs patch={query.data} /> : <p className="quiet">No changes.</p>
 }
 
-function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
-  if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} progress={event.progress} runStatus={status} />
+function StandaloneTool({ sessionId, event }: { sessionId: string; event: TranscriptEntry }) {
+  const [open, setOpen] = useState(false)
+  const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
+  if (!event.detail && !event.detailDeferred) return <div className="activity-row"><Terminal size={14} />{label}</div>
+  return <details className="activity-row" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary><ChevronRight size={14} className="activity-chevron" /><Terminal size={14} />{label}</summary>
+    {open && (event.detailDeferred ? <DeferredToolResult sessionId={sessionId} eventId={event.id} />
+      : <pre tabIndex={0}>{event.detail && formatToolDetail(event.detail)}</pre>)}
+  </details>
+}
+
+function ActivityRow({ sessionId, event, status }: { sessionId: string; event: TranscriptEntry; status: RunStatus }) {
+  if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep sessionId={sessionId} call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
     return <div tabIndex={-1} id={'event-' + event.id}><MessageMarkdown text={event.text} /></div>
@@ -41,12 +52,7 @@ function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunSta
     return <div className="run-error" role="status"><strong>Tool failed · {event.text}</strong><pre>{event.detail}</pre></div>
   }
   if (event.kind === 'tool_call' || event.kind === 'tool_result') {
-    const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
-    if (!event.detail) return <div className="activity-row"><Terminal size={14} />{label}</div>
-    return <details className="activity-row">
-      <summary><ChevronRight size={14} className="activity-chevron" /><Terminal size={14} />{label}</summary>
-      <pre tabIndex={0}>{formatToolDetail(event.detail)}</pre>
-    </details>
+    return <StandaloneTool sessionId={sessionId} event={event} />
   }
   return <div className="activity-row"><CircleDot size={14} /><span>{event.kind === 'commit' || event.kind === 'pushed'
     ? `${event.kind === 'commit' ? 'Commit' : 'Pushed'} ${event.text.slice(0, 12)}`
@@ -264,7 +270,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
             </div>
             {entries.map((event) => {
-                if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} status={run.status} />
+                if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} sessionId={sessionId} event={event} status={run.status} />
                 const instruction = run.followUps.find((item) => item.id === event.detail)
                 if (!instruction) return null
                 return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group">
