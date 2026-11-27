@@ -9,9 +9,12 @@ from uuid import uuid4
 
 from microsandbox import Network, Sandbox, SandboxNotFoundError
 
+from ...application.workspace import CommandOutput, OpenWorkspace, WorkspaceCommit
+from ...domain.run import RunId
 from ...domain.session import Session, SessionId
 from ...environment import Environment
 from ...git import GitRepository, collect_diff
+from ...shell import Shell
 from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
 
@@ -33,7 +36,7 @@ async def _guest(
 
 
 @dataclass(frozen=True, slots=True)
-class ActiveWorkspace:
+class ActiveWorkspace(OpenWorkspace):
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
@@ -45,8 +48,24 @@ class ActiveWorkspace:
                 "Select a repository registered for this session."
             ) from exc
 
-    async def commit(self, slug: str, message: str) -> str:
-        repo = self.repository(slug)
+    async def execute_command(
+        self, command: str, repository: str | None
+    ) -> CommandOutput:
+        path = (
+            "/workspace"
+            if repository is None
+            else self.repository(repository).guest_path
+        )
+        result = await Shell(self.environment, Workspace(path), timeout=120).execute(
+            command
+        )
+        return CommandOutput(result.exit_code, result.stdout, result.stderr)
+
+    async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
+        repo = self.repository(repository)
+        return WorkspaceCommit(repo.source.slug, await self._commit(repo, message))
+
+    async def _commit(self, repo: PreparedRepository, message: str) -> str:
         if not message.strip():
             raise ValueError("Enter a commit message.")
         current = await _guest(
@@ -126,6 +145,30 @@ class MicrosandboxWorkspaces:
         self._root = root
         self._author_name = author_name
         self._author_email = author_email
+        self._attached: dict[RunId, ActiveWorkspace | None] = {}
+
+    def attached(self, run_id: RunId) -> ActiveWorkspace:
+        workspace = self._attached.get(run_id)
+        if workspace is None:
+            raise RuntimeError("This run has no active workspace.")
+        return workspace
+
+    @asynccontextmanager
+    async def attach(
+        self, run_id: RunId, session: Session
+    ) -> AsyncGenerator[ActiveWorkspace]:
+        if run_id in self._attached:
+            raise RuntimeError("This run already has an active workspace.")
+        self._attached[run_id] = None
+        try:
+            async with self.open(session) as workspace:
+                self._attached[run_id] = workspace
+                try:
+                    yield workspace
+                finally:
+                    self._attached[run_id] = None
+        finally:
+            del self._attached[run_id]
 
     async def delete(self, session_id: SessionId) -> None:
         path = self._root / session_id.value

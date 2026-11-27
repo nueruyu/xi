@@ -1,14 +1,21 @@
 import os
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environment, publication, run, session
-from xi_core.domain.session import SessionId
+from xi_core.application import environment, publication, run, session, workspace
+from xi_core.domain.run import RunId
+from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.github import GitHubPullRequests
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.microsandbox import (
+    MicrosandboxPublicationGateway,
+    MicrosandboxRunWorkspace,
+    MicrosandboxWorkspaces,
+)
 from xi_core.infrastructure.pydantic_agent import (
+    CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
 )
@@ -52,10 +59,13 @@ class AppContainer:
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
         delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
+        open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
+        | None = None,
     ) -> None:
         self.settings = settings
         self._delete_workspace = delete_workspace
         self._agent = agent
+        self._open_workspace = open_workspace
         self._delete_model_history = delete_model_history
 
     @cached_property
@@ -125,14 +135,62 @@ class AppContainer:
         )
 
     @cached_property
+    def open_workspace(
+        self,
+    ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
+        if self._open_workspace is not None:
+            return self._open_workspace
+        return MicrosandboxRunWorkspace(self.workspaces, self.observe_run).open
+
+    @cached_property
+    def observe_run(self) -> run.RecordRunObservation:
+        return run.RecordRunObservation(self.record_observation, self.transaction_scope)
+
+    @cached_property
+    def list_pending_instructions(self) -> run.ListPendingInstructions:
+        return run.ListPendingInstructions(self.run_repository)
+
+    @cached_property
+    def acknowledge_instruction_delivery(self) -> run.AcknowledgeInstructionDelivery:
+        return run.AcknowledgeInstructionDelivery(
+            self.run_repository, self.transaction_scope
+        )
+
+    @cached_property
+    def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
+        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
+
+    @cached_property
+    def commit_changes(self) -> workspace.CommitChanges:
+        return workspace.CommitChanges(
+            self.workspaces.attached, self.record_observation, self.transaction_scope
+        )
+
+    @cached_property
+    def publish_changes(self) -> publication.PublishChanges:
+        return publication.PublishChanges(
+            self.run_repository,
+            MicrosandboxPublicationGateway(self.workspaces, GitHubPullRequests()),
+            self.publication_authorization,
+            self.record_publication,
+            self.transaction_scope,
+        )
+
+    @cached_property
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
         return PydanticCodingAgent(
-            self.workspaces,
-            GitHubPullRequests(),
             self.step_history,
             self.settings.model,
+            CodingTools(
+                self.execute_workspace_command,
+                self.commit_changes,
+                self.publish_changes,
+            ),
+            self.list_pending_instructions,
+            self.acknowledge_instruction_delivery,
+            self.observe_run,
         )
 
     @cached_property
@@ -211,14 +269,7 @@ class AppContainer:
 
     @cached_property
     def perform_run(self) -> run.PerformRun:
-        return run.PerformRun(
-            self.run_repository,
-            self.coding_agent,
-            self.record_observation,
-            self.publication_authorization,
-            self.record_publication,
-            self.transaction_scope,
-        )
+        return run.PerformRun(self.run_repository, self.coding_agent)
 
     @cached_property
     def finish_run(self) -> run.FinishRun:

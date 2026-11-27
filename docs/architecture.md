@@ -27,8 +27,9 @@
   revoked, the session is deleted, or the server restarts. PR permission covers
   its prerequisite push, not separate push requests.
 
-The API worker is the sole owner of in-process tasks. The stop use case
-records the request on the run. The worker observes it and cancels the task.
+The API worker owns in-process tasks and brackets inference with workspace
+attachment and cleanup. The stop use case records the request on the run. The
+worker observes it and cancels the task.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked
@@ -53,10 +54,16 @@ application use the same singular feature names, such as `session`,
 private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
-Use cases are the entry points and never invoke each other. The run feature owns
-execution. The publication feature owns authorization and records successful
-external writes. The authorization service decides whether a grant covers an
-operation. Its confirmation inbox only exchanges requests and responses.
+Use cases are the entry points and never invoke each other directly. The run
+feature owns execution and passes only inference inputs through the coding
+agent port. The Pydantic AI adapter presents workspace and publication use
+cases as model tools. It binds them to the trusted run ID, which is never a
+model argument. It reads or acknowledges follow-up instructions and records
+stream observations through separate run use cases. The workspace port resolves
+only a workspace attached to that run. The publication use case owns the
+approval check, external write, and recording of successful effects. The
+authorization service decides whether a grant covers the proposed operation.
+Its confirmation inbox only exchanges requests and responses.
 The session feature owns creation, consolidated views, and deletion. Repositories
 reconstitute aggregates for decisions. The session query service returns only read
 models for session summaries, run views and the timeline. Use cases map read models

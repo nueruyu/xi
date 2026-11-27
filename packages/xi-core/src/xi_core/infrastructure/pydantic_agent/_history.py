@@ -16,7 +16,7 @@ class PydanticStepHistory:
         self._root = root
 
     async def resume(
-        self, session_id: SessionId, previous_run_ids: list[RunId]
+        self, session_id: SessionId, previous_run_ids: tuple[RunId, ...]
     ) -> tuple[list[ModelMessage] | None, StepPersistence]:
         store = self._store(session_id)
         for run_id in previous_run_ids:

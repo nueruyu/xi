@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from xi_core.application.run import FinishRun
+from xi_core.application.run import FinishRun, StartedRun
 from xi_core.domain.run import RunId
 
 from ._composition import AppContainer
@@ -38,6 +38,16 @@ async def _settle_completed(
             del tasks[run_id]
 
 
+async def _execute_in_workspace(
+    container: AppContainer, started: StartedRun
+) -> str | None:
+    run = await container.run_repository.get(started.run.id)
+    if run is None or run.status != "running":
+        return None
+    async with container.open_workspace(run.id, started.session):
+        return await container.perform_run.execute(started)
+
+
 async def run_worker(container: AppContainer) -> None:
     tasks: dict[RunId, asyncio.Task[str | None]] = {}
     try:
@@ -55,7 +65,7 @@ async def run_worker(container: AppContainer) -> None:
                             task.cancel()
                 while (started := await container.begin_next_run.execute()) is not None:
                     tasks[started.run.id] = asyncio.create_task(
-                        container.perform_run.execute(started)
+                        _execute_in_workspace(container, started)
                     )
             except Exception:
                 _logger.exception("The xi run worker could not process the queue")

@@ -1,3 +1,5 @@
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -7,36 +9,42 @@ from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     CodingAgent,
-    FollowUpInbox,
-    RecordObservation,
+    InferenceRequest,
     RunObservation,
-    RunPublication,
     ToolCall,
     WorkspaceDiff,
 )
 from xi_core.application.session import SessionTimelineEntry, SessionView
-from xi_core.domain.run import Run, RunId
+from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 
 
 class _Agent(CodingAgent):
     def __init__(self) -> None:
-        self.runs: list[tuple[Session, Run]] = []
+        self.runs: list[InferenceRequest] = []
 
-    async def run(
-        self,
-        session: Session,
-        run: Run,
-        previous_run_ids: list[RunId],
-        record: RecordObservation,
-        follow_ups: FollowUpInbox | None = None,
-        *,
-        publication: RunPublication | None = None,
-    ) -> str:
-        self.runs.append((session, run))
-        await record(RunObservation(run.id, ToolCall("shell", "git status")))
-        await record(RunObservation(run.id, WorkspaceDiff("example/one", "+test")))
-        return f"Completed with {len(previous_run_ids)} previous runs."
+    async def infer(self, request: InferenceRequest) -> str:
+        self.runs.append(request)
+        return f"Completed with {len(request.previous_runs)} previous runs."
+
+
+def _test_container(
+    settings: Settings,
+    *,
+    agent: CodingAgent,
+    delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
+    delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
+    open_workspace: Callable[
+        [RunId, Session], AbstractAsyncContextManager[None]
+    ] = lambda _run, _session: nullcontext(),
+) -> AppContainer:
+    return AppContainer(
+        settings,
+        agent=agent,
+        delete_workspace=delete_workspace,
+        delete_model_history=delete_model_history,
+        open_workspace=open_workspace,
+    )
 
 
 class _DeletionLog:
@@ -72,7 +80,7 @@ def _session(client: TestClient, environment: str) -> str:
 def test_create_session_defaults_blank_or_omitted_title(
     tmp_path: Path, title: dict[str, str]
 ) -> None:
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
     )
     with TestClient(
@@ -103,7 +111,7 @@ def _wait_completed(client: TestClient, session: str) -> None:
 
 def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -> None:
     agent, workspaces, history = _Agent(), _DeletionLog(), _DeletionLog()
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
@@ -140,9 +148,9 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
             "pending": [],
             "grants": [],
         }
-        assert len(agent.runs[1][0].environment.repositories) == 2
+        assert agent.runs[1].repositories == ("example/one", "example/two")
 
-    restarted = AppContainer(
+    restarted = _test_container(
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
@@ -161,7 +169,7 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
 def test_cross_origin_writes_are_rejected_and_follow_ups_are_queued(
     tmp_path: Path,
 ) -> None:
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
     )
     with TestClient(
@@ -224,7 +232,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
     from xi_core.application import run as run_app
     from xi_core.application import session as session_app
 
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
     )
     with socket.socket() as bound:
@@ -289,23 +297,14 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     release = asyncio.Event()
 
     class BlockingAgent(_Agent):
-        async def run(
-            self,
-            session: Session,
-            run: Run,
-            previous_run_ids: list[RunId],
-            record: RecordObservation,
-            follow_ups: FollowUpInbox | None = None,
-            *,
-            publication: RunPublication | None = None,
-        ) -> str:
+        async def infer(self, request: InferenceRequest) -> str:
             if not self.runs:
                 started.set()
                 await release.wait()
-            return await super().run(session, run, previous_run_ids, record, follow_ups)
+            return await super().infer(request)
 
     agent = BlockingAgent()
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path), agent=agent, delete_workspace=_DeletionLog().delete
     )
     await container.database.initialize()
@@ -382,15 +381,11 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     second_output = await container.perform_run.execute(second_start)
     assert second_output is not None
     await container.finish_run.execute(second_start.run.id, "completed", second_output)
-    instructions = [run.initial_instruction for _, run in agent.runs]
-    assert [item.prompt for item in instructions] == [
+    assert [request.instruction for request in agent.runs] == [
         "Inspect the worktree",
         "Open a pull request",
     ]
-    assert (
-        len({item.id.value for item in instructions} | {first.run.id, second.run.id})
-        == 4
-    )
+    assert len({request.run_id.value for request in agent.runs}) == 2
     detail = await container.get_session.execute(session_id)
     assert all(run.status == "completed" for run in detail.runs)
     assert (
@@ -431,7 +426,7 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         """)
         db.execute("UPDATE runs SET status = ? WHERE id = 'old'", (legacy_status,))
         db.commit()
-    container = AppContainer(
+    container = _test_container(
         Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
     )
     with TestClient(
@@ -477,39 +472,49 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
     deliver, delivered = Event(), Event()
 
     class StoppableAgent(_Agent):
-        async def run(
-            self,
-            session: Session,
-            run: Run,
-            previous_run_ids: list[RunId],
-            record: RecordObservation,
-            follow_ups: FollowUpInbox | None = None,
-            *,
-            publication: RunPublication | None = None,
-        ) -> str:
-            if run.initial_instruction.prompt == "Start long work":
+        async def infer(self, request: InferenceRequest) -> str:
+            if request.instruction == "Start long work":
                 started.set()
-                try:
-                    assert await asyncio.to_thread(deliver.wait, 5)
-                    assert follow_ups is not None
-                    pending = await follow_ups.pending()
-                    assert [item.prompt for item in pending] == ["Keep the public API"]
-                    await follow_ups.delivered(pending[0].id)
-                    await follow_ups.delivered(pending[0].id)
-                    assert not await follow_ups.pending()
-                    delivered.set()
-                    await asyncio.Event().wait()
-                finally:
-                    cleaning.set()
-                    assert await asyncio.to_thread(release.wait, 5)
-                    await record(
-                        RunObservation(run.id, WorkspaceDiff("example/one", "+saved"))
-                    )
-            return await super().run(session, run, previous_run_ids, record, follow_ups)
+                assert await asyncio.to_thread(deliver.wait, 5)
+                pending = await container.list_pending_instructions.execute(
+                    request.run_id
+                )
+                assert [item.prompt for item in pending] == ["Keep the public API"]
+                await container.acknowledge_instruction_delivery.execute(
+                    request.run_id, pending[0].id
+                )
+                await container.acknowledge_instruction_delivery.execute(
+                    request.run_id, pending[0].id
+                )
+                assert not await container.list_pending_instructions.execute(
+                    request.run_id
+                )
+                delivered.set()
+                await asyncio.Event().wait()
+            return await super().infer(request)
+
+    @asynccontextmanager
+    async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
+        current = await container.run_repository.get(run_id)
+        try:
+            yield
+        finally:
+            if (
+                current is not None
+                and current.initial_instruction.prompt == "Start long work"
+            ):
+                cleaning.set()
+                assert await asyncio.to_thread(release.wait, 5)
+                await container.observe_run.execute(
+                    run_id, WorkspaceDiff("example/one", "+saved")
+                )
 
     agent, workspaces = StoppableAgent(), _DeletionLog()
-    container = AppContainer(
-        Settings(tmp_path), agent=agent, delete_workspace=workspaces.delete
+    container = _test_container(
+        Settings(tmp_path),
+        agent=agent,
+        delete_workspace=workspaces.delete,
+        open_workspace=open_workspace,
     )
     with TestClient(create_app(container), base_url="http://localhost") as client:
         try:
@@ -586,7 +591,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
             ]
             assert kinds[-3:] == ["stopping", "diff", "stopped"]
             assert not workspaces.deleted
-            assert [executed.id.value for _, executed in agent.runs] == [queued["id"]]
+            assert [executed.run_id.value for executed in agent.runs] == [queued["id"]]
             assert client.post(f"{run_path}/stop").status_code == 202
         finally:
             release.set()
@@ -599,43 +604,67 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     from contextlib import closing
     from sqlite3 import connect
 
+    from xi_core.application.publication import (
+        PublicationCandidate,
+        PublicationGateway,
+        PublishChanges,
+        PullRequestLink,
+    )
     from xi_core.domain.publication import (
+        PublicationProposal,
         PublicationTarget,
-        PublishedPullRequest,
         PullRequestProposal,
     )
 
-    class PublishingAgent(_Agent):
-        async def run(
-            self,
-            session: Session,
-            run: Run,
-            previous_run_ids: list[RunId],
-            record: RecordObservation,
-            follow_ups: FollowUpInbox | None = None,
-            *,
-            publication: RunPublication | None = None,
-        ) -> str:
-            if run.initial_instruction.prompt == "inspect":
-                return "Inspected."
-            assert publication is not None
-            target = PublicationTarget("example/one", f"xi/session-{session.id.value}")
-            proposal = PullRequestProposal(
-                target, "a" * 40, "main", "Review changes", "Notes"
+    class PublicationAdapter(PublicationGateway):
+        def __init__(self, container: AppContainer) -> None:
+            self._container = container
+
+        async def candidate(
+            self, run_id: RunId, repository: str
+        ) -> PublicationCandidate:
+            run = await self._container.run_repository.get(run_id)
+            assert run is not None
+            return PublicationCandidate(
+                PublicationTarget(repository, f"xi/session-{run.session_id.value}"),
+                "a" * 40,
+                "main",
             )
-            if await publication.request(proposal):
-                await publication.record(
-                    PublishedPullRequest(
-                        run.id,
-                        target,
-                        proposal.commit,
-                        "https://github.com/example/one/pull/1",
-                        proposal.title,
-                    )
-                )
-                if run.initial_instruction.prompt == "fail after publication":
-                    raise RuntimeError("Model did not finish.")
+
+        async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
+            return proposal.commit
+
+        async def open_pull_request(
+            self, run_id: RunId, proposal: PullRequestProposal
+        ) -> PullRequestLink:
+            return PullRequestLink(
+                "https://github.com/example/one/pull/1", proposal.title
+            )
+
+    class PublishingAgent(_Agent):
+        publish: PublishChanges
+
+        async def infer(self, request: InferenceRequest) -> str:
+            if request.instruction == "inspect":
+                return "Inspected."
+            result = await self.publish.open_pull_request(
+                request.run_id, "example/one", "Review changes", "Notes"
+            )
+            if result is not None and request.instruction == "fail after publication":
+                raise RuntimeError("Model did not finish.")
             return "Finished."
+
+    def publishing_container(path: Path) -> AppContainer:
+        agent = PublishingAgent()
+        container = _test_container(Settings(path), agent=agent)
+        agent.publish = PublishChanges(
+            container.run_repository,
+            PublicationAdapter(container),
+            container.publication_authorization,
+            container.record_publication,
+            container.transaction_scope,
+        )
+        return container
 
     def wait_for(client: TestClient, path: str, status: str) -> None:
         deadline = monotonic() + 5
@@ -656,8 +685,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             sleep(0.025)
         pytest.fail("The agent did not request publication.")
 
-    agent = PublishingAgent()
-    container = AppContainer(Settings(tmp_path), agent=agent)
+    container = publishing_container(tmp_path)
     with TestClient(create_app(container), base_url="http://localhost") as client:
         environment = _environment(client)
         session = _session(client, environment)
@@ -754,7 +782,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         wait_for(client, path, "completed")
         assert client.get(approval_path).json()["grants"] == grants
 
-    restarted = AppContainer(Settings(tmp_path), agent=agent)
+    restarted = publishing_container(tmp_path)
     with TestClient(create_app(restarted), base_url="http://localhost") as client:
         assert client.get(approval_path).json() == {"pending": [], "grants": []}
         assert (
@@ -782,7 +810,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     with closing(connect(tmp_path / "xi.sqlite3")) as database:
         assert database.execute(
             "SELECT r.status, p.commit_sha, p.pull_request_url FROM run_publications p "
-            "JOIN runs r ON p.run_id = r.id ORDER BY p.id"
+            "JOIN runs r ON p.run_id = r.id WHERE p.action = 'pull_request' ORDER BY p.id"
         ).fetchall() == [
             (status, "a" * 40, "https://github.com/example/one/pull/1")
             for status in ("failed", "completed", "completed")
@@ -795,7 +823,7 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
     from contextlib import closing
     from sqlite3 import connect
 
-    container = AppContainer(Settings(tmp_path), agent=_Agent())
+    container = _test_container(Settings(tmp_path), agent=_Agent())
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
@@ -811,7 +839,7 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         )
         database.commit()
 
-    restarted = AppContainer(Settings(tmp_path), agent=_Agent())
+    restarted = _test_container(Settings(tmp_path), agent=_Agent())
     with TestClient(
         create_app(restarted, start_worker=False), base_url="http://localhost"
     ) as client:

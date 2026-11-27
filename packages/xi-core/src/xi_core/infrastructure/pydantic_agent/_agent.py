@@ -9,20 +9,14 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model, ModelRequestContext
 
 from ...application.run import (
+    AcknowledgeInstructionDelivery,
     CodingAgent,
-    DiffUnavailable,
     ExecutionObservation,
-    FollowUpInbox,
-    RecordObservation,
-    RunObservation,
-    RunPublication,
-    WorkspaceDiff,
-    WorkspacePreparation,
+    InferenceRequest,
+    ListPendingInstructions,
+    RecordRunObservation,
 )
-from ...domain.run import InstructionId, Run, RunId
-from ...domain.session import Session
-from ..github import GitHubPullRequests
-from ..microsandbox import MicrosandboxWorkspaces
+from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
 from ._tools import CodingTools
@@ -45,12 +39,19 @@ if the tool did not return its URL. Summarize the result briefly.
 
 
 class _LiveFollowUps:
-    def __init__(self, inbox: FollowUpInbox) -> None:
-        self._inbox = inbox
+    def __init__(
+        self,
+        run_id: RunId,
+        pending: ListPendingInstructions,
+        acknowledge: AcknowledgeInstructionDelivery,
+    ) -> None:
+        self._run_id = run_id
+        self._pending = pending
+        self._acknowledge = acknowledge
         self._enqueued: dict[str, InstructionId] = {}
 
     async def _enqueue(self, ctx: RunContext) -> None:
-        for instruction in await self._inbox.pending():
+        for instruction in await self._pending.execute(self._run_id):
             if instruction.id not in self._enqueued.values():
                 enqueue_id = ctx.enqueue(instruction.prompt)
                 if enqueue_id is not None:
@@ -82,87 +83,64 @@ class _LiveFollowUps:
     async def delivered(self, enqueue_id: str) -> None:
         instruction_id = self._enqueued.get(enqueue_id)
         if instruction_id is not None:
-            await self._inbox.delivered(instruction_id)
+            await self._acknowledge.execute(self._run_id, instruction_id)
 
 
 class PydanticCodingAgent(CodingAgent):
     def __init__(
         self,
-        workspaces: MicrosandboxWorkspaces,
-        pull_requests: GitHubPullRequests,
         history: PydanticStepHistory,
         model: str | Model,
+        tools: CodingTools,
+        pending: ListPendingInstructions,
+        acknowledge: AcknowledgeInstructionDelivery,
+        observations: RecordRunObservation,
     ) -> None:
-        self._workspaces = workspaces
-        self._pull_requests = pull_requests
         self._history = history
         self._model = model
+        self._tools = tools
+        self._pending = pending
+        self._acknowledge = acknowledge
+        self._observations = observations
 
-    async def run(
-        self,
-        session: Session,
-        run: Run,
-        previous_run_ids: list[RunId],
-        record: RecordObservation,
-        follow_ups: FollowUpInbox | None = None,
-        *,
-        publication: RunPublication | None = None,
-    ) -> str:
-        history, checkpoint = await self._history.resume(session.id, previous_run_ids)
-        live = None if follow_ups is None else _LiveFollowUps(follow_ups)
+    async def infer(self, request: InferenceRequest) -> str:
+        history, checkpoint = await self._history.resume(
+            request.session_id, request.previous_runs
+        )
+        live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
+        tools = self._tools.for_run(request.run_id)
 
         async def observe(observation: ExecutionObservation) -> None:
-            await record(RunObservation(run.id, observation))
+            await self._observations.execute(request.run_id, observation)
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
         ) -> None:
-            await observe_stream(
-                events, observe, delivered=None if live is None else live.delivered
-            )
+            await observe_stream(events, observe, delivered=live.delivered)
 
-        await observe(WorkspacePreparation(ready=False))
-        async with self._workspaces.open(session) as workspace:
-            tools = CodingTools(
-                workspace, run.id, self._pull_requests, observe, publication
+        agent = Agent(
+            self._model,
+            instructions=_instructions,
+            name="xi_coding",
+            capabilities=[checkpoint, live.hooks()],
+            defer_model_check=True,
+            max_concurrency=1,
+        )
+        agent.tool_plain(name="shell", sequential=True)(tools.shell)
+        agent.tool_plain(name="commit", sequential=True)(tools.commit)
+        if tools.can_request_publication:
+            agent.tool_plain(name="push", sequential=True)(tools.push)
+            agent.tool_plain(name="create_pull_request", sequential=True)(
+                tools.create_pull_request
             )
-            agent = Agent(
-                self._model,
-                instructions=_instructions,
-                name="xi_coding",
-                capabilities=[
-                    checkpoint,
-                    *([live.hooks()] if live else []),
-                ],
-                defer_model_check=True,
-                max_concurrency=1,
-            )
-            agent.tool_plain(name="shell", sequential=True)(tools.shell)
-            agent.tool_plain(name="commit", sequential=True)(tools.commit)
-            if publication is not None:
-                agent.tool_plain(name="push", sequential=True)(tools.push)
-                agent.tool_plain(name="create_pull_request", sequential=True)(
-                    tools.create_pull_request
-                )
-
-            await observe(WorkspacePreparation(ready=True))
-            names = ", ".join(workspace.repositories)
-            try:
-                result = await agent.run(
-                    run.initial_instruction.prompt,
-                    conversation_id=session.id.value,
-                    run_id=run.id.value,
-                    message_history=history,
-                    event_stream_handler=stream_handler,
-                    instructions=f"Session repositories: {names}.",
-                    usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
-                )
-            finally:
-                for repo in workspace.repositories.values():
-                    try:
-                        diff = await workspace.diff(repo)
-                    except (RuntimeError, ValueError) as error:
-                        await observe(DiffUnavailable(repo.source.slug, str(error)))
-                    else:
-                        await observe(WorkspaceDiff(repo.source.slug, diff))
-            return result.output
+        repositories = ", ".join(request.repositories)
+        result = await agent.run(
+            request.instruction,
+            conversation_id=request.session_id.value,
+            run_id=request.run_id.value,
+            message_history=history,
+            event_stream_handler=stream_handler,
+            instructions=f"Session repositories: {repositories}.",
+            usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
+        )
+        return result.output

@@ -1,3 +1,4 @@
+from ._agent import CodingAgent, InferenceRequest
 from ._dto import (
     RunDTO,
     SendFollowUpRequest,
@@ -18,10 +19,12 @@ from ._observations import (
     WorkspaceDiff,
     WorkspacePreparation,
 )
-from ._ports import CodingAgent, FollowUpInbox, RunPublication
+from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
 from ._use_cases.finish_run import FinishRun
+from ._use_cases.list_pending_instructions import ListPendingInstructions
 from ._use_cases.perform_run import PerformRun
+from ._use_cases.record_run_observation import RecordRunObservation
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
@@ -29,13 +32,16 @@ from ._use_cases.stop_run import StopRun
 from ._view import InstructionDeliveryView, RunView
 
 __all__ = [
+    "AcknowledgeInstructionDelivery",
+    "InferenceRequest",
+    "ListPendingInstructions",
+    "RecordRunObservation",
     "AgentText",
     "BeginNextRun",
     "CodingAgent",
     "DiffUnavailable",
     "ExecutionObservation",
     "FinishRun",
-    "FollowUpInbox",
     "InstructionDeliveryView",
     "LocalCommit",
     "Observe",
@@ -44,7 +50,6 @@ __all__ = [
     "RecoverInterruptedRuns",
     "RunDTO",
     "RunObservation",
-    "RunPublication",
     "RunView",
     "SendFollowUp",
     "SendFollowUpRequest",

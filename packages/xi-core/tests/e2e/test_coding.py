@@ -6,8 +6,21 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from xi_core.application.run import RunObservation, WorkspaceDiff
-from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.application.run import (
+    AcknowledgeInstructionDelivery,
+    InferenceRequest,
+    ListPendingInstructions,
+    RecordRunObservation,
+    RunObservation,
+    WorkspaceDiff,
+)
+from xi_core.application.workspace import CommitChanges, ExecuteWorkspaceCommand
+from xi_core.domain.environment import (
+    Environment,
+    EnvironmentId,
+    EnvironmentSpec,
+    RepositorySource,
+)
 from xi_core.domain.run import (
     Instruction,
     InstructionId,
@@ -15,11 +28,22 @@ from xi_core.domain.run import (
     RunId,
 )
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import GitHubPullRequests, PreparedRepository
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.github import PreparedRepository
+from xi_core.infrastructure.microsandbox import (
+    MicrosandboxRunWorkspace,
+    MicrosandboxWorkspaces,
+)
 from xi_core.infrastructure.pydantic_agent import (
+    CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+)
+from xi_core.infrastructure.sqlite import (
+    SqliteDatabase,
+    SqliteEnvironments,
+    SqliteRuns,
+    SqliteSessions,
+    SqliteTransactionScope,
 )
 
 pytestmark = pytest.mark.coding_e2e
@@ -90,16 +114,41 @@ async def test_llm_creates_and_verifies_calculator(
     runtime = MicrosandboxWorkspaces(
         tmp_path / "vms", author_name="xi Test", author_email="xi@example.test"
     )
-    agent = PydanticCodingAgent(
-        runtime, GitHubPullRequests(), PydanticStepHistory(tmp_path / "history"), model
-    )
+    database = SqliteDatabase(tmp_path / "xi.sqlite3")
+    await database.initialize()
+    transaction = SqliteTransactionScope(database)
+    runs = SqliteRuns(database)
+    async with transaction():
+        await SqliteEnvironments(database).save(
+            Environment(session.environment_id, spec)
+        )
+        await SqliteSessions(database).add(session)
+        await runs.add(run)
     events: list[RunObservation] = []
 
     async def record(event: RunObservation) -> None:
         events.append(event)
 
+    observations = RecordRunObservation(record, transaction)
+    host = MicrosandboxRunWorkspace(runtime, observations)
+    agent = PydanticCodingAgent(
+        PydanticStepHistory(tmp_path / "history"),
+        model,
+        CodingTools(
+            ExecuteWorkspaceCommand(runtime.attached),
+            CommitChanges(runtime.attached, record, transaction),
+        ),
+        ListPendingInstructions(runs),
+        AcknowledgeInstructionDelivery(runs, transaction),
+        observations,
+    )
     try:
-        assert (await agent.run(session, run, [], record)).strip()
+        async with host.open(run.id, session):
+            assert (
+                await agent.infer(
+                    InferenceRequest(run.id, session.id, _task, (source.slug,))
+                )
+            ).strip()
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch
