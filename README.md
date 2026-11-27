@@ -52,6 +52,10 @@ history. Already queued runs are not cancelled. The **Changes** tab displays the
 each repository. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
+Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path.
+
+To install Python tools inside the VM, open **Environments**, select **Add PyPI hosts**, save, and create a new session with that environment. The VM can then reach `pypi.org` and `files.pythonhosted.org` on TCP 443. With the default Python image, run `python -m pip install uv`, then `uv run --with pytest pytest` in the repository. Choose an image with a compatible Python version. Projects using another index or an external dependency URL may need its hostname too. Environments with an empty host list start offline. Existing sessions retain their original configuration.
+
 When the agent is about to push or open a pull request, xi shows the target
 repository, branch and commit before writing to GitHub. For a pull request,
 the approval also covers the push required to open it. Choose **Allow once**,

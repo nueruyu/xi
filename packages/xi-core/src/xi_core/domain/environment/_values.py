@@ -49,10 +49,25 @@ class EnvironmentSpec:
     name: str
     image: str
     repositories: tuple[RepositorySource, ...]
+    https_hosts: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
+        for host in self.https_hosts:
+            labels = host.split(".")
+            if (
+                len(host) > 253
+                or len(labels) < 2
+                or labels[-1].isdigit()
+                or not all(
+                    re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                    for label in labels
+                )
+            ):
+                raise ValueError(
+                    "Enter exact HTTPS hostnames such as pypi.org, without URLs or wildcards."
+                )
         if not self.repositories:
             raise ValueError("At least one repository is required.")
         if len(set(self.repositories)) != len(self.repositories):

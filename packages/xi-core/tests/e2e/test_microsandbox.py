@@ -228,3 +228,26 @@ async def test_vm_cleanup_after_body_exception(
     with pytest.raises(SandboxNotFoundError):
         await Sandbox.get(f"xi-{token.hex}")
     assert_host_unchanged(repo, index, head)
+
+
+async def test_guest_installs_uv_and_runs_pytest_from_pypi() -> None:
+    from xi_core.infrastructure.microsandbox._workspaces import _guest_network
+
+    policy = _guest_network(("pypi.org", "files.pythonhosted.org"))
+    async with open_environment(image="python:3.11", network=policy) as env:
+        await env.write(
+            "/tmp/test_download.py", b"def test_installed():\n    assert 1 + 1 == 2\n"
+        )
+        result = await env.execute(
+            (
+                "sh",
+                "-ec",
+                "python -m pip --isolated install --disable-pip-version-check --index-url https://pypi.org/simple uv && "
+                "uv run --no-project --no-python-downloads --default-index https://pypi.org/simple --with pytest "
+                "pytest -q /tmp/test_download.py",
+            ),
+            cwd="/tmp",
+            timeout=180,
+        )
+        assert result.exit_code == 0, result.stderr.decode(errors="replace")
+        assert b"1 passed" in result.stdout

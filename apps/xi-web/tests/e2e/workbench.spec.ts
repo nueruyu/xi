@@ -14,7 +14,9 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await page.getByLabel('Session name').fill('Publish change')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Publish change' })).toBeVisible()
+  await page.getByText('2 repos', { exact: true }).click()
   await expect(page.getByText('example/api')).toBeVisible()
+  await page.getByText('2 repos', { exact: true }).click()
 
   await page.getByRole('textbox', { name: 'Instruction' }).fill('Make the change and open a PR')
   await page.getByRole('button', { name: 'Send instruction' }).click()

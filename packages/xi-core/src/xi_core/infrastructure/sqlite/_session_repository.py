@@ -1,3 +1,5 @@
+import json
+
 from ...domain.session import Session, SessionId, SessionRepository
 from ._database import SqliteDatabase
 from ._rows import repository_slugs, session_from_row
@@ -20,8 +22,8 @@ class SqliteSessions(SessionRepository):
         async with self._db.write_connection() as connection:
             await connection.execute(
                 """INSERT INTO sessions (
-                    id, environment_id, name, image, repositories, title, created_at, deleting, active_run_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    id, environment_id, name, image, repositories, title, created_at, deleting, active_run_id, https_hosts
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session.id.value,
                     session.environment_id.value,
@@ -34,6 +36,7 @@ class SqliteSessions(SessionRepository):
                     None
                     if session.active_run_id is None
                     else session.active_run_id.value,
+                    json.dumps(spec.https_hosts),
                 ),
             )
 

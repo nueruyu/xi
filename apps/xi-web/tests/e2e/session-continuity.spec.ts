@@ -133,6 +133,7 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   const name = page.getByLabel('Environment name')
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await name.fill('Unsaved name')
+  await page.getByRole('button', { name: 'Add PyPI hosts' }).click()
   await page.getByRole('button', { name: 'New environment', exact: true }).click()
   await name.fill('Separate draft')
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
@@ -140,6 +141,7 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   await page.getByRole('button', { name: 'Save environment' }).click()
   await expect(page.getByRole('status')).toContainText('Saved Unsaved name.')
   await expect(name).toHaveValue('Unsaved name')
+  await expect(page.getByLabel('Allowed HTTPS hosts')).toHaveValue('pypi.org\nfiles.pythonhosted.org')
   await page.getByRole('button', { name: 'New environment · Draft', exact: true }).click()
   await expect(name).toHaveValue('Separate draft')
   await page.goto('/')
@@ -170,4 +172,59 @@ test('formats model reports, keeping code and HTML-like text literal', async ({ 
   await expect(run.getByText('git status', { exact: true })).toBeHidden()
   await run.getByText('Tool call · shell', { exact: true }).click()
   await expect(run.getByText('git status', { exact: true })).toBeVisible()
+})
+
+test('keeps system theme live, persists explicit themes, and submits Markdown with Ctrl+Enter', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), history()[0])
+  await page.goto('/sessions/session-0')
+  const root = page.locator('html')
+  const theme = page.getByRole('combobox', { name: 'Color theme' })
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await theme.selectOption('dark')
+  await page.reload()
+  await expect(theme).toHaveValue('dark')
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('**Read this**')
+  await input.press('Enter')
+  await expect(input).toHaveValue('**Read this**\n')
+  await input.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+  await expect(page.locator('.run')).toHaveCount(0)
+  await input.press('Control+Enter')
+  await expect(page.locator('.user-message strong')).toHaveText('Read this')
+  await expect(input).toHaveValue('')
+  await expect(page.locator('.run .status')).toHaveText('completed')
+  await input.fill('Open a pull request')
+  await input.press('Control+Enter')
+  await expect(page.getByRole('heading', { name: 'Approval required' })).toBeVisible()
+  await input.fill('Keep the tests intact')
+  await input.press('Control+Enter')
+  await expect(page.locator('.follow-up')).toContainText('Keep the tests intact')
+  await expect(page.locator('.user-message.follow-up')).toHaveCount(1)
+
+})
+
+test('groups changes by file path, including renames, and expands files independently', async ({ page }) => {
+  const item = history()[0]
+  const patch = [
+    'diff --git a/old file.py b/new file.py', 'similarity index 100%', 'rename from old file.py', 'rename to new file.py',
+    'diff --git a/src/main.py b/src/main.py', '--- a/src/main.py', '+++ b/src/main.py',
+    '@@ -1 +1 @@', '-old()', '+new()',
+  ].join('\n')
+  await page.addInitScript((value) => localStorage.setItem('xi.mock.sessions', JSON.stringify([value])), {
+    ...item, events: [{ id: 1, runId: 'r', kind: 'diff', text: patch, repository: 'example/xi', detail: null }],
+  })
+  await page.goto('/sessions/session-0')
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const rename = page.locator('.file-diff').filter({ hasText: 'new file.py' })
+  const source = page.locator('.file-diff').filter({ hasText: 'src/main.py' })
+  await expect(rename.locator('summary')).toContainText('new file.py')
+  await expect(source.locator('pre')).toHaveCount(0)
+  await source.locator('summary').click()
+  await expect(source.locator('.diff-line.add')).toHaveText('+new()')
+  await expect(source.locator('.diff-line.remove')).toHaveText('-old()')
+  await expect(rename.locator('pre')).toHaveCount(0)
 })

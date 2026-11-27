@@ -7,6 +7,7 @@ import { useEnvironmentDrafts, type EnvironmentDraft } from './environment-draft
 
 function initialDraft(environment?: Environment): EnvironmentDraft {
   return {
+    httpsHosts: environment?.httpsHosts.join('\n') ?? '',
     name: environment?.name ?? '',
     image: environment?.image ?? 'python:3.11',
     repositories: environment?.repositories.join('\n') ?? '',
@@ -57,6 +58,7 @@ export function EnvironmentPage() {
         event.preventDefault()
         if (save.isPending || (selection !== null && !selected)) return
         void save.mutateAsync({ id: selected?.id, input: {
+          httpsHosts: (draft.httpsHosts ?? '').split(/\s+/).filter(Boolean),
           name: draft.name,
           image: draft.image,
           repositories: draft.repositories.split(/\r?\n/).map((repo) => repo.trim()).filter(Boolean),
@@ -73,6 +75,11 @@ export function EnvironmentPage() {
         <label>GitHub repositories<textarea name="repositories" rows={5} required value={draft.repositories}
           disabled={save.isPending} onChange={(event) => edit('repositories', event.target.value)}
           placeholder={'owner/repository\nowner/another-repository'} /></label>
+        <label>Allowed HTTPS hosts<textarea name="httpsHosts" rows={2} value={draft.httpsHosts ?? ''} disabled={save.isPending}
+          placeholder="One hostname per line" onChange={(event) => edit('httpsHosts', event.target.value)} /></label>
+        <div className="network-setting"><Button size="sm" type="button" variant="outline" disabled={save.isPending}
+          onClick={() => edit('httpsHosts', [...new Set([...(draft.httpsHosts ?? '').split(/\s+/).filter(Boolean), 'pypi.org', 'files.pythonhosted.org'])].join('\n'))}>Add PyPI hosts</Button>
+          <p className="quiet">Leave empty for an offline VM. PyPI enables Python package downloads.</p></div>
         <p className="quiet">One repository per line. Changes apply to new sessions only.</p>
         {save.error && <p role="alert">{save.error.message}</p>}
         {notice && <p role="status">{notice}</p>}

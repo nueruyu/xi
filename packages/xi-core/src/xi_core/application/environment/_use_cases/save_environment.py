@@ -27,6 +27,7 @@ class SaveEnvironment:
             request.name.strip(),
             request.image.strip(),
             tuple(RepositorySource.parse(value) for value in request.repositories),
+            tuple(dict.fromkeys(host.strip().lower() for host in request.https_hosts)),
         )
         async with self._transaction_scope():
             if environment_id is not None:

@@ -976,3 +976,34 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
         assert (
             sum(event["kind"] == "follow_up_accepted" for event in view["events"]) == 1
         )
+
+
+async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> None:
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        offline = _session(client, env)
+        fields = {"name": "Python tools", "repositories": ["example/one"]}
+        invalid = client.put(
+            f"/api/environments/{env}",
+            json={**fields, "https_hosts": ["*.example.org"]},
+        )
+        assert invalid.status_code == 422
+        response = client.put(
+            f"/api/environments/{env}",
+            json={**fields, "https_hosts": ["PyPI.org", "files.pythonhosted.org"]},
+        )
+        assert response.json()["environment"]["https_hosts"] == [
+            "pypi.org",
+            "files.pythonhosted.org",
+        ]
+        online = _session(client, env)
+    first = await container.session_repository.get(SessionId(offline))
+    second = await container.session_repository.get(SessionId(online))
+    assert first and first.environment.https_hosts == ()
+    assert second and second.environment.https_hosts == (
+        "pypi.org",
+        "files.pythonhosted.org",
+    )

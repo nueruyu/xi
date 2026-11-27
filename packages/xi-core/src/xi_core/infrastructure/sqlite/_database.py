@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS environments (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     image TEXT NOT NULL,
-    repositories TEXT NOT NULL
+    repositories TEXT NOT NULL,
+    https_hosts TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -45,7 +46,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     title TEXT NOT NULL,
     created_at TEXT NOT NULL,
     deleting INTEGER NOT NULL DEFAULT 0,
-    active_run_id TEXT REFERENCES runs(id)
+    active_run_id TEXT REFERENCES runs(id),
+    https_hosts TEXT NOT NULL DEFAULT '[]'
 );
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
@@ -157,6 +159,14 @@ class SqliteDatabase:
             if legacy_runs:
                 await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
+            for table in ("environments", "sessions"):
+                columns = await connection.execute_fetchall(
+                    f"PRAGMA table_info({table})"
+                )
+                if not any(column["name"] == "https_hosts" for column in columns):
+                    await connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"
+                    )
             instruction_columns = await connection.execute_fetchall(
                 "PRAGMA table_info(instructions)"
             )

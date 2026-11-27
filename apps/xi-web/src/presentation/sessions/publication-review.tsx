@@ -2,6 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { useState } from 'react'
 import { usePublicationDiff } from '@/application/session'
 import type { PublicationProposal } from '@/domain/run'
+import { FileDiffs } from './file-diffs'
 import { Button } from '@/presentation/ui/button'
 
 export function PublicationReview({ sessionId, proposal }: {
@@ -31,7 +32,7 @@ export function PublicationReview({ sessionId, proposal }: {
         {diff.data && <>
           <p className="review-revision"><code>{diff.data.baseCommit.slice(0, 12)}</code> → <code>{diff.data.commit.slice(0, 12)}</code></p>
           {diff.data.patch
-            ? <pre tabIndex={0} aria-label="Proposed changes">{diff.data.patch}</pre>
+            ? <div aria-label="Proposed changes"><FileDiffs patch={diff.data.patch} /></div>
             : <p>No net file changes from the prepared baseline.</p>}
         </>}
       </Dialog.Popup>

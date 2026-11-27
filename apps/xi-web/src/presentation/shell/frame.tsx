@@ -1,9 +1,10 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { Boxes, Command, GitPullRequest, PanelLeft, Plus, Settings, X } from 'lucide-react'
+import { Boxes, Orbit, GitPullRequest, PanelLeft, Plus, Settings, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useEnvironments } from '@/application/environment'
 import { useCreateSession, useSessions } from '@/application/session'
 import { Button } from '@/presentation/ui/button'
+import { ThemeSelect } from './theme'
 import { SessionMenu } from './session-menu'
 import { useMobileSidebar } from './mobile-sidebar'
 import { useSidebar } from './sidebar-state'
@@ -56,7 +57,7 @@ export function Frame() {
         aria-label="Dismiss sessions sidebar" onClick={closeSidebar} />}
       <aside className="sidebar" id="sessions-sidebar" aria-label="Sessions sidebar">
         <div className="brand">
-          <span className="brand-mark"><Command size={18} /></span>
+          <span className="brand-mark"><Orbit size={20} /></span>
           <div><strong>xi</strong><span>WORKBENCH</span></div>
           {mobile && <Button ref={close} className="sidebar-dismiss" variant="ghost" size="icon"
             onClick={closeSidebar} aria-label="Close sessions sidebar"><X size={18} /></Button>}
@@ -122,11 +123,12 @@ export function Frame() {
             aria-label="Toggle sessions sidebar">
             <PanelLeft size={17} />
           </Button>
-          <span>Workspace</span>
+          <span className="workspace-label">Workspace</span>
           {waitingForApproval[0] && <Link className="approval-shortcut" to="/sessions/$sessionId"
             params={{ sessionId: waitingForApproval[0].id }} aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}>
             <GitPullRequest size={14} /> {waitingForApproval.length} awaiting approval
           </Link>}
+          <ThemeSelect />
           {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
         </div>
         <Outlet />

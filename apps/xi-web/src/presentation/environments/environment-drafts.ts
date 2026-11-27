@@ -4,6 +4,7 @@ import type { Environment } from '@/domain/environment'
 
 export interface EnvironmentDraft {
   name: string
+  httpsHosts: string
   image: string
   repositories: string
 }
