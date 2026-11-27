@@ -355,3 +355,33 @@ def test_send_preserves_a_definitive_conflict(
     serve(monkeypatch, lambda _: httpx.Response(409, json={"detail": "Run ended."}))
     assert main(["send", "s", "Review", "--follow-up", "r"]) == 1
     assert capsys.readouterr().err == "xi: API returned 409: Run ended.\n"
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+def test_show_requests_run_previews_only_for_terminal_output(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], as_json: bool
+) -> None:
+    # Old servers can return the original prompt even when previews are requested.
+    prompt = "x" * 119 + "\t\n" + "later part of the instruction"
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        expected = (
+            {} if as_json else {"include_events": "false", "run_previews": "true"}
+        )
+        assert dict(request.url.params) == expected
+        return httpx.Response(
+            200,
+            json={
+                "session": _SESSION,
+                "runs": [{**_RUN, "prompt": prompt}],
+                "events": [],
+            },
+        )
+
+    serve(monkeypatch, handle)
+    assert main([*(["--json"] if as_json else []), "show", "s"]) == 0
+    out = capsys.readouterr().out
+    if as_json:
+        assert json.loads(out)["runs"][0]["prompt"] == prompt
+    else:
+        assert out.endswith("r\trunning\t" + "x" * 119 + " \n")

@@ -17,6 +17,7 @@ class GetSession:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        run_previews: bool = False,
         defer_old_tools: bool = False,
         message_window: int | None = None,
     ) -> GetSessionResponse:
@@ -26,6 +27,7 @@ class GetSession:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            run_previews=run_previews,
             defer_old_tools=defer_old_tools,
             message_window=message_window,
         )

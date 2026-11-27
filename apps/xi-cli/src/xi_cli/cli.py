@@ -147,7 +147,12 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
         return 0
     if args.command == "show":
         detail = GetSessionResponse.model_validate_json(
-            client.get(path, params={} if args.json else {"include_events": "false"})
+            client.get(
+                path,
+                params={}
+                if args.json
+                else {"include_events": "false", "run_previews": "true"},
+            )
             .raise_for_status()
             .content
         )

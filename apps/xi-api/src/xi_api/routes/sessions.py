@@ -30,6 +30,12 @@ def session_routes(container: AppContainer) -> APIRouter:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        run_previews: Annotated[
+            bool,
+            Query(
+                description="Return a run index with single-line prompt previews, without follow-ups or activity."
+            ),
+        ] = False,
         defer_old_tools: bool = False,
         message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> session.GetSessionResponse:
@@ -39,6 +45,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            run_previews=run_previews,
             defer_old_tools=defer_old_tools,
             message_window=message_window,
         )

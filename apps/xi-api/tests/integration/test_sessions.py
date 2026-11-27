@@ -1541,3 +1541,39 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
             == first[:2]
         )
         assert compact[:-1] == [e for e in full if e not in tools]
+
+
+def test_run_index_projects_only_normalized_prompts_and_keeps_full_history(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + _session(client, _environment(client))
+        prompt = "x" * 119 + " \u2003" * 4000 + "\n\t" + "section\u00a0" * 90
+        run = client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
+        sid = path.rsplit("/", 1)[-1]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "INSERT INTO instructions VALUES ('extra', ?, ?, 'today')",
+                (sid, "Large follow-up " * 2000),
+            )
+            db.execute(
+                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('extra',?,1)",
+                (run["id"],),
+            )
+        full = client.get(path).json()
+        assert (
+            full["runs"][0]["prompt"] == prompt.strip()
+            and full["runs"][0]["follow_ups"]
+        )
+        assert full["events"]
+        index = client.get(path + "?run_previews=true").json()
+        assert index["events"] == []
+        assert index["runs"] == [
+            {**run, "prompt": " ".join(prompt.split())[:160], "follow_ups": []}
+        ]
+        assert client.get(path + "?include_events=false").json()["runs"] == full["runs"]
