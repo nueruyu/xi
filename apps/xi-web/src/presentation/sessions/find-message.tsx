@@ -5,11 +5,14 @@ import type { Run } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui/dialog'
 
+import { messagePattern } from './message-match'
+
 interface Match {
   target: string
   runIndex: number
   speaker: string
   excerpt: string
+  query: string
 }
 
 export function FindMessage({ runs, byRun, onChoose }: {
@@ -23,14 +26,16 @@ export function FindMessage({ runs, byRun, onChoose }: {
   const input = useRef<HTMLInputElement>(null)
   const chosen = useRef<string | null>(null)
   const matches = useMemo(() => {
-    const term = query.trim().toLowerCase()
+    const term = query.trim()
     const found: Match[] = []
     if (!open || !term) return found
+    const pattern = messagePattern(term)
     function match(text: string, target: string, runIndex: number, speaker: string) {
-      const at = text.toLowerCase().indexOf(term)
-      if (at < 0) return
+      const occurrence = pattern.exec(text)
+      if (!occurrence) return
+      const at = occurrence.index
       const start = Math.max(0, at - 30)
-      found.push({ target, runIndex, speaker, excerpt: (start ? '…' : '') + text.slice(start, at + Math.max(75, term.length)) })
+      found.push({ target, runIndex, speaker, query: term, excerpt: (start ? '…' : '') + text.slice(start, at + Math.max(75, term.length)) })
     }
     for (let i = runs.length - 1; i >= 0 && found.length <= limit; i--) {
       const run = runs[i]

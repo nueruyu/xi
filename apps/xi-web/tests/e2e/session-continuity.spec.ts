@@ -516,7 +516,7 @@ test('finds an unmounted answer and returns to the latest run without losing the
   const seed = history().at(-1)!
   const runs = Array.from({ length: 350 }, (_, i) => ({ ...seed.runs[0], id: 'r' + i, prompt: 'Task ' + i }))
   const events = runs.map((run, i) => ({ ...seed.events[0], id: i + 1, runId: run.id,
-    text: i === 5 ? 'Original migration decision' : 'Result ' + i }))
+    text: i === 5 ? Array.from({ length: 300 }, (_, n) => n === 295 ? 'Original migration decision' : 'Paragraph ' + n).join('\n\n') : 'Result ' + i }))
   await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs, events })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sessions/long')
@@ -536,4 +536,24 @@ test('finds an unmounted answer and returns to the latest run without losing the
   await page.getByRole('button', { name: 'Jump to latest' }).click()
   await expect(page.getByText('Task 349', { exact: true })).toBeInViewport()
   await expect(composer).toHaveValue('Unsent question')
+})
+
+test('reveals the match inside a scrollable syntax-highlighted code block', async ({ page }) => {
+  const seed = history().at(-1)!
+  const lines = Array.from({ length: 200 }, (_, i) => i === 190 ? 'const needle = 42' : 'const x = 1')
+  const event = { ...seed.events[0], text: '```js\n' + lines.join('\n') + '\n```' }
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    { ...seed, runs: [seed.runs[0]], events: [event] })
+  await page.goto('/sessions/long')
+  await page.getByRole('button', { name: 'Find message' }).click()
+  await page.getByRole('searchbox').fill('NEEDLE = 42')
+  await page.getByRole('searchbox').press('Enter')
+  await expect.poll(() => page.evaluate(() => {
+    const range = Array.from(CSS.highlights.get('message-match') ?? [])[0]
+    if (!(range instanceof Range) || range.toString() !== 'needle = 42') return false
+    const pre = range.startContainer.parentElement?.closest('pre')
+    if (!pre || !pre.querySelector('.hljs-number')) return false
+    const bounds = range.getBoundingClientRect(), box = pre.getBoundingClientRect()
+    return pre.scrollTop > 0 && bounds.top >= box.top && bounds.bottom <= box.bottom
+  })).toBe(true)
 })
