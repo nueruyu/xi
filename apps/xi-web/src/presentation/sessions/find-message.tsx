@@ -7,7 +7,11 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentatio
 
 import type { Match, SearchMessage } from './conversation-search'
 
-export function FindMessage({ runs, byRun, onChoose }: {
+export function FindMessage({ runs, byRun, onChoose, newestDeferredRun, onNeedHistory, historyError, retryHistory }: {
+  newestDeferredRun: number
+  onNeedHistory: (needed: boolean) => void
+  historyError?: string
+  retryHistory: () => void
   runs: readonly Run[]
   byRun: ReadonlyMap<string, readonly TranscriptEntry[]>
   onChoose: (match: Match) => void
@@ -20,10 +24,9 @@ export function FindMessage({ runs, byRun, onChoose }: {
   const worker = useRef<Worker | null>(null)
   const sequence = useRef(0)
   const enter = useRef(false)
-  const [result, setResult] = useState<{ query: string; matches: Match[] } | null>(null)
+  const [result, setResult] = useState<{ source: SearchMessage[]; query: string; matches: Match[] } | null>(null)
   const [failed, setFailed] = useState(false)
   const term = query.trim()
-  const matches = result?.query === term ? result.matches : []
   const messages = useMemo(() => {
     const items: SearchMessage[] = []
     if (!open) return items
@@ -41,6 +44,13 @@ export function FindMessage({ runs, byRun, onChoose }: {
     }
     return items
   }, [open, runs, byRun])
+  const current = result?.query === term && result.source === messages
+  const matches = current ? result.matches : []
+  const needsHistory = newestDeferredRun >= 0 && (matches.length <= limit || matches[limit].runIndex <= newestDeferredRun)
+  const canChooseFirst = matches.length > 0 && matches[0].runIndex > newestDeferredRun
+  useEffect(() => {
+    onNeedHistory(Boolean(open && term && current && needsHistory))
+  }, [open, term, current, needsHistory, onNeedHistory])
   useEffect(() => {
     if (!open) return
     const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), { type: 'module' })
@@ -54,17 +64,17 @@ export function FindMessage({ runs, byRun, onChoose }: {
     if (!instance || !term) return
     const request = ++sequence.current
     instance.onmessage = ({ data }: MessageEvent<{ request: number; matches: Match[] }>) => {
-      if (data.request === request) setResult({ query: term, matches: data.matches })
+      if (data.request === request) setResult({ source: messages, query: term, matches: data.matches })
     }
     instance.postMessage({ request, query: term, limit })
     return () => { instance.onmessage = null }
   }, [open, messages, term, limit])
   useEffect(() => {
-    if (enter.current && open && result?.query === term) {
+    if (enter.current && open && current && (canChooseFirst || !needsHistory)) {
       enter.current = false
-      if (result.matches.length) choose(result.matches[0])
+      if (matches.length) choose(matches[0])
     }
-  }, [open, result, term])
+  }, [open, result, current, canChooseFirst, needsHistory])
   function choose(match: Match) {
     chosen.current = match.target
     onChoose(match)
@@ -87,11 +97,12 @@ export function FindMessage({ runs, byRun, onChoose }: {
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && term) {
             e.preventDefault()
-            if (matches.length) choose(matches[0])
-            else enter.current = result?.query !== term
+            if (canChooseFirst) choose(matches[0])
+            else enter.current = !current || needsHistory
           }
         }} />
-      {term && !matches.length && <p role="status">{failed ? 'Search unavailable. Reopen to retry.' : result?.query === term ? 'No matching messages.' : 'Searching…'}</p>}
+      {term && !matches.length && <p role="status">{failed ? 'Search unavailable. Reopen to retry.' : historyError ? historyError : current && !needsHistory ? 'No matching messages.' : 'Searching…'}</p>}
+      {term && historyError && <Button type="button" onClick={retryHistory}>Retry history</Button>}
       <div className="session-matches">
         {matches.slice(0, limit).map(m => <button type="button" key={m.target} onClick={() => choose(m)}>
           <strong>Run {m.runIndex + 1} · {m.speaker}</strong><small>{m.excerpt}</small>

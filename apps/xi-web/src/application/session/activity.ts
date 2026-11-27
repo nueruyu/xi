@@ -61,7 +61,7 @@ export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, 
     const calls = new Map<string, TranscriptEntry>()
     const entries: TranscriptEntry[] = []
     for (const event of group) {
-      if (event.kind === 'text' && finalText.has(event.text)) continue
+      if (event.kind === 'text' && !event.textDeferred && finalText.has(event.text)) continue
       if (event.toolCallId && event.kind === 'tool_call') {
         const call = { ...event }
         calls.set(event.toolCallId, call)

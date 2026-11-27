@@ -32,6 +32,7 @@ interface RunEventDTO {
   run_id: string
   kind: string
   text: string
+  text_deferred?: boolean
   detail_deferred?: boolean
   tool_call_id?: string | null
   observed_at?: string | null
@@ -51,7 +52,7 @@ function toRun(dto: RunDTO): Run {
 }
 
 function toActivity(dto: RunEventDTO): Activity {
-  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, toolCallId: dto.tool_call_id, detailDeferred: dto.detail_deferred, observedAt: dto.observed_at, detail: dto.detail, repository: dto.repository }
+  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, textDeferred: dto.text_deferred, toolCallId: dto.tool_call_id, detailDeferred: dto.detail_deferred, observedAt: dto.observed_at, detail: dto.detail, repository: dto.repository }
 }
 
 function sessionPath(id: string) {
@@ -81,7 +82,7 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true`)
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
   }
 
@@ -93,6 +94,11 @@ export class HttpSessionGateway implements SessionGateway {
       if (error instanceof HttpError && error.status === 404) return null
       throw error
     }
+  }
+
+  getMessageBodies(id: string, ids: readonly number[]) {
+    const params = new URLSearchParams(ids.map(id => ['ids', String(id)]))
+    return request<Record<string, string>>(`${sessionPath(id)}/message-bodies?${params}`)
   }
 
   async getEvent(id: string, eventId: number) {

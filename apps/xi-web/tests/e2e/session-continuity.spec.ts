@@ -503,7 +503,8 @@ test('opens a long conversation at the latest run and preserves the reader when 
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
   const older = panel.getByRole('button', { name: 'Show 21 earlier runs' })
   // Keyboard users can activate the control without a pointer or a wheel.
-  await older.evaluate((button: HTMLButtonElement) => button.focus({ preventScroll: true }))
+  await older.focus()
+  await expect(panel.getByRole('article')).toHaveCount(100)
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('article')).toHaveCount(121)
   await expect(panel.getByRole('article', { name: 'Run 21', exact: true })).toBeFocused()

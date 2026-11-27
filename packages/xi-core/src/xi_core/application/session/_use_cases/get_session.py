@@ -17,6 +17,7 @@ class GetSession:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        message_window: int | None = None,
     ) -> GetSessionResponse:
         detail = await self._queries.detail(
             SessionId(session_id),
@@ -24,6 +25,7 @@ class GetSession:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            message_window=message_window,
         )
         if detail is None:
             raise NotFoundError("Session not found.")

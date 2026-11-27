@@ -12,6 +12,7 @@ from ._dto import (
 from ._query_service import SessionQueryService
 from ._use_cases.create_session import CreateSession
 from ._use_cases.delete_session import DeleteSession
+from ._use_cases.get_message_bodies import GetMessageBodies
 from ._use_cases.get_run_history import GetRunHistory
 from ._use_cases.get_session import GetSession
 from ._use_cases.get_session_event import GetSessionEvent
@@ -27,6 +28,7 @@ __all__ = [
     "CreateSessionRequest",
     "CreateSessionResponse",
     "DeleteSession",
+    "GetMessageBodies",
     "GetRunHistory",
     "GetSession",
     "GetSessionEvent",

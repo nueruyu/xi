@@ -1,6 +1,6 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
+import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
 import { Run, type RunStatus } from '@/domain/run'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
@@ -37,6 +37,7 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
 function ActivityRow({ sessionId, event, status }: { sessionId: string; event: TranscriptEntry; status: RunStatus }) {
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep sessionId={sessionId} call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
+  if (event.textDeferred) return <p className="quiet">Loading message…</p>
   if (event.kind === 'completed' || event.kind === 'text') {
     return <div tabIndex={-1} id={'event-' + event.id}><MessageMarkdown text={event.text} /></div>
   }
@@ -83,6 +84,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const changesTab = useRef<HTMLButtonElement>(null)
   const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
+  const earlierButton = useRef<HTMLButtonElement>(null)
   const conversation = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const [oldestShown, setOldestShown] = useState<string | null>(null)
@@ -97,6 +99,26 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     return { byRun: activityByRun(events), changes: reviewChanges(events) }
   }, [query.data?.events])
 
+  const [searchHistory, setSearchHistory] = useState(false)
+  const runs = query.data?.runs ?? []
+  const firstVisible = oldestShown === null
+    ? Math.max(0, runs.length - historyPageSize)
+    : Math.max(0, runs.findIndex(run => run.id === oldestShown))
+  const deferred = useMemo(() => {
+    const indices = new Map(runs.map((run, i) => [run.id, i]))
+    const visible: number[] = []
+    const earlier: number[] = []
+    let newestRun = -1
+    for (const e of query.data?.events ?? []) {
+      if (!e.textDeferred) continue
+      const i = indices.get(e.runId) ?? -1
+      newestRun = Math.max(newestRun, i)
+      if (i >= firstVisible && i < (historyEnd ?? runs.length)) visible.push(e.id)
+      else if (searchHistory) earlier.push(e.id)
+    }
+    return { ids: visible.concat(earlier.reverse()).slice(0, 32), newestRun }
+  }, [runs, query.data?.events, firstVisible, historyEnd, searchHistory])
+  const bodies = useMessageBodies(sessionId, deferred.ids)
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
@@ -137,10 +159,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <p role="alert">{query.error?.message ?? 'Session not found.'}</p>
     <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
   </div>
-  const { session, runs } = query.data
-  const firstVisible = oldestShown === null
-    ? Math.max(0, runs.length - historyPageSize)
-    : Math.max(0, runs.findIndex(run => run.id === oldestShown))
+  const { session } = query.data
   function showEarlier(focusPrevious: boolean) {
     const article = conversation.current?.querySelector<HTMLElement>('article.run')
     if (!firstVisible || !article || historyAnchor.current) return
@@ -186,7 +205,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="session-title-row">
         <h1 title={session.title}>{session.title}</h1>
         <div className="session-header-actions">
-          <FindMessage runs={runs} byRun={byRun} onChoose={match => {
+          <FindMessage newestDeferredRun={deferred.newestRun} onNeedHistory={setSearchHistory} historyError={bodies.error?.message} retryHistory={() => void bodies.refetch()} runs={runs} byRun={byRun} onChoose={match => {
             followLatest.current = false
             historyAnchor.current = null
             setAwayFromLatest(true)
@@ -215,7 +234,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         </div>
       </div>
       <div className="session-notices">
-        {query.connection === 'disconnected' && <p role="status">Live updates disconnected. Checking for updates…</p>}
+        {bodies.isError && <div className="session-notice"><p role="alert">{bodies.error.message}</p>
+        <Button size="sm" variant="outline" onClick={() => void bodies.refetch()}>Retry messages</Button></div>}
+      {query.connection === 'disconnected' && <p role="status">Live updates disconnected. Checking for updates…</p>}
         {query.error && <div className="session-notice">
           <p role="alert">Could not refresh the session. Showing the last known state.</p>
           <Button size="xs" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry refresh</Button>
@@ -244,11 +265,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       followLatest.current = historyEnd === null && panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64
       setAwayFromLatest(!followLatest.current)
       if (!followLatest.current && firstVisible > 0) {
-        if (panel.scrollTop < 32) showEarlier(false)
+        if (panel.scrollTop < 32 && document.activeElement !== earlierButton.current) showEarlier(false)
         else if (oldestShown === null) setOldestShown(runs[firstVisible].id)
       }
     }}>
-      {firstVisible > 0 && <Button type="button" variant="ghost" size="sm" className="load-history"
+      {firstVisible > 0 && <Button ref={earlierButton} type="button" variant="ghost" size="sm" className="load-history"
         onClick={() => showEarlier(true)}>Show {Math.min(firstVisible, historyPageSize)} earlier runs</Button>}
       {runs.length === 0 && <div className="empty-run">
         <CodeXml size={24} /><h2>What do you want to build?</h2>

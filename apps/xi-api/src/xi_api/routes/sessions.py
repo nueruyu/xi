@@ -30,6 +30,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
             session_id,
@@ -37,7 +38,18 @@ def session_routes(container: AppContainer) -> APIRouter:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            message_window=message_window,
         )
+
+    @router.get("/{session_id}/message-bodies")
+    async def get_message_bodies(
+        session_id: str,
+        ids: Annotated[
+            list[Annotated[int, Query(ge=1, le=2**63 - 1)]],
+            Query(min_length=1, max_length=32),
+        ],
+    ) -> dict[int, str]:
+        return await container.get_message_bodies.execute(session_id, ids)
 
     @router.get("/{session_id}/patches/{event_id}")
     async def get_patch(session_id: str, event_id: int) -> str:

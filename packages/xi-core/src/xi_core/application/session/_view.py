@@ -37,6 +37,7 @@ class SessionTimelineEntry:
     tool_call_id: str | None = None
     observed_at: str | None = None
     detail_deferred: bool = False
+    text_deferred: bool = False
 
 
 @dataclass(frozen=True, slots=True)
