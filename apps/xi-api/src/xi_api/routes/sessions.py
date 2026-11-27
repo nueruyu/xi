@@ -71,8 +71,11 @@ def session_routes(container: AppContainer) -> APIRouter:
         session_id: str,
         run_id: str | None = None,
         cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        summarize_patches: bool = False,
     ) -> session.GetSessionResponse:
-        return await container.get_run_history.execute(session_id, run_id, cursor)
+        return await container.get_run_history.execute(
+            session_id, run_id, cursor, summarize_patches=summarize_patches
+        )
 
     @router.get("/{session_id}/runs")
     async def list_session_runs(
@@ -103,6 +106,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
+        summarize_patches: bool = False,
     ) -> StreamingResponse:
         try:
             cursor = max(0, cursor, int(request.headers.get("last-event-id", "0")))
@@ -129,6 +133,7 @@ def session_routes(container: AppContainer) -> APIRouter:
                         compact=compact,
                         defer_patch_inputs=defer_patch_inputs,
                         run_id=run_id,
+                        summarize_patches=summarize_patches,
                     )
                 except NotFoundError:
                     return

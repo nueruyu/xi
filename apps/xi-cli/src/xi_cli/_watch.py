@@ -71,7 +71,10 @@ def _print_event(
     if event.kind == "run_diff" and event.detail == "workspace":
         text = f"{event.repository} (same as workspace diff)"
     elif event.kind in {"diff", "run_diff"}:
-        text = f"{event.repository or ''} ({len(text.splitlines())} diff lines)"
+        lines = (
+            event.diff_lines if event.diff_lines is not None else len(text.splitlines())
+        )
+        text = f"{event.repository or ''} ({lines} diff lines)"
     if event.detail and event.kind in {
         "tool_call",
         "tool_result",
@@ -88,7 +91,7 @@ def _print_event(
 
 
 def _follow(
-    client: httpx.Client, path: str, run_id: str, cursor: int
+    client: httpx.Client, path: str, run_id: str, cursor: int, as_json: bool
 ) -> Iterator[SessionTimelineEntryDTO]:
     failures = 0
     while True:
@@ -96,7 +99,11 @@ def _follow(
             with client.stream(
                 "GET",
                 f"{path}/events",
-                params={"cursor": cursor, "run_id": run_id},
+                params={
+                    "cursor": cursor,
+                    "run_id": run_id,
+                    "summarize_patches": not as_json,
+                },
                 headers={"Accept": "text/event-stream"},
             ) as stream:
                 if not stream.is_success:
@@ -137,9 +144,11 @@ def _resume_hint(
 
 
 def _history(
-    client: httpx.Client, path: str, run_id: str | None, cursor: int
+    client: httpx.Client, path: str, run_id: str | None, cursor: int, as_json: bool
 ) -> GetSessionResponse:
     params = {"run_id": run_id} if run_id is not None else {}
+    if not as_json:
+        params["summarize_patches"] = "true"
     if cursor:
         params["cursor"] = str(cursor)
     response = client.get(f"{path}/run-history", params=params)
@@ -161,7 +170,7 @@ def watch(
         raise ValueError("The event ID must be a nonnegative 64-bit integer.")
     path = f"sessions/{quote(session_id, safe='')}"
     try:
-        snapshot = _history(client, path, run_id, after)
+        snapshot = _history(client, path, run_id, after, as_json)
     except (httpx.TransportError, httpx.HTTPStatusError, KeyboardInterrupt) as error:
         if (
             isinstance(error, httpx.HTTPStatusError)
@@ -192,7 +201,7 @@ def watch(
         if run.status in _TERMINAL:
             return int(run.status != "completed")
 
-        for event in _follow(client, path, run.id, cursor):
+        for event in _follow(client, path, run.id, cursor, as_json):
             if event.run_id == run.id:
                 _print_event(event, as_json, session_id)
                 if event.kind in _TERMINAL:

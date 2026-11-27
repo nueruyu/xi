@@ -1430,3 +1430,46 @@ def test_run_refresh_returns_only_changed_runs_in_insertion_order(
         all_runs = client.get(path + "/runs").json()
         assert "partial" not in all_runs and len(all_runs["runs"]) == 3
         assert changed["runs"] == all_runs["runs"][1:]
+
+
+def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        sid = _session(client, _environment(client))
+        path = "/api/sessions/" + sid
+        rid = client.post(path + "/messages", json={"prompt": "Compare"}).json()["run"][
+            "id"
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text,detail) VALUES (?,?,?,?)",
+                [
+                    (rid, "diff", "one\r\ntwo\nthree\u2028four", None),
+                    (rid, "run_diff", "", None),
+                    (rid, "run_diff", "", "workspace"),
+                    (rid, "text", "The answer", None),
+                ],
+            )
+        full = client.get(path + "/run-history").json()["events"]
+        summary = client.get(path + "/run-history?summarize_patches=true").json()[
+            "events"
+        ]
+        assert summary == [
+            full[0],
+            {**full[1], "text": "", "diff_lines": 4},
+            {**full[2], "diff_lines": 0},
+            *full[3:],
+        ]
+        streamed = asyncio.run(
+            container.list_session_events.execute(
+                sid, 0, run_id=rid, summarize_patches=True
+            )
+        )
+        assert [e.model_dump() for e in streamed.events] == summary

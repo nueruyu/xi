@@ -19,6 +19,7 @@ class ListSessionEvents:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
+        summarize_patches: bool = False,
     ) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
         events = await self._queries.timeline_after(
@@ -32,5 +33,8 @@ class ListSessionEvents:
         if events is None:
             raise NotFoundError("Session not found.")
         return ListSessionEventsResponse(
-            events=[timeline_entry_dto(event) for event in events]
+            events=[
+                timeline_entry_dto(event, summarize_patches=summarize_patches)
+                for event in events
+            ]
         )
