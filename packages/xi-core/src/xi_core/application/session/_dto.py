@@ -40,6 +40,7 @@ class ListSessionsResponse(BaseModel):
 
 class ListSessionRunsResponse(BaseModel):
     runs: list[RunDTO]
+    partial: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class SessionTimelineEntryDTO(BaseModel):

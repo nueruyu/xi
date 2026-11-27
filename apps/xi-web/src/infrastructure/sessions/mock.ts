@@ -81,7 +81,7 @@ export class MockSessionGateway implements SessionGateway {
   }
 
   async getSessionRuns(id: string) {
-    return this.detail(id).runs
+    return { runs: this.detail(id).runs, partial: false }
   }
 
   async createSession(environmentId: string, title: string): Promise<Session> {

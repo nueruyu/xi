@@ -201,6 +201,7 @@ test('keeps a cancellation observed while a previous snapshot is still downloadi
   const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
     title: 'Delayed snapshot', created_at: '2026-01-01T00:00:00Z', deleting: false }
   const run = { id: 'r', prompt: 'Review parser', follow_ups: [], created_at: session.created_at }
+  const earlier = { ...run, id: 'earlier', prompt: 'Previous instruction', status: 'completed' }
   const queued = { id: 1, run_id: 'r', kind: 'queued', text: 'Queued', repository: null, detail: null }
   let reads = 0, cancelled = false
   let finishSnapshot!: () => void, publish!: () => void
@@ -213,11 +214,14 @@ test('keeps a cancellation observed while a previous snapshot is still downloadi
       return route.fulfill({ contentType: 'text/event-stream', body: 'id: 2\nevent: activity\ndata: ' +
         JSON.stringify({ ...queued, id: 2, kind: 'cancelled', text: 'Cancelled in the terminal' }) + '\n\n' })
     }
-    if (path.endsWith('/runs')) return route.fulfill({ json: { runs: [{ ...run, status: 'cancelled' }] } })
+    if (path.endsWith('/runs')) {
+      expect(new URL(route.request().url()).searchParams.get('after')).toBe('1')
+      return route.fulfill({ json: { partial: true, runs: [{ ...run, status: 'cancelled' }] } })
+    }
     if (path.endsWith('/sessions/s')) {
       reads++
       if (reads === 2) await held
-      return route.fulfill({ json: { session, runs: [{ ...run, status: 'queued' }], events: [queued] } })
+      return route.fulfill({ json: { session, runs: [earlier, { ...run, status: 'queued' }], events: [queued] } })
     }
     if (path.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [{ ...session, last_event_id: cancelled ? 2 : 1,
@@ -239,6 +243,7 @@ test('keeps a cancellation observed while a previous snapshot is still downloadi
   await expect(page.getByText('Cancelled in the terminal')).toBeVisible()
   await expect(page.getByText('cancelled', { exact: true })).toBeVisible()
   await expect(cancel).toHaveCount(0)
+  await expect(page.getByText('Previous instruction', { exact: true })).toBeVisible()
 })
 
 test('loads old answers for a search, retries a missing page and keeps the restored text', async ({ page }) => {

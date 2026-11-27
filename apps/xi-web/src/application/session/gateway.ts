@@ -16,7 +16,7 @@ export interface SessionGateway {
   getMessageBodies(id: string, ids: readonly number[]): Promise<Record<string, string>>
   getEvent(id: string, eventId: number): Promise<Activity>
   getPatch(id: string, eventId: number): Promise<string>
-  getSessionRuns(id: string): Promise<readonly Run[]>
+  getSessionRuns(id: string, after?: number): Promise<{ runs: readonly Run[]; partial: boolean }>
   createSession(environmentId: string, title: string): Promise<Session>
   renameSession(id: string, title: string): Promise<Session>
   deleteSession(id: string): Promise<void>

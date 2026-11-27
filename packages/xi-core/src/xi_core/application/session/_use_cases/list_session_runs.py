@@ -9,8 +9,12 @@ class ListSessionRuns:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
-    async def execute(self, session_id: str) -> ListSessionRunsResponse:
-        runs = await self._queries.runs(SessionId(session_id))
+    async def execute(
+        self, session_id: str, after: int | None = None
+    ) -> ListSessionRunsResponse:
+        runs = await self._queries.runs(SessionId(session_id), after)
         if runs is None:
             raise NotFoundError("Session not found.")
-        return ListSessionRunsResponse(runs=[run_dto(run) for run in runs])
+        return ListSessionRunsResponse(
+            runs=[run_dto(run) for run in runs], partial=after is not None
+        )

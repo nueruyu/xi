@@ -109,14 +109,26 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
 
 
 async def _run_views(
-    connection: Connection, params: tuple[str], run_id: str | None = None
+    connection: Connection,
+    params: tuple[str],
+    run_id: str | None = None,
+    *,
+    after: int | None = None,
 ) -> tuple[RunView, ...]:
-    values = (*params, run_id) if run_id is not None else params
+    values: tuple[str | int, ...] = params
+    predicate = ""
+    if run_id is not None:
+        predicate = " = ?"
+        values += (run_id,)
+    elif after is not None:
+        predicate = """ IN (SELECT e.run_id FROM run_events e JOIN runs changed ON changed.id = e.run_id
+                             WHERE changed.session_id = ? AND e.id > ?)"""
+        values += (*params, after)
     runs = await connection.execute_fetchall(
         """SELECT r.id, i.prompt, r.status, r.created_at
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
            WHERE r.session_id = ?"""
-        + (" AND r.id = ?" if run_id is not None else "")
+        + (" AND r.id" + predicate if predicate else "")
         + " ORDER BY r.rowid",
         values,
     )
@@ -124,7 +136,7 @@ async def _run_views(
         """SELECT f.run_id, i.id, i.prompt, f.delivered
            FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
            WHERE i.session_id = ?"""
-        + (" AND f.run_id = ?" if run_id is not None else "")
+        + (" AND f.run_id" + predicate if predicate else "")
         + " ORDER BY f.rowid",
         values,
     )
@@ -174,7 +186,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 for row in rows
             ]
 
-    async def runs(self, session_id: SessionId) -> tuple[RunView, ...] | None:
+    async def runs(
+        self, session_id: SessionId, after: int | None = None
+    ) -> tuple[RunView, ...] | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -183,7 +197,7 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             if next(iter(exists), None) is None:
                 return None
-            return await _run_views(connection, params)
+            return await _run_views(connection, params, after=after)
 
     async def run_history(
         self, session_id: SessionId, run_id: RunId | None, cursor: int = 0
