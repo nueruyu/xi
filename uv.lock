@@ -2648,6 +2648,7 @@ version = "0.1.0"
 source = { editable = "apps/xi-api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "filelock" },
     { name = "uvicorn" },
     { name = "xi-core" },
 ]
@@ -2660,6 +2661,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.135,<1" },
+    { name = "filelock", specifier = ">=3.32,<4" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
     { name = "xi-core", editable = "packages/xi-core" },
 ]

@@ -43,3 +43,4 @@ jobs:
           packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_installs_uv_and_runs_pytest_from_pypi
           packages/xi-core/tests/e2e/test_microsandbox.py::test_stalled_shell_reports_its_last_output
           packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_repository_file_tools
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_reopens_worktree_after_worker_exit
