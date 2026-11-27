@@ -355,6 +355,19 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             "calculator.py" in paths.splitlines()
             and "tests/test_calculator.py" in paths.splitlines()
         )
+        filename = "\u8cc7\u6599:1.md"
+        needle = "\u6c7a\u5b9a"
+        await env.write(
+            f"{git_repo.workspace.path}/{filename}",
+            ("\u754c" * 2700 + needle + "\n").encode(),
+        )
+        assert (
+            filename
+            in (await workspace.list_files(source.slug, "*.md", 0, 30)).splitlines()
+        )
+        match = await workspace.search_files(source.slug, needle, filename, False, 1)
+        assert match.startswith(f"{filename}:1:[...] ") and match.endswith(needle)
+        assert "\ufffd" not in match
         await env.write(f"{git_repo.workspace.path}/AGENTS.md", b"Root instructions.")
         await env.write(
             f"{git_repo.workspace.path}/tests/AGENTS.md", b"Test conventions."
