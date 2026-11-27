@@ -112,7 +112,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const cancel = useCancelQueuedRun(sessionId)
   const { draft, setText, clear, rememberDelivery, releaseDelivery } = useSessionDraft(sessionId)
   const text = draft?.text ?? ''
-  const overLimit = text.length > 100_000
+  const overLimit = useMemo(() => {
+    const limit = 100_000
+    // Each Unicode code point counted by the API occupies one or two UTF-16 code units.
+    if (text.length <= limit) return false
+    return text.length > limit * 2 || [...text].length > limit
+  }, [text])
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const [reviewRun, setReviewRun] = useState<string | null>(null)
   const changesTab = useRef<HTMLButtonElement>(null)

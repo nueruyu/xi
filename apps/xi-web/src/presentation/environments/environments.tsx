@@ -70,7 +70,7 @@ export function EnvironmentPage() {
         <DialogHeader><DialogTitle>{key === 'new' ? 'New environment' : 'Edit environment'}</DialogTitle>
           <DialogDescription>Changes apply to new sessions.</DialogDescription></DialogHeader>
         <form className="dialog-form" onSubmit={submit}>
-          <label>Environment name<input ref={name} name="name" required maxLength={100} value={draft.name}
+          <label>Environment name<input ref={name} name="name" required pattern="[\s\S]{0,100}" title="Use up to 100 characters." value={draft.name}
             disabled={save.isPending} onChange={event => edit('name', event.target.value)} /></label>
           <label>VM image<input name="image" required value={draft.image} disabled={save.isPending}
             onChange={event => edit('image', event.target.value)} /></label>

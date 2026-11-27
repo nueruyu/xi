@@ -59,7 +59,7 @@ export function SessionMenu({
           if (!title.trim() || rename.isPending) return
           rename.mutate({ id: session.id, title }, { onSuccess: () => setRenaming(false) })
         }}>
-          <label>Session name<input ref={nameInput} value={title} maxLength={200} required
+          <label>Session name<input ref={nameInput} value={title} pattern="[\s\S]{0,200}" title="Use up to 200 characters." required
             onFocus={event => event.currentTarget.select()} onChange={event => setTitle(event.target.value)} disabled={rename.isPending} /></label>
           {rename.error && <p role="alert">{rename.error.message}</p>}
           <DialogFooter>
