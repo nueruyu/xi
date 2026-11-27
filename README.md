@@ -96,7 +96,15 @@ uv run xi watch SESSION_ID RUN_ID
 
 `xi sessions` lists session IDs and their work state. `xi show` lists run IDs. `xi watch` replays the run, follows activity, and returns zero when it completes successfully. Ctrl+C exits the watcher. Use `xi stop SESSION_ID RUN_ID` to stop a running task or `xi cancel SESSION_ID RUN_ID` to remove a queued one. Pass `--follow-up RUN_ID` to `xi send` to deliver an instruction to a running task. Use `-` for a prompt from stdin.
 
-When a run asks to publish, review the commit and allow or deny the request in the workbench.
+When a run asks to publish, use the workbench or a second terminal to inspect the exact commit and choose a decision:
+
+```sh
+xi approvals list SESSION_ID
+xi approvals review SESSION_ID REQUEST_ID
+xi approvals decide SESSION_ID REQUEST_ID
+```
+
+The interactive prompt accepts `once`, `session` or `deny`. Enter leaves the request pending. Pass the decision as the final argument in scripts. A session grant is scoped to the action, repository and branch. Use `xi approvals revoke SESSION_ID ACTION REPOSITORY BRANCH` to revoke it.
 
 Place `--json` before the subcommand for machine-readable output. Watch mode emits one JSON event per line. The default API is `http://127.0.0.1:8000/api`; use `XI_API_URL` or `--api-url` for another local instance.
 
