@@ -209,6 +209,8 @@ class AppContainer:
                 workspace.ReadWorkspaceFile(self.workspaces.attached),
                 workspace.SearchWorkspaceFiles(self.workspaces.attached),
                 workspace.ApplyWorkspacePatch(self.workspaces.attached),
+                workspace.ListWorkspaceFiles(self.workspaces.attached),
+                workspace.ReadProjectInstructions(self.workspaces.attached),
                 self.publish_changes,
             ),
             self.list_pending_instructions,

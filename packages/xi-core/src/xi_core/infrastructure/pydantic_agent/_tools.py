@@ -7,6 +7,8 @@ from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
     ExecuteWorkspaceCommand,
+    ListWorkspaceFiles,
+    ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
@@ -20,6 +22,8 @@ class CodingTools:
     read_file: ReadWorkspaceFile
     search_files: SearchWorkspaceFiles
     apply_patch: ApplyWorkspacePatch
+    list_files: ListWorkspaceFiles
+    project_instructions: ReadProjectInstructions
     publication: PublishChanges | None = None
 
     def for_run(self, run_id: RunId) -> "_RunTools":
@@ -50,6 +54,26 @@ class _RunTools:
             "stdout": output.stdout,
             "stderr": output.stderr,
         }
+
+    async def list_files(
+        self, repository: str, pattern: str = "**/*", offset: int = 0, limit: int = 80
+    ) -> str:
+        """List tracked and non-ignored untracked paths by a root-relative Git glob, e.g. **/*.py. Use the returned offset for the next page."""
+        try:
+            return await self._tools.list_files.execute(
+                self._run_id, repository, pattern, offset, limit
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
+
+    async def project_instructions(self, repository: str, directory: str = ".") -> str:
+        """Read the AGENTS.md files applicable to a repository directory, from root to nearest. Include a new directory's existing ancestors."""
+        try:
+            return await self._tools.project_instructions.execute(
+                self._run_id, repository, directory
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
 
     async def read_file(
         self, repository: str, path: str, start_line: int = 1, line_count: int = 80
