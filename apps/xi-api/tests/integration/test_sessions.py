@@ -1228,3 +1228,48 @@ def test_second_server_cannot_recover_another_servers_running_work(
         assert (
             replacement.get(path + "/runs").json()["runs"][0]["status"] == "interrupted"
         )
+
+
+def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + _session(client, _environment(client))
+        first, second = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for prompt in ("First", "Second")
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, ?, ?)",
+                [
+                    (first, "text", "Working on it"),
+                    (first, "text", "Answer"),
+                    (second, "text", "Answer"),
+                ],
+            )
+        before = client.get(path + "?compact=true").json()["events"]
+        assert [e["text"] for e in before[-3:]] == ["Working on it", "Answer", "Answer"]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed', outcome_text='Answer' WHERE id=?",
+                (first,),
+            )
+        full = client.get(path).json()["events"]
+        compact = client.get(path + "?compact=true").json()["events"]
+        assert [e["id"] for e in compact] == [
+            e["id"] for e in full if e["id"] != before[-2]["id"]
+        ]
+        assert compact[-1] == full[-1]
+        assert (
+            client.get(path + "/activity", params={"cursor": before[-3]["id"]}).json()[
+                "events"
+            ]
+            == compact[-2:]
+        )
+        assert client.get(path + f"/events/{before[-2]['id']}").json() == before[-2]
