@@ -9,6 +9,12 @@ export interface SessionDetail {
   events: readonly Activity[]
 }
 
+export class UnconfirmedDelivery extends Error {
+  constructor() {
+    super('Delivery could not be confirmed. Retry to check the original submission.')
+  }
+}
+
 export interface SessionGateway {
   listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>

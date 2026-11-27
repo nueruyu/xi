@@ -1,7 +1,7 @@
-import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
+import { UnconfirmedDelivery, type SessionConnection, type SessionDetail, type SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
-import { HttpError, request } from '@/infrastructure/http'
+import { HttpError, request, requestEmpty } from '@/infrastructure/http'
 
 interface SessionDTO {
   id: string
@@ -57,6 +57,15 @@ function toActivity(dto: RunEventDTO): Activity {
 
 function sessionPath(id: string) {
   return `/sessions/${encodeURIComponent(id)}`
+}
+
+async function confirmDelivery<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation
+  } catch (error) {
+    if (error instanceof HttpError && error.status < 500 && error.status !== 408 && error.status !== 429) throw error
+    throw new UnconfirmedDelivery()
+  }
 }
 
 interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
@@ -126,12 +135,15 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
-    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt, submission_id: submissionId })
-    return toRun(data.run)
+    return confirmDelivery(request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt, submission_id: submissionId })
+      .then(data => {
+        if (!data?.run?.id) throw new UnconfirmedDelivery()
+        return toRun(data.run)
+      }))
   }
 
   async sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void> {
-    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt, submission_id: submissionId })
+    await confirmDelivery(requestEmpty(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt, submission_id: submissionId }))
   }
 
   async cancelQueuedRun(id: string, runId: string): Promise<void> {

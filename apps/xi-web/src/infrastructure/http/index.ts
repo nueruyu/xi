@@ -15,7 +15,7 @@ function details(detail: unknown): string | undefined {
   return messages.length ? messages.join(' ') : undefined
 }
 
-export async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+async function checkedResponse(path: string, method: string, data?: unknown): Promise<Response> {
   const response = await fetch(`/api${path}`, {
     method,
     headers: data === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -26,5 +26,14 @@ export async function request<T>(path: string, method = 'GET', data?: unknown): 
     const detail = typeof message === 'object' && message !== null && 'detail' in message ? message.detail : null
     throw new HttpError(response.status, details(detail) ?? `Request failed (${response.status}).`)
   }
+  return response
+}
+
+export async function requestEmpty(path: string, method: string, data?: unknown): Promise<void> {
+  await checkedResponse(path, method, data)
+}
+
+export async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+  const response = await checkedResponse(path, method, data)
   return (response.status === 204 || response.headers.get('Content-Length') === '0' ? undefined : await response.json()) as T
 }

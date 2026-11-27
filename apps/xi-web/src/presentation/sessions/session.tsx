@@ -1,6 +1,6 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useLoadRunTools, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
+import { UnconfirmedDelivery, activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useLoadRunTools, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
 import { Run, type Activity, type RunStatus } from '@/domain/run'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
@@ -92,7 +92,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const followUp = useSendFollowUp(sessionId)
   const stop = useStopRun(sessionId)
   const cancel = useCancelQueuedRun(sessionId)
-  const { draft, setText, clear } = useSessionDraft(sessionId)
+  const { draft, setText, clear, rememberDelivery, releaseDelivery } = useSessionDraft(sessionId)
   const text = draft?.text ?? ''
   const overLimit = text.length > 100_000
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
@@ -202,6 +202,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const pending = approvals.query.data?.pending.filter((proposal) => !stopping && proposal.runId === current?.id) ?? []
   const decisionExpired = Boolean(approvals.decide.error && approvals.query.data &&
     !approvals.query.data.pending.some(proposal => proposal.id === approvals.decide.variables?.approvalId))
+  const retrying = draft?.attemptedRun !== undefined
+  const deliveryError = (send.variables?.submissionId === draft?.submissionId && send.error) ||
+    (followUp.variables?.draft.submissionId === draft?.submissionId && followUp.error)
   function submit(toCurrent: boolean) {
     if (!draft || !text.trim() || overLimit || sending || session.deleting) return
     const onSuccess = () => {
@@ -209,12 +212,17 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       jumpToLatest()
       setTab('conversation')
     }
-    if (toCurrent && current && !stopping) {
+    const onError = (error: Error) => {
+      if (!(error instanceof UnconfirmedDelivery)) releaseDelivery(draft.submissionId)
+    }
+    const runId = draft.attemptedRun !== undefined ? draft.attemptedRun : toCurrent && current && !stopping ? current.id : null
+    rememberDelivery(draft, runId)
+    if (runId !== null) {
       send.reset()
-      followUp.mutate({ runId: current.id, draft }, { onSuccess })
+      followUp.mutate({ runId, draft }, { onSuccess, onError })
     } else {
       followUp.reset()
-      send.mutate(draft, { onSuccess })
+      send.mutate(draft, { onSuccess, onError })
     }
   }
   const { byRun, changes } = activity
@@ -369,22 +377,22 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             if (!event.repeat) submit(Boolean(current && !stopping))
           }} />
         <div className="composer-tools">
-          <span className="send-shortcut"><kbd>Ctrl ↵</kbd> {current && !stopping ? 'Add to current run' : active ? 'Queue' : 'Send'}</span>
+          <span className="send-shortcut"><kbd>Ctrl ↵</kbd> {retrying ? 'Retry delivery' : current && !stopping ? 'Add to current run' : active ? 'Queue' : 'Send'}</span>
           <div className="composer-actions">
-            <Button size="sm" variant={current && !stopping ? 'outline' : 'default'} type="submit"
+            <Button size="sm" variant={!retrying && current && !stopping ? 'outline' : 'default'} type="submit"
               disabled={!text.trim() || sending || overLimit || session.deleting}>
-              {active ? 'Queue next run' : 'Send instruction'}
+              {sending ? 'Sending…' : retrying ? 'Retry delivery' : active ? 'Queue next run' : 'Send instruction'}
             </Button>
-            {current && !stopping && <Button size="sm" type="button"
+            {!retrying && current && !stopping && <Button size="sm" type="button"
               disabled={!text.trim() || sending || overLimit || session.deleting} onClick={() => submit(true)}>Add to current run</Button>}
           </div>
         </div>
         {overLimit && <p role="alert">Instructions can contain up to 100,000 characters. Your text has been kept.</p>}
-        {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error) instanceof TypeError
-          ? 'Delivery could not be confirmed. Retry the same submission to avoid sending it twice.'
-          : (send.error || followUp.error)?.message}</p>}
+        {deliveryError && <p role="alert">{deliveryError.message}</p>}
       </form>
-      <p className="composer-hint" id="composer-hint">{current && !stopping
+      <p className="composer-hint" id="composer-hint">{retrying
+        ? draft?.attemptedRun ? 'Retry uses the original follow-up and run.' : 'Retry uses the original queued instruction.'
+        : current && !stopping
         ? pending.length ? 'The run is paused for approval. Live instructions wait until it resumes.'
           : 'Live instructions go to the current run at the next model call.'
         : active ? 'Queued runs start after the current run ends.' : 'xi asks before writing to GitHub.'}</p>
