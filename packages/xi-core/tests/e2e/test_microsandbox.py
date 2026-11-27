@@ -234,8 +234,16 @@ async def test_vm_cleanup_after_body_exception(
     assert_host_unchanged(repo, index, head)
 
 
+@pytest.mark.parametrize(
+    "install_commands",
+    [
+        ("python3 -m pip install --disable-pip-version-check --user uv",),
+        ("python3 -m pip install pip==24.0", "python3 -m pip install uv"),
+    ],
+    ids=["user-install", "pip-24.0"],
+)
 async def test_guest_installs_uv_and_runs_pytest_from_pypi(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, install_commands: tuple[str, ...]
 ) -> None:
     source = RepositorySource("example/python-tools")
     session = Session(
@@ -268,7 +276,7 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
     try:
         async with workspaces.open(session) as workspace:
             for command in (
-                "python3 -m pip install --disable-pip-version-check --user uv",
+                *install_commands,
                 "python3 -m uv lock",
                 "python3 -m uv sync --dev --locked",
             ):
