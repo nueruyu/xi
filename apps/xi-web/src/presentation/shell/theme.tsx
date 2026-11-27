@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 
+import { Button } from '@/presentation/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/presentation/ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/presentation/ui/dropdown-menu'
+
+const choices = { system: { label: 'System', icon: Monitor }, light: { label: 'Light', icon: Sun }, dark: { label: 'Dark', icon: Moon } }
 type Theme = 'light' | 'dark' | 'system'
 const key = 'xi.color-theme'
 function storedTheme(): Theme {
@@ -18,6 +23,7 @@ function applyTheme(theme: Theme) {
 applyTheme(storedTheme())
 
 export function ThemeSelect() {
+  const [menuOpen, setMenuOpen] = useState(false)
   const [theme, setTheme] = useState<Theme>(storedTheme)
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
@@ -31,14 +37,24 @@ export function ThemeSelect() {
       window.removeEventListener('storage', sync)
     }
   }, [theme])
-  const Icon = theme === 'system' ? Monitor : theme === 'dark' ? Moon : Sun
-  return <label className="theme-select"><Icon size={15} aria-hidden="true" />
-    <select aria-label="Color theme" value={theme} onChange={(event) => {
-      const value = event.target.value as Theme
-      setTheme(value)
-      try { localStorage.setItem(key, value) } catch { /* The current tab still updates. */ }
-    }}>
-      <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-    </select>
-  </label>
+  const { icon: Icon, label } = choices[theme]
+  return <div className="theme-select"><TooltipProvider delay={300}>
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <Tooltip disabled={menuOpen}>
+        <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={'Color theme: ' + label} />} />}>
+          <Icon size={17} aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Color theme: {label}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" aria-label="Color theme">
+        <DropdownMenuRadioGroup value={theme} onValueChange={(value: Theme) => {
+          setTheme(value)
+          try { localStorage.setItem(key, value) } catch { /* The current tab still updates. */ }
+        }}>
+          {Object.entries(choices).map(([value, { icon: ItemIcon, label: item }]) =>
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick><ItemIcon size={15} />{item}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </TooltipProvider></div>
 }

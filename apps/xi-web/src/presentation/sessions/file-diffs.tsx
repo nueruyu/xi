@@ -1,6 +1,8 @@
 import { ChevronRight, FileCode2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Button } from '@/presentation/ui/button'
+
+const DiffTokens = lazy(() => import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })))
 
 function gitPath(value: string) {
   let path = value.split('\t')[0]
@@ -42,15 +44,14 @@ function parseFiles(patch: string) {
 function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[number]; initialOpen: boolean }) {
   const [open, setOpen] = useState(initialOpen)
   const [limit, setLimit] = useState(200)
+  const visible = useMemo(() => file.lines.slice(0, limit), [file.lines, limit])
   return <details className="file-diff" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary><ChevronRight size={14} /><FileCode2 size={15} /><code>{file.path}</code>
       <span className="diff-count"><b>+{file.added}</b> <i>−{file.removed}</i></span>
     </summary>
-    {open && <><pre tabIndex={0} aria-label={'Diff for ' + file.path}><code>{file.lines.slice(0, limit).map((line, index) => {
-      const kind = line.startsWith('@@') ? 'hunk' : file.hunk < 0 || index < file.hunk ? 'meta'
-        : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : 'context'
-      return <span className={'diff-line ' + kind} key={index}>{line}{'\n'}</span>
-    })}</code></pre>
+    {open && <><pre tabIndex={0} aria-label={'Diff for ' + file.path}><code><Suspense fallback={visible.join('\n')}>
+      <DiffTokens path={file.path} lines={visible} hunk={file.hunk} />
+    </Suspense></code></pre>
     {limit < file.lines.length && <Button type="button" size="sm" variant="outline" onClick={() => setLimit(limit + 200)}>Show more lines</Button>}</>}
   </details>
 }
