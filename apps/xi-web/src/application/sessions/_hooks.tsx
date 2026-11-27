@@ -7,7 +7,7 @@ import type { SessionDetail, SessionGateway } from './_gateway'
 const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const
 const detailKey = (id: string) => ['session', id] as const
-const runTransitions = new Set(['queued', 'started', 'completed', 'failed', 'interrupted'])
+const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'completed', 'failed', 'interrupted'])
 
 export function SessionProvider({ gateway, children }: { gateway: SessionGateway; children: ReactNode }) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
@@ -80,5 +80,24 @@ export function useSendMessage(id: string) {
     mutationFn: ({ text, publication }: { text: string; publication?: Publication }) =>
       gateway.sendMessage(id, text, publication),
     onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+  })
+}
+
+export function useSendFollowUp(id: string) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ runId, text }: { runId: string; text: string }) => gateway.sendFollowUp(id, runId, text),
+    onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    onError: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+  })
+}
+
+export function useStopRun(id: string) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) => gateway.stopRun(id, runId),
+    onSettled: () => client.invalidateQueries({ queryKey: detailKey(id) }),
   })
 }

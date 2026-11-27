@@ -120,6 +120,22 @@ class AppContainer:
         return sessions.ListSessionEvents(self.session_queries, self.session_repository)
 
     @cached_property
+    def active_runs(self) -> sessions.ActiveRunTasks:
+        return sessions.ActiveRunTasks()
+
+    @cached_property
+    def send_follow_up(self) -> sessions.SendFollowUp:
+        return sessions.SendFollowUp(
+            self.session_repository, self.run_repository, self.transaction_scope
+        )
+
+    @cached_property
+    def stop_run(self) -> sessions.StopRun:
+        return sessions.StopRun(
+            self.run_repository, self.active_runs, self.transaction_scope
+        )
+
+    @cached_property
     def send_message(self) -> sessions.SendMessage:
         return sessions.SendMessage(
             self.session_repository,
@@ -149,5 +165,6 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.coding_agent,
+            self.active_runs,
             self.transaction_scope,
         )

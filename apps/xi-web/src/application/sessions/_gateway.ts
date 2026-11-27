@@ -12,5 +12,7 @@ export interface SessionGateway {
   createSession(environmentId: string, title: string): Promise<Session>
   deleteSession(id: string): Promise<void>
   sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run>
+  sendFollowUp(id: string, runId: string, prompt: string): Promise<void>
+  stopRun(id: string, runId: string): Promise<void>
   subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void
 }

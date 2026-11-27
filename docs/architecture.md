@@ -5,20 +5,23 @@
 - **Environment** is reusable configuration. It lists the VM image and the GitHub
   repositories a session can access. A session takes a copy of that configuration.
 - **Session** owns its stable workspace and the sequence of user instructions.
-  An instruction starts a run. Reading a session never boots its VM.
-- **Instruction** is a user contribution to a session, including its own
-  publication permission. Accepting it does not amend a run that is in progress.
-- **Run** is an execution with an initial instruction, lifecycle state, ordered
-  activity, and a Pydantic AI step record. The service records the instruction
-  and queues its run in one transaction. Follow-ups are accepted while a run
-  is active and start in order after it finishes.
+  Reading a session never boots its VM.
+- **Instruction** is a user contribution to a session. One instruction starts a
+  run and sets its publication grant. A live follow-up instead targets an
+  already-running run and does not change that grant.
+- **Run** is an execution with an initial instruction, ordered activity, and a
+  Pydantic AI step record. The service accepts the initial instruction and
+  queues the run in one transaction. A live follow-up is stored and passed to
+  Pydantic AI's message queue at a model-call boundary. Delivery into model
+  history is recorded separately from acceptance. A follow-up not delivered
+  before the run ends remains visible and does not start another run.
 - A local background worker runs independently of the browser. At most one run
-  uses a session at once. An unexpected interruption ends the run without
-  deleting instructions or the working tree. Interrupted runs are never
-  replayed automatically. Later runs use the latest settled history.
-  Explicit stopping would change the run's lifecycle, not remove its inputs.
-  Applying a follow-up to a live run is a separate execution policy and would
-  need to record which instruction was applied at which model-call boundary.
+  uses a session at once, including while it is stopping. A stop request
+  cancels the active agent task and lets workspace cleanup finish. It leaves
+  queued runs, session history, and on-disk work intact. It cannot undo a
+  publication that GitHub already received. If the server exits unexpectedly,
+  active runs become interrupted and are never automatically replayed. Later
+  runs use the latest settled history.
 - **Workspace** is a named Microsandbox instance and its disk. The first run boots
   it and prepares all repositories. Later runs reattach or restart it. Stopping
   preserves the disk, not in-memory processes. Deletion removes local workspace,

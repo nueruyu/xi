@@ -46,8 +46,10 @@ loopback, not for deployment on a public interface.
 Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
 Existing sessions keep the VM image and repository list they were created with.
 All listed repositories are cloned on the first instruction, not when you
-navigate to the session. You can submit a follow-up during an active run. It
-starts afterward without changing the current run. The **Changes** tab displays the latest saved diff for
+navigate to the session. During a run, use **Add to current run** to deliver an instruction at the
+next model call, or **Queue next run** to start separately with its own publishing
+permission. **Stop run** ends the current run while keeping the workspace and
+history. Already queued runs are not cancelled. The **Changes** tab displays the latest saved diff for
 each repository. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 

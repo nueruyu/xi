@@ -9,7 +9,7 @@ export interface Session {
 }
 
 export type Publication = 'none' | 'push' | 'pull_request'
-export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'
+export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'completed' | 'failed' | 'interrupted'
 
 export interface Run {
   readonly id: string
@@ -20,7 +20,7 @@ export interface Run {
 }
 
 export const Run = {
-  isActive: (run: Run) => run.status === 'queued' || run.status === 'running',
+  isActive: (run: Run) => run.status === 'queued' || run.status === 'running' || run.status === 'stopping',
 }
 
 export interface Activity {

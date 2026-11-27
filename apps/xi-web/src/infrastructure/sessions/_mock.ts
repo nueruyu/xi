@@ -13,7 +13,7 @@ export class MockSessionGateway implements SessionGateway {
     const saved = localStorage.getItem(storageKey)
     if (saved) {
       for (const detail of JSON.parse(saved) as SessionDetail[]) {
-        const runs = detail.runs.map((run): Run => run.status === 'running' ? { ...run, status: 'interrupted' } : run)
+        const runs = detail.runs.map((run): Run => (run.status === 'running' || run.status === 'stopping') ? { ...run, status: 'interrupted' } : run)
         this.details.set(detail.session.id, { ...detail, runs })
       }
       this.save()
@@ -79,9 +79,32 @@ export class MockSessionGateway implements SessionGateway {
     return run
   }
 
+  async sendFollowUp(id: string, runId: string, prompt: string): Promise<void> {
+    const run = this.detail(id).runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status !== 'running') throw new Error('This run no longer accepts live instructions.')
+    if (!prompt.trim()) throw new Error('Enter a follow-up instruction.')
+    this.event(id, runId, 'follow_up_accepted', prompt.trim(), null, crypto.randomUUID())
+  }
+
+  async stopRun(id: string, runId: string): Promise<void> {
+    const model = this.detail(id)
+    const run = model.runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status === 'stopping' || run.status === 'stopped') return
+    if (run.status !== 'running') throw new Error('This run is not running.')
+    this.event(id, runId, 'stopping', 'Stop requested.')
+    this.details.set(id, {
+      ...this.detail(id),
+      runs: model.runs.map((item) => item.id === runId ? { ...item, status: 'stopped' } : item),
+    })
+    this.event(id, runId, 'stopped', 'Run stopped. Workspace changes were kept.')
+    this.startNext(id)
+  }
+
   private startNext(id: string) {
     const state = this.detail(id)
-    if (state.runs.some((run) => run.status === 'running')) return
+    if (state.runs.some((run) => run.status === 'running' || run.status === 'stopping')) return
     const run = state.runs.find((item) => item.status === 'queued')
     if (!run) return
 
@@ -93,6 +116,13 @@ export class MockSessionGateway implements SessionGateway {
     this.event(id, run.id, 'started', 'Agent started.')
     this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
     window.setTimeout(() => {
+      const current = this.details.get(id)
+      if (!current?.runs.some((item) => item.id === run.id && item.status === 'running')) return
+      for (const event of current.events) {
+        if (event.runId === run.id && event.kind === 'follow_up_accepted') {
+          this.event(id, run.id, 'follow_up_delivered', '', null, event.detail)
+        }
+      }
       this.event(id, run.id, 'tool_result', 'shell', repository, 'exit code 0')
       this.event(id, run.id, 'diff', '+ Sample workspace change\n', repository)
       if (run.publication === 'pull_request' && repository) {

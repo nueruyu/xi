@@ -4,7 +4,12 @@ from time import monotonic, sleep
 from fastapi.testclient import TestClient
 from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
-from xi_core.application.sessions import CodingAgent, RecordEvent, SessionWorkspaces
+from xi_core.application.sessions import (
+    CodingAgent,
+    FollowUpInbox,
+    RecordEvent,
+    SessionWorkspaces,
+)
 from xi_core.domain.session import Run, RunEvent, Session
 
 
@@ -19,6 +24,7 @@ class _Agent(CodingAgent):
         run: Run,
         previous_run_ids: list[str],
         record: RecordEvent,
+        follow_ups: FollowUpInbox | None = None,
     ) -> str:
         self.runs.append((session, run))
         await record(RunEvent(run.id, "tool_call", "shell", "git status"))
@@ -254,11 +260,12 @@ async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
             run: Run,
             previous_run_ids: list[str],
             record: RecordEvent,
+            follow_ups: FollowUpInbox | None = None,
         ) -> str:
             if not self.runs:
                 started.set()
                 await release.wait()
-            return await super().run(session, run, previous_run_ids, record)
+            return await super().run(session, run, previous_run_ids, record, follow_ups)
 
     agent = BlockingAgent()
     container = AppContainer(Settings(tmp_path), agent=agent, workspaces=_Workspaces())
@@ -356,3 +363,129 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
             "queued",
         ]
         assert [event["id"] for event in current["events"]] == [42, 43, 44]
+
+
+def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> None:
+    import asyncio
+    from threading import Event
+
+    started, cleaning, release = Event(), Event(), Event()
+    deliver, delivered = Event(), Event()
+
+    class StoppableAgent(_Agent):
+        async def run(
+            self,
+            session: Session,
+            run: Run,
+            previous_run_ids: list[str],
+            record: RecordEvent,
+            follow_ups: FollowUpInbox | None = None,
+        ) -> str:
+            if run.initial_instruction.prompt == "Start long work":
+                started.set()
+                try:
+                    assert await asyncio.to_thread(deliver.wait, 5)
+                    assert follow_ups is not None
+                    pending = await follow_ups.pending()
+                    assert [(item.prompt, item.publication) for item in pending] == [
+                        ("Keep the public API", "none")
+                    ]
+                    await follow_ups.delivered(pending[0].id)
+                    await follow_ups.delivered(pending[0].id)
+                    assert not await follow_ups.pending()
+                    delivered.set()
+                    await asyncio.Event().wait()
+                finally:
+                    cleaning.set()
+                    assert await asyncio.to_thread(release.wait, 5)
+                    await record(
+                        RunEvent(run.id, "diff", "+saved", repository="example/one")
+                    )
+            return await super().run(session, run, previous_run_ids, record, follow_ups)
+
+    agent, workspaces = StoppableAgent(), _Workspaces()
+    container = AppContainer(Settings(tmp_path), agent=agent, workspaces=workspaces)
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        try:
+            env = _environment(client)
+            session, other_session = _session(client, env), _session(client, env)
+            path = f"/api/sessions/{session}"
+            run = client.post(
+                f"{path}/messages", json={"prompt": "Start long work"}
+            ).json()["run"]
+            assert started.wait(5)
+            run_path = f"{path}/runs/{run['id']}"
+            follow_up = f"{run_path}/follow-ups"
+            assert (
+                client.post(
+                    f"{follow_up}", json={"prompt": "Push", "publication": "push"}
+                ).status_code
+                == 422
+            )
+            assert (
+                client.post(
+                    f"/api/sessions/{other_session}/runs/{run['id']}/stop"
+                ).status_code
+                == 404
+            )
+            assert (
+                client.post(
+                    follow_up, json={"prompt": "Keep the public API"}
+                ).status_code
+                == 202
+            )
+            deliver.set()
+            assert delivered.wait(5)
+            assert (
+                client.post(follow_up, json={"prompt": "Not delivered"}).status_code
+                == 202
+            )
+            queued = client.post(
+                f"{path}/messages", json={"prompt": "Next run"}
+            ).json()["run"]
+            assert (
+                client.post(
+                    f"{path}/runs/{queued['id']}/follow-ups", json={"prompt": "Not yet"}
+                ).status_code
+                == 409
+            )
+
+            assert client.post(f"{run_path}/stop").status_code == 202
+            assert cleaning.wait(5)
+            assert client.post(f"{run_path}/stop").status_code == 202
+            assert (
+                client.post(follow_up, json={"prompt": "Too late"}).status_code == 409
+            )
+            assert client.delete(path).status_code == 409
+            detail = client.get(path).json()
+            assert [item["status"] for item in detail["runs"]] == ["stopping", "queued"]
+            assert not agent.runs
+
+            release.set()
+            _wait_completed(client, session)
+            detail = client.get(path).json()
+            assert [item["status"] for item in detail["runs"]] == [
+                "stopped",
+                "completed",
+            ]
+            accepted = {
+                item["text"]: item["detail"]
+                for item in detail["events"]
+                if item["kind"] == "follow_up_accepted"
+            }
+            assert set(accepted) == {"Keep the public API", "Not delivered"}
+            assert [
+                item["detail"]
+                for item in detail["events"]
+                if item["kind"] == "follow_up_delivered"
+            ] == [accepted["Keep the public API"]]
+            kinds = [
+                item["kind"] for item in detail["events"] if item["run_id"] == run["id"]
+            ]
+            assert kinds[-3:] == ["stopping", "diff", "stopped"]
+            assert not workspaces.deleted
+            assert [executed.id for _, executed in agent.runs] == [queued["id"]]
+            assert client.post(f"{run_path}/stop").status_code == 202
+        finally:
+            release.set()
+            deliver.set()

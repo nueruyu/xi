@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import shutil
@@ -6,19 +8,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
+from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
+    EnqueuedMessagesEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
     ModelMessage,
+    ModelResponse,
     PartEndEvent,
     TextPart,
 )
-from pydantic_ai.models import Model
+from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai_harness import StepPersistence
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import CodingAgent, RecordEvent
+from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent
 from ...domain.session import Run, RunEvent, Session
 from ...shell import Shell
 from ...workspace import Workspace
@@ -40,12 +45,54 @@ if the tool did not return its URL. Summarize the result briefly.
 """
 
 
+class _LiveFollowUps:
+    def __init__(self, inbox: FollowUpInbox) -> None:
+        self._inbox = inbox
+        self._enqueued: dict[str, str] = {}
+
+    async def _enqueue(self, ctx: RunContext[ToolDependencies]) -> None:
+        for instruction in await self._inbox.pending():
+            if instruction.id not in self._enqueued.values():
+                enqueue_id = ctx.enqueue(instruction.prompt)
+                if enqueue_id is not None:
+                    self._enqueued[enqueue_id] = instruction.id
+
+    def hooks(self) -> Hooks:
+        return Hooks(
+            before_model_request=self._before_request,
+            after_model_request=self._after_request,
+        )
+
+    async def _before_request(
+        self, ctx: RunContext[ToolDependencies], request: ModelRequestContext
+    ) -> ModelRequestContext:
+        await self._enqueue(ctx)
+        return request
+
+    async def _after_request(
+        self,
+        ctx: RunContext[ToolDependencies],
+        *,
+        request_context: ModelRequestContext,
+        response: ModelResponse,
+    ) -> ModelResponse:
+        # A follow-up arriving during the final model call gets a turn too.
+        await self._enqueue(ctx)
+        return response
+
+    async def delivered(self, enqueue_id: str) -> None:
+        instruction_id = self._enqueued.get(enqueue_id)
+        if instruction_id is not None:
+            await self._inbox.delivered(instruction_id)
+
+
 @dataclass(frozen=True, slots=True)
 class ToolDependencies:
     run: Run
     workspace: ActiveWorkspace
     pull_requests: GitHubPullRequests
     record: RecordEvent
+    follow_ups: _LiveFollowUps | None
 
     async def event(
         self,
@@ -129,7 +176,10 @@ async def _record_events(
     ctx: RunContext[ToolDependencies], events: AsyncIterable[AgentStreamEvent]
 ) -> None:
     async for event in events:
-        if isinstance(event, FunctionToolCallEvent):
+        if isinstance(event, EnqueuedMessagesEvent):
+            if ctx.deps.follow_ups is not None:
+                await ctx.deps.follow_ups.delivered(event.enqueue_id)
+        elif isinstance(event, FunctionToolCallEvent):
             detail = json.dumps(event.part.args, ensure_ascii=False, default=str)
             await ctx.deps.event("tool_call", event.part.tool_name, detail=detail)
         elif isinstance(event, FunctionToolResultEvent):
@@ -176,17 +226,22 @@ class PydanticCodingAgent(CodingAgent):
         run: Run,
         previous_run_ids: list[str],
         record: RecordEvent,
+        follow_ups: FollowUpInbox | None = None,
     ) -> str:
         directory = self._history_root / session.id
         directory.mkdir(parents=True, exist_ok=True)
         store = SqliteStepStore(database=directory / "steps.sqlite3")
         history = await _history(store, previous_run_ids)
+        live = None if follow_ups is None else _LiveFollowUps(follow_ups)
         agent = Agent[ToolDependencies, str](
             self._model,
             deps_type=ToolDependencies,
             instructions=_instructions,
             name="xi_coding",
-            capabilities=[StepPersistence(store=store)],
+            capabilities=[
+                StepPersistence(store=store),
+                *([live.hooks()] if live else []),
+            ],
             defer_model_check=True,
             max_concurrency=1,
         )
@@ -201,7 +256,7 @@ class PydanticCodingAgent(CodingAgent):
 
         await record(RunEvent(run.id, "workspace", "Opening the session workspace."))
         async with self._workspaces.open(session) as workspace:
-            deps = ToolDependencies(run, workspace, self._pull_requests, record)
+            deps = ToolDependencies(run, workspace, self._pull_requests, record, live)
             await deps.event("workspace", "Repositories are ready.")
             names = ", ".join(workspace.repositories)
             try:

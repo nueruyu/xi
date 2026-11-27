@@ -1,6 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...domain.session import RunStatus
 
 
 class CreateSessionRequest(BaseModel):
@@ -11,6 +13,12 @@ class CreateSessionRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     publication: Literal["none", "push", "pull_request"] = "none"
+
+
+class SendFollowUpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    prompt: str = Field(min_length=1, max_length=100_000)
 
 
 class SessionDTO(BaseModel):
@@ -27,7 +35,7 @@ class RunDTO(BaseModel):
     id: str
     prompt: str
     publication: Literal["none", "push", "pull_request"]
-    status: Literal["queued", "running", "completed", "failed", "interrupted"]
+    status: RunStatus
     created_at: str
 
 

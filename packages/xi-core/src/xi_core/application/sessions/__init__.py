@@ -1,13 +1,15 @@
+from ._active_runs import ActiveRunTasks
 from ._dto import (
     CreateSessionRequest,
     CreateSessionResponse,
     GetSessionResponse,
     ListSessionEventsResponse,
     ListSessionsResponse,
+    SendFollowUpRequest,
     SendMessageRequest,
     SendMessageResponse,
 )
-from ._ports import CodingAgent, RecordEvent, SessionWorkspaces
+from ._ports import CodingAgent, FollowUpInbox, RecordEvent, SessionWorkspaces
 from ._queries import SessionDetailQueryResult, SessionQueries
 from ._use_cases import (
     CreateSession,
@@ -17,16 +19,20 @@ from ._use_cases import (
     ListSessionEvents,
     ListSessions,
     RecoverInterruptedRuns,
+    SendFollowUp,
     SendMessage,
+    StopRun,
 )
 
 __all__ = [
+    "ActiveRunTasks",
     "CodingAgent",
     "CreateSession",
     "CreateSessionRequest",
     "CreateSessionResponse",
     "DeleteSession",
     "ExecuteNextRun",
+    "FollowUpInbox",
     "GetSession",
     "GetSessionResponse",
     "ListSessionEvents",
@@ -35,10 +41,13 @@ __all__ = [
     "ListSessionsResponse",
     "RecordEvent",
     "RecoverInterruptedRuns",
+    "SendFollowUp",
+    "SendFollowUpRequest",
     "SendMessage",
     "SendMessageRequest",
     "SendMessageResponse",
     "SessionDetailQueryResult",
     "SessionQueries",
     "SessionWorkspaces",
+    "StopRun",
 ]

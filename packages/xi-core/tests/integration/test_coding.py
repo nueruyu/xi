@@ -178,3 +178,157 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
         event.kind == "pull_request" and "/pull/1" in event.text for event in events
     )
     assert any(event.kind == "diff" and event.text == "+code" for event in events)
+
+
+@pytest.mark.parametrize("arrival", ["before_first_request", "during_final_response"])
+async def test_coding_agent_delivers_follow_ups_in_the_same_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arrival: str
+) -> None:
+    from collections.abc import AsyncIterator
+
+    from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+    from xi_core.application.sessions import FollowUpInbox
+
+    workspaces = MicrosandboxWorkspaces(
+        tmp_path / "vms", author_name="xi", author_email="xi@example.test"
+    )
+    session = Session(
+        "session",
+        "env",
+        EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
+        "Steer an agent",
+        "2026-01-01T00:00:00Z",
+    )
+    run = Run(
+        "live",
+        Instruction("initial", session.id, "Run one", "none", session.created_at),
+        "running",
+        session.created_at,
+    )
+    messages_to_add = [
+        Instruction(f"follow-{i}", session.id, prompt, "none", session.created_at)
+        for i, prompt in enumerate(("Keep the public API", "Add tests as well"))
+    ]
+    inbox = list(messages_to_add) if arrival == "before_first_request" else []
+    delivered: list[str] = []
+    requests: list[list[str]] = []
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        yield ActiveWorkspace(cast(Environment, object()), {})
+
+    monkeypatch.setattr(workspaces, "open", open_workspace)
+
+    async def stream(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str]:
+        requests.append(
+            [
+                part.content
+                for message in messages
+                if isinstance(message, ModelRequest)
+                for part in message.parts
+                if isinstance(part, UserPromptPart) and isinstance(part.content, str)
+            ]
+        )
+        assert {tool.name for tool in info.function_tools} == {"shell", "commit"}
+        if len(requests) == 1 and arrival == "during_final_response":
+            inbox.extend(messages_to_add)
+            yield "This would otherwise finish."
+        else:
+            yield "Finished with the follow-up."
+
+    async def pending() -> list[Instruction]:
+        return [instruction for instruction in inbox if instruction.id not in delivered]
+
+    async def acknowledge(instruction_id: str) -> None:
+        delivered.append(instruction_id)
+
+    async def record(_: RunEvent) -> None:
+        pass
+
+    path = tmp_path / "history"
+    agent = PydanticCodingAgent(
+        workspaces, GitHubPullRequests(), path, FunctionModel(stream_function=stream)
+    )
+    output = await agent.run(
+        session, run, [], record, FollowUpInbox(pending, acknowledge)
+    )
+    assert output == "Finished with the follow-up."
+    assert delivered == ["follow-0", "follow-1"]
+    assert len(requests) == (1 if arrival == "before_first_request" else 2)
+    assert requests[-1] == ["Run one", "Keep the public API", "Add tests as well"]
+    if len(requests) == 2:
+        assert requests[0] == ["Run one"]
+    snapshot = await SqliteStepStore(
+        database=path / session.id / "steps.sqlite3"
+    ).latest_snapshot(run_id=run.id)
+    assert snapshot is not None
+    assert "Keep the public API" in repr(snapshot.messages)
+    assert "Add tests as well" in repr(snapshot.messages)
+
+
+async def test_cancelling_a_streamed_run_releases_the_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    from collections.abc import AsyncIterator
+
+    from pydantic_ai.messages import ModelMessage
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    workspaces = MicrosandboxWorkspaces(
+        tmp_path / "vms", author_name="xi", author_email="xi@example.test"
+    )
+    session = Session(
+        "session",
+        "env",
+        EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
+        "Stop an agent",
+        "2026-01-01T00:00:00Z",
+    )
+    run = Run(
+        "stop",
+        Instruction("initial", session.id, "Start work", "none", session.created_at),
+        "running",
+        session.created_at,
+    )
+    waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        try:
+            yield ActiveWorkspace(cast(Environment, object()), {})
+        finally:
+            workspace_closed.set()
+
+    monkeypatch.setattr(workspaces, "open", open_workspace)
+
+    async def stream(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str]:
+        try:
+            yield "Starting work."
+            waiting.set()
+            await asyncio.Event().wait()
+        finally:
+            stream_closed.set()
+
+    async def record(_: RunEvent) -> None:
+        pass
+
+    agent = PydanticCodingAgent(
+        workspaces,
+        GitHubPullRequests(),
+        tmp_path / "history",
+        FunctionModel(stream_function=stream),
+    )
+    async with asyncio.timeout(5):
+        task = asyncio.create_task(agent.run(session, run, [], record))
+        await waiting.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert stream_closed.is_set()
+    assert workspace_closed.is_set()

@@ -73,6 +73,14 @@ export class HttpSessionGateway implements SessionGateway {
     return toRun(data.run)
   }
 
+  async sendFollowUp(id: string, runId: string, prompt: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt })
+  }
+
+  async stopRun(id: string, runId: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/stop`, 'POST')
+  }
+
   subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void {
     const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}`)
     source.addEventListener('activity', (event: MessageEvent<string>) => {

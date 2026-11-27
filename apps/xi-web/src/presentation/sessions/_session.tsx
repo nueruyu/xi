@@ -1,11 +1,11 @@
-import { Anchor, ArrowUp, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Terminal } from 'lucide-react'
+import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { latestDiffs, useSendMessage, useSession } from '@/application/sessions'
+import { latestDiffs, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/sessions'
 import { Run, type Activity, type Publication } from '@/domain/session'
 import { Button } from '@/presentation/ui/button'
 
 function ActivityRow({ event }: { event: Activity }) {
-  if (['queued', 'diff', 'diff_unavailable'].includes(event.kind)) return null
+  if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
     return <p className="agent-copy">{event.text}</p>
   }
@@ -41,6 +41,8 @@ export function HomePage() {
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useSession(sessionId)
   const send = useSendMessage(sessionId)
+  const followUp = useSendFollowUp(sessionId)
+  const stop = useStopRun(sessionId)
   const [text, setText] = useState('')
   const [publication, setPublication] = useState<Publication | ''>('')
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
@@ -49,6 +51,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   if (query.error || !query.data) return <p className="center-status" role="alert">{query.error?.message ?? 'Session not found.'}</p>
   const { session, events, runs } = query.data
   const active = runs.some(Run.isActive)
+  const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
+  const stopping = current?.status === 'stopping' || stop.isPending
+  const sending = send.isPending || followUp.isPending
+  const delivered = new Set(events.filter((event) => event.kind === 'follow_up_delivered').map((event) => event.detail))
   const diffs = latestDiffs(events)
   return <section className="session-page">
     <header className="session-header">
@@ -58,8 +64,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="tabs" aria-label="Session views">
         <button type="button" aria-pressed={tab === 'conversation'} onClick={() => setTab('conversation')}><MessageSquare size={15} /> Conversation</button>
         <button type="button" aria-pressed={tab === 'changes'} onClick={() => setTab('changes')}><CodeXml size={16} /> Changes</button>
-        {active && <span className="run-flag" role="status"><span /> Working</span>}
+        <div className="run-controls">
+          {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : current ? 'Working' : 'Queued'}</span>}
+          {current && <Button type="button" variant="outline" size="sm" disabled={stopping}
+            onClick={() => stop.mutate(current.id)}><Square size={13} /> Stop run</Button>}
+        </div>
       </div>
+      {stop.error && <p role="alert">{stop.error.message}</p>}
     </header>
     {tab === 'changes' ? <div className="feed" aria-label="Workspace changes">
       {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
@@ -80,16 +91,22 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           <div className="run-heading"><strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span></div>
           {events.filter((event) => event.runId === run.id && !(event.kind === 'text'
             && events.some((other) => other.runId === run.id && other.kind === 'completed' && other.text === event.text)))
-            .map((event) => <ActivityRow key={event.id} event={event} />)}
+            .map((event) => event.kind === 'follow_up_accepted'
+              ? <div key={event.id} className="user-message follow-up">
+                <span>YOU · {delivered.has(event.detail) ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
+                <p>{event.text}</p>
+              </div>
+              : <ActivityRow key={event.id} event={event} />)}
         </div>
       </article>)}
     </div>}
     <div className="composer-wrap">
       <form className="composer" onSubmit={(event) => {
         event.preventDefault()
-        if (!text.trim()) return
+        if (!text.trim() || sending) return
+        followUp.reset()
         send.mutate({ text, publication: publication || undefined }, { onSuccess: () => {
-          setText('')
+          setText((draft) => draft === text ? '' : draft)
           setPublication('')
           setTab('conversation')
         } })
@@ -104,15 +121,26 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             <option value="push">Allow push</option>
             <option value="pull_request">Allow push and PR</option>
           </select></label>
-          <Button size="icon" type="submit" aria-label="Send instruction" disabled={!text.trim() || send.isPending || session.deleting}>
-            <ArrowUp size={19} />
-          </Button>
+          <div className="composer-actions">
+            <Button size="sm" variant={current && !stopping ? 'outline' : 'default'} type="submit"
+              disabled={!text.trim() || sending || session.deleting}>
+              {active ? 'Queue next run' : 'Send instruction'}
+            </Button>
+            {current && !stopping && <Button size="sm" type="button"
+              disabled={!text.trim() || sending || session.deleting} onClick={() => {
+                send.reset()
+                followUp.mutate({ runId: current.id, text }, { onSuccess: () => {
+                  setText((draft) => draft === text ? '' : draft)
+                  setTab('conversation')
+                } })
+              }}>Add to current run</Button>}
+          </div>
         </div>
-        {send.error && <p role="alert">{send.error.message}</p>}
+        {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error)?.message}</p>}
       </form>
-      <p className="composer-hint">{active
-        ? 'Follow-up instructions are queued until the current run finishes.'
-        : 'Changes stay in the session until you request publishing.'}</p>
+      <p className="composer-hint">{current && !stopping
+        ? 'Live instructions go to the current run at the next model call. Publishing permission applies to a new run only.'
+        : active ? 'Queued runs start after the current run ends.' : 'Changes stay in the session until you request publishing.'}</p>
     </div>
   </section>
 }

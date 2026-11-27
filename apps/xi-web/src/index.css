@@ -92,6 +92,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .tabs { display: flex; align-items: center; gap: 15px; margin-top: 16px; border-bottom: 1px solid var(--border); }
 .tabs button { display: flex; align-items: center; gap: 6px; padding: 7px 1px; color: #52665b; border-bottom: 2px solid transparent; }
 .tabs button[aria-pressed=true] { border-color: #285844; color: #23513f; font-weight: 650; }
+.run-controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .run-flag { display: flex; align-items: center; gap: 5px; font-size: .81rem; margin-left: auto; color: #23513f; }
 .run-flag span { width: 7px; height: 7px; border-radius: 50%; background: #478768; }
 .feed { flex: 1; display: grid; align-content: start; gap: 15px; padding: 17px 0; }
@@ -115,7 +116,9 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .composer-wrap { position: sticky; bottom: 0; background: #f8f9f6; padding: 10px 0 8px; }
 .composer { border: 1px solid var(--border); background: #fff; border-radius: 14px; padding: 8px 11px; box-shadow: 0 8px 24px #20442c0d; }
 .composer textarea { border: 0; background: transparent; width: 100%; resize: vertical; }
-.composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.composer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.follow-up { margin: 5px 0; }
 .publish-label { display: flex; align-items: center; color: #52665b; gap: 6px; font-weight: 500; }
 .publish-label select { border: 0; padding: 3px 4px; }
 .composer-hint { text-align: center; font-size: .75rem; color: #52665b; margin-top: 6px; }

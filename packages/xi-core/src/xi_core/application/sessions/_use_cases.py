@@ -13,10 +13,12 @@ from ...domain.session import (
     Run,
     RunEvent,
     RunRepository,
+    RunStatus,
     Session,
     SessionRepository,
 )
 from .. import ConflictError, NotFoundError, TransactionScope
+from ._active_runs import ActiveRunTasks
 from ._dto import (
     CreateSessionRequest,
     CreateSessionResponse,
@@ -25,11 +27,12 @@ from ._dto import (
     ListSessionsResponse,
     RunDTO,
     RunEventDTO,
+    SendFollowUpRequest,
     SendMessageRequest,
     SendMessageResponse,
     SessionDTO,
 )
-from ._ports import CodingAgent, SessionWorkspaces
+from ._ports import CodingAgent, FollowUpInbox, SessionWorkspaces
 from ._queries import SessionQueries
 
 _logger = logging.getLogger(__name__)
@@ -195,6 +198,64 @@ class SendMessage:
         return SendMessageResponse(run=_run_dto(run))
 
 
+async def _session_run(runs: RunRepository, session_id: str, run_id: str) -> Run:
+    run = await runs.get(run_id)
+    if run is None or run.session_id != session_id:
+        raise NotFoundError("Run not found in this session.")
+    return run
+
+
+class SendFollowUp:
+    def __init__(
+        self,
+        sessions: SessionRepository,
+        runs: RunRepository,
+        transaction_scope: TransactionScope,
+    ) -> None:
+        self._sessions = sessions
+        self._runs = runs
+        self._transaction_scope = transaction_scope
+
+    async def execute(
+        self, session_id: str, run_id: str, request: SendFollowUpRequest
+    ) -> None:
+        prompt = request.prompt.strip()
+        if not prompt:
+            raise ValueError("Enter a follow-up instruction.")
+        async with self._transaction_scope():
+            run = await _session_run(self._runs, session_id, run_id)
+            if run.status != "running":
+                raise ConflictError("This run no longer accepts live instructions.")
+            instruction = Instruction(uuid4().hex, session_id, prompt, "none", _now())
+            await self._sessions.add_instruction(instruction)
+            await self._runs.add_follow_up(run.id, instruction.id)
+            await self._runs.append(
+                RunEvent(run.id, "follow_up_accepted", prompt, detail=instruction.id)
+            )
+
+
+class StopRun:
+    def __init__(
+        self,
+        runs: RunRepository,
+        active_runs: ActiveRunTasks,
+        transaction_scope: TransactionScope,
+    ) -> None:
+        self._runs = runs
+        self._active_runs = active_runs
+        self._transaction_scope = transaction_scope
+
+    async def execute(self, session_id: str, run_id: str) -> None:
+        async with self._transaction_scope():
+            run = await _session_run(self._runs, session_id, run_id)
+            if run.status == "running":
+                await self._runs.update_status(run.id, "stopping")
+                await self._runs.append(RunEvent(run.id, "stopping", "Stop requested."))
+            elif run.status not in {"stopping", "stopped"}:
+                raise ConflictError("This run is not running.")
+        self._active_runs.cancel(run.id)
+
+
 class DeleteSession:
     def __init__(
         self,
@@ -237,7 +298,7 @@ class RecoverInterruptedRuns:
 
     async def execute(self) -> None:
         async with self._transaction_scope():
-            for run in await self._runs.running():
+            for run in await self._runs.executing():
                 await self._runs.update_status(run.id, "interrupted")
                 await self._runs.append(
                     RunEvent(
@@ -254,11 +315,13 @@ class ExecuteNextRun:
         sessions: SessionRepository,
         runs: RunRepository,
         agent: CodingAgent,
+        active_runs: ActiveRunTasks,
         transaction_scope: TransactionScope,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
         self._agent = agent
+        self._active_runs = active_runs
         self._transaction_scope = transaction_scope
 
     async def execute(self) -> bool:
@@ -278,24 +341,47 @@ class ExecuteNextRun:
             async with self._transaction_scope():
                 await self._runs.append(event)
 
-        try:
-            result = await self._agent.run(
-                session, run, await self._runs.previous(run), record
-            )
-        except asyncio.CancelledError:
+        async def pending() -> list[Instruction]:
+            return await self._runs.pending_follow_ups(run.id)
+
+        async def delivered(instruction_id: str) -> None:
             async with self._transaction_scope():
-                await self._runs.update_status(run.id, "interrupted")
-                await self._runs.append(
-                    RunEvent(run.id, "interrupted", "Agent stopped.")
-                )
-            raise
+                if await self._runs.mark_follow_up_delivered(run.id, instruction_id):
+                    await self._runs.append(
+                        RunEvent(run.id, "follow_up_delivered", detail=instruction_id)
+                    )
+
+        async def process() -> str:
+            # A stop may have committed before the child was registered.
+            current = await _session_run(self._runs, session.id, run.id)
+            if current.status == "stopping":
+                raise asyncio.CancelledError
+            return await self._agent.run(
+                session,
+                run,
+                await self._runs.previous(run),
+                record,
+                FollowUpInbox(pending, delivered),
+            )
+
+        try:
+            result = await self._active_runs.execute(run.id, process)
+        except asyncio.CancelledError:
+            await self._finish(run, "interrupted", "The worker was interrupted.")
+            worker = asyncio.current_task()
+            if worker is not None and worker.cancelling():
+                raise
         except Exception as error:
             _logger.exception("Run %s failed", run.id)
-            async with self._transaction_scope():
-                await self._runs.update_status(run.id, "failed")
-                await self._runs.append(RunEvent(run.id, "failed", str(error)))
+            await self._finish(run, "failed", str(error))
         else:
-            async with self._transaction_scope():
-                await self._runs.update_status(run.id, "completed")
-                await self._runs.append(RunEvent(run.id, "completed", result))
+            await self._finish(run, "completed", result)
         return True
+
+    async def _finish(self, run: Run, status: RunStatus, text: str) -> None:
+        async with self._transaction_scope():
+            current = await _session_run(self._runs, run.session_id, run.id)
+            if current.status == "stopping" and status != "failed":
+                status, text = "stopped", "Run stopped. Workspace changes were kept."
+            await self._runs.update_status(run.id, status)
+            await self._runs.append(RunEvent(run.id, status, text))

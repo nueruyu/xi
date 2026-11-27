@@ -4,7 +4,9 @@ from typing import Literal
 from ...domain.environment import EnvironmentSpec
 
 Publication = Literal["none", "push", "pull_request"]
-RunStatus = Literal["queued", "running", "completed", "failed", "interrupted"]
+RunStatus = Literal[
+    "queued", "running", "stopping", "stopped", "completed", "failed", "interrupted"
+]
 
 
 @dataclass(frozen=True, slots=True)

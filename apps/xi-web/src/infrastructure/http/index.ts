@@ -9,5 +9,5 @@ export async function request<T>(path: string, method = 'GET', data?: unknown): 
     const detail = typeof message === 'object' && message !== null && 'detail' in message ? message.detail : null
     throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status}).`)
   }
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return (response.status === 204 || response.headers.get('Content-Length') === '0' ? undefined : await response.json()) as T
 }

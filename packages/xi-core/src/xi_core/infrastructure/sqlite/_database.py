@@ -48,8 +48,15 @@ CREATE TABLE IF NOT EXISTS sessions (
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
 CREATE INDEX IF NOT EXISTS runs_by_session ON runs(session_id, created_at);
-CREATE UNIQUE INDEX IF NOT EXISTS one_running_run_per_session ON runs(session_id)
-    WHERE status = 'running';
+CREATE UNIQUE INDEX IF NOT EXISTS one_executing_run_per_session ON runs(session_id)
+    WHERE status IN ('running', 'stopping');
+DROP INDEX IF EXISTS one_running_run_per_session;
+CREATE TABLE IF NOT EXISTS run_follow_ups (
+    instruction_id TEXT PRIMARY KEY REFERENCES instructions(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    delivered INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS run_follow_ups_pending ON run_follow_ups(run_id, delivered);
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

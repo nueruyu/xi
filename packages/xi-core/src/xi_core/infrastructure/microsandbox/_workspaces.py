@@ -137,32 +137,52 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
     async def open(self, session: Session) -> AsyncGenerator[ActiveWorkspace]:
         path = self._root / session.id
         path.mkdir(parents=True, exist_ok=True)
+        boot = asyncio.create_task(self._start(session, path))
+        try:
+            sandbox = await asyncio.shield(boot)
+        except asyncio.CancelledError:
+            # Native boot may still return an owned VM after cancellation.
+            sandbox = await boot
+            await sandbox.stop(timeout=30)
+            raise
+
+        env = Environment(sandbox)
+        try:
+            repositories = await self._prepare(session, path, env)
+            yield ActiveWorkspace(env, repositories)
+        finally:
+            # A stop during teardown must not interrupt VM shutdown.
+            shutdown = asyncio.create_task(sandbox.stop(timeout=30))
+            try:
+                await asyncio.shield(shutdown)
+            except asyncio.CancelledError:
+                await shutdown
+                raise
+
+    async def _start(self, session: Session, path: Path) -> Sandbox:
         ref = path / "sandbox-id"
         if ref.exists():
             handle = await Sandbox.get(session.sandbox_name)
             self._check_identity(path, handle.id)
-            sandbox = await handle.connect_or_start(detached=True)
-        else:
-            sandbox = await Sandbox.connect_or_create(
-                session.sandbox_name,
-                image=session.environment.image,
-                memory=1024,
-                cpus=2,
-                network=Network.none(),
-                detached=True,
-            )
-        env = Environment(sandbox)
+            return await handle.connect_or_start(detached=True)
+
+        sandbox = await Sandbox.connect_or_create(
+            session.sandbox_name,
+            image=session.environment.image,
+            memory=1024,
+            cpus=2,
+            network=Network.none(),
+            detached=True,
+        )
         try:
-            if not ref.exists():
-                identity = (await Sandbox.get(session.sandbox_name)).id
-                pending = path / "sandbox-id.pending"
-                pending.write_text(identity, encoding="utf-8")
-                pending.replace(ref)
-            repositories = await self._prepare(session, path, env)
-            yield ActiveWorkspace(env, repositories)
-        finally:
-            # Stop releases VM compute without discarding the writable disk.
+            identity = (await Sandbox.get(session.sandbox_name)).id
+            pending = path / "sandbox-id.pending"
+            pending.write_text(identity, encoding="utf-8")
+            pending.replace(ref)
+        except BaseException:
             await sandbox.stop(timeout=30)
+            raise
+        return sandbox
 
     @staticmethod
     def _check_identity(path: Path, actual: str) -> None:
