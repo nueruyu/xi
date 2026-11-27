@@ -80,6 +80,8 @@ Commit, push and PR results are shown in the session. The server uses the host's
 GitHub authentication and pushes only the session branch, without passing
 credentials into the VM.
 
+Use **Find session** (Ctrl+K or Cmd+K outside input fields) to search session titles, environments and repository names. Use the session’s options menu or `xi rename SESSION_ID TITLE` to change its title.
+
 ## Terminal workbench
 
 With the API running locally, use the same sessions from a terminal:

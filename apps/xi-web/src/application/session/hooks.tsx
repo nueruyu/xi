@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
+import type { SessionListItem } from '@/domain/session'
 import { appendActivity } from './activity'
 import { clearStoredSubmission, type InstructionDraft } from './draft'
 import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
@@ -98,6 +99,22 @@ export function useCreateSession() {
     mutationFn: ({ environmentId, title }: { environmentId: string; title: string }) =>
       gateway.createSession(environmentId, title),
     onSuccess: () => client.invalidateQueries({ queryKey: listKey }),
+  })
+}
+
+export function useRenameSession() {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
+    onSuccess: session => {
+      client.setQueryData<SessionDetail>(detailKey(session.id), current => current && {
+        ...current, session: { ...current.session, title: session.title },
+      })
+      client.setQueryData<readonly SessionListItem[]>(listKey, current => current?.map(item =>
+        item.id === session.id ? { ...item, title: session.title } : item))
+      return client.invalidateQueries({ queryKey: listKey })
+    },
   })
 }
 

@@ -225,6 +225,10 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
+    def rename_session(self) -> session.RenameSession:
+        return session.RenameSession(self.session_repository, self.transaction_scope)
+
+    @cached_property
     def create_session(self) -> session.CreateSession:
         return session.CreateSession(
             self.environment_repository,

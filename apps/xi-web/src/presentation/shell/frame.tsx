@@ -3,6 +3,7 @@ import { Boxes, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-rea
 import { useEffect, useRef, useState } from 'react'
 import { useSessions } from '@/application/session'
 import { Button } from '@/presentation/ui/button'
+import { FindSession } from './find-session'
 import { NewSession } from './new-session'
 import { ThemeSelect } from './theme'
 import { SessionMenu } from './session-menu'
@@ -102,7 +103,13 @@ export function Frame() {
             params={{ sessionId: waitingForApproval[0].id }} aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}>
             <GitPullRequest size={14} /> {waitingForApproval.length} awaiting approval
           </Link>}
-          <ThemeSelect />
+          <div className="workspace-actions">
+            <FindSession sessions={list} onChoose={id => {
+              closeSidebar()
+              void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
+            }} />
+            <ThemeSelect />
+          </div>
           {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
         </div>
         <Outlet />

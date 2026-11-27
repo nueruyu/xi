@@ -77,6 +77,17 @@ export class MockSessionGateway implements SessionGateway {
     return session
   }
 
+  async renameSession(id: string, title: string): Promise<Session> {
+    const detail = this.detail(id)
+    if (detail.session.deleting) throw new Error('The session is deleting.')
+    title = title.trim()
+    if (!title || Array.from(title).length > 200) throw new Error('Enter a session title of 1 to 200 characters.')
+    const session = { ...detail.session, title }
+    this.details.set(id, { ...detail, session })
+    this.save()
+    return session
+  }
+
   async deleteSession(id: string) {
     if (this.detail(id).runs.some(Run.isActive)) throw new Error('Wait for the active run to finish before deleting.')
     this.details.delete(id)

@@ -239,7 +239,8 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .topbar { position: relative; background: var(--background); }
 .topbar::after { content: ''; position: absolute; height: 1px; inset: auto 0 -1px; background: linear-gradient(90deg, var(--cyan), var(--violet) 35%, transparent 80%); opacity: .45; pointer-events: none; }
 .mock-badge { margin-left: 0; }
-.theme-select { display: flex; gap: 4px; align-items: center; margin-left: auto; color: var(--muted-foreground); }
+.workspace-actions { display: flex; margin-inline-start: auto; align-items: center; gap: 2px; }
+.theme-select { display: flex; gap: 4px; align-items: center; color: var(--muted-foreground); }
 .session-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .session-context { position: relative; flex: none; font-size: .82rem; color: var(--muted-foreground); }
 .session-context summary, .file-diff summary { display: flex; align-items: center; gap: 6px; list-style: none; }
@@ -347,3 +348,16 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .tool-output { min-width: 0; }
 .tool-output > span, .tool-repository { font-size: .78rem; }
 .tool-output pre { margin: 2px 0 0; padding: 7px 9px; border-radius: 5px; background: var(--secondary); }
+
+.find-session { width: min(32rem, calc(100% - 24px)); max-width: 32rem; }
+.find-session > input { width: 100%; min-width: 0; }
+.session-matches { min-height: 0; max-height: 46dvh; overflow: auto; overscroll-behavior: contain; }
+.session-matches:empty { display: none; }
+.session-matches > button { display: grid; width: 100%; padding: 6px 9px; border-radius: 6px; text-align: start; }
+.session-matches > button:hover { background: var(--muted); }
+.session-matches > button[aria-selected="true"] { background: var(--accent); }
+.session-matches :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-matches small { color: var(--muted-foreground); }
+@media (forced-colors: active) {
+  .session-matches > button[aria-selected="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
+}

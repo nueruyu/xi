@@ -26,6 +26,12 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def get_session(session_id: str) -> session.GetSessionResponse:
         return await container.get_session.execute(session_id)
 
+    @router.patch("/{session_id}")
+    async def rename_session(
+        session_id: str, request: session.RenameSessionRequest
+    ) -> session.SessionDTO:
+        return await container.rename_session.execute(session_id, request)
+
     @router.delete("/{session_id}", status_code=204)
     async def delete_session(session_id: str) -> Response:
         await container.delete_session.execute(session_id)

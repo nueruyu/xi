@@ -19,6 +19,13 @@ class Session:
         if self.deleting:
             raise ConflictError("The session is deleting.")
 
+    def rename(self, title: str) -> "Session":
+        self.require_open()
+        title = title.strip()
+        if not title or len(title) > 200:
+            raise ValueError("Enter a session title of 1 to 200 characters.")
+        return replace(self, title=title)
+
     def reserve_workspace(self, run_id: RunId) -> "Session":
         self.require_open()
         if self.active_run_id is not None:

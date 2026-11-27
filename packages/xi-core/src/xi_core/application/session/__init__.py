@@ -5,6 +5,8 @@ from ._dto import (
     ListSessionEventsResponse,
     ListSessionRunsResponse,
     ListSessionsResponse,
+    RenameSessionRequest,
+    SessionDTO,
     SessionTimelineEntryDTO,
 )
 from ._query_service import SessionQueryService
@@ -14,6 +16,7 @@ from ._use_cases.get_session import GetSession
 from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.list_sessions import ListSessions
+from ._use_cases.rename_session import RenameSession
 from ._view import SessionDetail, SessionListItem, SessionTimelineEntry, SessionView
 
 __all__ = [
@@ -29,6 +32,9 @@ __all__ = [
     "ListSessionRunsResponse",
     "ListSessions",
     "ListSessionsResponse",
+    "RenameSession",
+    "RenameSessionRequest",
+    "SessionDTO",
     "SessionDetail",
     "SessionListItem",
     "SessionQueryService",
