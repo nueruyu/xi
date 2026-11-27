@@ -1,3 +1,4 @@
+export { useSessionDraft } from './draft'
 export { latestDiffs } from './activity'
-export type { SessionDetail, SessionGateway } from './gateway'
-export { SessionProvider, useCreateSession, useDeleteSession, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useSessions, useStopRun } from './hooks'
+export type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
+export { SessionProvider, useCancelQueuedRun, useCreateSession, useDeleteSession, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useSessions, useStopRun } from './hooks'

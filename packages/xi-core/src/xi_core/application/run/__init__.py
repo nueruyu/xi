@@ -21,6 +21,7 @@ from ._observations import (
 )
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
+from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.finish_run import FinishRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
 from ._use_cases.perform_run import PerformRun
@@ -38,6 +39,7 @@ __all__ = [
     "RecordRunObservation",
     "AgentText",
     "BeginNextRun",
+    "CancelQueuedRun",
     "CodingAgent",
     "DiffUnavailable",
     "ExecutionObservation",

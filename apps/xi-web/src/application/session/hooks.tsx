@@ -1,13 +1,13 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
 import { appendActivity } from './activity'
-import type { SessionDetail, SessionGateway } from './gateway'
+import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
 
 const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const
 const detailKey = (id: string) => ['session', id] as const
-const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'completed', 'failed', 'interrupted', 'follow_up_accepted', 'follow_up_delivered'])
+const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'cancelled', 'completed', 'failed', 'interrupted', 'follow_up_accepted', 'follow_up_delivered'])
 
 export function SessionProvider({ gateway, children }: { gateway: SessionGateway; children: ReactNode }) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
@@ -27,8 +27,10 @@ export function useSessions() {
 export function useSession(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
+  const [connection, setConnection] = useState<SessionConnection>('connecting')
   const query = useQuery({
     queryKey: detailKey(id),
+    refetchInterval: connection === 'disconnected' ? 2000 : false,
     queryFn: async () => {
       const snapshot = await gateway.getSession(id)
       const pending = client.getQueryData<SessionDetail>(detailKey(id))?.events ?? []
@@ -49,9 +51,9 @@ export function useSession(id: string) {
         data ? { ...data, events: appendActivity(data.events, event) } : data,
       )
       if (runTransitions.has(event.kind)) void client.invalidateQueries({ queryKey: key })
-    })
+    }, setConnection)
   }, [client, gateway, id, ready])
-  return query
+  return { ...query, connection }
 }
 
 export function useCreateSession() {
@@ -89,6 +91,15 @@ export function useSendFollowUp(id: string) {
     mutationFn: ({ runId, text }: { runId: string; text: string }) => gateway.sendFollowUp(id, runId, text),
     onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
     onError: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+  })
+}
+
+export function useCancelQueuedRun(id: string) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) => gateway.cancelQueuedRun(id, runId),
+    onSettled: () => client.invalidateQueries({ queryKey: detailKey(id) }),
   })
 }
 

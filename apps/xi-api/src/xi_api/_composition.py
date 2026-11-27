@@ -228,6 +228,10 @@ class AppContainer:
         return run.SendFollowUp(self.run_repository, self.transaction_scope)
 
     @cached_property
+    def cancel_queued_run(self) -> run.CancelQueuedRun:
+        return run.CancelQueuedRun(self.run_repository, self.transaction_scope)
+
+    @cached_property
     def stop_run(self) -> run.StopRun:
         return run.StopRun(
             self.run_repository,

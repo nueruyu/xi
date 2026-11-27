@@ -1,5 +1,5 @@
 import type { EnvironmentGateway } from '@/application/environment'
-import type { SessionDetail, SessionGateway } from '@/application/session'
+import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
 import { Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
@@ -91,6 +91,15 @@ export class MockSessionGateway implements SessionGateway {
     const instruction = { id: crypto.randomUUID(), prompt: prompt.trim(), delivered: false }
     this.updateRun(id, runId, (current) => ({ ...current, followUps: [...current.followUps, instruction] }))
     this.event(id, runId, 'follow_up_accepted', '', null, instruction.id)
+  }
+
+  async cancelQueuedRun(id: string, runId: string): Promise<void> {
+    const run = this.detail(id).runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status === 'cancelled') return
+    if (run.status !== 'queued') throw new Error('Only queued runs can be cancelled. Use Stop run for work in progress.')
+    this.updateRun(id, runId, (item) => ({ ...item, status: 'cancelled' }))
+    this.event(id, runId, 'cancelled', 'Cancelled before execution.')
   }
 
   async stopRun(id: string, runId: string): Promise<void> {
@@ -203,10 +212,11 @@ export class MockSessionGateway implements SessionGateway {
     this.grants.set(id, (this.grants.get(id) ?? []).filter((grant) => !this.matches(grant, scope)))
   }
 
-  subscribe(id: string, after: number, listener: Listener) {
+  subscribe(id: string, after: number, listener: Listener, onConnection?: (status: SessionConnection) => void) {
     const listeners = this.listeners.get(id) ?? new Set<Listener>()
     this.listeners.set(id, listeners)
     listeners.add(listener)
+    onConnection?.('live')
     for (const event of this.detail(id).events) if (event.id > after) listener(event)
     return () => { listeners.delete(listener) }
   }

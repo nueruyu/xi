@@ -22,6 +22,11 @@ def run_routes(container: AppContainer) -> APIRouter:
         await container.send_follow_up.execute(session_id, run_id, request)
         return Response(status_code=202)
 
+    @router.post("/{session_id}/runs/{run_id}/cancel", status_code=204)
+    async def cancel_queued_run(session_id: str, run_id: str) -> Response:
+        await container.cancel_queued_run.execute(session_id, run_id)
+        return Response(status_code=204)
+
     @router.post("/{session_id}/runs/{run_id}/stop", status_code=202)
     async def stop_run(session_id: str, run_id: str) -> Response:
         await container.stop_run.execute(session_id, run_id)

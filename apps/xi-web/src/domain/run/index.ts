@@ -1,4 +1,4 @@
-export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'completed' | 'failed' | 'interrupted'
+export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'cancelled' | 'completed' | 'failed' | 'interrupted'
 
 export interface FollowUp {
   readonly id: string

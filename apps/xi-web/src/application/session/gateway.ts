@@ -1,6 +1,8 @@
 import type { Activity, ApprovalDecision, PublicationApprovals, PublicationScope, Run } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
+export type SessionConnection = 'connecting' | 'live' | 'disconnected'
+
 export interface SessionDetail {
   session: Session
   runs: readonly Run[]
@@ -15,8 +17,9 @@ export interface SessionGateway {
   sendMessage(id: string, prompt: string): Promise<Run>
   sendFollowUp(id: string, runId: string, prompt: string): Promise<void>
   stopRun(id: string, runId: string): Promise<void>
+  cancelQueuedRun(id: string, runId: string): Promise<void>
   getPublicationApprovals(id: string): Promise<PublicationApprovals>
   decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void>
   revokePublication(id: string, scope: PublicationScope): Promise<void>
-  subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void
+  subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void
 }

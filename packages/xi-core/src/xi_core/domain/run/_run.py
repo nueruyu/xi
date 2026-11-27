@@ -7,7 +7,14 @@ from ._instruction import Instruction
 
 ExecutionResult = Literal["completed", "failed", "interrupted"]
 RunStatus = Literal[
-    "queued", "running", "stopping", "stopped", "completed", "failed", "interrupted"
+    "queued",
+    "running",
+    "stopping",
+    "stopped",
+    "cancelled",
+    "completed",
+    "failed",
+    "interrupted",
 ]
 
 
@@ -52,6 +59,17 @@ class Run:
         if self.status != "queued":
             raise ConflictError("Only a queued run can start.")
         return replace(self, status="running")
+
+    def cancel_queued(self) -> "Run":
+        if self.status == "cancelled":
+            return self
+        if self.status != "queued":
+            raise ConflictError(
+                "Only queued runs can be cancelled. Use Stop run for work in progress."
+            )
+        return replace(
+            self, status="cancelled", outcome_text="Cancelled before execution."
+        )
 
     def request_stop(self) -> "Run":
         if self.status in {"stopping", "stopped"}:

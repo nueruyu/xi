@@ -1,15 +1,21 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { Boxes, Command, PanelLeft, Plus, Settings } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Boxes, Command, PanelLeft, Plus, Settings, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useEnvironments } from '@/application/environment'
 import { useCreateSession, useSessions } from '@/application/session'
 import { Button } from '@/presentation/ui/button'
 import { SessionMenu } from './session-menu'
+import { useMobileSidebar } from './mobile-sidebar'
 import { useSidebar } from './sidebar-state'
 
 export function Frame() {
   const navigate = useNavigate()
   const sidebar = useSidebar()
+  const mobile = useMobileSidebar()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const open = mobile ? mobileOpen : sidebar.open
+  const toggle = useRef<HTMLButtonElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
   const list = useSessions()
   const environments = useEnvironments()
   const create = useCreateSession()
@@ -17,12 +23,35 @@ export function Frame() {
   const newSession = useRef<HTMLButtonElement>(null)
   const [creating, setCreating] = useState(false)
 
+  useEffect(() => {
+    if (!mobile || !mobileOpen) return
+    close.current?.focus()
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape' ||
+          (event.target instanceof Element && event.target.closest('[role="alertdialog"], [role="menu"]'))) return
+      setMobileOpen(false)
+      requestAnimationFrame(() => toggle.current?.focus())
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [mobile, mobileOpen])
+
+  function closeSidebar() {
+    if (!mobile) return
+    setMobileOpen(false)
+    requestAnimationFrame(() => toggle.current?.focus())
+  }
+
   return (
-    <div className={sidebar.open ? 'frame' : 'frame sidebar-closed'}>
-      <aside className="sidebar">
+    <div className={open ? 'frame' : 'frame sidebar-closed'}>
+      {mobile && open && <button className="sidebar-backdrop" type="button" tabIndex={-1}
+        aria-label="Dismiss sessions sidebar" onClick={closeSidebar} />}
+      <aside className="sidebar" id="sessions-sidebar" aria-label="Sessions sidebar">
         <div className="brand">
           <span className="brand-mark"><Command size={18} /></span>
           <div><strong>xi</strong><span>WORKBENCH</span></div>
+          {mobile && <Button ref={close} className="sidebar-dismiss" variant="ghost" size="icon"
+            onClick={closeSidebar} aria-label="Close sessions sidebar"><X size={18} /></Button>}
         </div>
         <Button ref={newSession} className="new-session" onClick={() => setCreating((value) => !value)}>
           <Plus size={16} /> New session
@@ -36,6 +65,7 @@ export function Frame() {
             create.mutate({ environmentId, title: String(form.get('title') ?? '') }, {
               onSuccess: (session) => {
                 setCreating(false)
+                closeSidebar()
                 void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
               },
             })
@@ -44,9 +74,9 @@ export function Frame() {
               <option value="">Choose an environment</option>
               {environments.data?.map((env) => <option key={env.id} value={env.id}>{env.name}</option>)}
             </select></label>
-            <label>Session name<input name="title" placeholder="New session" /></label>
+            <label>Session name<input name="title" maxLength={200} placeholder="New session" /></label>
             <Button size="sm" type="submit" disabled={!environments.data?.length || create.isPending}>Create</Button>
-            {!environments.data?.length && <Link to="/environments">Set up an environment first</Link>}
+            {!environments.data?.length && <Link to="/environments" onClick={closeSidebar}>Set up an environment first</Link>}
             {create.error && <p role="alert">{create.error.message}</p>}
           </form>
         )}
@@ -57,7 +87,7 @@ export function Frame() {
           {list.data?.map((session) => (
             <div className="session-row" key={session.id}>
               <Link to="/sessions/$sessionId" params={{ sessionId: session.id }} className="session-link"
-                activeProps={{ className: 'active' }}>
+                activeProps={{ className: 'active' }} onClick={closeSidebar}>
                 <Boxes size={15} /><span>{session.title}</span>
               </Link>
               <SessionMenu session={session} fallbackFocus={newSession} onDeleted={(id) => {
@@ -68,11 +98,13 @@ export function Frame() {
             </div>
           ))}
         </nav>
-        <Link className="settings-link" to="/environments"><Settings size={16} /> Environments</Link>
+        <Link className="settings-link" to="/environments" onClick={closeSidebar}><Settings size={16} /> Environments</Link>
       </aside>
-      <main className="main">
+      <main className="main" inert={mobile && open}>
         <div className="topbar">
-          <Button variant="ghost" size="icon-sm" onClick={sidebar.toggle} aria-label="Toggle sessions sidebar">
+          <Button ref={toggle} variant="ghost" size="icon-sm" aria-controls="sessions-sidebar"
+            aria-expanded={open} onClick={mobile ? () => setMobileOpen(true) : sidebar.toggle}
+            aria-label="Toggle sessions sidebar">
             <PanelLeft size={17} />
           </Button>
           <span>Workspace</span>

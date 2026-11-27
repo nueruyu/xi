@@ -859,3 +859,37 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         assert "publication" not in [
             row[1] for row in database.execute("PRAGMA table_info(instructions)")
         ]
+
+
+def test_cancel_queued_run_does_not_start_it_or_cancel_other_work(
+    tmp_path: Path,
+) -> None:
+    container = AppContainer(Settings(tmp_path))
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        environment = _environment(client)
+        session_id = _session(client, environment)
+        another = _session(client, environment)
+        path = f"/api/sessions/{session_id}"
+        first, second = [
+            client.post(f"{path}/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for prompt in ("Keep", "Cancel")
+        ]
+
+        assert (
+            client.post(f"/api/sessions/{another}/runs/{second}/cancel").status_code
+            == 404
+        )
+        assert client.post(f"{path}/runs/{second}/cancel").status_code == 204
+        assert client.post(f"{path}/runs/{second}/cancel").status_code == 204
+        detail = client.get(path).json()
+        assert [(run["id"], run["status"]) for run in detail["runs"]] == [
+            (first, "queued"),
+            (second, "cancelled"),
+        ]
+        assert [event["kind"] for event in detail["events"]] == [
+            "queued",
+            "queued",
+            "cancelled",
+        ]

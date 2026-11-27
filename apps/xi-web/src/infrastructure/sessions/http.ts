@@ -1,4 +1,4 @@
-import type { SessionDetail, SessionGateway } from '@/application/session'
+import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session } from '@/domain/session'
 import { request } from '@/infrastructure/http'
@@ -83,6 +83,10 @@ export class HttpSessionGateway implements SessionGateway {
     await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt })
   }
 
+  async cancelQueuedRun(id: string, runId: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/cancel`, 'POST')
+  }
+
   async stopRun(id: string, runId: string): Promise<void> {
     await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/stop`, 'POST')
   }
@@ -100,8 +104,10 @@ export class HttpSessionGateway implements SessionGateway {
     await request<void>(`${sessionPath(id)}/publication-approvals/revoke`, 'POST', scope)
   }
 
-  subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void {
+  subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void {
     const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}`)
+    source.onopen = () => onConnection?.('live')
+    source.onerror = () => onConnection?.('disconnected')
     source.addEventListener('activity', (event: MessageEvent<string>) => {
       onEvent(toActivity(JSON.parse(event.data) as RunEventDTO))
     })

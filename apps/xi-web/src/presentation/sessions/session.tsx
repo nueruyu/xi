@@ -1,6 +1,6 @@
 import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
-import { useState } from 'react'
-import { latestDiffs, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
 import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
@@ -45,14 +45,37 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const send = useSendMessage(sessionId)
   const followUp = useSendFollowUp(sessionId)
   const stop = useStopRun(sessionId)
-  const [text, setText] = useState('')
+  const cancel = useCancelQueuedRun(sessionId)
+  const [text, setText] = useSessionDraft(sessionId)
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
+  const conversation = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
+  const [awayFromLatest, setAwayFromLatest] = useState(false)
+  const eventCount = query.data?.events.length
+  const runCount = query.data?.runs.length
+
+  useLayoutEffect(() => {
+    const panel = conversation.current
+    if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
+  }, [tab, eventCount, runCount])
+
+  function jumpToLatest() {
+    followLatest.current = true
+    setAwayFromLatest(false)
+    const panel = conversation.current
+    if (panel) panel.scrollTop = panel.scrollHeight
+  }
+
   if (query.isLoading) return <p className="center-status" role="status">Loading session…</p>
-  if (query.error || !query.data) return <p className="center-status" role="alert">{query.error?.message ?? 'Session not found.'}</p>
+  if (!query.data) return <div className="center-status">
+    <p role="alert">{query.error?.message ?? 'Session not found.'}</p>
+    <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
+  </div>
   const { session, events, runs } = query.data
   const active = runs.some(Run.isActive)
+  const queuedCount = runs.filter(run => run.status === 'queued').length
   const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
   const stopping = current?.status === 'stopping' || stop.isPending
   const sending = send.isPending || followUp.isPending
@@ -71,12 +94,20 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           <TabsTrigger value="changes"><CodeXml size={16} /> Changes</TabsTrigger>
         </TabsList>
         <div className="run-controls">
+          {current && queuedCount > 0 && <span className="queued-count">{queuedCount} queued</span>}
           {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : pending.length ? 'Waiting for approval' : current ? 'Working' : 'Queued'}</span>}
           {current && <Button type="button" variant="outline" size="sm" disabled={stopping}
             onClick={() => stop.mutate(current.id)}><Square size={13} /> Stop run</Button>}
         </div>
       </div>
-      {stop.error && <p role="alert">{stop.error.message}</p>}
+      <div className="session-notices">
+        {query.connection === 'disconnected' && <p role="status">Live updates disconnected. Checking for updates…</p>}
+        {query.error && <div className="session-notice">
+          <p role="alert">Could not refresh the session. Showing the last known state.</p>
+          <Button size="xs" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry refresh</Button>
+        </div>}
+        {(stop.error || cancel.error) && <p role="alert">{(stop.error || cancel.error)?.message}</p>}
+      </div>
     </header>
     <TabsContent value="changes" className="feed">
       {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
@@ -87,7 +118,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           : event.text ? <pre>{event.text}</pre> : <p className="quiet">No changes.</p>}
       </section>)}
     </TabsContent>
-    <TabsContent value="conversation" className="feed" aria-live="polite">
+    <TabsContent value="conversation" className="feed" keepMounted ref={conversation} onScroll={(event) => {
+      const panel = event.currentTarget
+      if (tab !== 'conversation') return
+      followLatest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64
+      setAwayFromLatest(!followLatest.current)
+    }}>
       {runs.length === 0 && <div className="empty-run">
         <CodeXml size={24} /><h2>What do you want to build?</h2>
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
@@ -95,7 +131,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       {runs.map((run) => <article key={run.id} className="run">
         <div className="user-message"><span>YOU</span><p>{run.prompt}</p></div>
         <div className="agent-message">
-          <div className="run-heading"><strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span></div>
+          <div className="run-heading">
+            <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
+            {run.status === 'queued' && <Button type="button" className="cancel-queued" size="xs" variant="outline"
+              disabled={cancel.isPending && cancel.variables === run.id}
+              onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
+          </div>
           {events.filter((event) => event.runId === run.id && !(event.kind === 'text'
             && events.some((other) => other.runId === run.id && other.kind === 'completed' && other.text === event.text)))
             .map((event) => {
@@ -111,6 +152,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       </article>)}
     </TabsContent>
     <div className="composer-wrap">
+      {tab === 'conversation' && awayFromLatest && <Button className="jump-latest" type="button"
+        size="sm" variant="outline" onClick={jumpToLatest}>Jump to latest</Button>}
       <PublicationApprovals pending={pending} grants={approvals.query.data?.grants ?? []}
         busy={approvals.decide.isPending || approvals.revoke.isPending}
         error={approvals.decide.error?.message ?? approvals.revoke.error?.message ?? (active ? approvals.query.error?.message : undefined)}
@@ -122,10 +165,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         followUp.reset()
         send.mutate(text, { onSuccess: () => {
           setText((draft) => draft === text ? '' : draft)
+          jumpToLatest()
           setTab('conversation')
         } })
       }}>
-        <textarea aria-label="Instruction" placeholder="Give xi an instruction…" rows={3} value={text}
+        <textarea aria-label="Instruction" placeholder="Give xi an instruction…" maxLength={100000} rows={3} value={text}
           onChange={(event) => setText(event.target.value)} disabled={session.deleting} />
         <div className="composer-tools">
           <div className="composer-actions">
@@ -138,7 +182,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 send.reset()
                 followUp.mutate({ runId: current.id, text }, { onSuccess: () => {
                   setText((draft) => draft === text ? '' : draft)
-                  setTab('conversation')
+                  jumpToLatest()
+          setTab('conversation')
                 } })
               }}>Add to current run</Button>}
           </div>
@@ -146,7 +191,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error)?.message}</p>}
       </form>
       <p className="composer-hint">{current && !stopping
-        ? 'Live instructions go to the current run at the next model call.'
+        ? pending.length ? 'The run is paused for approval. Live instructions wait until it resumes.'
+          : 'Live instructions go to the current run at the next model call.'
         : active ? 'Queued runs start after the current run ends.' : 'xi asks before writing to GitHub.'}</p>
     </div>
   </Tabs>

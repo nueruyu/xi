@@ -19,7 +19,13 @@ class FinishRun:
             run = await self._runs.get(run_id)
             if run is None:
                 raise RuntimeError("An executing run must still exist.")
-            if run.status in {"stopped", "completed", "failed", "interrupted"}:
+            if run.status in {
+                "stopped",
+                "cancelled",
+                "completed",
+                "failed",
+                "interrupted",
+            }:
                 return
             session = await self._sessions.get(run.session_id)
             if session is None:
