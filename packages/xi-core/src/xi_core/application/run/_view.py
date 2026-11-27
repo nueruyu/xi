@@ -8,6 +8,7 @@ class InstructionDeliveryView:
     id: InstructionId
     prompt: str
     delivered: bool
+    prompt_ref: InstructionId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +18,7 @@ class RunView:
     status: RunStatus
     created_at: str
     follow_ups: tuple[InstructionDeliveryView, ...]
+    prompt_ref: InstructionId | None = None
 
 
 def run_view(run: Run) -> RunView:

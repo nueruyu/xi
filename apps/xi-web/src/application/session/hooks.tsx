@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { Activity, ApprovalDecision, PublicationScope } from '@/domain/run'
+import type { Activity, ApprovalDecision, MessageRef, PublicationScope } from '@/domain/run'
 import type { SessionListItem } from '@/domain/session'
+import { applyMessageText, retainInstructionText } from './message-text'
 import { appendActivity, retainLoadedTools } from './activity'
 import { clearStoredSubmission, type InstructionDraft } from './draft'
 import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
@@ -87,7 +88,7 @@ export function useSession(id: string) {
       const newerRuns = current?.runsCursor !== undefined && current.runsCursor > cursor
       return {
         ...snapshot,
-        runs: newerRuns ? current.runs : snapshot.runs,
+        runs: newerRuns ? current.runs : current ? retainInstructionText(snapshot.runs, current.runs) : snapshot.runs,
         runsCursor: newerRuns ? current.runsCursor : cursor,
         events: pending.reduce(appendActivity, current ? retainLoadedTools(events, current.events) : events),
       }
@@ -274,40 +275,29 @@ export function useLoadRunTools(id: string, marker: Activity) {
   })
 }
 
-export function useMessageCharacters(id: string, ids: readonly number[]) {
+function useMessageText(id: string, ids: readonly MessageRef[], characters: boolean) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useQuery({
-    queryKey: ['message-characters', id, ids],
+    queryKey: [characters ? 'message-characters' : 'message-bodies', id, ids],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const characters = await gateway.getMessageCharacters(id, ids)
-      if (!ids.every(key => characters[key] === null || typeof characters[key] === 'string')) throw new Error('Incomplete message search data.')
-      client.setQueryData<SessionDetail>(detailKey(id), data => data && {
-        ...data, events: data.events.map(event => event.textDeferred && Object.hasOwn(characters, event.id)
-          ? { ...event, searchCharacters: characters[event.id] } : event),
-      })
+      const values = characters ? await gateway.getMessageCharacters(id, ids) : await gateway.getMessageBodies(id, ids)
+      if (!ids.every(key => typeof values.get(key) === 'string' || (characters && values.get(key) === null))) {
+        throw new Error('Incomplete message history.')
+      }
+      client.setQueryData<SessionDetail>(detailKey(id), data => data && applyMessageText(data, values, characters))
       return ids.length
     },
   })
 }
 
-export function useMessageBodies(id: string, ids: readonly number[]) {
-  const gateway = useGateway()
-  const client = useQueryClient()
-  return useQuery({
-    queryKey: ['message-bodies', id, ids],
-    enabled: ids.length > 0,
-    queryFn: async () => {
-      const bodies = await gateway.getMessageBodies(id, ids)
-      if (!ids.every(eventId => typeof bodies[eventId] === 'string')) throw new Error('Incomplete message history.')
-      client.setQueryData<SessionDetail>(detailKey(id), data => data && {
-        ...data, events: data.events.map(event => event.textDeferred && typeof bodies[event.id] === 'string'
-          ? { ...event, text: bodies[event.id], textDeferred: false } : event),
-      })
-      return ids.length
-    },
-  })
+export function useMessageCharacters(id: string, ids: readonly MessageRef[]) {
+  return useMessageText(id, ids, true)
+}
+
+export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
+  return useMessageText(id, ids, false)
 }
 
 export function useSessionEvent(id: string, eventId: number) {

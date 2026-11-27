@@ -21,6 +21,7 @@ class SessionQueryService(ABC):
         include_events: bool = True,
         run_previews: bool = False,
         defer_old_tools: bool = False,
+        defer_old_instructions: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None: ...
 
@@ -32,6 +33,11 @@ class SessionQueryService(ABC):
         cursor: int = 0,
         page_size: int | None = None,
     ) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def instruction_text(
+        self, session_id: SessionId, ids: list[str], characters_only: bool
+    ) -> dict[str, str | None]: ...
 
     @abstractmethod
     async def message_bodies(

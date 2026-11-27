@@ -1,6 +1,6 @@
 import type { EnvironmentGateway } from '@/application/environment'
 import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
-import { Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
+import { type MessageRef, Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
 import type { Session, SessionListItem } from '@/domain/session'
 
 const storageKey = 'xi.mock.sessions'
@@ -69,12 +69,20 @@ export class MockSessionGateway implements SessionGateway {
       event.kind !== 'tool_history' && event.id > after && event.id <= through).slice(0, 100)
   }
 
-  async getMessageCharacters(_id: string, ids: readonly number[]) {
-    return Object.fromEntries(ids.map(id => [id, null]))
+  async getMessageCharacters(_id: string, ids: readonly MessageRef[]) {
+    return new Map(ids.map(id => [id, null]))
   }
 
-  async getMessageBodies(id: string, ids: readonly number[]) {
-    return Object.fromEntries(this.detail(id).events.filter(event => ids.includes(event.id)).map(event => [event.id, event.text]))
+  async getMessageBodies(id: string, ids: readonly MessageRef[]) {
+    const detail = this.detail(id)
+    const values = new Map<MessageRef, string>()
+    for (const event of detail.events) if (ids.includes(event.id)) values.set(event.id, event.text)
+    for (const run of detail.runs) {
+      for (const input of [run, ...run.followUps]) {
+        if (input.promptRef && ids.includes(input.promptRef)) values.set(input.promptRef, input.prompt)
+      }
+    }
+    return values
   }
 
   async getEvent(id: string, eventId: number) {

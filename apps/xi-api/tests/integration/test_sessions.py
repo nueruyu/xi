@@ -1699,3 +1699,68 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
             ][0]["id"]
             > through
         )
+
+
+def test_archived_instructions_keep_full_text_for_reads_and_recovery(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path, foreign = ["/api/sessions/" + _session(client, env) for _ in range(2)]
+        prompt = "abcde " * 210 + "original ending"
+        follow = "Check this " * 150 + "follow-up ending"
+        old, failed, recent = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for _ in range(3)
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed',outcome_text='done' WHERE id IN (?,?)",
+                (old, recent),
+            )
+            db.execute(
+                "UPDATE runs SET status='failed',outcome_text='failed' WHERE id=?",
+                (failed,),
+            )
+            db.execute(
+                "INSERT INTO instructions VALUES ('follow',?,?, 'today')",
+                (path.rsplit("/", 1)[-1], follow),
+            )
+            db.execute(
+                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('follow',?,1)",
+                (old,),
+            )
+        plain = client.get(path).json()
+        flags = {"compact": True, "message_window": 1}
+        assert client.get(path, params=flags).json()["runs"] == plain["runs"]
+        indexed = client.get(
+            path, params={**flags, "defer_old_instructions": True}
+        ).json()["runs"]
+        first = indexed[0]
+        assert first["prompt"] == prompt[:160] and first["prompt_ref"]
+        item = first["follow_ups"][0]
+        assert item == {
+            "id": "follow",
+            "delivered": True,
+            "prompt": follow[:160],
+            "prompt_ref": "follow",
+        }
+        assert indexed[1:] == plain["runs"][1:]
+        endpoint = path + "/instruction-text"
+        request = {"ids": [first["prompt_ref"], "follow"]}
+        assert client.post(endpoint, json=request).json() == {
+            first["prompt_ref"]: prompt,
+            "follow": follow,
+        }
+        chars = client.post(endpoint, json={**request, "characters_only": True}).json()
+        assert "g" in chars[first["prompt_ref"]] and len(chars["follow"]) < 32
+        assert (
+            client.post(foreign + "/instruction-text", json=request).status_code == 404
+        )
+        assert client.post(endpoint, json={"ids": ["follow"] * 33}).status_code == 422
+        assert client.post(endpoint, json={"ids": []}).status_code == 422

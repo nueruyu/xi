@@ -1,8 +1,15 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from ..run import RunDTO
+
+
+class InstructionTextRequest(BaseModel):
+    ids: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        min_length=1, max_length=256
+    )
+    characters_only: bool = False
 
 
 class CreateSessionRequest(BaseModel):

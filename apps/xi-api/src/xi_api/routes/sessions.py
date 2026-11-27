@@ -37,6 +37,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             ),
         ] = False,
         defer_old_tools: bool = False,
+        defer_old_instructions: bool = False,
         message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
@@ -47,8 +48,15 @@ def session_routes(container: AppContainer) -> APIRouter:
             include_events=include_events,
             run_previews=run_previews,
             defer_old_tools=defer_old_tools,
+            defer_old_instructions=defer_old_instructions,
             message_window=message_window,
         )
+
+    @router.post("/{session_id}/instruction-text")
+    async def get_instruction_text(
+        session_id: str, request: session.InstructionTextRequest
+    ) -> dict[str, str | None]:
+        return await container.get_instruction_text.execute(session_id, request)
 
     @router.get("/{session_id}/message-characters")
     async def get_message_characters(

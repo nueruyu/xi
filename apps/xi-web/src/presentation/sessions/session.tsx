@@ -1,7 +1,7 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { UnconfirmedDelivery, activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useLoadRunTools, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
-import { Run, type Activity, type RunStatus } from '@/domain/run'
+import { Run, type Activity, type InstructionText, type MessageRef, type RunStatus } from '@/domain/run'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
@@ -48,6 +48,18 @@ function ToolHistoryButton({ sessionId, marker, expanded, change }: {
     </Button>
     {load.error && <small role="alert">{load.error.message}</small>}
   </>
+}
+
+function InstructionBody({ input, copyLabel, requestMessage }: {
+  input: InstructionText; copyLabel: string; requestMessage: (id: MessageRef) => void
+}) {
+  if (!input.promptRef) return <><CopyButton label={copyLabel} text={input.prompt} /><MessageMarkdown text={input.prompt} /></>
+  const ref = input.promptRef
+  return <><p className="quiet">{input.prompt}…</p>
+    <Button size="xs" type="button" variant="ghost" onClick={click => {
+      click.currentTarget.parentElement?.focus({ preventScroll: true })
+      requestMessage(ref)
+    }}>Load full instruction</Button></>
 }
 
 function ActivityRow({ sessionId, event, status, loading, requestMessage }: {
@@ -136,11 +148,17 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     ? Math.max(0, runs.length - historyPageSize)
     : Math.max(0, runs.findIndex(run => run.id === oldestShown))
   const deferredBodyIds = useMemo(() => {
-    const visible = new Set(runs.slice(firstVisible, historyEnd ?? undefined).map(run => run.id))
-    return (query.data?.events ?? []).filter(event => event.textDeferred && visible.has(event.runId)).map(event => event.id)
+    const window = runs.slice(firstVisible, historyEnd ?? undefined)
+    const visible = new Set(window.map(run => run.id))
+    const refs: MessageRef[] = (query.data?.events ?? []).filter(event => event.textDeferred && visible.has(event.runId)).map(event => event.id)
+    for (const run of window) {
+      if (run.promptRef) refs.push(run.promptRef)
+      for (const input of run.followUps) if (input.promptRef) refs.push(input.promptRef)
+    }
+    return refs
   }, [runs, query.data?.events, firstVisible, historyEnd])
-  const [nearbyMessages, setNearbyMessages] = useState<ReadonlySet<number>>(new Set())
-  const [requestedMessage, setRequestedMessage] = useState<number | null>(null)
+  const [nearbyMessages, setNearbyMessages] = useState<ReadonlySet<MessageRef>>(new Set())
+  const [requestedMessage, setRequestedMessage] = useState<MessageRef | null>(null)
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab !== 'conversation' || !panel || !deferredBodyIds.length) return
@@ -149,23 +167,23 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       return
     }
     let active = true
-    const near = new Set<number>()
+    const near = new Set<MessageRef>()
     const observer = new IntersectionObserver(entries => {
       if (!active) return
       for (const entry of entries) {
-        const id = Number(entry.target.getAttribute('data-deferred-message'))
+        const id = entry.target.getAttribute('data-deferred-instruction') ?? Number(entry.target.getAttribute('data-deferred-message'))
         if (entry.isIntersecting) near.add(id)
         else near.delete(id)
       }
       setNearbyMessages(new Set(near))
     }, { root: panel, rootMargin: '180px 0px' })
-    for (const node of panel.querySelectorAll('[data-deferred-message]')) observer.observe(node)
+    for (const node of panel.querySelectorAll('[data-deferred-message], [data-deferred-instruction]')) observer.observe(node)
     return () => { active = false; observer.disconnect() }
   }, [deferredBodyIds, tab])
   const bodyIds = tab === 'conversation'
     ? deferredBodyIds.filter(id => id === requestedMessage || nearbyMessages.has(id)).slice(0, 32) : []
   const bodies = useMessageBodies(sessionId, bodyIds)
-  function requestMessage(id: number) {
+  function requestMessage(id: MessageRef) {
     setRequestedMessage(id)
     if (bodies.isError && bodyIds.includes(id)) void bodies.refetch()
   }
@@ -338,7 +356,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         const marker = activity.markers.get(run.id)
         const answer = entries.find(event => event.kind === 'completed')?.text
         return <article key={run.id} className="run" tabIndex={-1} aria-label={'Run ' + (firstVisible + offset + 1)}>
-          <div id={'prompt-' + run.id} tabIndex={-1} className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
+          <div id={'prompt-' + run.id} tabIndex={-1} className="user-message copy-group" data-deferred-instruction={run.promptRef}>
+            <span>YOU</span><InstructionBody input={run} copyLabel="Copy instruction" requestMessage={requestMessage} />
+          </div>
           <div className="agent-message">
             <div className="run-heading copy-group">
               <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
@@ -366,10 +386,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                   loading={bodies.isFetching && bodyIds.includes(event.id)} requestMessage={requestMessage} />
                 const instruction = run.followUps.find((item) => item.id === event.detail)
                 if (!instruction) return null
-                return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group">
+                return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group" data-deferred-instruction={instruction.promptRef}>
                   <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
-                  <CopyButton label="Copy follow-up" text={instruction.prompt} />
-                  <MessageMarkdown text={instruction.prompt} />
+                  <InstructionBody input={instruction} copyLabel="Copy follow-up" requestMessage={requestMessage} />
                 </div>
               })}
           </div>
