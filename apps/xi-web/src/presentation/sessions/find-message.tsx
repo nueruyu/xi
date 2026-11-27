@@ -53,8 +53,16 @@ export function FindMessage({ sessionId, runs, byRun, onChoose }: {
   // These characters have stable case-insensitive equivalents in the API inventory.
   // Other characters are still matched against the original Markdown by the worker.
   const required = useMemo(() => [...new Set(term.toLowerCase().match(/[a-z0-9\u3041-\u3096\u30a1-\u30fa\u3400-\u4dbf\u4e00-\u9fff]/g))], [term])
-  const candidates = useMemo(() => deferred.filter(({ characters }) => characters == null ||
-    required.every(char => characters.includes(char))), [deferred, required])
+  const candidates = useMemo(() => {
+    // A marked summary encodes code-point buckets. The worker verifies every retained candidate.
+    const mask = required.reduce((bits, c) => bits | (1n << BigInt(c.codePointAt(0)! % 960)), 0n)
+    return deferred.filter(({ characters }) => {
+      if (characters == null || !required.length) return true
+      if (!characters.startsWith('~')) return required.every(char => characters.includes(char))
+      if (!/^~[0-9a-f]{1,240}$/.test(characters)) return true
+      return (BigInt('0x' + characters.slice(1)) & mask) === mask
+    })
+  }, [deferred, required])
   const newestDeferredRun = candidates[0]?.runIndex ?? -1
   const needsHistory = newestDeferredRun >= 0 && (matches.length <= limit || matches[limit].runIndex <= newestDeferredRun)
   const canChooseFirst = matches.length > 0 && matches[0].runIndex > newestDeferredRun

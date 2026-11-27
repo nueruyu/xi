@@ -76,6 +76,7 @@ async function readMessageText(id: string, refs: readonly MessageRef[], characte
   const result = new Map<MessageRef, string | null>()
   if (events.length) {
     const params = new URLSearchParams(events.map(eventId => ['ids', String(eventId)]))
+    if (characters) params.set('bucketed', 'true')
     try {
       const data = await request<Record<string, string | null>>(
         `${sessionPath(id)}/${characters ? 'message-characters' : 'message-bodies'}?${params}`)
@@ -87,7 +88,7 @@ async function readMessageText(id: string, refs: readonly MessageRef[], characte
   }
   if (instructions.length) {
     const data = await request<Record<string, string | null>>(`${sessionPath(id)}/instruction-text`, 'POST',
-      { ids: instructions, characters_only: characters })
+      { ids: instructions, characters_only: characters, bucketed: characters })
     for (const [key, value] of Object.entries(data)) result.set(key, value)
   }
   return result

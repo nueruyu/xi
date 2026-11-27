@@ -115,7 +115,7 @@ _character_reference = re.compile(
 )
 
 
-def _search_characters(text: str) -> str | None:
+def _search_characters(text: str, bucketed: bool) -> str | None:
     characters = {c for c in set(text.casefold()) if c.isalnum()}
     if "&" in text:
         for reference in set(_character_reference.findall(text)):
@@ -123,7 +123,16 @@ def _search_characters(text: str) -> str | None:
             characters.update(c for c in unescape(reference).casefold() if c.isalnum())
     if "!" in text:
         characters.update("image")  # Rendered fallback for an image without alt text.
-    return "".join(sorted(characters)) if len(characters) <= 256 else None
+    if len(characters) <= 256:
+        return "".join(sorted(characters))
+    if not bucketed:
+        return None
+    # A 960-bit membership filter fits the existing 256-character budget as hex.
+    # Collisions only retain extra candidates for the exact Markdown search.
+    mask = 0
+    for character in characters:
+        mask |= 1 << (ord(character) % 960)
+    return None if mask.bit_count() == 960 else f"~{mask:x}"
 
 
 def _session_view(row: Row) -> SessionView:
@@ -331,7 +340,12 @@ class SqliteSessionQueryService(SessionQueryService):
             return SessionDetail(_session_view(session), runs, timeline, through)
 
     async def instruction_text(
-        self, session_id: SessionId, ids: list[str], characters_only: bool
+        self,
+        session_id: SessionId,
+        ids: list[str],
+        characters_only: bool,
+        *,
+        bucketed: bool = False,
     ) -> dict[str, str | None]:
         placeholders = ", ".join("?" for _ in ids)
         result: dict[str, str | None] = {}
@@ -343,7 +357,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 while rows := await cursor.fetchmany(8):
                     for row in rows:
                         result[row["id"]] = (
-                            _search_characters(row["prompt"])
+                            _search_characters(row["prompt"], bucketed)
                             if characters_only
                             else row["prompt"]
                         )
@@ -359,7 +373,7 @@ class SqliteSessionQueryService(SessionQueryService):
         return {row["id"]: row["text"] for row in rows}
 
     async def message_characters(
-        self, session_id: SessionId, ids: list[int]
+        self, session_id: SessionId, ids: list[int], *, bucketed: bool = False
     ) -> dict[int, str | None]:
         result: dict[int, str | None] = {}
         async with self._db.connection() as connection:
@@ -368,7 +382,7 @@ class SqliteSessionQueryService(SessionQueryService):
             ) as cursor:
                 while rows := await cursor.fetchmany(8):
                     for row in rows:
-                        result[row["id"]] = _search_characters(row["text"])
+                        result[row["id"]] = _search_characters(row["text"], bucketed)
         return result
 
     async def event(

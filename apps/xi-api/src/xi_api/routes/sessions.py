@@ -56,6 +56,7 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def get_instruction_text(
         session_id: str, request: session.InstructionTextRequest
     ) -> dict[str, str | None]:
+        """Read original instructions or the same character summaries used for archived answers."""
         return await container.get_instruction_text.execute(session_id, request)
 
     @router.get("/{session_id}/message-characters")
@@ -65,8 +66,16 @@ def session_routes(container: AppContainer) -> APIRouter:
             list[Annotated[int, Query(ge=1, le=2**63 - 1)]],
             Query(min_length=1, max_length=256),
         ],
+        bucketed: bool = False,
     ) -> dict[int, str | None]:
-        return await container.get_message_characters.execute(session_id, ids)
+        """Return literal character sets, or null when the full message needs checking.
+
+        With bucketed=true, a leading tilde marks a hexadecimal mask. A character's
+        bucket is its Unicode code point modulo 960. A clear bit rules it out.
+        """
+        return await container.get_message_characters.execute(
+            session_id, ids, bucketed=bucketed
+        )
 
     @router.get("/{session_id}/message-bodies")
     async def get_message_bodies(

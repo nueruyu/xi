@@ -10,6 +10,7 @@ class InstructionTextRequest(BaseModel):
         min_length=1, max_length=256
     )
     characters_only: bool = False
+    bucketed: bool = False
 
 
 class CreateSessionRequest(BaseModel):
