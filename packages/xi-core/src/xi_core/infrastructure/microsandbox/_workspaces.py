@@ -155,8 +155,8 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
             repositories = await self._prepare(session, path, env)
             yield ActiveWorkspace(env, repositories)
         finally:
-            # A stop during teardown must not interrupt VM shutdown.
-            shutdown = asyncio.create_task(sandbox.stop(timeout=30))
+            # The native SDK may return a Future. Keep shutdown alive on cancellation.
+            shutdown = asyncio.ensure_future(sandbox.stop(timeout=30))
             try:
                 await asyncio.shield(shutdown)
             except asyncio.CancelledError:

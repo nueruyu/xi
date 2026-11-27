@@ -1,7 +1,7 @@
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
@@ -9,8 +9,8 @@ from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 
 
-@pytest.mark.parametrize("phase", ["boot", "shutdown"])
-async def test_cancellation_waits_to_stop_named_workspace(
+@pytest.mark.parametrize("phase", ["normal", "boot", "shutdown"])
+async def test_named_workspace_awaits_native_stop_future(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
     workspaces = MicrosandboxWorkspaces(
@@ -24,6 +24,8 @@ async def test_cancellation_waits_to_stop_named_workspace(
         "2026-01-01T00:00:00Z",
     )
     entered, release = asyncio.Event(), asyncio.Event()
+    loop = asyncio.get_running_loop()
+    stopped: asyncio.Future[None] = loop.create_future()
     sandbox = SimpleNamespace()
     prepared = AsyncMock(return_value={})
 
@@ -33,12 +35,15 @@ async def test_cancellation_waits_to_stop_named_workspace(
             await release.wait()
         return sandbox
 
-    async def stop(*, timeout: float) -> None:
+    def stop(*, timeout: float) -> asyncio.Future[None]:
+        # The native SDK returns a Future even though its stub says async def.
         if phase == "shutdown":
             entered.set()
-            await release.wait()
+        else:
+            loop.call_soon(stopped.set_result, None)
+        return stopped
 
-    sandbox.stop = AsyncMock(side_effect=stop)
+    sandbox.stop = Mock(side_effect=stop)
     monkeypatch.setattr(
         "xi_core.infrastructure.microsandbox._workspaces.Sandbox",
         SimpleNamespace(
@@ -53,15 +58,23 @@ async def test_cancellation_waits_to_stop_named_workspace(
             pass
 
     async with asyncio.timeout(5):
-        task = asyncio.create_task(run())
-        await entered.wait()
-        task.cancel()
-        await asyncio.sleep(0)
-        assert not task.done()
-        release.set()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        if phase == "normal":
+            await run()
+        else:
+            task = asyncio.create_task(run())
+            await entered.wait()
+            task.cancel()
+            await asyncio.sleep(0)
+            assert not task.done()
+            if phase == "boot":
+                release.set()
+            else:
+                assert not stopped.cancelled()
+                stopped.set_result(None)
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
-    sandbox.stop.assert_awaited_once_with(timeout=30)
+    sandbox.stop.assert_called_once_with(timeout=30)
+    assert stopped.done() and not stopped.cancelled()
     assert (tmp_path / session.id.value / "sandbox-id").read_text() == "vm-id"
     assert prepared.await_count == (0 if phase == "boot" else 1)
