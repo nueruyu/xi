@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { ApprovalDecision, PublicationScope } from '@/domain/run'
+import type { Activity, ApprovalDecision, PublicationScope } from '@/domain/run'
 import type { SessionListItem } from '@/domain/session'
-import { appendActivity } from './activity'
+import { appendActivity, retainLoadedTools } from './activity'
 import { clearStoredSubmission, type InstructionDraft } from './draft'
 import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
 
@@ -89,7 +89,7 @@ export function useSession(id: string) {
         ...snapshot,
         runs: newerRuns ? current.runs : snapshot.runs,
         runsCursor: newerRuns ? current.runsCursor : cursor,
-        events: pending.reduce(appendActivity, events),
+        events: pending.reduce(appendActivity, current ? retainLoadedTools(events, current.events) : events),
       }
     },
   })
@@ -250,6 +250,29 @@ export function useStopRun(id: string) {
   })
 }
 
+export function useLoadRunTools(id: string, marker: Activity) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => client.fetchQuery({
+      queryKey: ['run-tools', id, marker.runId, marker.id],
+      staleTime: Infinity,
+      queryFn: async () => {
+        const events: Activity[] = []
+        let cursor = 0
+        while (cursor < marker.id) {
+          const page = await gateway.getToolPage(id, marker.runId, cursor, marker.id)
+          const next = page.at(-1)?.id ?? cursor
+          if (next <= cursor || next > marker.id) throw new Error('Incomplete tool activity.')
+          events.push(...page)
+          cursor = next
+        }
+        if (events.length !== Number(marker.text)) throw new Error('Tool activity changed. Refresh the session.')
+        return events
+      },
+    }),
+  })
+}
 
 export function useMessageBodies(id: string, ids: readonly number[]) {
   const gateway = useGateway()

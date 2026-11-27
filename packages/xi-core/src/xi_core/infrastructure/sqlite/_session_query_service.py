@@ -1,3 +1,5 @@
+from heapq import merge
+from operator import attrgetter
 from typing import Literal, cast
 
 from aiosqlite import Connection, Row
@@ -79,6 +81,11 @@ _visible_messages = """ AND (e.kind != 'text' OR NOT EXISTS (
     SELECT 1 FROM run_events answer WHERE answer.run_id = e.run_id
     AND answer.kind = 'completed' AND answer.id > e.id AND answer.text = e.text
 ))"""
+
+
+_tool_events = "e.kind IN ('tool_call', 'tool_result', 'tool_error', 'tool_progress')"
+_old_tools = f"""{_tool_events} AND runs.status = 'completed'
+    AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
 
 
 def _session_view(row: Row) -> SessionView:
@@ -273,6 +280,7 @@ class SqliteSessionQueryService(SessionQueryService):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        defer_old_tools: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -295,18 +303,38 @@ class SqliteSessionQueryService(SessionQueryService):
             bindings = {"session": session_id.value}
             if windowed and message_window is not None:
                 bindings["first_recent"] = runs[-message_window].id.value
+            collapse_tools = windowed and defer_old_tools
             events = await connection.execute_fetchall(
                 _timeline(defer_patches, compact, defer_patch_inputs, windowed=windowed)
                 + " WHERE runs.session_id = :session"
+                + (f" AND NOT ({_old_tools})" if collapse_tools else "")
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id",
                 bindings,
             )
-            return SessionDetail(
-                _session_view(session_row),
-                runs,
-                tuple(_timeline_entry(row) for row in events),
-            )
+            timeline = (_timeline_entry(row) for row in events)
+            if collapse_tools:
+                summaries = await connection.execute_fetchall(
+                    f"""SELECT e.run_id, max(e.id) AS cursor, count(*) AS count
+                        FROM run_events e JOIN runs ON runs.id=e.run_id
+                        WHERE runs.session_id=:session AND {_old_tools}
+                        GROUP BY e.run_id ORDER BY cursor""",
+                    bindings,
+                )
+                # Reuse the final tool event ID so the stream cursor remains monotonic.
+                markers = (
+                    SessionTimelineEntry(
+                        row["cursor"],
+                        RunId(row["run_id"]),
+                        "tool_history",
+                        str(row["count"]),
+                        None,
+                        None,
+                    )
+                    for row in summaries
+                )
+                timeline = merge(timeline, markers, key=attrgetter("cursor"))
+            return SessionDetail(_session_view(session_row), runs, tuple(timeline))
 
     async def timeline_after(
         self,
@@ -317,6 +345,7 @@ class SqliteSessionQueryService(SessionQueryService):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
+        tools_through: int | None = None,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -325,14 +354,23 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             if next(iter(exists), None) is None:
                 return None
-            values = (session_id.value, cursor)
+            values: tuple[str | int, ...] = (session_id.value, cursor)
+            if run_id is not None:
+                values += (run_id.value,)
+            if tools_through is not None:
+                values += (tools_through,)
             rows = await connection.execute_fetchall(
                 _timeline(defer_patches, compact, defer_patch_inputs)
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")
+                + (
+                    f" AND e.id <= ? AND {_tool_events}"
+                    if tools_through is not None
+                    else ""
+                )
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id LIMIT 100",
-                (*values, run_id.value) if run_id is not None else values,
+                values,
             )
             return [_timeline_entry(row) for row in rows]

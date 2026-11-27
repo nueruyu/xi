@@ -280,3 +280,54 @@ test('loads old answers for a search, retries a missing page and keeps the resto
   await expect(page.locator('#event-1')).toHaveText('Archived migration decision')
   expect(reads).toBe(2)
 })
+
+test('opens archived tool activity on demand, retries a failed page and reuses the complete transcript', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [], title: 'Archived tools', created_at: 'today', deleting: false }
+  const runs = Array.from({ length: 54 }, (_, i) => ({ id: 'r' + i, prompt: 'Instruction ' + i, status: 'completed', follow_ups: [], created_at: 'today' }))
+  const base = { run_id: 'r0', text: 'shell', detail: null, repository: null }
+  const call = { ...base, id: 1, kind: 'tool_call', tool_call_id: 'first', detail: '{"command":"first command"}' }
+  const note = { ...base, id: 2, kind: 'text', text: 'Archived observation' }
+  const second = { ...call, id: 3, tool_call_id: 'second', detail: '{"command":"second command"}' }
+  const results = [call, second].map((item, i) => ({ ...item, kind: 'tool_result', id: i + 4, detail: '{"exit_code":0,"stdout":"Tool output"}' }))
+  const marker = { ...base, id: 5, kind: 'tool_history', text: '4' }
+  const cursors: number[] = []
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) return
+    if (url.pathname.endsWith('/sessions/s')) {
+      expect(url.searchParams.get('defer_old_tools')).toBe('true')
+      return route.fulfill({ json: { session, runs, events: [note, marker] } })
+    }
+    if (url.pathname.endsWith('/runs/r0/tools')) {
+      const cursor = Number(url.searchParams.get('cursor'))
+      expect(url.searchParams.get('through')).toBe('5')
+      cursors.push(cursor)
+      if (cursors.length === 2) return route.fulfill({ status: 503, json: { detail: 'Try again' } })
+      return route.fulfill({ json: { events: cursor ? results : [call, second] } })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await page.getByRole('button', { name: 'Find message' }).click()
+  await page.getByRole('searchbox').fill('Archived observation')
+  await page.getByRole('button', { name: /Run 1 · xi/ }).click()
+  const run = page.getByRole('article', { name: 'Run 1', exact: true })
+  const show = run.getByRole('button', { name: 'Show tool activity (4)' })
+  expect(cursors).toEqual([])
+  await show.click()
+  await expect(run.getByRole('alert')).toBeVisible()
+  await expect(run.locator('.tool-step')).toHaveCount(0)
+  await show.press('Enter')
+  const hide = run.getByRole('button', { name: 'Hide tool activity' })
+  await expect(hide).toBeFocused()
+  await expect(run.locator('.tool-step')).toHaveCount(2)
+  const rows = run.locator('.tool-step, #event-2')
+  await expect(rows.nth(0)).toContainText('first command')
+  await expect(rows.nth(1)).toContainText('Archived observation')
+  await expect(rows.nth(2)).toContainText('second command')
+  await hide.click()
+  await show.click()
+  await expect(run.locator('.tool-step')).toHaveCount(2)
+  expect(cursors).toEqual([0, 3, 0, 3])
+})

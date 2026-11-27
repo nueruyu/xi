@@ -1,7 +1,7 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
-import { Run, type RunStatus } from '@/domain/run'
+import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useLoadRunTools, useMessageBodies, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
+import { Run, type Activity, type RunStatus } from '@/domain/run'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
@@ -32,6 +32,22 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
     {open && (event.detailDeferred ? <DeferredToolDetail sessionId={sessionId} eventId={event.id} input={event.kind === 'tool_call'} />
       : <pre tabIndex={0}>{event.detail && formatToolDetail(event.detail)}</pre>)}
   </details>
+}
+
+function ToolHistoryButton({ sessionId, marker, expanded, change }: {
+  sessionId: string; marker: Activity; expanded: boolean; change: (events?: readonly Activity[]) => void
+}) {
+  const load = useLoadRunTools(sessionId, marker)
+  return <>
+    <Button type="button" size="xs" variant="ghost" aria-expanded={expanded} aria-disabled={load.isPending}
+      onClick={() => {
+        if (expanded) change()
+        else if (!load.isPending) load.mutate(undefined, { onSuccess: change })
+      }}>
+      {expanded ? 'Hide tool activity' : load.isPending ? 'Loading tool activity…' : 'Show tool activity (' + marker.text + ')'}
+    </Button>
+    {load.error && <small role="alert">{load.error.message}</small>}
+  </>
 }
 
 function ActivityRow({ sessionId, event, status }: { sessionId: string; event: TranscriptEntry; status: RunStatus }) {
@@ -94,10 +110,20 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const lastEventId = query.data?.events.at(-1)?.id
   const runCount = query.data?.runs.length
+  const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(new Map())
   const activity = useMemo(() => {
     const events = query.data?.events ?? []
-    return { byRun: activityByRun(events), changes: reviewChanges(events) }
-  }, [query.data?.events])
+    const markers = new Map<string, Activity>()
+    const transcript: Activity[] = []
+    for (const event of events) {
+      if (event.kind === 'tool_history') {
+        markers.set(event.runId, event)
+        for (const step of openedTools.get(event.id) ?? []) transcript.push(step)
+      } else transcript.push(event)
+    }
+    if (openedTools.size) transcript.sort((a, b) => a.id - b.id)
+    return { byRun: activityByRun(transcript), changes: reviewChanges(events), markers }
+  }, [query.data?.events, openedTools])
 
   const [searchHistory, setSearchHistory] = useState(false)
   const runs = query.data?.runs ?? []
@@ -277,12 +303,21 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       </div>}
       {runs.slice(firstVisible, historyEnd ?? undefined).map((run, offset) => {
         const entries = byRun.get(run.id) ?? []
+        const marker = activity.markers.get(run.id)
         const answer = entries.find(event => event.kind === 'completed')?.text
         return <article key={run.id} className="run" tabIndex={-1} aria-label={'Run ' + (firstVisible + offset + 1)}>
           <div id={'prompt-' + run.id} tabIndex={-1} className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
           <div className="agent-message">
             <div className="run-heading copy-group">
               <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
+              {marker && <ToolHistoryButton sessionId={sessionId} marker={marker} expanded={openedTools.has(marker.id)} change={steps => {
+                setOpenedTools(previous => {
+                  const next = new Map(previous)
+                  if (steps) next.set(marker.id, steps)
+                  else next.delete(marker.id)
+                  return next
+                })
+              }} />}
               {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
               {changes.runs.has(run.id) && <Button className="review-run" size="xs" variant="ghost" type="button"
                 onClick={() => {

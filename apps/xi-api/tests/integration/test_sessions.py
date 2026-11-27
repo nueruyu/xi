@@ -1473,3 +1473,71 @@ def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
             )
         )
         assert [e.model_dump() for e in streamed.events] == summary
+
+
+def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path, other = ["/api/sessions/" + _session(client, env) for _ in range(2)]
+        old, failed, latest = [
+            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
+            for task in ("Old", "Failure", "Current")
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed',outcome_text='Done' WHERE id=?",
+                (old,),
+            )
+            db.execute(
+                "UPDATE runs SET status='failed',outcome_text='Failed' WHERE id=?",
+                (failed,),
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_call', 'shell')",
+                [(old,)] * 102,
+            )
+            db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'text','Conversation note')",
+                (old,),
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_result', 'shell')",
+                [(failed,), (latest,), (old,)],
+            )
+        full = client.get(path + "?compact=true&message_window=1").json()["events"]
+        compact = client.get(
+            path + "?compact=true&message_window=1&defer_old_tools=true"
+        ).json()["events"]
+        tools = [
+            e for e in full if e["run_id"] == old and e["kind"].startswith("tool_")
+        ]
+        assert len(tools) == 103
+        marker = compact[-1]
+        assert (
+            marker["kind"] == "tool_history"
+            and marker["text"] == "103"
+            and marker["id"] == full[-1]["id"]
+        )
+        endpoint = path + f"/runs/{old}/tools"
+        through = {"through": marker["id"]}
+        first = client.get(endpoint, params=through).json()["events"]
+        second = client.get(
+            endpoint, params={**through, "cursor": first[-1]["id"]}
+        ).json()["events"]
+        assert len(first) == 100 and first + second == tools
+        assert (
+            client.get(other + f"/runs/{old}/tools", params=through).json()["events"]
+            == []
+        )
+        assert (
+            client.get(endpoint, params={"through": first[1]["id"]}).json()["events"]
+            == first[:2]
+        )
+        assert compact[:-1] == [e for e in full if e not in tools]
