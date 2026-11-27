@@ -1,0 +1,48 @@
+from typing import assert_never
+
+from ...application.run import (
+    AgentText,
+    DiffUnavailable,
+    ExecutionObservation,
+    LocalCommit,
+    RunObservation,
+    ToolCall,
+    ToolOutput,
+    WorkspaceDiff,
+    WorkspacePreparation,
+)
+from ._database import SqliteDatabase
+
+
+def _activity_columns(
+    observed: ExecutionObservation,
+) -> tuple[str, str, str | None, str | None]:
+    match observed:
+        case WorkspacePreparation(ready):
+            text = (
+                "Repositories are ready." if ready else "Opening the session workspace."
+            )
+            return "workspace", text, None, None
+        case AgentText(text):
+            return "text", text, None, None
+        case ToolCall(name, arguments):
+            return "tool_call", name, arguments, None
+        case ToolOutput(name, output):
+            return "tool_result", name, output, None
+        case LocalCommit(repository, commit, message):
+            return "commit", commit, message, repository
+        case WorkspaceDiff(repository, patch):
+            return "diff", patch, None, repository
+        case DiffUnavailable(repository, reason):
+            return "diff_unavailable", reason, None, repository
+        case _:
+            assert_never(observed)
+
+
+async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
+    async with db.write_connection() as connection:
+        await connection.execute(
+            """INSERT INTO run_events (run_id, kind, text, detail, repository)
+               VALUES (?, ?, ?, ?, ?)""",
+            (observation.run_id.value, *_activity_columns(observation.observed)),
+        )

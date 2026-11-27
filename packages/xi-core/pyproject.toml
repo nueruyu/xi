@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "Core library for the xi coding agent."
 requires-python = ">=3.11"
 dependencies = [
-    "sefios[litellm]>=0.6.0,<0.7.0",
     "microsandbox==0.7.11",
+    "aiosqlite>=0.22,<1",
+    "pydantic-ai-harness>=0.75,<0.76",
+    "pydantic-ai-slim[openai]>=2,<3",
 ]
 
 [build-system]

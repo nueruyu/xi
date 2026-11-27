@@ -1,7 +1,7 @@
 # Contributing
 
 Requires Python 3.11+ and uv. Run commands from the repository root; there is one
-virtual workspace, root `.venv`, and committed `uv.lock` for both packages.
+virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 
 ```sh
@@ -15,12 +15,28 @@ uv run --locked pytest
 uv run --locked pytest --cov=xi_cli --cov=xi_core --cov-branch --cov-report=term-missing:skip-covered --cov-report=xml
 uv build --package xi-core
 uv build --package xi-cli
+uv build --package xi-api
 ```
 
 For dependency changes, update the appropriate manifest, run `uv lock`, sync,
-and commit the root lockfile. Sefia uses the compatible released 0.6 series from
-PyPI, not a Git checkout. Both packages include `py.typed` for strict type checking
+and commit the root lockfile. The independent concept evaluation and provider smoke test use the released
+Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
+
+## Test layout
+
+Each package and the evaluation suite group tests under their own `tests/`
+directory.
+
+- `unit/` tests exercise a single component in isolation.
+- `integration/` tests exercise boundaries, including the FastAPI and SQLite
+  flow, local Git commands, and agent adapters with test models.
+- `e2e/` tests exercise the complete browser journey or opt-in VM and provider
+  workflows. The browser test runs in mock mode and does not require a provider.
+
+Shared Python fixtures live in the nearest common `conftest.py`. The default
+pytest run includes unit and integration tests and excludes the live E2E
+markers. Vitest and Playwright discover their separate web test directories.
 
 ## Sandbox E2E (opt-in, no LLM)
 
@@ -148,13 +164,14 @@ for uncertain judgments. Five runs per condition are generated and
 judged by default. Reports contain raw answers, evidence and source hashes;
 condition labels and Skill contents are hidden from the judge.
 
-This is the original `inference_refactoring_code_v2` benchmark.
+This is the English edition of the `inference_refactoring_code_v2` benchmark.
+Compare scores only when the problem source hashes match.
 See [evaluation principles](docs/concept-evaluation-principles.md).
 Do not tune Skill guidance to the private evaluation criteria.
 
 ## Coding E2E (opt-in, real VM and LLM)
 
-The `coding_e2e` marker runs a real model with Sefia and a real Microsandbox
+The `coding_e2e` marker runs a real model with Pydantic AI and a real Microsandbox
 VM. The model is granted only `Shell.execute`; the test independently checks
 that `calculator.py` exists, runs the generated `add` function, checks the Git
 patch, and verifies that the source checkout was not changed.

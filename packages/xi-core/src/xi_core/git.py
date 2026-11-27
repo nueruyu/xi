@@ -77,7 +77,7 @@ async def prepare_repository(
 # Use a private copy of the index: observing changes must preserve staged state.
 # Only the comparison ID is passed as data; paths are discovered inside the guest.
 _DIFF = """set -eu
-temporary=$(mktemp -d /tmp/xi-index-XXXXXXXXXX)
+temporary=$(mktemp -d "${TMPDIR:-/tmp}/xi-index-XXXXXXXXXX")
 trap 'rm -rf -- "$temporary"' 0
 trap 'exit 1' 1 2 15
 index=$(git rev-parse --git-path index)

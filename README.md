@@ -1,27 +1,68 @@
 # xi
 
-xi is an early-stage coding-agent project. This repository currently provides
-its Python monorepo foundation, command-line entry point, and a core isolated
-repository workspace; agent-driven coding tasks are not implemented yet.
+xi is a local, single-user coding workbench. Create an environment with several
+GitHub repositories, then open a session and give the agent a task. Conversation
+and activity survive a server restart. Each session has its own lazily started
+Microsandbox VM and keeps its edited files between turns.
 
 ## Packages
 
-- `apps/xi-cli` — CLI application (`xi-cli` distribution, `xi_cli` module); installed command: `xi`.
-- `packages/xi-core` — core package (`xi-core` distribution, `xi_core` module), reserved for agent functionality built on Sefia.
+- `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
+- `apps/xi-api` — loopback FastAPI service and local run worker.
+- `packages/xi-core` — application operations, sandbox, and coding agent.
+- `apps/xi-cli` — the original help/version CLI.
 
 ## Setup
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). The initial development
-interpreter is Python 3.11. Run all commands from the repository root.
+Requires Python 3.11+, uv, Node.js 24+, and GitHub CLI for publication. Real runs
+also need a host that supports Microsandbox (Linux with accessible KVM or macOS
+Apple Silicon) and an image with Git and the project toolchain.
 
 ```sh
 uv sync --all-packages --dev --locked
-uv run --package xi-cli xi --help
-uv run --package xi-cli xi --version
-uv run --package xi-cli python -m xi_cli --help
+npm ci
+
+# Frontend-only preview, no backend or credentials
+npm run web:mock
 ```
 
-With no arguments, `xi` prints help. There are no coding or chat commands yet.
+For the real workbench, configure host HTTPS Git authentication and the OpenAI
+key before starting:
+
+```sh
+gh auth login --hostname github.com --git-protocol https
+gh auth setup-git --hostname github.com
+cp .env.example .env
+# Set OPENAI_API_KEY in .env, then start the API in one terminal:
+uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 8000
+# In a second terminal:
+npm run web
+```
+
+Open [http://localhost:5173](http://localhost:5173). The VS Code launch
+configurations offer the same two modes. The service is for one user on
+loopback, not for deployment on a public interface.
+
+Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
+Existing sessions keep the VM image and repository list they were created with.
+All listed repositories are cloned on the first instruction, not when you
+navigate to the session. During a run, use **Add to current run** to deliver an instruction at the
+next model call, or **Queue next run** to start a separate run. **Stop run** ends the current run while keeping the workspace and
+history. Already queued runs are not cancelled. The **Changes** tab displays the latest saved diff for
+each repository. Deleting a session removes local data and the VM, not branches
+or pull requests already pushed to GitHub.
+
+When the agent is about to push or open a pull request, xi shows the target
+repository, branch and commit before writing to GitHub. For a pull request,
+the approval also covers the push required to open it. Choose **Allow once**,
+**Allow for this session**, or **Deny**. A session grant is limited to the same
+action, repository and branch. Revoke it under **Session publishing permissions**.
+Grants expire when the server restarts. Denying a request keeps local edits
+and does not write to GitHub.
+
+Commit, push and PR results are shown in the session. The server uses the host's
+GitHub authentication and pushes only the session branch, without passing
+credentials into the VM.
 
 ## Quality checks
 
@@ -30,9 +71,13 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pyright
 uv run --locked pytest
+npm run web:build
+npm run web:test
+npm exec -w xi-web -- playwright install chromium
+npm run web:e2e
 ```
 
-## Isolated repository workspace
+## Standalone disposable workspace
 
 The trusted caller owns one Microsandbox environment per task, prepares a clean,
 committed local repository, and uses a Shell capability inside that same VM:
@@ -65,7 +110,7 @@ VM snapshots/resumption are not implemented. Changes are compared against the
 explicitly supplied base commit even if Shell commits them; missing comparison
 metadata fails clearly instead of returning an empty patch. Collection preserves the guest index
 and its staging state. Environment output and patches are bytes; Shell decodes
-text for Sefia with UTF-8 replacement. Guest Python is not required by the core
+text with UTF-8 replacement. Guest Python is not required by the core
 operations. Select an image with Git, the documented preparation tools, and your
 project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbox
 network policy; networking is disabled by default. See the
@@ -80,24 +125,19 @@ uv run --locked pytest -m sandbox_e2e -vv
 See [CONTRIBUTING.md](CONTRIBUTING.md#sandbox-e2e-opt-in-no-llm) for prerequisites
 and limits. Ordinary CI needs no virtualization.
 
-## Minimal coding inference
+## Live coding smoke test
 
-`xi_core.coding.CodingService` is a single Sefia inference service with the
-existing `Shell` capability. It does not create a VM or alter host files.
-
-The opt-in coding E2E starts a real Microsandbox VM, asks a real model to create
-`calculator.py`, independently executes the generated code, checks a Git diff,
-and verifies the host checkout was unchanged.
+The opt-in coding E2E uses a real Pydantic AI model and a named Microsandbox VM
+to implement and verify a small change. It restarts the same sandbox and checks
+that the workspace still contains the change, and that the host checkout was
+unchanged. It does not publish to GitHub.
 
 ```sh
 uv run --locked --env-file .env pytest -m coding_e2e -q
 ```
 
-The local test needs a supported virtualization host and `OPENAI_API_KEY`.
-The manual **LLM E2E** workflow can optionally run the provider smoke and
-VM-backed coding jobs when `include_other_e2e` is selected. By default it
-runs only the chosen concept evaluation. Do not dispatch unreviewed code;
-runner test code can access the dedicated provider secret.
+The test needs working virtualization and `OPENAI_API_KEY`. It is separate
+from the Sefia-based benchmark and from the browser mock tests.
 
 ## Conceptual design evaluation (opt-in)
 

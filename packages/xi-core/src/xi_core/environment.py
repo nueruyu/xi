@@ -146,6 +146,19 @@ class Environment:
         self._require_usable()
         await self._sandbox.fs.copy_from_host(str(source), destination)
 
+    async def download(self, source: str, destination: Path, *, max_bytes: int) -> None:
+        """Transfer one guest artifact with a bound, without mounting the host."""
+        self._require_usable()
+        size = 0
+        with destination.open("xb") as output:
+            async for chunk in await self._sandbox.fs.read_stream(source):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise EnvironmentOperationError(
+                        "Guest artifact exceeds the transfer limit."
+                    )
+                output.write(chunk)
+
 
 async def _stop_command(handle: ExecHandle) -> None:
     try:

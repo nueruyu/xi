@@ -1,0 +1,515 @@
+import asyncio
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import cast
+
+import pytest
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ToolReturnPart,
+    UserPromptPart,
+)
+from pydantic_ai.models import Model
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.models.test import TestModel as AgentTestModel
+from pydantic_ai_harness.step_persistence import SqliteStepStore
+from xi_core.application.publication import (
+    PublicationAuthorizationService,
+    PublishChanges,
+)
+from xi_core.application.run import (
+    AcknowledgeInstructionDelivery,
+    InferenceRequest,
+    ListPendingInstructions,
+    RecordRunObservation,
+    RunObservation,
+    SendFollowUp,
+    SendFollowUpRequest,
+    StopRun,
+    ToolCall,
+    ToolOutput,
+    WorkspaceDiff,
+)
+from xi_core.application.workspace import (
+    CommandOutput,
+    CommitChanges,
+    ExecuteWorkspaceCommand,
+    WorkspaceCommit,
+)
+from xi_core.domain.environment import Environment as EnvironmentConfig
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.publication import (
+    PublicationTarget,
+    PublishedCommit,
+    PublishedEffect,
+    PublishedPullRequest,
+    PullRequestProposal,
+)
+from xi_core.domain.run import Instruction, InstructionId, Run, RunId
+from xi_core.domain.session import Session, SessionId
+from xi_core.environment import Environment
+from xi_core.infrastructure.github import (
+    GitHubPullRequest,
+    GitHubPullRequests,
+    PreparedRepository,
+)
+from xi_core.infrastructure.microsandbox import (
+    ActiveWorkspace,
+    MicrosandboxPublicationGateway,
+    MicrosandboxRunWorkspace,
+    MicrosandboxWorkspaces,
+)
+from xi_core.infrastructure.pydantic_agent import (
+    CodingTools,
+    PydanticCodingAgent,
+    PydanticStepHistory,
+)
+from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+from xi_core.infrastructure.sqlite import (
+    SqliteDatabase,
+    SqliteEnvironments,
+    SqliteInstructionSubmissions,
+    SqliteRuns,
+    SqliteSessions,
+    SqliteTransactionScope,
+)
+
+
+class _Workbench:
+    def __init__(self, path: Path) -> None:
+        self.db = SqliteDatabase(path / "test.sqlite3")
+        self.transaction = SqliteTransactionScope(self.db)
+        self.runs = SqliteRuns(self.db)
+        self.workspace = MicrosandboxWorkspaces(
+            path / "vms", author_name="xi", author_email="xi@example.test"
+        )
+        self.history = PydanticStepHistory(path / "history")
+        self.events: list[RunObservation] = []
+        self.observations = RecordRunObservation(self.record, self.transaction)
+        self.workspace_host = MicrosandboxRunWorkspace(
+            self.workspace, self.observations
+        )
+        self.source = RepositorySource("example/one")
+        self.session = Session(
+            SessionId("session"),
+            EnvironmentId("env"),
+            EnvironmentSpec("Testing", "python:3.11", (self.source,)),
+            "Try an agent",
+            "2026-01-01T00:00:00Z",
+        )
+
+    async def record(self, event: RunObservation) -> None:
+        self.events.append(event)
+
+    async def initialize(self) -> None:
+        await self.db.initialize()
+        async with self.transaction():
+            await SqliteEnvironments(self.db).save(
+                EnvironmentConfig(self.session.environment_id, self.session.environment)
+            )
+            await SqliteSessions(self.db).add(self.session)
+
+    async def start(
+        self, identifier: str, prompt: str, previous: tuple[RunId, ...] = ()
+    ) -> InferenceRequest:
+        run = Run.queue(
+            RunId(identifier),
+            self.session.id,
+            Instruction(
+                InstructionId(f"input-{identifier}"), prompt, self.session.created_at
+            ),
+        ).start()
+        async with self.transaction():
+            await self.runs.add(run)
+        return InferenceRequest(
+            run.id, self.session.id, prompt, (self.source.slug,), previous
+        )
+
+    def agent(
+        self, model: Model, publication: PublishChanges | None = None
+    ) -> PydanticCodingAgent:
+        return PydanticCodingAgent(
+            self.history,
+            model,
+            CodingTools(
+                ExecuteWorkspaceCommand(self.workspace.attached),
+                CommitChanges(self.workspace.attached, self.record, self.transaction),
+                publication,
+            ),
+            ListPendingInstructions(self.runs),
+            AcknowledgeInstructionDelivery(self.runs, self.transaction),
+            self.observations,
+        )
+
+
+async def test_inference_keeps_history_without_opening_a_workspace(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    model = AgentTestModel(call_tools=[], custom_output_text="Done")
+    agent = workbench.agent(model)
+    first = await workbench.start("first", "Run one")
+    assert await agent.infer(first) == "Done"
+    requests = model.last_model_request_parameters
+    assert requests is not None
+    assert {
+        tool.name: set(tool.parameters_json_schema["properties"])
+        for tool in requests.function_tools
+    } == {"shell": {"command", "repository"}, "commit": {"repository", "message"}}
+
+    store = SqliteStepStore(
+        database=tmp_path / "history" / workbench.session.id.value / "steps.sqlite3"
+    )
+    assert await store.latest_snapshot(run_id=first.run_id.value) is not None
+    run = await workbench.runs.get(first.run_id)
+    assert run is not None
+    async with workbench.transaction():
+        await workbench.runs.save(run.finish("completed", "Done"))
+    second = await workbench.start("second", "Run two", (first.run_id,))
+    workbench.events.clear()
+    assert await agent.infer(second) == "Done"
+    assert {event.run_id for event in workbench.events} == {second.run_id}
+    snapshot = await store.latest_snapshot(run_id=second.run_id.value)
+    assert snapshot is not None
+    assert "Run one" in repr(snapshot.messages)
+    assert "Run two" in repr(snapshot.messages)
+    await workbench.history.delete(workbench.session.id)
+    assert not (tmp_path / "history" / workbench.session.id.value).exists()
+
+
+@pytest.mark.parametrize("decision", ["allow", "deny", "stop_during_push"])
+async def test_model_calls_the_publication_use_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("run", "Open a PR")
+    repo = PreparedRepository(
+        workbench.source,
+        tmp_path / "origin.git",
+        "a" * 40,
+        "main",
+        "xi/session-session",
+        "/workspace/example/one",
+    )
+    workspace = ActiveWorkspace(
+        cast(Environment, object()), {workbench.source.slug: repo}
+    )
+    pull_requests = GitHubPullRequests()
+    steps: list[str] = []
+    pushing, complete_push = asyncio.Event(), asyncio.Event()
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        yield workspace
+
+    async def head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+        assert selected == repo
+        return "b" * 40
+
+    async def push(
+        _: ActiveWorkspace, selected: PreparedRepository, *, expected_commit: str
+    ) -> str:
+        assert selected == repo and expected_commit == "b" * 40
+        assert steps == ["confirmed"]
+        steps.append("push")
+        if decision == "stop_during_push":
+            pushing.set()
+            await complete_push.wait()
+        return expected_commit
+
+    async def diff(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+        assert selected == repo
+        return "+code"
+
+    async def create(
+        selected: PreparedRepository, title: str, body: str
+    ) -> GitHubPullRequest:
+        assert selected == repo and title == "Change" and body == "Tested"
+        assert steps == ["confirmed", "push"]
+        steps.append("pr")
+        return GitHubPullRequest(
+            "https://github.com/example/one/pull/1", "Existing PR title"
+        )
+
+    monkeypatch.setattr(workbench.workspace, "open", open_workspace)
+    monkeypatch.setattr(ActiveWorkspace, "publishable_commit", head)
+    monkeypatch.setattr(ActiveWorkspace, "push", push)
+    monkeypatch.setattr(ActiveWorkspace, "diff", diff)
+    monkeypatch.setattr(pull_requests, "create", create)
+
+    async def stream(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        tool = next(
+            tool for tool in info.function_tools if tool.name == "create_pull_request"
+        )
+        assert set(tool.parameters_json_schema["properties"]) == {
+            "repository",
+            "title",
+            "body",
+        }
+        if any(
+            isinstance(message, ModelRequest)
+            and any(isinstance(part, ToolReturnPart) for part in message.parts)
+            for message in messages
+        ):
+            yield (
+                "Publication denied." if decision == "deny" else "Pull request opened."
+            )
+        else:
+            yield {
+                0: DeltaToolCall(
+                    name="create_pull_request",
+                    json_args='{"repository":"example/one","title":"Change","body":"Tested"}',
+                    tool_call_id="publish",
+                )
+            }
+
+    authorization = PublicationAuthorizationService(
+        InMemoryPublicationConfirmationInbox()
+    )
+    confirmed: list[PublishedEffect] = []
+
+    async def record(effect: PublishedEffect) -> None:
+        confirmed.append(effect)
+
+    publication = PublishChanges(
+        workbench.runs,
+        MicrosandboxPublicationGateway(workbench.workspace, pull_requests),
+        authorization,
+        record,
+        workbench.transaction,
+    )
+    agent = workbench.agent(FunctionModel(stream_function=stream), publication)
+    async with workbench.workspace_host.open(request.run_id, workbench.session):
+        task = asyncio.create_task(agent.infer(request))
+        try:
+            async with asyncio.timeout(5):
+                while not (
+                    pending := authorization.state(workbench.session.id).pending
+                ):
+                    await asyncio.sleep(0.005)
+            assert steps == [] and confirmed == []
+            [confirmation] = pending
+            target = PublicationTarget(repo.source.slug, repo.branch)
+            assert confirmation.run_id == request.run_id
+            assert confirmation.proposal == PullRequestProposal(
+                target, "b" * 40, repo.base_branch, "Change", "Tested"
+            )
+            steps.append("confirmed")
+            assert authorization.decide(
+                workbench.session.id,
+                confirmation.id,
+                "deny" if decision == "deny" else "once",
+            )
+            if decision == "stop_during_push":
+                await asyncio.wait_for(pushing.wait(), timeout=5)
+                await StopRun(workbench.runs, workbench.transaction).execute(
+                    request.session_id.value, request.run_id.value
+                )
+                task.cancel()
+                await asyncio.sleep(0)
+                complete_push.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            else:
+                assert await task == (
+                    "Publication denied."
+                    if decision == "deny"
+                    else "Pull request opened."
+                )
+        finally:
+            complete_push.set()
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    assert any(
+        isinstance(event.observed, ToolCall)
+        and "example/one" in event.observed.arguments
+        for event in workbench.events
+    )
+    if decision == "allow":
+        assert steps == ["confirmed", "push", "pr"]
+        assert confirmed == [
+            PublishedCommit(request.run_id, target, "b" * 40),
+            PublishedPullRequest(
+                request.run_id,
+                target,
+                "b" * 40,
+                "https://github.com/example/one/pull/1",
+                "Existing PR title",
+            ),
+        ]
+    elif decision == "deny":
+        assert steps == ["confirmed"]
+        assert confirmed == []
+    else:
+        assert steps == ["confirmed", "push"]
+        assert confirmed == [PublishedCommit(request.run_id, target, "b" * 40)]
+
+    if decision != "stop_during_push":
+        expected_output = "Nothing was pushed" if decision == "deny" else "/pull/1"
+        assert any(
+            isinstance(event.observed, ToolOutput)
+            and expected_output in event.observed.output
+            for event in workbench.events
+        )
+    assert any(
+        isinstance(event.observed, WorkspaceDiff) and event.observed.patch == "+code"
+        for event in workbench.events
+    )
+    with pytest.raises(RuntimeError, match="no active workspace"):
+        workbench.workspace.attached(request.run_id)
+
+
+@pytest.mark.parametrize("arrival", ["before_first_request", "during_final_response"])
+async def test_agent_adapter_reads_and_acknowledges_live_instructions(
+    tmp_path: Path, arrival: str
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("live", "Run one")
+    prompts = ("Keep the public API", "Add tests as well")
+    requests: list[list[str]] = []
+    send_follow_up = SendFollowUp(
+        workbench.runs,
+        SqliteInstructionSubmissions(workbench.db),
+        workbench.transaction,
+    )
+
+    async def send() -> None:
+        for prompt in prompts:
+            await send_follow_up.execute(
+                request.session_id.value,
+                request.run_id.value,
+                SendFollowUpRequest(prompt=prompt),
+            )
+
+    if arrival == "before_first_request":
+        await send()
+
+    async def stream(messages: list[ModelMessage], _: AgentInfo) -> AsyncIterator[str]:
+        requests.append(
+            [
+                part.content
+                for message in messages
+                if isinstance(message, ModelRequest)
+                for part in message.parts
+                if isinstance(part, UserPromptPart) and isinstance(part.content, str)
+            ]
+        )
+        if len(requests) == 1 and arrival == "during_final_response":
+            await send()
+            yield "This would otherwise finish."
+        else:
+            yield "Finished with the follow-up."
+
+    assert (
+        await workbench.agent(FunctionModel(stream_function=stream)).infer(request)
+        == "Finished with the follow-up."
+    )
+    run = await workbench.runs.get(request.run_id)
+    assert run is not None
+    assert [
+        entry.instruction.prompt for entry in run.live_inputs if entry.delivered
+    ] == list(prompts)
+    assert len(requests) == (1 if arrival == "before_first_request" else 2)
+    assert requests[-1] == ["Run one", *prompts]
+    if len(requests) == 2:
+        assert requests[0] == ["Run one"]
+
+    store = SqliteStepStore(
+        database=tmp_path / "history" / request.session_id.value / "steps.sqlite3"
+    )
+    snapshot = await store.latest_snapshot(run_id=request.run_id.value)
+    assert snapshot is not None
+    assert all(prompt in repr(snapshot.messages) for prompt in prompts)
+
+
+async def test_cancelling_inference_releases_the_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("stop", "Start work")
+    waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        try:
+            yield ActiveWorkspace(cast(Environment, object()), {})
+        finally:
+            workspace_closed.set()
+
+    monkeypatch.setattr(workbench.workspace, "open", open_workspace)
+
+    async def stream(_: list[ModelMessage], __: AgentInfo) -> AsyncIterator[str]:
+        try:
+            yield "Starting work."
+            waiting.set()
+            await asyncio.Event().wait()
+        finally:
+            stream_closed.set()
+
+    agent = workbench.agent(FunctionModel(stream_function=stream))
+
+    async def infer_in_workspace() -> str:
+        async with workbench.workspace_host.open(request.run_id, workbench.session):
+            return await agent.infer(request)
+
+    async with asyncio.timeout(5):
+        task = asyncio.create_task(infer_in_workspace())
+        await waiting.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert stream_closed.is_set()
+    assert workspace_closed.is_set()
+    with pytest.raises(RuntimeError, match="no active workspace"):
+        workbench.workspace.attached(request.run_id)
+
+
+async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("tools", "Change the repository")
+    active = ActiveWorkspace(cast(Environment, object()), {})
+    calls: list[tuple[str, str | None]] = []
+
+    @asynccontextmanager
+    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+        yield active
+
+    async def execute(
+        self: ActiveWorkspace, command: str, repository: str | None
+    ) -> CommandOutput:
+        assert self is active
+        calls.append((command, repository))
+        return CommandOutput(0, "ok", "")
+
+    async def commit(
+        self: ActiveWorkspace, repository: str, message: str
+    ) -> WorkspaceCommit:
+        assert self is active
+        calls.append((message, repository))
+        return WorkspaceCommit(repository, "a" * 40)
+
+    monkeypatch.setattr(workbench.workspace, "open", open_workspace)
+    monkeypatch.setattr(ActiveWorkspace, "execute_command", execute)
+    monkeypatch.setattr(ActiveWorkspace, "commit_changes", commit)
+    model = AgentTestModel(call_tools=["shell", "commit"], custom_output_text="Done")
+    agent = workbench.agent(model)
+    async with workbench.workspace_host.open(request.run_id, workbench.session):
+        assert await agent.infer(request) == "Done"
+    assert len(calls) == 2
+    with pytest.raises(RuntimeError, match="no active workspace"):
+        await ExecuteWorkspaceCommand(workbench.workspace.attached).execute(
+            request.run_id, "git status"
+        )

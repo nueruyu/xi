@@ -1,0 +1,417 @@
+import asyncio
+from collections.abc import AsyncIterator
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from microsandbox import (
+    ExecEventType,
+    ExecHandle,
+    ExecTimeoutError,
+    MicrosandboxError,
+    Network,
+    Sandbox,
+)
+from xi_core import environment as module
+from xi_core.environment import (
+    CommandResult,
+    Environment,
+    EnvironmentOperationError,
+    open_environment,
+)
+
+
+def command_handle(
+    stdout: bytes = b"", stderr: bytes = b"", code: int = 0
+) -> MagicMock:
+    handle = MagicMock(spec=ExecHandle)
+
+    async def events() -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=stdout, code=None)
+        yield SimpleNamespace(event_type=ExecEventType.STDERR, data=stderr, code=None)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, data=None, code=code)
+
+    handle.__aiter__.side_effect = events
+    handle.kill = AsyncMock()
+    handle.wait = AsyncMock(return_value=(code, code == 0))
+    return handle
+
+
+async def test_run_forwards_arguments_and_nonzero_exit() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(b"out", b"err", 7)
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    result = await Environment(sdk).execute(
+        ["printf", "a; echo unsafe"], cwd="/other/cwd", timeout=1.5
+    )
+    sdk.exec_stream.assert_awaited_once_with(
+        "printf", ["a; echo unsafe"], cwd="/other/cwd"
+    )
+    handle.kill.assert_not_awaited()
+    assert result == CommandResult(7, b"out", b"err")
+
+
+@pytest.mark.parametrize(
+    "argv,timeout",
+    [
+        ([], 1.0),
+        ([""], 1.0),
+        (["x"], 0),
+        (["x"], -1),
+        (["x"], 601),
+        (["x"], float("nan")),
+    ],
+)
+async def test_run_rejects_invalid_parameters(argv: list[str], timeout: float) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    with pytest.raises(ValueError):
+        await Environment(sdk).execute(argv, timeout=timeout)
+    sdk.exec_stream.assert_not_called()
+
+
+async def test_binary_read_chunks() -> None:
+    sdk = MagicMock(spec=Sandbox)
+
+    async def chunks() -> AsyncIterator[bytes]:
+        payload = b"\x00\xffbinary"
+        yield payload[:1]
+        yield payload[1:]
+
+    sdk.fs.read_stream = AsyncMock(return_value=chunks())
+    environment = Environment(sdk)
+    assert await environment.read("/tmp/file") == b"\x00\xffbinary"
+    sdk.fs.read_stream.assert_awaited_once_with("/tmp/file")
+
+
+@pytest.mark.parametrize(
+    "stdout,stderr",
+    [
+        (b"x" * (1024 * 1024 + 1), b""),
+        (b"", b"x" * (1024 * 1024 + 1)),
+        (b"x" * (512 * 1024), b"y" * (512 * 1024 + 1)),
+    ],
+)
+async def test_command_output_limit_kills_and_waits(
+    stdout: bytes, stderr: bytes
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(stdout, stderr)
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    with pytest.raises(
+        EnvironmentOperationError, match="command output exceeds 1048576"
+    ):
+        await Environment(sdk).execute(["noisy"])
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+async def test_output_exact_limit_and_split_unicode() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(b"a" * (1024 * 1024))
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    assert len((await Environment(sdk).execute(["bounded"])).stdout) == 1024 * 1024
+    handle.kill.assert_not_awaited()
+
+    async def split() -> AsyncIterator[SimpleNamespace]:
+        for chunk in [b"\xe3", b"\x81\x82"]:
+            yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=chunk)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+
+    handle.__aiter__.side_effect = split
+    assert (await Environment(sdk).execute(["unicode"])).stdout == "\u3042".encode()
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "timeout",
+        "cancel",
+        "kill_closed",
+        "cleanup_failure",
+        "missing_exit",
+        "spawn_failure",
+    ],
+)
+async def test_stream_failure_and_cleanup(mode: str) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle(b"x" * (1024 * 1024 + 1))
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    started = asyncio.Event()
+
+    async def pending() -> AsyncIterator[SimpleNamespace]:
+        started.set()
+        await asyncio.sleep(30)
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+
+    async def empty() -> AsyncIterator[SimpleNamespace]:
+        if mode == "spawn_failure":
+            yield SimpleNamespace(event_type=ExecEventType.FAILED)
+
+    if mode in {"timeout", "cancel"}:
+        handle.__aiter__.side_effect = pending
+    elif mode in {"missing_exit", "spawn_failure"}:
+        handle.__aiter__.side_effect = empty
+    elif mode == "kill_closed":
+        handle.kill.side_effect = MicrosandboxError("execution_closed")
+    elif mode == "cleanup_failure":
+        handle.wait.side_effect = MicrosandboxError("transport failed")
+    environment = Environment(sdk)
+    if mode == "timeout":
+        with pytest.raises(ExecTimeoutError):
+            await environment.execute(["sleep"], timeout=0.01)
+    elif mode == "cancel":
+        task = asyncio.create_task(environment.execute(["sleep"]))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        match = {
+            "kill_closed": "command output exceeds",
+            "cleanup_failure": "could not confirm",
+            "missing_exit": "without an exit status",
+            "spawn_failure": "failed to start",
+        }[mode]
+        with pytest.raises(EnvironmentOperationError, match=match):
+            await environment.execute(["command"])
+    if mode == "spawn_failure":
+        handle.kill.assert_not_awaited()
+    else:
+        handle.kill.assert_awaited_once()
+        handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("mode", ["oversize", "exact", "invalid_utf8"])
+@pytest.mark.parametrize("limit", [1024 * 1024, 5 * 1024 * 1024])
+async def test_file_read_limit(mode: str, limit: int) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    payload = (
+        b"x" * (limit + (mode == "oversize")) if mode != "invalid_utf8" else b"\xff"
+    )
+    delivered = 0
+
+    async def chunks() -> AsyncIterator[bytes]:
+        nonlocal delivered
+        for offset in range(0, len(payload), 65536):
+            delivered += 1
+            yield payload[offset : offset + 65536]
+        if mode == "oversize":
+            pytest.fail("should stop consuming after the limit")
+
+    sdk.fs.read_stream = AsyncMock(return_value=chunks())
+    environment = Environment(sdk)
+    if mode in {"exact", "invalid_utf8"}:
+        assert await environment.read("/file", max_bytes=limit) == payload
+    else:
+        with pytest.raises(EnvironmentOperationError, match="configured read limit"):
+            await environment.read("/file", max_bytes=limit)
+    assert delivered <= limit // 65536 + 1
+
+
+@pytest.mark.parametrize("failure", ["none", "body", "create"])
+async def test_open_environment_lifecycle(
+    monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    sdk.__aenter__ = AsyncMock(return_value=sdk)
+    sdk.__aexit__ = AsyncMock(return_value=False)
+    factory = MagicMock()
+    factory.create = AsyncMock(return_value=sdk)
+    if failure == "create":
+        factory.create.side_effect = RuntimeError("creation failed")
+    monkeypatch.setattr(module, "Sandbox", factory)
+
+    async def use() -> None:
+        async with open_environment(image="trusted-image") as environment:
+            assert isinstance(environment, Environment)
+            if failure == "body":
+                raise RuntimeError("body failed")
+
+    if failure == "none":
+        await use()
+    else:
+        with pytest.raises(RuntimeError):
+            await use()
+    if failure == "create":
+        sdk.__aexit__.assert_not_awaited()
+    else:
+        sdk.__aexit__.assert_awaited_once()
+    assert factory.create.call_args.args[0].startswith("xi-")
+    assert factory.create.call_args.kwargs == {
+        "image": "trusted-image",
+        "cpus": 2,
+        "memory": 1024,
+        "network": Network.none(),
+    }
+
+
+async def test_basic_guest_operations(tmp_path: Path) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    sdk.fs.write = AsyncMock()
+    sdk.fs.mkdir = AsyncMock()
+    sdk.fs.copy_from_host = AsyncMock()
+    environment = Environment(sdk)
+    await environment.mkdir("/unrelated/directory")
+    await environment.write("/tmp/binary", b"\x00\xff")
+    await environment.copy_from_host(tmp_path / "archive.tar", "/tmp/source.tar")
+    sdk.fs.write.assert_awaited_once_with("/tmp/binary", b"\x00\xff")
+    sdk.fs.mkdir.assert_awaited_once_with("/unrelated/directory")
+    sdk.fs.copy_from_host.assert_awaited_once_with(
+        str(tmp_path / "archive.tar"), "/tmp/source.tar"
+    )
+
+
+@pytest.mark.parametrize("limit", [0, -1, 5 * 1024 * 1024 + 1])
+async def test_invalid_read_limit(limit: int) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    with pytest.raises(ValueError, match="read limit"):
+        await Environment(sdk).read("/file", max_bytes=limit)
+    sdk.fs.read_stream.assert_not_called()
+
+
+async def test_late_admission_handle_is_terminated() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle()
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return handle
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
+        await asyncio.wait_for(
+            Environment(sdk).execute(["sleep"], timeout=0.01), timeout=1
+        )
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("operation", ["timeout", "cancel", "transport_failure"])
+async def test_admission_failure_invalidates_environment(
+    operation: str, tmp_path: Path
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    started = asyncio.Event()
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        started.set()
+        if operation == "transport_failure":
+            raise MicrosandboxError("admission connection lost")
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    environment = Environment(sdk)
+    if operation == "timeout":
+        with pytest.raises(ExecTimeoutError, match="admission.*state unknown"):
+            await asyncio.wait_for(
+                environment.execute(["sleep"], timeout=0.01), timeout=1
+            )
+    elif operation == "cancel":
+        task = asyncio.create_task(environment.execute(["sleep"]))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        with pytest.raises(MicrosandboxError, match="admission connection"):
+            await environment.execute(["sleep"])
+    for awaitable in [
+        environment.execute(["again"]),
+        environment.read("/file"),
+        environment.write("/file", b"x"),
+        environment.mkdir("/dir"),
+        environment.copy_from_host(tmp_path / "source", "/file"),
+    ]:
+        with pytest.raises(EnvironmentOperationError, match="state unknown"):
+            await awaitable
+    assert sdk.exec_stream.await_count == 1
+    sdk.fs.read_stream.assert_not_called()
+    sdk.fs.write.assert_not_called()
+
+
+async def test_admission_timeout_still_exits_sdk_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    sdk.__aenter__ = AsyncMock(return_value=sdk)
+    sdk.__aexit__ = AsyncMock(return_value=False)
+
+    async def admit(*_args: object, **_kwargs: object) -> MagicMock:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    factory = MagicMock()
+    factory.create = AsyncMock(return_value=sdk)
+    monkeypatch.setattr(module, "Sandbox", factory)
+    with pytest.raises(ExecTimeoutError, match="admission"):
+        async with open_environment(image="test-image") as environment:
+            await asyncio.wait_for(
+                environment.execute(["sleep"], timeout=0.01), timeout=1
+            )
+    sdk.__aexit__.assert_awaited_once()
+
+
+async def test_binary_command_result_and_custom_output_limit() -> None:
+    sdk = MagicMock(spec=Sandbox)
+    payload = b"\x00\xff" * (1024 * 1024)
+    handle = command_handle(payload, b"\x80")
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    result = await Environment(sdk).execute(
+        ["binary"], max_output_bytes=len(payload) + 1
+    )
+    assert result == CommandResult(0, payload, b"\x80")
+    with pytest.raises(EnvironmentOperationError, match="2097152 byte limit"):
+        await Environment(sdk).execute(["binary"], max_output_bytes=len(payload))
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("limit", [0, -1, 5 * 1024 * 1024 + 1])
+async def test_invalid_output_limit(limit: int) -> None:
+    sdk = MagicMock(spec=Sandbox)
+    with pytest.raises(ValueError, match="output limit"):
+        await Environment(sdk).execute(["binary"], max_output_bytes=limit)
+    sdk.exec_stream.assert_not_called()
+
+
+async def test_open_environment_passes_trusted_resource_and_network_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from microsandbox import Action, Destination, NetworkPolicy, Protocol, Rule
+
+    sdk = MagicMock(spec=Sandbox)
+    sdk.__aenter__ = AsyncMock(return_value=sdk)
+    sdk.__aexit__ = AsyncMock(return_value=False)
+    factory = MagicMock()
+    factory.create = AsyncMock(return_value=sdk)
+    monkeypatch.setattr(module, "Sandbox", factory)
+    policy = Network(
+        policy=NetworkPolicy(
+            default_ingress=Action.DENY,
+            rules=(
+                *Rule.allow_dns(),
+                Rule.allow(
+                    destination=Destination.domain("registry.npmjs.org"),
+                    protocol=Protocol.TCP,
+                    port=443,
+                ),
+            ),
+        )
+    )
+    async with open_environment(
+        image="node-image", cpus=4, memory=2048, network=policy
+    ):
+        pass
+    assert factory.create.call_args.kwargs == {
+        "image": "node-image",
+        "cpus": 4,
+        "memory": 2048,
+        "network": policy,
+    }
+    sdk.__aexit__.assert_awaited_once()

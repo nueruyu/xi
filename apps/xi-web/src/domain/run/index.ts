@@ -1,0 +1,56 @@
+export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'cancelled' | 'completed' | 'failed' | 'interrupted'
+
+export interface FollowUp {
+  readonly id: string
+  readonly prompt: string
+  readonly delivered: boolean
+}
+
+export interface Run {
+  readonly id: string
+  readonly prompt: string
+  readonly status: RunStatus
+  readonly createdAt: string
+  readonly followUps: readonly FollowUp[]
+}
+
+export const Run = {
+  isActive: (run: Run) => run.status === 'queued' || run.status === 'running' || run.status === 'stopping',
+}
+
+export interface Activity {
+  readonly id: number
+  readonly runId: string
+  readonly kind: string
+  readonly text: string
+  readonly detail: string | null
+  readonly repository: string | null
+}
+
+export interface PublicationScope {
+  readonly action: 'push' | 'pull_request'
+  readonly repository: string
+  readonly branch: string
+}
+
+export interface PublicationProposal extends PublicationScope {
+  readonly id: string
+  readonly runId: string
+  readonly commit: string
+  readonly title: string | null
+  readonly body: string | null
+  readonly baseBranch: string | null
+}
+
+export interface PublicationApprovals {
+  readonly pending: readonly PublicationProposal[]
+  readonly grants: readonly PublicationScope[]
+}
+
+export interface PublicationDiff {
+  readonly baseCommit: string
+  readonly commit: string
+  readonly patch: string
+}
+
+export type ApprovalDecision = 'once' | 'session' | 'deny'

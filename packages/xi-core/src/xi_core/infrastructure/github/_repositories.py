@@ -1,0 +1,154 @@
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import cast
+
+from ...domain.environment import RepositorySource
+from ._git import git_host, host_command
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedRepository:
+    source: RepositorySource
+    origin: Path
+    base: str
+    base_branch: str
+    branch: str
+    guest_path: str
+
+
+async def prepare_origin(
+    source: RepositorySource, directory: Path, session_id: str
+) -> PreparedRepository:
+    directory.mkdir(parents=True, exist_ok=True)
+    origin = directory / "origin.git"
+    if not origin.exists():
+        with TemporaryDirectory(prefix="xi-fetch-", dir=directory) as scratch:
+            clone = Path(scratch) / "origin.git"
+            await git_host(
+                "-c",
+                "protocol.allow=never",
+                "-c",
+                "protocol.https.allow=always",
+                "clone",
+                "--bare",
+                "--no-tags",
+                "--template=",
+                "--",
+                source.url,
+                str(clone),
+            )
+            clone.rename(origin)
+    head = await git_host("-C", str(origin), "symbolic-ref", "HEAD")
+    if not head.startswith("refs/heads/"):
+        raise RuntimeError("The GitHub repository has no default branch.")
+    base = await git_host("-C", str(origin), "rev-parse", f"{head}^{{commit}}")
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base):
+        raise RuntimeError("The default branch did not resolve to a commit.")
+    return PreparedRepository(
+        source,
+        origin,
+        base,
+        head.removeprefix("refs/heads/"),
+        f"xi/session-{session_id}",
+        f"/workspace/{source.slug}",
+    )
+
+
+async def create_seed_bundle(repo: PreparedRepository, bundle: Path) -> None:
+    await git_host(
+        "-C",
+        str(repo.origin),
+        "bundle",
+        "create",
+        str(bundle),
+        f"refs/heads/{repo.base_branch}",
+    )
+
+
+async def push_bundle(
+    repo: PreparedRepository, bundle: Path, *, expected_head: str
+) -> str:
+    ref = f"refs/heads/{repo.branch}"
+    received_ref = "refs/xi/received"
+    await git_host("-C", str(repo.origin), "bundle", "verify", str(bundle))
+    await git_host(
+        "-C",
+        str(repo.origin),
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "fetch",
+        "--no-tags",
+        "--",
+        str(bundle),
+        f"+{ref}:{received_ref}",
+    )
+    await git_host(
+        "-C", str(repo.origin), "merge-base", "--is-ancestor", repo.base, received_ref
+    )
+    sha = await git_host(
+        "-C", str(repo.origin), "rev-parse", f"{received_ref}^{{commit}}"
+    )
+    if sha != expected_head:
+        raise ValueError("The bundle does not match the selected commit.")
+    if sha == repo.base:
+        raise ValueError("Commit changes before pushing.")
+    await push_commit(repo, sha)
+    return sha
+
+
+async def push_commit(repo: PreparedRepository, sha: str) -> None:
+    ref = f"refs/heads/{repo.branch}"
+    await git_host(
+        "-C",
+        str(repo.origin),
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.https.allow=always",
+        "push",
+        "--",
+        repo.source.url,
+        f"{sha}:{ref}",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubPullRequest:
+    url: str
+    title: str
+
+
+class GitHubPullRequests:
+    async def create(
+        self, repo: PreparedRepository, title: str, body: str
+    ) -> GitHubPullRequest:
+        if not title.strip():
+            raise ValueError("A pull request title is required.")
+        args = (
+            "--repo",
+            repo.source.slug,
+            "--head",
+            repo.branch,
+            "--base",
+            repo.base_branch,
+        )
+        existing = await host_command(
+            "gh", "pr", "list", *args, "--state", "open", "--json", "url,title"
+        )
+        matches = cast(list[dict[str, str]], json.loads(existing))
+        if matches:
+            return GitHubPullRequest(matches[0]["url"], matches[0]["title"])
+        url = await host_command(
+            "gh",
+            "pr",
+            "create",
+            *args,
+            f"--title={title.strip()}",
+            f"--body={body}",
+        )
+        return GitHubPullRequest(url, title.strip())

@@ -1,0 +1,27 @@
+import type { Activity, ApprovalDecision, PublicationApprovals, PublicationDiff, PublicationScope, Run } from '@/domain/run'
+import type { Session, SessionListItem } from '@/domain/session'
+
+export type SessionConnection = 'connecting' | 'live' | 'disconnected'
+
+export interface SessionDetail {
+  session: Session
+  runs: readonly Run[]
+  events: readonly Activity[]
+}
+
+export interface SessionGateway {
+  listSessions(): Promise<readonly SessionListItem[]>
+  getSession(id: string): Promise<SessionDetail>
+  getSessionRuns(id: string): Promise<readonly Run[]>
+  createSession(environmentId: string, title: string): Promise<Session>
+  deleteSession(id: string): Promise<void>
+  sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run>
+  sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void>
+  stopRun(id: string, runId: string): Promise<void>
+  cancelQueuedRun(id: string, runId: string): Promise<void>
+  getPublicationApprovals(id: string): Promise<PublicationApprovals>
+  getPublicationDiff(id: string, approvalId: string): Promise<PublicationDiff>
+  decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void>
+  revokePublication(id: string, scope: PublicationScope): Promise<void>
+  subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void
+}

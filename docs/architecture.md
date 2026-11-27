@@ -1,22 +1,110 @@
 # Architecture
 
-```text
-xi-cli (unchanged help/version entry point) -> xi-core
+## Local workbench
 
-Trusted task caller
-    open_environment(image=..., ...) -> Environment -> Microsandbox 0.7.11
-        prepare_repository(environment, source, path=...) -> (GitRepository, base_commit)
-        Shell(environment, repository.workspace).execute(command) -> ShellResult (text)
-        collect_diff(environment, repository, base_commit=...) -> patch bytes
-```
+- **Environment** is reusable configuration. It lists the VM image and the GitHub
+  repositories a session can access. A session takes a copy of that configuration.
+- **Session** is the unit of continued work. It keeps an effective environment
+  and owns a stable workspace. Looking up a session does not boot a VM.
+- **Workspace** is the session's editable checkout and files. A named
+  Microsandbox instance and its disk implement it. Each run uses the same
+  workspace, but stopping the VM preserves files rather than processes.
+- **Run** is one execution of instructions against a session workspace. It
+  owns its lifecycle, and the session records which run has exclusive use of
+  the workspace. The worker starts a queued run and reserves its workspace in
+  one transaction. It settles the run and releases the reservation only after
+  cleanup. Runs in the same session execute in order. A queued run can be
+  cancelled without stopping the current run. A run waiting for
+  approval does not block work in another session.
+- **Instruction** is one piece of user input regardless of whether it starts
+  a run or is added during one. Delivery state belongs to its assignment to
+  the run. The run is the source of truth for instructions and their delivery,
+  including instructions never delivered before the run stopped. An optional
+  client submission ID keeps retries from creating duplicate instructions.
+- **Publication** distinguishes a proposal, permission to carry it out, and
+  the fact that a commit was pushed or a PR is available. A proposal identifies
+  the repository, branch, commit, and any PR inputs. Instruction text grants no
+  authority. One-time approval applies to that proposal alone. A session grant
+  covers later proposals for the same action, repository and branch until
+  revoked, the session is deleted, or the server restarts. PR permission covers
+  its prerequisite push, not separate push requests. Pending approval can
+  preview the proposed commit against the workspace baseline, independently
+  of the worktree snapshot captured at the end of the run.
 
-`Environment` is a concrete Microsandbox capability for argv execution and binary
-filesystem operations. It knows nothing about Git, repositories, Sefia, or LLMs.
-`Workspace` is a frozen path value with no Git state, VM handle, or lifecycle.
-`git.py` owns `GitRepository(workspace)`, preparation, snapshot construction,
-collection, and `GitError`. `Shell` owns an Environment,
-Workspace, and trusted-caller timeout; its only public method is
-`execute(command: str)`. The CLI remains help/version only; there is no agent loop.
+The API worker owns in-process tasks and brackets inference with workspace
+attachment and cleanup. The stop use case records the request on the run. The
+worker observes it and cancels the task.
+After an unexpected process exit, active runs become interrupted and their
+reservations are released. They are not replayed. Process-local approvals
+are separate from durable run state. Session deletion is blocked
+by queued or running work. It removes the local workspace, step history, and
+application records. It does not remove remote branches or PRs.
+
+The session timeline is a session read model. It projects run transitions,
+instruction delivery and publication alongside execution observations such as
+tool calls and workspace diffs. A run ID ties each entry to its source. The
+cursor orders entries for SSE reconnects and is not part of an observation.
+SQLite projects durable facts in the same transaction as the source change.
+A failed run does not erase a successful push or PR. The Pydantic step history
+is separate. It supplies model context for later runs and never checkpoints
+the workspace.
+
+### Boundaries
+
+`xi_core.domain` holds concepts and repository contracts. Application packages
+are grouped by feature, with module facades in `__init__.py`. Domain and
+application use the same singular feature names, such as `session`,
+`environment`, and `run`. Each feature keeps use case implementations in its
+private `_use_cases/` package and DTOs, ports, and queries at the feature level.
+Each use case, aggregate, and repository is in its own file. Domain identifiers
+have distinct value types. HTTP and SQLite retain their existing string representations.
+Use cases are the entry points and never invoke each other directly. The run
+feature owns execution and passes only inference inputs through the coding
+agent port. The Pydantic AI adapter presents workspace and publication use
+cases as model tools. It binds them to the trusted run ID, which is never a
+model argument. It reads or acknowledges follow-up instructions and records
+stream observations through separate run use cases. The workspace port resolves
+only a workspace attached to that run. The publication use case owns the
+approval check, external write, and recording of successful effects. The
+authorization service decides whether a grant covers the proposed operation.
+Its confirmation inbox only exchanges requests and responses.
+The session feature owns creation, consolidated views, and deletion. Repositories
+reconstitute aggregates for decisions. The session query service returns only read
+models for session summaries, run views and the timeline. Use cases map read models
+to API DTOs. A transaction scope controls short
+database writes; repositories never commit and VM, Git and model calls run
+outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
+under `xi_core.infrastructure`.
+
+`xi_api` routes reuse application DTOs and translate exceptions to HTTP. Its
+composition root holds one lazily constructed, instance-cached container. Run
+the API with one server process on loopback. The frontend has domain,
+application, presentation and infrastructure layers grouped by feature. Query
+hooks deal in app models, not HTTP DTOs. A separate composition entry point
+selects HTTP or a browser-only mock implementing the same gateways.
+
+### GitHub publication
+
+An authenticated host Git process prepares a bare origin. A bundle seeds the
+VM from the real remote base commit and history. The VM has no GitHub credential and does
+not need Internet access for GitHub. Each repository in a session has a fixed
+`xi/session-…` branch. Only publication tools can write to GitHub, and only for
+an approved operation.
+
+The model commits in the guest. To push, the guest exports an incremental
+bundle against the pinned base. The host fetches only the session ref into its
+bare repository, checks the imported commit and its ancestry, and pushes that
+exact SHA using the environment's canonical GitHub URL. No host working
+checkout is created or modified. The PR tool pushes first, then opens or
+reuses the corresponding open PR via host `gh` authentication. Approval comes before
+the push, and a changed branch head cannot substitute for the approved commit. The PR link is
+recorded in the session even if the model's final response fails.
+
+## Standalone disposable workspace
+
+The original `open_environment` and local tree snapshot helpers remain available
+for standalone sandbox operations and smoke tests. Their baselines are synthetic
+and are not used to publish workbench sessions.
 
 ## Environment configuration
 
@@ -139,24 +227,12 @@ Forced termination or unknown admission can leave temporary files until VM
 teardown. Concurrent collections use separate indexes; concurrent repository
 writers are not an atomic snapshot. No returned patch is applied to the host.
 
-## Sefia capability boundary
+## Standalone shell boundary
 
-Environment returns `CommandResult(exit_code, stdout: bytes, stderr: bytes)`.
-Shell alone converts stdout/stderr using UTF-8 with replacement and returns
-`ShellResult(exit_code, stdout: str, stderr: str)`. Sefia's released public tool
-collector, invocation, and structured-data APIs verify exactly one Shell method
-with only a `command` parameter and a structured text result, without inference.
-
-A future service can grant `Tools[Shell]`. Never grant `Tools[Environment]`:
-image/network/resource settings, transfer, arbitrary guest paths, output limits,
-and lifecycle are trusted caller capabilities. No Files/Git/Memory model tool,
-custom registry, or production service is implemented. The existing paid LLM
-smoke test is separate and unchanged.
-
-Workspace supplies cwd, not confinement. Shell intentionally executes arbitrary
-`sh -c` commands in the VM, including changing directories and following links.
-A future Files tool would need its own path policy; that would not restrict
-arbitrary shell commands. VM isolation is a separate boundary.
+The standalone `Environment` returns byte-oriented results. `Shell` decodes
+text for the model and exposes a command result with the exit code and both
+output streams. Workspace supplies cwd, not confinement. The VM is the
+isolation boundary. Host transfers and VM lifecycle are not model tools.
 
 ## Trust and limits
 
@@ -184,9 +260,8 @@ policy enforcement, timeouts/termination, and actual SDK teardown remain
 unverified. Mocked SDK tests and trusted local Git tests do not validate those
 properties. This integration has not been security-audited.
 
-VM destruction loses workspace state. Sefia/glyff replay does not restore that
-filesystem. Snapshots, resumption, persistent VMs, long-term Memory, and autonomous
-recovery are not implemented.
+Destroying a VM loses its disk. No automatic recovery of an in-flight
+tool, full-VM checkpoint, or long-term Memory is implemented.
 
 ## Development
 
@@ -194,4 +269,4 @@ Each member uses Hatchling and a src layout; root config owns Python 3.11, uv,
 Ruff, strict Pyright, pytest, and coverage. Tests follow the module boundaries,
 with one shared temporary Git fixture. Ordinary CI excludes paid `e2e` and
 real-VM `sandbox_e2e`; neither credentials nor virtualization are needed for unit
-checks. CLI, workflows, manifests, and lockfile are unchanged by this revision.
+checks. The web application uses an npm workspace and a committed lockfile.

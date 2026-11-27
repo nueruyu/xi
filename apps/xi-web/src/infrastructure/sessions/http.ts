@@ -1,0 +1,135 @@
+import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
+import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
+import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
+import { request } from '@/infrastructure/http'
+
+interface SessionDTO {
+  id: string
+  environment_id: string
+  environment_name: string
+  repositories: string[]
+  title: string
+  created_at: string
+  deleting: boolean
+}
+
+interface SessionListItemDTO extends SessionDTO {
+  work_state: SessionWorkState | null
+  queued_runs: number
+}
+
+interface RunDTO {
+  id: string
+  prompt: string
+  follow_ups: FollowUp[]
+  status: RunStatus
+  created_at: string
+}
+
+interface RunEventDTO {
+  id: number
+  run_id: string
+  kind: string
+  text: string
+  detail: string | null
+  repository: string | null
+}
+
+function toSession(dto: SessionDTO): Session {
+  return {
+    id: dto.id, environmentId: dto.environment_id, environmentName: dto.environment_name,
+    repositories: dto.repositories, title: dto.title, createdAt: dto.created_at, deleting: dto.deleting,
+  }
+}
+
+function toRun(dto: RunDTO): Run {
+  return { id: dto.id, prompt: dto.prompt, followUps: dto.follow_ups, status: dto.status, createdAt: dto.created_at }
+}
+
+function toActivity(dto: RunEventDTO): Activity {
+  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, detail: dto.detail, repository: dto.repository }
+}
+
+function sessionPath(id: string) {
+  return `/sessions/${encodeURIComponent(id)}`
+}
+
+interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
+  run_id: string
+  base_branch: string | null
+}
+
+export class HttpSessionGateway implements SessionGateway {
+  async listSessions(): Promise<readonly SessionListItem[]> {
+    const data = await request<{ sessions: SessionListItemDTO[] }>('/sessions')
+    return data.sessions.map((item) => ({
+      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0,
+    }))
+  }
+
+  async createSession(environmentId: string, title: string): Promise<Session> {
+    const data = await request<{ session: SessionDTO }>('/sessions', 'POST', { environment_id: environmentId, title })
+    return toSession(data.session)
+  }
+
+  async getSession(id: string): Promise<SessionDetail> {
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(sessionPath(id))
+    return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
+  }
+
+  async getSessionRuns(id: string): Promise<readonly Run[]> {
+    const data = await request<{ runs: RunDTO[] }>(`${sessionPath(id)}/runs`)
+    return data.runs.map(toRun)
+  }
+
+  async deleteSession(id: string): Promise<void> {
+    await request<void>(sessionPath(id), 'DELETE')
+  }
+
+  async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
+    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt, submission_id: submissionId })
+    return toRun(data.run)
+  }
+
+  async sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', { prompt, submission_id: submissionId })
+  }
+
+  async cancelQueuedRun(id: string, runId: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/cancel`, 'POST')
+  }
+
+  async stopRun(id: string, runId: string): Promise<void> {
+    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/stop`, 'POST')
+  }
+
+  async getPublicationApprovals(id: string): Promise<PublicationApprovals> {
+    const data = await request<{ pending: ProposalDTO[]; grants: PublicationScope[] }>(`${sessionPath(id)}/publication-approvals`)
+    return { grants: data.grants, pending: data.pending.map(({ run_id, base_branch, ...proposal }) => ({ ...proposal, runId: run_id, baseBranch: base_branch })) }
+  }
+
+  async getPublicationDiff(id: string, approvalId: string): Promise<PublicationDiff> {
+    const { base_commit, commit, patch } = await request<{ base_commit: string; commit: string; patch: string }>(
+      `${sessionPath(id)}/publication-approvals/${encodeURIComponent(approvalId)}/diff`,
+    )
+    return { baseCommit: base_commit, commit, patch }
+  }
+
+  async decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void> {
+    await request<void>(`${sessionPath(id)}/publication-approvals/${encodeURIComponent(approvalId)}`, 'POST', { decision })
+  }
+
+  async revokePublication(id: string, scope: PublicationScope): Promise<void> {
+    await request<void>(`${sessionPath(id)}/publication-approvals/revoke`, 'POST', scope)
+  }
+
+  subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void {
+    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}`)
+    source.onopen = () => onConnection?.('live')
+    source.onerror = () => onConnection?.('disconnected')
+    source.addEventListener('activity', (event: MessageEvent<string>) => {
+      onEvent(toActivity(JSON.parse(event.data) as RunEventDTO))
+    })
+    return () => source.close()
+  }
+}

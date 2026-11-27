@@ -3,7 +3,7 @@
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
-  "python.testing.pytestArgs": ["apps/xi-cli/tests", "packages/xi-core/tests"],
+  "python.testing.pytestArgs": ["apps/xi-cli/tests", "apps/xi-api/tests", "packages/xi-core/tests"],
   "python.analysis.diagnosticMode": "workspace",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",

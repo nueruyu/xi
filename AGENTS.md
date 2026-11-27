@@ -3,28 +3,33 @@
 Read `CONTRIBUTING.md` for setup and commands and `docs/architecture.md` for
 package boundaries.
 
-- Preserve the dependency direction: `xi-cli -> xi-core`. Never import `xi_cli`
-  from `xi_core`.
-- Put agent logic in `xi-core`, presentation and command parsing in `xi-cli`.
-- Prefer small, direct code over speculative abstractions or generalized frameworks.
-- Do not reimplement Sefia's inference, tool dispatch, or durable execution.
-- Verify changes with Ruff, Pyright, and pytest. Live LLM E2E is opt-in and must
-  not be claimed as passed without a real provider run.
-- Keep concept modeling skills minimal and task-specific. Do not leak evaluation
-  answers or case-specific concepts into skill content. Separate skill, task,
-  output contract, and deterministic grading. A live score is an observation,
-  not permission to rewrite the gold answer or overfit the skill.
-- The minimal coding service grants only `Tools[Shell]`; never expose
-  `Environment`, VM lifecycle, or host-transfer operations to the model.
-  Coding E2E must use both a real VM and a real provider; mocks are not a
-  substitute for a passing integration run.
-- Treat credentials and untrusted code execution as security-sensitive.
-- Sandbox operations return diffs only: never mount or apply edits to the host
-  checkout. Disable guest networking by default; only trusted callers may supply
-  an explicit Microsandbox network policy. Keep host credentials out of the VM.
-  Expose only Shell to models, never Environment or host-transfer operations.
-  Workspace is a cwd, not filesystem confinement. Only open_environment owns
-  the VM lifecycle; repository preparation must use an existing environment.
-- Keep comments and docstrings concise. Explain non-obvious constraints, not
-  syntax the reader can already see.
-- Use English for code, docs, commit messages, PR titles, and PR descriptions.
+- `xi-cli` and `xi-api` may depend on `xi-core`, never the reverse. Keep
+  application logic in use cases and wire concrete adapters in the entry point.
+- In TypeScript, use filenames without leading underscores. Import from a
+  feature's `index.ts` outside the feature.
+- Group Python use cases under each feature's `_use_cases/` package. Export
+  them through the feature's `__init__.py`.
+- Define layer exceptions in `exceptions.py` and import them from that module.
+  Do not re-export them from `__init__.py`.
+- Give each use case, aggregate, and repository contract or implementation
+  its own file. Plain data models may share a file. Use value objects for domain IDs.
+- Prefer small, direct code over speculative abstractions. Do not reimplement
+  Pydantic AI's coding-agent loop or change the Sefia-based concept benchmark
+  to migrate the coding agent.
+- Never expose VM lifecycle, host-transfer operations, or GitHub credentials
+  to the model. Model shell commands run only inside Microsandbox. Disable
+  guest networking by default. A working directory is not VM confinement.
+- Host GitHub operations must use an explicit publication grant, the session
+  repository and branch, and the server's Git authentication. Never mount or
+  apply edits to the host checkout. Use Git bundles at the VM boundary.
+- Define Python interface classes as ABCs with explicit implementations. Use
+  callable types directly for single-function values rather than adding a class.
+- Group each package's tests by scope, such as `tests/unit`,
+  `tests/integration`, and `tests/e2e`. Keep shared fixtures at the common test root.
+- Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E
+  requires both a real VM and a real provider. Mocks do not count as a pass.
+- Keep concept modeling skills minimal and task-specific. Do not leak case
+  answers into skills. A live score is not permission to overfit the benchmark.
+- Keep comments and docstrings concise. Write repository content, including
+  UI copy, tests and evaluation prompts, in English. Use escapes for Unicode
+  examples needed to preserve behavior. Write commits and PRs in English.

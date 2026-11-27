@@ -9,6 +9,37 @@
       "args": ["--help"],
       "console": "integratedTerminal",
       "justMyCode": true
+    },
+    {
+      "name": "xi: API",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["xi_api.main:app", "--host", "127.0.0.1", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "xi: Web (Mock)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run web:mock",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "xi: Web (HTTP)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run web",
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "xi: Web + API",
+      "configurations": ["xi: API", "xi: Web (HTTP)"],
+      "stopAll": true
     }
   ]
 }
