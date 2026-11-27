@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Literal
 
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
@@ -15,6 +16,13 @@ class SessionView:
     title: str
     created_at: str
     deleting: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SessionListItem:
+    session: SessionView
+    active_state: Literal["running", "stopping"] | None
+    queued_runs: int
 
 
 @dataclass(frozen=True, slots=True)

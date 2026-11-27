@@ -1,6 +1,6 @@
 import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
 import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
@@ -57,6 +57,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const eventCount = query.data?.events.length
   const runCount = query.data?.runs.length
+  const activity = useMemo(() => {
+    const events = query.data?.events ?? []
+    return { byRun: activityByRun(events), diffs: latestDiffs(events) }
+  }, [query.data?.events])
+
 
   useLayoutEffect(() => {
     const panel = conversation.current
@@ -75,7 +80,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <p role="alert">{query.error?.message ?? 'Session not found.'}</p>
     <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
   </div>
-  const { session, events, runs } = query.data
+  const { session, runs } = query.data
   const active = runs.some(Run.isActive)
   const queuedCount = runs.filter(run => run.status === 'queued').length
   const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
@@ -84,7 +89,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const pending = approvals.query.data?.pending.filter((proposal) => !stopping && proposal.runId === current?.id) ?? []
   const decisionExpired = Boolean(approvals.decide.error && approvals.query.data &&
     !approvals.query.data.pending.some(proposal => proposal.id === approvals.decide.variables?.approvalId))
-  const diffs = latestDiffs(events)
+  const { byRun, diffs } = activity
   return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
     if (view === 'conversation' || view === 'changes') setTab(view)
   }}>
@@ -142,9 +147,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               disabled={cancel.isPending && cancel.variables === run.id}
               onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
           </div>
-          {events.filter((event) => event.runId === run.id && !(event.kind === 'text'
-            && events.some((other) => other.runId === run.id && other.kind === 'completed' && other.text === event.text)))
-            .map((event) => {
+          {byRun.get(run.id)?.map((event) => {
               if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} />
               const instruction = run.followUps.find((item) => item.id === event.detail)
               if (!instruction) return null

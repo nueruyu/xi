@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from ..run import RunDTO
@@ -22,8 +24,17 @@ class CreateSessionResponse(BaseModel):
     session: SessionDTO
 
 
+class SessionListItemDTO(SessionDTO):
+    work_state: Literal["approval", "running", "stopping", "queued"] | None
+    queued_runs: int
+
+
 class ListSessionsResponse(BaseModel):
-    sessions: list[SessionDTO]
+    sessions: list[SessionListItemDTO]
+
+
+class ListSessionRunsResponse(BaseModel):
+    runs: list[RunDTO]
 
 
 class SessionTimelineEntryDTO(BaseModel):

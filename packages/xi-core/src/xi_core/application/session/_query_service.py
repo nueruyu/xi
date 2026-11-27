@@ -1,15 +1,19 @@
 from abc import ABC, abstractmethod
 
 from ...domain.session import SessionId
-from ._view import SessionDetail, SessionTimelineEntry, SessionView
+from ..run import RunView
+from ._view import SessionDetail, SessionListItem, SessionTimelineEntry
 
 
 class SessionQueryService(ABC):
     @abstractmethod
-    async def list_sessions(self) -> list[SessionView]: ...
+    async def list_sessions(self) -> list[SessionListItem]: ...
 
     @abstractmethod
     async def detail(self, session_id: SessionId) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def runs(self, session_id: SessionId) -> tuple[RunView, ...] | None: ...
 
     @abstractmethod
     async def timeline_after(

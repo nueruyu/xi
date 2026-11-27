@@ -1,10 +1,11 @@
-from typing import cast
+from typing import Literal, cast
 
-from aiosqlite import Row
+from aiosqlite import Connection, Row
 
 from ...application.run import InstructionDeliveryView, RunView
 from ...application.session import (
     SessionDetail,
+    SessionListItem,
     SessionQueryService,
     SessionTimelineEntry,
     SessionView,
@@ -44,16 +45,72 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
     )
 
 
+async def _run_views(connection: Connection, params: tuple[str]) -> tuple[RunView, ...]:
+    runs = await connection.execute_fetchall(
+        """SELECT r.id, i.prompt, r.status, r.created_at
+           FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
+           WHERE r.session_id = ? ORDER BY r.rowid""",
+        params,
+    )
+    inputs = await connection.execute_fetchall(
+        """SELECT f.run_id, i.id, i.prompt, f.delivered
+           FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
+           WHERE i.session_id = ? ORDER BY f.rowid""",
+        params,
+    )
+    by_run: dict[RunId, list[InstructionDeliveryView]] = {}
+    for row in inputs:
+        by_run.setdefault(RunId(row["run_id"]), []).append(
+            InstructionDeliveryView(
+                InstructionId(row["id"]), row["prompt"], bool(row["delivered"])
+            )
+        )
+    return tuple(
+        RunView(
+            RunId(row["id"]),
+            row["prompt"],
+            cast(RunStatus, row["status"]),
+            row["created_at"],
+            tuple(by_run.get(RunId(row["id"]), [])),
+        )
+        for row in runs
+    )
+
+
 class SqliteSessionQueryService(SessionQueryService):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    async def list_sessions(self) -> list[SessionView]:
+    async def list_sessions(self) -> list[SessionListItem]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                _session_columns + " ORDER BY created_at DESC, id DESC"
+                """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
+                          active.status AS active_state,
+                          (SELECT count(*) FROM runs
+                           WHERE session_id = s.id AND status = 'queued') AS queued_runs
+                   FROM sessions AS s
+                   LEFT JOIN runs AS active ON active.id = s.active_run_id
+                   ORDER BY s.created_at DESC, s.id DESC"""
             )
-            return [_session_view(row) for row in rows]
+            return [
+                SessionListItem(
+                    _session_view(row),
+                    cast(Literal["running", "stopping"] | None, row["active_state"]),
+                    row["queued_runs"],
+                )
+                for row in rows
+            ]
+
+    async def runs(self, session_id: SessionId) -> tuple[RunView, ...] | None:
+        params = (session_id.value,)
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            exists = await connection.execute_fetchall(
+                "SELECT 1 FROM sessions WHERE id = ?", params
+            )
+            if next(iter(exists), None) is None:
+                return None
+            return await _run_views(connection, params)
 
     async def detail(self, session_id: SessionId) -> SessionDetail | None:
         params = (session_id.value,)
@@ -65,40 +122,13 @@ class SqliteSessionQueryService(SessionQueryService):
             session_row = next(iter(sessions), None)
             if session_row is None:
                 return None
-            runs = await connection.execute_fetchall(
-                """SELECT r.id, i.prompt, r.status, r.created_at
-                   FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-                   WHERE r.session_id = ? ORDER BY r.rowid""",
-                params,
-            )
-            inputs = await connection.execute_fetchall(
-                """SELECT f.run_id, i.id, i.prompt, f.delivered
-                   FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-                   WHERE i.session_id = ? ORDER BY f.rowid""",
-                params,
-            )
-            by_run: dict[RunId, list[InstructionDeliveryView]] = {}
-            for row in inputs:
-                by_run.setdefault(RunId(row["run_id"]), []).append(
-                    InstructionDeliveryView(
-                        InstructionId(row["id"]), row["prompt"], bool(row["delivered"])
-                    )
-                )
+            runs = await _run_views(connection, params)
             events = await connection.execute_fetchall(
                 _timeline + " WHERE runs.session_id = ? ORDER BY run_events.id", params
             )
             return SessionDetail(
                 _session_view(session_row),
-                tuple(
-                    RunView(
-                        RunId(row["id"]),
-                        row["prompt"],
-                        cast(RunStatus, row["status"]),
-                        row["created_at"],
-                        tuple(by_run.get(RunId(row["id"]), [])),
-                    )
-                    for row in runs
-                ),
+                runs,
                 tuple(_timeline_entry(row) for row in events),
             )
 

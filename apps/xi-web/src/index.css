@@ -70,7 +70,12 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .session-row { display: flex; align-items: center; border-radius: 8px; }
 .session-row:hover, .session-row:has(.active) { background: #dce8dd; }
 .session-link { display: flex; align-items: center; gap: 8px; padding: 8px 8px; flex: 1; min-width: 0; }
-.session-link span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.session-link > svg { flex: none; }
+.session-link-content { display: grid; min-width: 0; }
+.session-link-content span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.session-link-content small { color: #52665b; font-size: .76rem; }
+.session-link-content small[data-work-state="approval"] { color: #6f4a15; font-weight: 650; }
+.approval-shortcut { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; background: #f9ecd0; color: #614018; padding: 3px 8px; font-size: .8rem; }
 .settings-link { display: flex; align-items: center; gap: 8px; padding: 9px; border-top: 1px solid #d7e0d5; }
 .main { min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .topbar { flex: none; display: flex; gap: 8px; align-items: center; height: 51px; padding: 0 18px; border-bottom: 1px solid var(--border); color: #3e5549; }
@@ -166,3 +171,5 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .review-popup header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .review-popup pre { margin: 0; max-height: 60dvh; background: #ecf1ec; border-radius: 7px; }
 .review-revision { color: #52665b; }
+
+.environment-actions { display: flex; flex-wrap: wrap; gap: 8px; }

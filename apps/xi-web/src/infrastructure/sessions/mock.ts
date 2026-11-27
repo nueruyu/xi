@@ -1,7 +1,7 @@
 import type { EnvironmentGateway } from '@/application/environment'
 import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
 import { Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
-import type { Session } from '@/domain/session'
+import type { Session, SessionListItem } from '@/domain/session'
 
 const storageKey = 'xi.mock.sessions'
 type Listener = (event: Activity) => void
@@ -43,12 +43,25 @@ export class MockSessionGateway implements SessionGateway {
     for (const listener of this.listeners.get(id) ?? []) listener(event)
   }
 
-  async listSessions() {
-    return [...this.details.values()].map((detail) => detail.session).reverse()
+  async listSessions(): Promise<readonly SessionListItem[]> {
+    return [...this.details.values()].map((detail): SessionListItem => {
+      const active = detail.runs.find((run) => run.status === 'running' || run.status === 'stopping')
+      const queuedRuns = detail.runs.filter((run) => run.status === 'queued').length
+      return {
+        ...detail.session, queuedRuns,
+        workState: active?.status === 'stopping' ? 'stopping'
+          : active ? this.pending.has(detail.session.id) ? 'approval' : 'running'
+          : queuedRuns ? 'queued' : null,
+      }
+    }).reverse()
   }
 
   async getSession(id: string) {
     return this.detail(id)
+  }
+
+  async getSessionRuns(id: string) {
+    return this.detail(id).runs
   }
 
   async createSession(environmentId: string, title: string): Promise<Session> {

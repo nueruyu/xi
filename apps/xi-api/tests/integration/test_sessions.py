@@ -716,6 +716,14 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 202
         )
         approval_id = pending_id(client, approval_path)
+        session_cards = {
+            item["id"]: item for item in client.get("/api/sessions").json()["sessions"]
+        }
+        assert session_cards[session]["work_state"] == "approval"
+        assert session_cards[other]["work_state"] is None
+        run_views = client.get(f"{path}/runs").json()
+        assert list(run_views) == ["runs"]
+        assert run_views["runs"][0]["status"] == "running"
         diff_path = f"{approval_path}/{approval_id}/diff"
         assert client.get(diff_path).json() == {
             "base_commit": "b" * 40,

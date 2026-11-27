@@ -231,11 +231,17 @@ class AppContainer:
 
     @cached_property
     def list_sessions(self) -> session.ListSessions:
-        return session.ListSessions(self.session_query_service)
+        return session.ListSessions(
+            self.session_query_service, self.publication_authorization.has_pending
+        )
 
     @cached_property
     def get_session(self) -> session.GetSession:
         return session.GetSession(self.session_query_service)
+
+    @cached_property
+    def list_session_runs(self) -> session.ListSessionRuns:
+        return session.ListSessionRuns(self.session_query_service)
 
     @cached_property
     def list_session_events(self) -> session.ListSessionEvents:

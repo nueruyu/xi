@@ -31,6 +31,10 @@ def session_routes(container: AppContainer) -> APIRouter:
         await container.delete_session.execute(session_id)
         return Response(status_code=204)
 
+    @router.get("/{session_id}/runs")
+    async def list_session_runs(session_id: str) -> session.ListSessionRunsResponse:
+        return await container.list_session_runs.execute(session_id)
+
     @router.get("/{session_id}/events")
     async def stream_events(
         session_id: str, request: Request, cursor: int = 0

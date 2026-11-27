@@ -1,5 +1,5 @@
 import type { Activity, ApprovalDecision, PublicationApprovals, PublicationDiff, PublicationScope, Run } from '@/domain/run'
-import type { Session } from '@/domain/session'
+import type { Session, SessionListItem } from '@/domain/session'
 
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
@@ -10,8 +10,9 @@ export interface SessionDetail {
 }
 
 export interface SessionGateway {
-  listSessions(): Promise<readonly Session[]>
+  listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>
+  getSessionRuns(id: string): Promise<readonly Run[]>
   createSession(environmentId: string, title: string): Promise<Session>
   deleteSession(id: string): Promise<void>
   sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run>

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
 import { appendActivity } from './activity'
 import { clearStoredSubmission, type InstructionDraft } from './draft'
@@ -9,6 +9,20 @@ const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const
 const detailKey = (id: string) => ['session', id] as const
 const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'cancelled', 'completed', 'failed', 'interrupted', 'follow_up_accepted', 'follow_up_delivered'])
+
+async function refreshRuns(gateway: SessionGateway, client: QueryClient, id: string) {
+  try {
+    const runs = await client.fetchQuery({
+      queryKey: ['session-runs', id],
+      queryFn: () => gateway.getSessionRuns(id),
+    })
+    client.setQueryData<SessionDetail>(detailKey(id), (current) =>
+      current ? { ...current, runs } : current,
+    )
+  } catch {
+    await client.invalidateQueries({ queryKey: detailKey(id) })
+  }
+}
 
 export function SessionProvider({ gateway, children }: { gateway: SessionGateway; children: ReactNode }) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
@@ -22,7 +36,9 @@ function useGateway() {
 
 export function useSessions() {
   const gateway = useGateway()
-  return useQuery({ queryKey: listKey, queryFn: () => gateway.listSessions() })
+  return useQuery({
+    queryKey: listKey, queryFn: () => gateway.listSessions(), refetchInterval: 3000,
+  })
 }
 
 export function useSession(id: string) {
@@ -47,12 +63,30 @@ export function useSession(id: string) {
     if (!ready) return
     const key = detailKey(id)
     const after = client.getQueryData<SessionDetail>(key)?.events.at(-1)?.id ?? 0
-    return gateway.subscribe(id, after, (event) => {
+    let alive = true
+    let syncing = false
+    let dirty = false
+    async function sync() {
+      syncing = true
+      while (dirty && alive) {
+        dirty = false
+        await refreshRuns(gateway, client, id)
+      }
+      syncing = false
+    }
+    const unsubscribe = gateway.subscribe(id, after, (event) => {
       client.setQueryData<SessionDetail>(key, (data) =>
         data ? { ...data, events: appendActivity(data.events, event) } : data,
       )
-      if (runTransitions.has(event.kind)) void client.invalidateQueries({ queryKey: key })
+      if (runTransitions.has(event.kind)) {
+        dirty = true
+        if (!syncing) void sync()
+      }
     }, setConnection)
+    return () => {
+      alive = false
+      unsubscribe()
+    }
   }, [client, gateway, id, ready])
   return { ...query, connection }
 }
@@ -83,7 +117,7 @@ export function useSendMessage(id: string) {
     mutationFn: (draft: InstructionDraft) => gateway.sendMessage(id, draft.text, draft.submissionId),
     onSuccess: (_, draft) => {
       clearStoredSubmission(id, draft.submissionId)
-      return client.invalidateQueries({ queryKey: detailKey(id) })
+      return refreshRuns(gateway, client, id)
     },
   })
 }
@@ -96,9 +130,9 @@ export function useSendFollowUp(id: string) {
       gateway.sendFollowUp(id, runId, draft.text, draft.submissionId),
     onSuccess: (_, { draft }) => {
       clearStoredSubmission(id, draft.submissionId)
-      return client.invalidateQueries({ queryKey: detailKey(id) })
+      return refreshRuns(gateway, client, id)
     },
-    onError: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    onError: () => refreshRuns(gateway, client, id),
   })
 }
 
@@ -107,7 +141,7 @@ export function useCancelQueuedRun(id: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (runId: string) => gateway.cancelQueuedRun(id, runId),
-    onSettled: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    onSettled: () => refreshRuns(gateway, client, id),
   })
 }
 
@@ -116,7 +150,7 @@ export function useStopRun(id: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (runId: string) => gateway.stopRun(id, runId),
-    onSettled: () => client.invalidateQueries({ queryKey: detailKey(id) }),
+    onSettled: () => refreshRuns(gateway, client, id),
   })
 }
 

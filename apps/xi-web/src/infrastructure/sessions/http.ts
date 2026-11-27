@@ -1,6 +1,6 @@
 import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
-import type { Session } from '@/domain/session'
+import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
 import { request } from '@/infrastructure/http'
 
 interface SessionDTO {
@@ -11,6 +11,11 @@ interface SessionDTO {
   title: string
   created_at: string
   deleting: boolean
+}
+
+interface SessionListItemDTO extends SessionDTO {
+  work_state: SessionWorkState | null
+  queued_runs: number
 }
 
 interface RunDTO {
@@ -55,9 +60,11 @@ interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> 
 }
 
 export class HttpSessionGateway implements SessionGateway {
-  async listSessions(): Promise<readonly Session[]> {
-    const data = await request<{ sessions: SessionDTO[] }>('/sessions')
-    return data.sessions.map(toSession)
+  async listSessions(): Promise<readonly SessionListItem[]> {
+    const data = await request<{ sessions: SessionListItemDTO[] }>('/sessions')
+    return data.sessions.map((item) => ({
+      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0,
+    }))
   }
 
   async createSession(environmentId: string, title: string): Promise<Session> {
@@ -68,6 +75,11 @@ export class HttpSessionGateway implements SessionGateway {
   async getSession(id: string): Promise<SessionDetail> {
     const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(sessionPath(id))
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
+  }
+
+  async getSessionRuns(id: string): Promise<readonly Run[]> {
+    const data = await request<{ runs: RunDTO[] }>(`${sessionPath(id)}/runs`)
+    return data.runs.map(toRun)
   }
 
   async deleteSession(id: string): Promise<void> {

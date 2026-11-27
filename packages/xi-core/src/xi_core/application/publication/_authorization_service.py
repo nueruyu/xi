@@ -30,6 +30,9 @@ class PublicationAuthorizationService:
         request = PublicationConfirmation(uuid4().hex, session_id, run_id, proposal)
         return await self._confirmations.wait_for_decision(request) != "deny"
 
+    def has_pending(self, session_id: SessionId) -> bool:
+        return bool(self._confirmations.pending(session_id))
+
     def state(self, session_id: SessionId) -> PublicationApprovalState:
         grants = tuple(
             sorted(

@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { Boxes, Command, PanelLeft, Plus, Settings, X } from 'lucide-react'
+import { Boxes, Command, GitPullRequest, PanelLeft, Plus, Settings, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useEnvironments } from '@/application/environment'
 import { useCreateSession, useSessions } from '@/application/session'
@@ -7,6 +7,13 @@ import { Button } from '@/presentation/ui/button'
 import { SessionMenu } from './session-menu'
 import { useMobileSidebar } from './mobile-sidebar'
 import { useSidebar } from './sidebar-state'
+
+const workLabels = {
+  approval: 'Approval needed',
+  running: 'Working',
+  stopping: 'Stopping',
+  queued: 'Queued',
+}
 
 export function Frame() {
   const navigate = useNavigate()
@@ -17,6 +24,7 @@ export function Frame() {
   const toggle = useRef<HTMLButtonElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const list = useSessions()
+  const waitingForApproval = list.data?.filter((session) => session.workState === 'approval') ?? []
   const environments = useEnvironments()
   const create = useCreateSession()
   const matchRoute = useMatchRoute()
@@ -87,8 +95,15 @@ export function Frame() {
           {list.data?.map((session) => (
             <div className="session-row" key={session.id}>
               <Link to="/sessions/$sessionId" params={{ sessionId: session.id }} className="session-link"
+                aria-label={session.title} aria-describedby={session.workState ? `state-${session.id}` : undefined}
                 activeProps={{ className: 'active' }} onClick={closeSidebar}>
-                <Boxes size={15} /><span>{session.title}</span>
+                <Boxes size={15} />
+                <span className="session-link-content">
+                  <span>{session.title}</span>
+                  {session.workState && <small id={`state-${session.id}`} data-work-state={session.workState}>
+                    {workLabels[session.workState]}{session.queuedRuns > 0 && session.workState !== 'queued' ? ` · ${session.queuedRuns} queued` : ''}
+                  </small>}
+                </span>
               </Link>
               <SessionMenu session={session} fallbackFocus={newSession} onDeleted={(id) => {
                 if (matchRoute({ to: '/sessions/$sessionId', params: { sessionId: id } })) {
@@ -108,6 +123,10 @@ export function Frame() {
             <PanelLeft size={17} />
           </Button>
           <span>Workspace</span>
+          {waitingForApproval[0] && <Link className="approval-shortcut" to="/sessions/$sessionId"
+            params={{ sessionId: waitingForApproval[0].id }} aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}>
+            <GitPullRequest size={14} /> {waitingForApproval.length} awaiting approval
+          </Link>}
           {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
         </div>
         <Outlet />
