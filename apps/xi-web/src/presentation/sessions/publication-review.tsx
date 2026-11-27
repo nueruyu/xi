@@ -14,7 +14,7 @@ export function PublicationReview({ sessionId, proposal }: {
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger render={<Button size="sm" variant="outline" />}>Review commit</Dialog.Trigger>
     <Dialog.Portal>
-      <Dialog.Backdrop className="review-backdrop" />
+      <Dialog.Backdrop className="modal-backdrop" />
       <Dialog.Popup className="review-popup">
         <header>
           <Dialog.Title>Review commit</Dialog.Title>
