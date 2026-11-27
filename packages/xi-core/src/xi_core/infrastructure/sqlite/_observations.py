@@ -43,9 +43,15 @@ def _activity_columns(
 
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
+    observed = observation.observed
+    call_id = (
+        observed.call_id
+        if isinstance(observed, (ToolCall, ToolOutput, ToolError))
+        else None
+    )
     async with db.write_connection() as connection:
         await connection.execute(
-            """INSERT INTO run_events (run_id, kind, text, detail, repository)
-               VALUES (?, ?, ?, ?, ?)""",
-            (observation.run_id.value, *_activity_columns(observation.observed)),
+            """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, observed_at)
+               VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
+            (observation.run_id.value, *_activity_columns(observed), call_id),
         )

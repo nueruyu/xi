@@ -18,18 +18,21 @@ class AgentText:
 class ToolCall:
     name: str
     arguments: str
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ToolOutput:
     name: str
     output: str
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ToolError:
     name: str
     message: str
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

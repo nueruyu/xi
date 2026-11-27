@@ -74,7 +74,9 @@ CREATE TABLE IF NOT EXISTS run_events (
     kind TEXT NOT NULL,
     text TEXT NOT NULL,
     detail TEXT,
-    repository TEXT
+    repository TEXT,
+    tool_call_id TEXT,
+    observed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
 CREATE TABLE IF NOT EXISTS run_publications (
@@ -159,6 +161,17 @@ class SqliteDatabase:
             if legacy_runs:
                 await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
+            event_columns = {
+                row["name"]
+                for row in await connection.execute_fetchall(
+                    "PRAGMA table_info(run_events)"
+                )
+            }
+            for name in ("tool_call_id", "observed_at"):
+                if name not in event_columns:
+                    await connection.execute(
+                        f"ALTER TABLE run_events ADD COLUMN {name} TEXT"
+                    )
             for table in ("environments", "sessions"):
                 columns = await connection.execute_fetchall(
                     f"PRAGMA table_info({table})"

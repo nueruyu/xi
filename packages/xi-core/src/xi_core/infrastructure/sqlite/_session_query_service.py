@@ -42,6 +42,8 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
         row["text"],
         row["detail"],
         row["repository"],
+        row["tool_call_id"],
+        row["observed_at"],
     )
 
 

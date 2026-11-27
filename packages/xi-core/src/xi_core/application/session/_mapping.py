@@ -35,4 +35,6 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         text=entry.text,
         detail=entry.detail,
         repository=entry.repository,
+        tool_call_id=entry.tool_call_id,
+        observed_at=entry.observed_at,
     )

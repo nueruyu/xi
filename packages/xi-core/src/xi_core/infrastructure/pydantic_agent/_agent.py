@@ -124,7 +124,13 @@ class PydanticCodingAgent(CodingAgent):
         async def record_tool_error(
             _ctx: RunContext, *, call: ToolCallPart, error: Exception, **_: object
         ) -> None:
-            await observe(ToolError(call.tool_name, str(error) or type(error).__name__))
+            await observe(
+                ToolError(
+                    call.tool_name,
+                    str(error) or type(error).__name__,
+                    call.tool_call_id,
+                )
+            )
             raise error
 
         agent = Agent(

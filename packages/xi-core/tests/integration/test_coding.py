@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -523,6 +524,20 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     async with workbench.workspace_host.open(request.run_id, workbench.session):
         assert await agent.infer(request) == "Done"
     assert len(calls) == 2
+    observed = [event.observed for event in workbench.events]
+    call = next(
+        event
+        for event in observed
+        if isinstance(event, ToolCall) and event.name == "shell"
+    )
+    output = next(
+        event
+        for event in observed
+        if isinstance(event, ToolOutput) and event.name == "shell"
+    )
+    assert call.call_id and output.call_id == call.call_id
+    assert isinstance(json.loads(call.arguments), dict)
+    assert json.loads(output.output) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
     with pytest.raises(RuntimeError, match="no active workspace"):
         await ExecuteWorkspaceCommand(workbench.workspace.attached).execute(
             request.run_id, "git status"
@@ -563,8 +578,16 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     try:
         await asyncio.wait_for(cleanup.wait(), timeout=5)
         assert not task.done()
-        assert workbench.events[-1].observed == ToolError(
-            "shell", "guest command exceeded 120 seconds"
+        failure = workbench.events[-1].observed
+        assert isinstance(failure, ToolError)
+        assert (failure.name, failure.message) == (
+            "shell",
+            "guest command exceeded 120 seconds",
+        )
+        assert any(
+            isinstance(event.observed, ToolCall)
+            and event.observed.call_id == failure.call_id
+            for event in workbench.events
         )
     finally:
         release.set()

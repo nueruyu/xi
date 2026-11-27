@@ -265,7 +265,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 cursor = queue.events[0].id
                 async with container.database.transaction_scope():
                     await container.record_observation(
-                        RunObservation(RunId(run.run.id), ToolCall("shell", ""))
+                        RunObservation(
+                            RunId(run.run.id), ToolCall("shell", "{}", "call-one")
+                        )
                     )
 
                 async with httpx.AsyncClient(trust_env=False) as client:
@@ -278,7 +280,10 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         lines = response.aiter_lines()
                         assert await anext(lines) == f"id: {cursor + 1}"
                         assert await anext(lines) == "event: activity"
-                        assert '"kind":"tool_call"' in await anext(lines)
+                        activity = await anext(lines)
+                        assert '"kind":"tool_call"' in activity
+                        assert '"tool_call_id":"call-one"' in activity
+                        assert '"observed_at":"' in activity
         finally:
             server.should_exit = True
             await task
