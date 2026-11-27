@@ -6,6 +6,8 @@ import { appendActivity } from './activity'
 import { clearStoredSubmission, type InstructionDraft } from './draft'
 import type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
 
+type CachedSession = SessionDetail & { runsCursor?: number }
+
 const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const
 const detailKey = (id: string) => ['session', id] as const
@@ -13,12 +15,16 @@ const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'can
 
 async function refreshRuns(gateway: SessionGateway, client: QueryClient, id: string) {
   try {
-    const runs = await client.fetchQuery({
+    const { runs, cursor } = await client.fetchQuery({
       queryKey: ['session-runs', id],
-      queryFn: () => gateway.getSessionRuns(id),
+      queryFn: async () => {
+        // Every event seen before this request is already committed on the server.
+        const cursor = client.getQueryData<SessionDetail>(detailKey(id))?.events.at(-1)?.id ?? 0
+        return { runs: await gateway.getSessionRuns(id), cursor }
+      },
     })
-    client.setQueryData<SessionDetail>(detailKey(id), (current) =>
-      current ? { ...current, runs } : current,
+    client.setQueryData<CachedSession>(detailKey(id), current =>
+      current && (current.runsCursor ?? 0) <= cursor ? { ...current, runs, runsCursor: cursor } : current,
     )
   } catch {
     await client.invalidateQueries({ queryKey: detailKey(id) })
@@ -56,14 +62,18 @@ export function useSession(id: string) {
   const summary = list.data
   const query = useQuery({
     queryKey: detailKey(id),
-    refetchInterval: connection === 'disconnected' ? 2000 : false,
+    refetchInterval: connection === 'disconnected' && summary?.lastEventId === undefined ? 2000 : false,
     queryFn: async () => {
       const snapshot = await gateway.getSession(id)
-      const pending = client.getQueryData<SessionDetail>(detailKey(id))?.events ?? []
+      const current = client.getQueryData<CachedSession>(detailKey(id))
       const cursor = snapshot.events.at(-1)?.id ?? 0
+      const pending = current?.events.filter(event => event.id > cursor) ?? []
+      const newerRuns = current?.runsCursor !== undefined && current.runsCursor > cursor
       return {
         ...snapshot,
-        events: pending.filter(event => event.id > cursor).reduce(appendActivity, snapshot.events),
+        runs: newerRuns ? current.runs : snapshot.runs,
+        runsCursor: newerRuns ? current.runsCursor : cursor,
+        events: pending.reduce(appendActivity, snapshot.events),
       }
     },
   })
@@ -98,15 +108,46 @@ export function useSession(id: string) {
     }
   }, [client, gateway, id, ready, streamAttempt])
 
-  // A proxy can leave an apparently live stream open after an API restart.
-  // Allow normal SSE delivery to catch up, then reconnect from the saved cursor.
   const serverCursor = summary?.lastEventId ?? 0
   const receivedCursor = query.data?.events.at(-1)?.id ?? 0
+  useQuery({
+    queryKey: ['session-catch-up', id],
+    enabled: ready && connection === 'disconnected' && serverCursor > receivedCursor,
+    refetchInterval: 2000,
+    queryFn: async ({ signal }) => {
+      const key = detailKey(id)
+      const after = client.getQueryData<SessionDetail>(key)?.events.at(-1)?.id ?? 0
+      let cursor = after
+      let refresh = false
+      try {
+        while (!signal.aborted && cursor < serverCursor) {
+          const page = await gateway.getActivityPage(id, cursor)
+          if (signal.aborted) break
+          if (page === null) {
+            await client.invalidateQueries({ queryKey: key })
+            break
+          }
+          const next = page.at(-1)?.id ?? cursor
+          if (next <= cursor) break
+          cursor = next
+          refresh ||= page.some(event => runTransitions.has(event.kind))
+          client.setQueryData<SessionDetail>(key, data => data && {
+            ...data, events: page.reduce(appendActivity, data.events),
+          })
+        }
+      } finally {
+        if (refresh && !signal.aborted) await refreshRuns(gateway, client, id)
+      }
+      if (cursor > after && !signal.aborted) setStreamAttempt(attempt => attempt + 1)
+      return cursor
+    },
+  })
+  // A proxy may also keep a dead stream open without reporting an error.
   useEffect(() => {
-    if (!ready || serverCursor <= receivedCursor) return
+    if (!ready || connection === 'disconnected' || serverCursor <= receivedCursor) return
     const timer = window.setTimeout(() => setStreamAttempt(attempt => attempt + 1), 1500)
     return () => window.clearTimeout(timer)
-  }, [ready, receivedCursor, serverCursor, list.dataUpdatedAt])
+  }, [ready, connection, receivedCursor, serverCursor, list.dataUpdatedAt])
   const detail = query.data
   const data = detail && summary && detail.session.title !== summary.title
     ? { ...detail, session: { ...detail.session, title: summary.title } }

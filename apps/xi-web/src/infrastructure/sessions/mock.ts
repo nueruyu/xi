@@ -60,6 +60,10 @@ export class MockSessionGateway implements SessionGateway {
     return this.detail(id)
   }
 
+  async getActivityPage(id: string, after: number) {
+    return this.detail(id).events.filter(event => event.id > after).slice(0, 100)
+  }
+
   async getEvent(id: string, eventId: number) {
     const event = this.detail(id).events.find(item => item.id === eventId)
     if (!event) throw new Error('Event not found.')

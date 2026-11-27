@@ -61,6 +61,14 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def list_session_runs(session_id: str) -> session.ListSessionRunsResponse:
         return await container.list_session_runs.execute(session_id)
 
+    @router.get("/{session_id}/activity")
+    async def list_activity(
+        session_id: str, cursor: int = 0
+    ) -> session.ListSessionEventsResponse:
+        return await container.list_session_events.execute(
+            session_id, cursor, compact=True
+        )
+
     @router.get("/{session_id}/events/{event_id}")
     async def get_event(
         session_id: str, event_id: int

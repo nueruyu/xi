@@ -135,3 +135,91 @@ test('loads large tool output on expansion and preserves its collapsed exit stat
   }
   expect(reads).toBe(1)
 })
+
+test('catches up from the last cursor while streaming is unavailable', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
+    title: 'Offline stream', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  const run = { id: 'r', prompt: 'Work', follow_ups: [], created_at: session.created_at }
+  const initial = { id: 1, run_id: 'r', kind: 'started', text: 'Started', repository: null, detail: null }
+  const missed = Array.from({ length: 101 }, (_, i) => ({ ...initial, id: i + 2,
+    kind: i === 100 ? 'completed' : 'text', text: i === 100 ? 'Finished offline' : 'Update ' + i }))
+  let changed = false
+  let details = 0
+  const pages: number[] = []
+  const streamStarts: number[] = []
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) {
+      streamStarts.push(Number(url.searchParams.get('cursor')))
+      return route.fulfill({ status: 503, body: 'SSE is unavailable' })
+    }
+    if (url.pathname.endsWith('/activity')) {
+      const cursor = Number(url.searchParams.get('cursor'))
+      pages.push(cursor)
+      return route.fulfill({ json: { events: missed.filter(e => e.id > cursor).slice(0, 100) } })
+    }
+    if (url.pathname.endsWith('/runs')) return route.fulfill({ json: { runs: [{ ...run, status: 'completed' }] } })
+    if (url.pathname.endsWith('/sessions/s')) {
+      details++
+      return route.fulfill({ json: { session, runs: [{ ...run, status: 'running' }], events: [initial] } })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [{ ...session, last_event_id: changed ? 102 : 1,
+      work_state: changed ? null : 'running', queued_runs: 0 }], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByText('Live updates disconnected.', { exact: false })).toBeVisible()
+  await expect.poll(() => streamStarts.length, { timeout: 7000 }).toBeGreaterThan(1)
+  expect(details).toBe(1)
+  expect(pages).toEqual([])
+  changed = true
+  await expect(page.getByText('Finished offline', { exact: true })).toBeVisible({ timeout: 9000 })
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await expect.poll(() => streamStarts).toContain(102)
+  expect(details).toBe(1)
+  expect(pages).toEqual([1, 101])
+})
+
+test('keeps a cancellation observed while a previous snapshot is still downloading', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
+    title: 'Delayed snapshot', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  const run = { id: 'r', prompt: 'Review parser', follow_ups: [], created_at: session.created_at }
+  const queued = { id: 1, run_id: 'r', kind: 'queued', text: 'Queued', repository: null, detail: null }
+  let reads = 0, cancelled = false
+  let finishSnapshot!: () => void, publish!: () => void
+  const held = new Promise<void>(resolve => { finishSnapshot = resolve })
+  const activity = new Promise<void>(resolve => { publish = resolve })
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) {
+      await activity
+      return route.fulfill({ contentType: 'text/event-stream', body: 'id: 2\nevent: activity\ndata: ' +
+        JSON.stringify({ ...queued, id: 2, kind: 'cancelled', text: 'Cancelled in the terminal' }) + '\n\n' })
+    }
+    if (path.endsWith('/runs')) return route.fulfill({ json: { runs: [{ ...run, status: 'cancelled' }] } })
+    if (path.endsWith('/sessions/s')) {
+      reads++
+      if (reads === 2) await held
+      return route.fulfill({ json: { session, runs: [{ ...run, status: 'queued' }], events: [queued] } })
+    }
+    if (path.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [{ ...session, last_event_id: cancelled ? 2 : 1,
+      work_state: cancelled ? null : 'queued', queued_runs: cancelled ? 0 : 1 }], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const cancel = page.getByRole('button', { name: 'Cancel queued run' })
+  await expect(cancel).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => reads).toBe(2)
+  const delayed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sessions/s')
+  try {
+    cancelled = true
+    publish()
+    await expect(cancel).toBeHidden()
+  } finally { finishSnapshot() }
+  await (await delayed).finished()
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(page.getByText('Cancelled in the terminal')).toBeVisible()
+  await expect(page.getByText('cancelled', { exact: true })).toBeVisible()
+  await expect(cancel).toHaveCount(0)
+})
