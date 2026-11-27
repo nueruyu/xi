@@ -10,9 +10,11 @@ class GetRunHistory:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
-    async def execute(self, session_id: str, run_id: str | None) -> GetSessionResponse:
+    async def execute(
+        self, session_id: str, run_id: str | None, cursor: int = 0
+    ) -> GetSessionResponse:
         detail = await self._queries.run_history(
-            SessionId(session_id), RunId(run_id) if run_id is not None else None
+            SessionId(session_id), RunId(run_id) if run_id is not None else None, cursor
         )
         if detail is None:
             raise NotFoundError("Session not found.")

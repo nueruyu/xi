@@ -234,3 +234,85 @@ def test_reviews_and_decides_only_the_selected_publication(
         ("/api/sessions/s/publication-approvals/approval", {"decision": "deny"}),
         ("/api/sessions/s/publication-approvals/revoke", scope),
     ]
+
+
+@pytest.mark.parametrize("modern", [True, False])
+def test_watch_resumes_without_replaying_history(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], modern: bool
+) -> None:
+    attempts = 0
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        if request.url.path.endswith("/events"):
+            assert request.url.params["cursor"] == "8"
+            attempts += 1
+            if attempts == 1:
+                return httpx.Response(503)
+            return httpx.Response(
+                200, text="data: " + json.dumps(event(9, "completed", "done")) + "\n\n"
+            )
+        if request.url.path.endswith("/run-history"):
+            assert request.url.params["cursor"] == "7"
+            if not modern:
+                return httpx.Response(404)
+        entries = [event(8, "text", "new")]
+        if not modern:
+            entries.insert(0, event(7, "text", "already printed"))
+        return httpx.Response(
+            200, json={"session": _SESSION, "runs": [_RUN], "events": entries}
+        )
+
+    serve(monkeypatch, handle)
+    delays: list[float] = []
+    monkeypatch.setattr("xi_cli._watch.time.sleep", delays.append)
+    assert main(["--json", "watch", "s", "r", "--after", "7"]) == 0
+    assert [
+        json.loads(line)["id"] for line in capsys.readouterr().out.splitlines()
+    ] == [8, 9]
+    assert attempts == 2 and delays == [1]
+
+
+def test_interrupt_prints_a_cursor_and_keeps_json_output_clean(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/events"):
+            raise KeyboardInterrupt
+        return httpx.Response(
+            200,
+            json={
+                "session": _SESSION,
+                "runs": [_RUN],
+                "events": [event(3, "text", "working")],
+            },
+        )
+
+    serve(monkeypatch, handle)
+    assert (
+        main(["--api-url", "http://localhost:8888/api", "--json", "watch", "s"]) == 130
+    )
+    result = capsys.readouterr()
+    assert json.loads(result.out)["id"] == 3
+    assert (
+        "xi --api-url http://localhost:8888/api --json watch s r --after 3"
+        in result.err
+    )
+
+
+def test_wait_can_resume_an_accepted_run_when_history_is_temporarily_unavailable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    posts: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append(request.url.path)
+            return httpx.Response(202, json={"run": _RUN})
+        return httpx.Response(503, json={"detail": "Temporarily unavailable"})
+
+    serve(monkeypatch, handle)
+    assert main(["send", "s", "Check", "--wait"]) == 1
+    assert posts == ["/api/sessions/s/messages"]
+    error = capsys.readouterr().err
+    assert "watch s r --after 0" in error and "503" in error

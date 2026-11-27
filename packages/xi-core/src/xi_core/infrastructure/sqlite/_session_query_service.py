@@ -159,7 +159,7 @@ class SqliteSessionQueryService(SessionQueryService):
             return await _run_views(connection, params)
 
     async def run_history(
-        self, session_id: SessionId, run_id: RunId | None
+        self, session_id: SessionId, run_id: RunId | None, cursor: int = 0
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -183,8 +183,8 @@ class SqliteSessionQueryService(SessionQueryService):
             if not runs:
                 return SessionDetail(_session_view(session), (), ())
             rows = await connection.execute_fetchall(
-                "SELECT * FROM run_events WHERE run_id = ? ORDER BY id",
-                (run_id.value,),
+                "SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id",
+                (run_id.value, cursor),
             )
             return SessionDetail(
                 _session_view(session),
