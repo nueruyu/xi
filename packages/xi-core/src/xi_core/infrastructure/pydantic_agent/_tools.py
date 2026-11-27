@@ -103,7 +103,7 @@ class _RunTools:
             raise ModelRetry(str(error)) from error
 
     async def apply_patch(self, repository: str, patch: str) -> str:
-        """Apply a unified diff to the selected repository. Include context and a trailing newline. Leaves the index untouched."""
+        """Apply a unified diff to the selected repository. Include context. Leaves the index untouched."""
         try:
             return await self._tools.apply_patch.execute(
                 self._run_id, repository, patch
