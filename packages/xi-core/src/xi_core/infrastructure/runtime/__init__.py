@@ -1,3 +1,3 @@
-from ._approvals import InMemoryPublicationApprovals
+from ._confirmation_inbox import InMemoryPublicationConfirmationInbox
 
-__all__ = ["InMemoryPublicationApprovals"]
+__all__ = ["InMemoryPublicationConfirmationInbox"]

@@ -1,11 +1,11 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from .._approval_dto import DecidePublicationRequest
-from .._approvals import PublicationApprovals
+from .._authorization_service import PublicationAuthorizationService
+from .._dto import DecidePublicationRequest
 
 
 class DecidePublication:
-    def __init__(self, approvals: PublicationApprovals) -> None:
+    def __init__(self, approvals: PublicationAuthorizationService) -> None:
         self._approvals = approvals
 
     def execute(

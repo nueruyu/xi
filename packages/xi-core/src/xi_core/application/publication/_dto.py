@@ -1,7 +1,13 @@
 from pydantic import BaseModel, ConfigDict
 
-from ...domain.run import PublicationAction, PublicationScope
-from ._approvals import ApprovalDecision, PublicationApprovalState
+from ...domain.publication import (
+    PublicationAction,
+    PublicationScope,
+    PublicationTarget,
+    PullRequestProposal,
+)
+from ._authorization_service import PublicationApprovalState
+from ._confirmation import ApprovalDecision
 
 
 class PublicationScopeDTO(BaseModel):
@@ -12,7 +18,9 @@ class PublicationScopeDTO(BaseModel):
     branch: str
 
     def scope(self) -> PublicationScope:
-        return PublicationScope(self.action, self.repository, self.branch)
+        return PublicationScope(
+            self.action, PublicationTarget(self.repository, self.branch)
+        )
 
 
 class PublicationProposalDTO(PublicationScopeDTO):
@@ -42,18 +50,26 @@ def approvals_dto(state: PublicationApprovalState) -> PublicationApprovalsDTO:
                 id=item.id,
                 run_id=item.run_id.value,
                 action=item.proposal.scope.action,
-                repository=item.proposal.scope.repository,
-                branch=item.proposal.scope.branch,
+                repository=item.proposal.target.repository,
+                branch=item.proposal.target.branch,
                 commit=item.proposal.commit,
-                title=item.proposal.title,
-                body=item.proposal.body,
-                base_branch=item.proposal.base_branch,
+                title=item.proposal.title
+                if isinstance(item.proposal, PullRequestProposal)
+                else None,
+                body=item.proposal.body
+                if isinstance(item.proposal, PullRequestProposal)
+                else None,
+                base_branch=item.proposal.base_branch
+                if isinstance(item.proposal, PullRequestProposal)
+                else None,
             )
             for item in state.pending
         ],
         grants=[
             PublicationScopeDTO(
-                action=scope.action, repository=scope.repository, branch=scope.branch
+                action=scope.action,
+                repository=scope.target.repository,
+                branch=scope.target.branch,
             )
             for scope in state.grants
         ],

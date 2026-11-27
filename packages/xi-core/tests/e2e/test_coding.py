@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from xi_core.application.run import RunObservation
+from xi_core.application.run import RunObservation, WorkspaceDiff
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.run import (
     Instruction,
@@ -101,7 +101,8 @@ async def test_llm_creates_and_verifies_calculator(
     try:
         assert (await agent.run(session, run, [], record)).strip()
         assert any(
-            event.kind == "diff" and "diff --git a/calculator.py" in event.text
+            isinstance(event.observed, WorkspaceDiff)
+            and "diff --git a/calculator.py" in event.observed.patch
             for event in events
         )
         async with runtime.open(session) as workspace:

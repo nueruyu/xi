@@ -1,9 +1,11 @@
 import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environment, run, session
+from xi_core.application import environment, publication, run, session
+from xi_core.domain.session import SessionId
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
@@ -11,17 +13,17 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.runtime import (
-    InMemoryPublicationApprovals,
+    InMemoryPublicationConfirmationInbox,
 )
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
-    SqlitePublicationResults,
     SqliteRuns,
-    SqliteSessionQueries,
+    SqliteSessionQueryService,
     SqliteSessions,
     SqliteTransactionScope,
     record_observation,
+    record_publication,
 )
 
 
@@ -47,14 +49,14 @@ class AppContainer:
         self,
         settings: Settings,
         *,
-        workspaces: session.WorkspaceRemoval | None = None,
+        delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
-        history: session.ModelHistoryRemoval | None = None,
+        delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
     ) -> None:
         self.settings = settings
-        self._workspaces = workspaces
+        self._delete_workspace = delete_workspace
         self._agent = agent
-        self._history = history
+        self._delete_model_history = delete_model_history
 
     @cached_property
     def database(self) -> SqliteDatabase:
@@ -81,11 +83,11 @@ class AppContainer:
         return partial(record_observation, self.database)
 
     @cached_property
-    def session_queries(self) -> SqliteSessionQueries:
-        return SqliteSessionQueries(self.database)
+    def session_query_service(self) -> SqliteSessionQueryService:
+        return SqliteSessionQueryService(self.database)
 
     @cached_property
-    def runtime(self) -> MicrosandboxWorkspaces:
+    def workspaces(self) -> MicrosandboxWorkspaces:
         return MicrosandboxWorkspaces(
             self.settings.data / "workspaces",
             author_name=self.settings.author_name,
@@ -97,31 +99,37 @@ class AppContainer:
         return PydanticStepHistory(self.settings.data / "history")
 
     @cached_property
-    def publication_results(self) -> SqlitePublicationResults:
-        return SqlitePublicationResults(self.database)
+    def record_publication(self) -> publication.RecordPublication:
+        return partial(record_publication, self.database)
 
     @cached_property
-    def approvals(self) -> InMemoryPublicationApprovals:
-        return InMemoryPublicationApprovals()
+    def publication_authorization(self) -> publication.PublicationAuthorizationService:
+        return publication.PublicationAuthorizationService(
+            InMemoryPublicationConfirmationInbox()
+        )
 
     @cached_property
-    def get_publication_approvals(self) -> run.GetPublicationApprovals:
-        return run.GetPublicationApprovals(self.session_repository, self.approvals)
+    def get_publication_approvals(self) -> publication.GetPublicationApprovals:
+        return publication.GetPublicationApprovals(
+            self.session_repository, self.publication_authorization
+        )
 
     @cached_property
-    def decide_publication(self) -> run.DecidePublication:
-        return run.DecidePublication(self.approvals)
+    def decide_publication(self) -> publication.DecidePublication:
+        return publication.DecidePublication(self.publication_authorization)
 
     @cached_property
-    def revoke_publication(self) -> run.RevokePublication:
-        return run.RevokePublication(self.session_repository, self.approvals)
+    def revoke_publication(self) -> publication.RevokePublication:
+        return publication.RevokePublication(
+            self.session_repository, self.publication_authorization
+        )
 
     @cached_property
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
         return PydanticCodingAgent(
-            self.runtime,
+            self.workspaces,
             GitHubPullRequests(),
             self.step_history,
             self.settings.model,
@@ -147,15 +155,15 @@ class AppContainer:
 
     @cached_property
     def list_sessions(self) -> session.ListSessions:
-        return session.ListSessions(self.session_queries)
+        return session.ListSessions(self.session_query_service)
 
     @cached_property
     def get_session(self) -> session.GetSession:
-        return session.GetSession(self.session_queries)
+        return session.GetSession(self.session_query_service)
 
     @cached_property
     def list_session_events(self) -> session.ListSessionEvents:
-        return session.ListSessionEvents(self.session_queries, self.session_repository)
+        return session.ListSessionEvents(self.session_query_service)
 
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:
@@ -181,9 +189,9 @@ class AppContainer:
         return session.DeleteSession(
             self.session_repository,
             self.run_repository,
-            self.runtime if self._workspaces is None else self._workspaces,
-            self.step_history if self._history is None else self._history,
-            self.approvals,
+            self._delete_workspace or self.workspaces.delete,
+            self._delete_model_history or self.step_history.delete,
+            self.publication_authorization.forget_session_grants,
             self.transaction_scope,
         )
 
@@ -207,8 +215,8 @@ class AppContainer:
             self.run_repository,
             self.coding_agent,
             self.record_observation,
-            self.approvals,
-            self.publication_results,
+            self.publication_authorization,
+            self.record_publication,
             self.transaction_scope,
         )
 

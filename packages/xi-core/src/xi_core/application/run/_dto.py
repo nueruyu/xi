@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...domain.run import Run, RunStatus
-from ._activity import ActivityEntry
+from ...domain.run import RunStatus
+from ._view import RunView
 
 
 class SendMessageRequest(BaseModel):
@@ -34,38 +34,18 @@ class SendMessageResponse(BaseModel):
     run: RunDTO
 
 
-def run_dto(run: Run) -> RunDTO:
+def run_dto(run: RunView) -> RunDTO:
     return RunDTO(
         id=run.id.value,
-        prompt=run.initial_instruction.prompt,
+        prompt=run.prompt,
         status=run.status,
         created_at=run.created_at,
         follow_ups=[
             FollowUpDTO(
-                id=entry.instruction.id.value,
-                prompt=entry.instruction.prompt,
+                id=entry.id.value,
+                prompt=entry.prompt,
                 delivered=entry.delivered,
             )
-            for entry in run.live_inputs
+            for entry in run.follow_ups
         ],
-    )
-
-
-class ActivityDTO(BaseModel):
-    id: int
-    run_id: str
-    kind: str
-    text: str
-    detail: str | None
-    repository: str | None
-
-
-def activity_dto(activity: ActivityEntry) -> ActivityDTO:
-    return ActivityDTO(
-        id=activity.id,
-        run_id=activity.run_id.value,
-        kind=activity.kind,
-        text=activity.text,
-        detail=activity.detail,
-        repository=activity.repository,
     )

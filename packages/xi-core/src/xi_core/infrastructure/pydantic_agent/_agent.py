@@ -4,25 +4,27 @@ from pydantic_ai import Agent, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
-    ModelMessage,
     ModelResponse,
 )
 from pydantic_ai.models import Model, ModelRequestContext
-from pydantic_ai_harness import StepPersistence
-from pydantic_ai_harness.step_persistence import SqliteStepStore
 
 from ...application.run import (
     CodingAgent,
+    DiffUnavailable,
+    ExecutionObservation,
     FollowUpInbox,
     RecordObservation,
+    RunObservation,
     RunPublication,
+    WorkspaceDiff,
+    WorkspacePreparation,
 )
 from ...domain.run import InstructionId, Run, RunId
 from ...domain.session import Session
 from ..github import GitHubPullRequests
 from ..microsandbox import MicrosandboxWorkspaces
-from ._activity import ActivityReporter
 from ._history import PydanticStepHistory
+from ._stream import observe_stream
 from ._tools import CodingTools
 
 _instructions = """
@@ -83,16 +85,6 @@ class _LiveFollowUps:
             await self._inbox.delivered(instruction_id)
 
 
-async def _history(
-    store: SqliteStepStore, previous_run_ids: list[RunId]
-) -> list[ModelMessage] | None:
-    for run_id in previous_run_ids:
-        snapshot = await store.latest_snapshot(run_id=run_id.value)
-        if snapshot is not None:
-            return list(snapshot.messages)
-    return None
-
-
 class PydanticCodingAgent(CodingAgent):
     def __init__(
         self,
@@ -116,29 +108,30 @@ class PydanticCodingAgent(CodingAgent):
         *,
         publication: RunPublication | None = None,
     ) -> str:
-        store = self._history.store(session.id)
-        history = await _history(store, previous_run_ids)
+        history, checkpoint = await self._history.resume(session.id, previous_run_ids)
         live = None if follow_ups is None else _LiveFollowUps(follow_ups)
-        activity = ActivityReporter(run.id, record)
+
+        async def observe(observation: ExecutionObservation) -> None:
+            await record(RunObservation(run.id, observation))
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
         ) -> None:
-            await activity.record_stream(
-                events, delivered=None if live is None else live.delivered
+            await observe_stream(
+                events, observe, delivered=None if live is None else live.delivered
             )
 
-        await activity.write("workspace", "Opening the session workspace.")
+        await observe(WorkspacePreparation(ready=False))
         async with self._workspaces.open(session) as workspace:
             tools = CodingTools(
-                workspace, run.id, self._pull_requests, activity, publication
+                workspace, run.id, self._pull_requests, observe, publication
             )
             agent = Agent(
                 self._model,
                 instructions=_instructions,
                 name="xi_coding",
                 capabilities=[
-                    StepPersistence(store=store),
+                    checkpoint,
                     *([live.hooks()] if live else []),
                 ],
                 defer_model_check=True,
@@ -152,7 +145,7 @@ class PydanticCodingAgent(CodingAgent):
                     tools.create_pull_request
                 )
 
-            await activity.write("workspace", "Repositories are ready.")
+            await observe(WorkspacePreparation(ready=True))
             names = ", ".join(workspace.repositories)
             try:
                 result = await agent.run(
@@ -169,9 +162,7 @@ class PydanticCodingAgent(CodingAgent):
                     try:
                         diff = await workspace.diff(repo)
                     except (RuntimeError, ValueError) as error:
-                        await activity.write(
-                            "diff_unavailable", str(error), repo=repo.source.slug
-                        )
+                        await observe(DiffUnavailable(repo.source.slug, str(error)))
                     else:
-                        await activity.write("diff", diff, repo=repo.source.slug)
+                        await observe(WorkspaceDiff(repo.source.slug, diff))
             return result.output

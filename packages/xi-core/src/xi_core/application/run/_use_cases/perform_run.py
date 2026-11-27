@@ -1,17 +1,15 @@
+from ....domain.publication import PublicationProposal, PublishedEffect
 from ....domain.run import (
     Instruction,
     InstructionId,
-    PublicationProposal,
-    PublicationResult,
     Run,
     RunId,
     RunRepository,
 )
 from ... import TransactionScope
-from .._activity import RunObservation
-from .._approvals import PublicationApprovals
-from .._ports import CodingAgent, FollowUpInbox, RecordObservation, RunPublication
-from .._publication_results import PublicationResults
+from ...publication import PublicationAuthorizationService, RecordPublication
+from .._observations import RecordObservation, RunObservation
+from .._ports import CodingAgent, FollowUpInbox, RunPublication
 from .begin_next_run import StartedRun
 
 
@@ -21,15 +19,15 @@ class PerformRun:
         runs: RunRepository,
         agent: CodingAgent,
         record_observation: RecordObservation,
-        approvals: PublicationApprovals,
-        publication_results: PublicationResults,
+        authorization: PublicationAuthorizationService,
+        record_publication: RecordPublication,
         transaction_scope: TransactionScope,
     ) -> None:
         self._runs = runs
         self._agent = agent
         self._record_observation = record_observation
-        self._approvals = approvals
-        self._publication_results = publication_results
+        self._authorization = authorization
+        self._record_publication = record_publication
         self._transaction_scope = transaction_scope
 
     async def execute(self, started: StartedRun) -> str | None:
@@ -52,13 +50,13 @@ class PerformRun:
                     await self._runs.save(updated)
 
         async def request_publication(proposal: PublicationProposal) -> bool:
-            if not await self._approvals.request(session.id, run.id, proposal):
+            if not await self._authorization.authorize(session.id, run.id, proposal):
                 return False
             return not (await self._current(run.id)).stop_requested
 
-        async def record_publication(result: PublicationResult) -> None:
+        async def record_publication(effect: PublishedEffect) -> None:
             async with self._transaction_scope():
-                await self._publication_results.record(result)
+                await self._record_publication(effect)
 
         return await self._agent.run(
             session,

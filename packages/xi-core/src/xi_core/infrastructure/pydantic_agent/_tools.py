@@ -4,18 +4,19 @@ from typing import Any, TypeVar
 
 from pydantic_ai import ModelRetry
 
-from ...application.run import RunPublication
-from ...domain.run import (
-    PublicationProposal,
-    PublicationResult,
-    PublicationScope,
-    RunId,
+from ...application.run import LocalCommit, Observe, RunPublication
+from ...domain.publication import (
+    PublicationTarget,
+    PublishedCommit,
+    PublishedPullRequest,
+    PullRequestProposal,
+    PushProposal,
 )
+from ...domain.run import RunId
 from ...shell import Shell
 from ...workspace import Workspace
 from ..github import GitHubPullRequests, PreparedRepository
 from ..microsandbox import ActiveWorkspace
-from ._activity import ActivityReporter
 
 _T = TypeVar("_T")
 
@@ -36,13 +37,13 @@ class CodingTools:
         workspace: ActiveWorkspace,
         run_id: RunId,
         pull_requests: GitHubPullRequests,
-        activity: ActivityReporter,
+        observe: Observe,
         publication: RunPublication | None,
     ) -> None:
         self._workspace = workspace
         self._run_id = run_id
         self._pull_requests = pull_requests
-        self._activity = activity
+        self._observe = observe
         self._publication = publication
 
     async def shell(
@@ -72,15 +73,19 @@ class CodingTools:
             sha = await self._workspace.commit(repository, message)
         except (ValueError, RuntimeError) as error:
             raise ModelRetry(str(error)) from error
-        await self._activity.write("commit", sha, detail=message, repo=repository)
+        await self._observe(
+            LocalCommit(
+                self._workspace.repository(repository).source.slug, sha, message
+            )
+        )
         return sha
 
     async def _push(
         self, publication: RunPublication, repo: PreparedRepository, commit: str
     ) -> str:
         sha = await self._workspace.push(repo, expected_commit=commit)
-        scope = PublicationScope("push", repo.source.slug, repo.branch)
-        await publication.record(PublicationResult(self._run_id, scope, sha))
+        target = PublicationTarget(repo.source.slug, repo.branch)
+        await publication.record(PublishedCommit(self._run_id, target, sha))
         return sha
 
     async def push(self, repository: str) -> str:
@@ -91,8 +96,8 @@ class CodingTools:
         try:
             repo = self._workspace.repository(repository)
             commit = await self._workspace.publishable_commit(repo)
-            scope = PublicationScope("push", repo.source.slug, repo.branch)
-            if not await publication.request(PublicationProposal(scope, commit)):
+            target = PublicationTarget(repo.source.slug, repo.branch)
+            if not await publication.request(PushProposal(target, commit)):
                 return "The user denied this push. Nothing was pushed. Do not retry."
             return await _settle_write(self._push(publication, repo, commit))
         except (ValueError, RuntimeError) as error:
@@ -109,18 +114,22 @@ class CodingTools:
                 raise ValueError("A pull request title is required.")
             repo = self._workspace.repository(repository)
             commit = await self._workspace.publishable_commit(repo)
-            scope = PublicationScope("pull_request", repo.source.slug, repo.branch)
-            proposal = PublicationProposal(scope, commit, title, body, repo.base_branch)
+            target = PublicationTarget(repo.source.slug, repo.branch)
+            proposal = PullRequestProposal(
+                target, commit, repo.base_branch, title, body
+            )
             if not await publication.request(proposal):
                 return "The user denied this PR. Nothing was pushed. Do not retry."
             sha = await _settle_write(self._push(publication, repo, commit))
 
             async def open_pr() -> str:
-                url = await self._pull_requests.create(repo, title, body)
+                pull_request = await self._pull_requests.create(repo, title, body)
                 await publication.record(
-                    PublicationResult(self._run_id, scope, sha, url, title)
+                    PublishedPullRequest(
+                        self._run_id, target, sha, pull_request.url, pull_request.title
+                    )
                 )
-                return url
+                return pull_request.url
 
             return await _settle_write(open_pr())
         except (ValueError, RuntimeError) as error:

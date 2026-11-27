@@ -1,10 +1,10 @@
 from .._dto import ListSessionsResponse
 from .._mapping import session_dto
-from .._queries import SessionQueries
+from .._query_service import SessionQueryService
 
 
 class ListSessions:
-    def __init__(self, queries: SessionQueries) -> None:
+    def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
     async def execute(self) -> ListSessionsResponse:

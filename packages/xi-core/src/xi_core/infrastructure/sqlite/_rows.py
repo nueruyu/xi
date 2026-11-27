@@ -3,7 +3,6 @@ from typing import cast
 
 from aiosqlite import Row
 
-from ...application.run import ActivityEntry
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from ...domain.run import (
     Instruction,
@@ -17,12 +16,16 @@ from ...domain.session import Session, SessionId
 
 
 def environment_spec(row: Row) -> EnvironmentSpec:
-    repositories = cast(list[str], json.loads(row["repositories"]))
+    repositories = repository_names(row)
     return EnvironmentSpec(
         row["name"],
         row["image"],
         tuple(RepositorySource(slug) for slug in repositories),
     )
+
+
+def repository_names(row: Row) -> list[str]:
+    return cast(list[str], json.loads(row["repositories"]))
 
 
 def repository_slugs(spec: EnvironmentSpec) -> str:
@@ -75,15 +78,4 @@ def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
         row["created_at"],
         inputs,
         row["outcome_text"],
-    )
-
-
-def event_from_row(row: Row) -> ActivityEntry:
-    return ActivityEntry(
-        row["id"],
-        RunId(row["run_id"]),
-        row["kind"],
-        row["text"],
-        row["detail"],
-        row["repository"],
     )

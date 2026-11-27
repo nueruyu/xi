@@ -6,19 +6,32 @@ from typing import cast
 import pytest
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
-from xi_core.application.run import RunObservation, RunPublication
+from xi_core.application.run import (
+    RunObservation,
+    RunPublication,
+    ToolCall,
+    ToolOutput,
+    WorkspaceDiff,
+    WorkspacePreparation,
+)
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.publication import (
+    PublicationProposal,
+    PublicationTarget,
+    PublishedCommit,
+    PublishedEffect,
+    PublishedPullRequest,
+    PullRequestProposal,
+)
 from xi_core.domain.run import (
     Instruction,
     InstructionId,
-    PublicationProposal,
-    PublicationResult,
     Run,
     RunId,
 )
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import Environment
-from xi_core.infrastructure.github import GitHubPullRequests
+from xi_core.infrastructure.github import GitHubPullRequest, GitHubPullRequests
 from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     PydanticCodingAgent,
@@ -74,7 +87,7 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     async def unexpected_request(_: PublicationProposal) -> bool:
         pytest.fail("The model did not request publication.")
 
-    async def unexpected_result(_: PublicationResult) -> None:
+    async def unexpected_result(_: PublishedEffect) -> None:
         pytest.fail("There was no publication.")
 
     publication = (
@@ -95,7 +108,7 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         tool.name: set(tool.parameters_json_schema["properties"])
         for tool in requests.function_tools
     } == {name: parameters[name] for name in tools}
-    assert any(event.kind == "workspace" for event in events)
+    assert any(isinstance(event.observed, WorkspacePreparation) for event in events)
     assert {event.run_id for event in events} == {run.id}
     store = SqliteStepStore(database=path / session.id.value / "steps.sqlite3")
     assert await store.latest_snapshot(run_id=run.id.value) is not None
@@ -176,11 +189,15 @@ async def test_agent_requests_approval_before_writing_and_records_the_result(
         assert selected == repo
         return "+code"
 
-    async def create(selected: PreparedRepository, title: str, body: str) -> str:
+    async def create(
+        selected: PreparedRepository, title: str, body: str
+    ) -> GitHubPullRequest:
         assert selected == repo and title == "Change" and body == "Tested"
         assert steps == ["request", "push"]
         steps.append("pr")
-        return "https://github.com/example/one/pull/1"
+        return GitHubPullRequest(
+            "https://github.com/example/one/pull/1", "Existing PR title"
+        )
 
     monkeypatch.setattr(runtime, "open", open_workspace)
     monkeypatch.setattr(ActiveWorkspace, "publishable_commit", head)
@@ -217,19 +234,19 @@ async def test_agent_requests_approval_before_writing_and_records_the_result(
         PydanticStepHistory(tmp_path / "history"),
         FunctionModel(stream_function=stream),
     )
-    confirmed: list[PublicationResult] = []
+    confirmed: list[PublishedEffect] = []
 
     async def request(proposal: PublicationProposal) -> bool:
-        assert proposal.scope.action == "pull_request"
-        assert proposal.scope.repository == repo.source.slug
-        assert proposal.scope.branch == repo.branch
+        assert isinstance(proposal, PullRequestProposal)
+        assert proposal.target.repository == repo.source.slug
+        assert proposal.target.branch == repo.branch
         assert proposal.base_branch == repo.base_branch
         assert proposal.commit == "b" * 40
         assert proposal.title == "Change" and proposal.body == "Tested"
         steps.append("request")
         return approved
 
-    async def record_publication(result: PublicationResult) -> None:
+    async def record_publication(result: PublishedEffect) -> None:
         confirmed.append(result)
 
     output = await agent.run(
@@ -241,27 +258,35 @@ async def test_agent_requests_approval_before_writing_and_records_the_result(
     )
     assert output == ("Pull request opened." if approved else "Publication denied.")
     assert any(
-        event.kind == "tool_call" and event.detail and "example/one" in event.detail
+        isinstance(event.observed, ToolCall)
+        and "example/one" in event.observed.arguments
         for event in events
     )
     if approved:
         assert steps == ["request", "push", "pr"]
-        assert [
-            (result.scope.action, result.pull_request_url) for result in confirmed
-        ] == [
-            ("push", None),
-            ("pull_request", "https://github.com/example/one/pull/1"),
+        target = PublicationTarget(repo.source.slug, repo.branch)
+        assert confirmed == [
+            PublishedCommit(run.id, target, "b" * 40),
+            PublishedPullRequest(
+                run.id,
+                target,
+                "b" * 40,
+                "https://github.com/example/one/pull/1",
+                "Existing PR title",
+            ),
         ]
     else:
         assert steps == ["request"]
         assert confirmed == []
     assert any(
-        event.kind == "tool_result"
-        and event.detail
-        and ("/pull/1" if approved else "Nothing was pushed") in event.detail
+        isinstance(event.observed, ToolOutput)
+        and ("/pull/1" if approved else "Nothing was pushed") in event.observed.output
         for event in events
     )
-    assert any(event.kind == "diff" and event.text == "+code" for event in events)
+    assert any(
+        isinstance(event.observed, WorkspaceDiff) and event.observed.patch == "+code"
+        for event in events
+    )
 
 
 @pytest.mark.parametrize("arrival", ["before_first_request", "during_final_response"])

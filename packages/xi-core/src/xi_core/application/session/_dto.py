@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from ..run import ActivityDTO, RunDTO
+from ..run import RunDTO
 
 
 class CreateSessionRequest(BaseModel):
@@ -26,11 +26,20 @@ class ListSessionsResponse(BaseModel):
     sessions: list[SessionDTO]
 
 
+class SessionTimelineEntryDTO(BaseModel):
+    id: int
+    run_id: str
+    kind: str
+    text: str
+    detail: str | None
+    repository: str | None
+
+
 class GetSessionResponse(BaseModel):
     session: SessionDTO
     runs: list[RunDTO]
-    events: list[ActivityDTO]
+    events: list[SessionTimelineEntryDTO]
 
 
 class ListSessionEventsResponse(BaseModel):
-    events: list[ActivityDTO]
+    events: list[SessionTimelineEntryDTO]

@@ -11,6 +11,7 @@ from xi_core.domain.exceptions import ConflictError
 from ._composition import AppContainer, Settings
 from ._run_worker import run_worker
 from .routes.environments import environment_routes
+from .routes.publication import publication_routes
 from .routes.run import run_routes
 from .routes.sessions import session_routes
 
@@ -70,6 +71,7 @@ def create_app(
     app.include_router(environment_routes(components), prefix="/api")
     app.include_router(session_routes(components), prefix="/api")
     app.include_router(run_routes(components), prefix="/api")
+    app.include_router(publication_routes(components), prefix="/api")
     return app
 
 

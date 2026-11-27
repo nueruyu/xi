@@ -1,0 +1,66 @@
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from ...domain.run import RunId
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspacePreparation:
+    ready: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AgentText:
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolOutput:
+    name: str
+    output: str
+
+
+@dataclass(frozen=True, slots=True)
+class LocalCommit:
+    repository: str
+    commit: str
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceDiff:
+    repository: str
+    patch: str
+
+
+@dataclass(frozen=True, slots=True)
+class DiffUnavailable:
+    repository: str
+    reason: str
+
+
+ExecutionObservation = (
+    WorkspacePreparation
+    | AgentText
+    | ToolCall
+    | ToolOutput
+    | LocalCommit
+    | WorkspaceDiff
+    | DiffUnavailable
+)
+Observe = Callable[[ExecutionObservation], Awaitable[None]]
+
+
+@dataclass(frozen=True, slots=True)
+class RunObservation:
+    run_id: RunId
+    observed: ExecutionObservation
+
+
+RecordObservation = Callable[[RunObservation], Awaitable[None]]

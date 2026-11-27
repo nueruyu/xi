@@ -1,21 +1,28 @@
 import asyncio
 from typing import Literal
 
-from xi_core.domain.run import PublicationProposal, PublicationScope, RunId
+from xi_core.application.publication import PublicationAuthorizationService
+from xi_core.domain.publication import (
+    PublicationTarget,
+    PullRequestProposal,
+    PushProposal,
+)
+from xi_core.domain.run import RunId
 from xi_core.domain.session import SessionId
-from xi_core.infrastructure.runtime import InMemoryPublicationApprovals
+from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
 
 
 async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> None:
-    approvals = InMemoryPublicationApprovals()
+    approvals = PublicationAuthorizationService(InMemoryPublicationConfirmationInbox())
     session = SessionId("one")
     other_session = SessionId("other")
     run = RunId("run")
-    scope = PublicationScope("pull_request", "example/one", "xi/session-one")
-    proposal = PublicationProposal(scope, "a" * 40)
+    target = PublicationTarget("example/one", "xi/session-one")
+    proposal = PullRequestProposal(target, "a" * 40, "main", "Review", "")
+    scope = proposal.scope
 
     async def decide(decision: Literal["once", "session"]) -> bool:
-        waiting = asyncio.create_task(approvals.request(session, run, proposal))
+        waiting = asyncio.create_task(approvals.authorize(session, run, proposal))
         await asyncio.sleep(0)
         pending = approvals.state(session).pending
         assert (
@@ -31,19 +38,37 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
     assert approvals.state(session).grants == ()
     assert await decide("session")
     assert approvals.state(session).grants == (scope,)
-    assert await approvals.request(
-        session, RunId("next"), PublicationProposal(scope, "b" * 40)
+    assert await approvals.authorize(
+        session,
+        RunId("next"),
+        PullRequestProposal(target, "b" * 40, "main", "Later PR", ""),
     )
 
-    for owner, target in [
-        (other_session, scope),
-        (session, PublicationScope("push", scope.repository, scope.branch)),
-        (session, PublicationScope(scope.action, "example/two", scope.branch)),
-        (session, PublicationScope(scope.action, scope.repository, "different")),
+    for owner, proposed in [
+        (other_session, proposal),
+        (session, PushProposal(target, "c" * 40)),
+        (
+            session,
+            PullRequestProposal(
+                PublicationTarget("example/two", target.branch),
+                "c" * 40,
+                "main",
+                "Review",
+                "",
+            ),
+        ),
+        (
+            session,
+            PullRequestProposal(
+                PublicationTarget(target.repository, "different"),
+                "c" * 40,
+                "main",
+                "Review",
+                "",
+            ),
+        ),
     ]:
-        waiting = asyncio.create_task(
-            approvals.request(owner, run, PublicationProposal(target, "c" * 40))
-        )
+        waiting = asyncio.create_task(approvals.authorize(owner, run, proposed))
         await asyncio.sleep(0)
         pending = approvals.state(owner).pending
         assert len(pending) == 1 and not waiting.done()
@@ -53,6 +78,11 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
     approvals.revoke(session, scope)
     assert approvals.state(session).grants == ()
     assert await decide("session")
-    assert InMemoryPublicationApprovals().state(session).grants == ()
-    approvals.clear_session(session)
+    assert (
+        PublicationAuthorizationService(InMemoryPublicationConfirmationInbox())
+        .state(session)
+        .grants
+        == ()
+    )
+    approvals.forget_session_grants(session)
     assert approvals.state(session).grants == ()

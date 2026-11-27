@@ -117,8 +117,16 @@ async def push_commit(repo: PreparedRepository, sha: str) -> None:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class GitHubPullRequest:
+    url: str
+    title: str
+
+
 class GitHubPullRequests:
-    async def create(self, repo: PreparedRepository, title: str, body: str) -> str:
+    async def create(
+        self, repo: PreparedRepository, title: str, body: str
+    ) -> GitHubPullRequest:
         if not title.strip():
             raise ValueError("A pull request title is required.")
         args = (
@@ -130,12 +138,12 @@ class GitHubPullRequests:
             repo.base_branch,
         )
         existing = await host_command(
-            "gh", "pr", "list", *args, "--state", "open", "--json", "url"
+            "gh", "pr", "list", *args, "--state", "open", "--json", "url,title"
         )
         matches = cast(list[dict[str, str]], json.loads(existing))
         if matches:
-            return matches[0]["url"]
-        return await host_command(
+            return GitHubPullRequest(matches[0]["url"], matches[0]["title"])
+        url = await host_command(
             "gh",
             "pr",
             "create",
@@ -143,3 +151,4 @@ class GitHubPullRequests:
             f"--title={title.strip()}",
             f"--body={body}",
         )
+        return GitHubPullRequest(url, title.strip())

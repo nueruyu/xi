@@ -1,69 +1,61 @@
-from ._activity import ActivityEntry, ObservationKind, RunObservation
-from ._approval_dto import (
-    DecidePublicationRequest,
-    PublicationApprovalsDTO,
-    PublicationScopeDTO,
-)
-from ._approvals import (
-    ApprovalDecision,
-    PendingPublication,
-    PublicationApprovals,
-    PublicationApprovalState,
-)
 from ._dto import (
-    ActivityDTO,
     RunDTO,
     SendFollowUpRequest,
     SendMessageRequest,
     SendMessageResponse,
-    activity_dto,
     run_dto,
 )
-from ._ports import CodingAgent, FollowUpInbox, RecordObservation, RunPublication
-from ._publication_results import PublicationResults
+from ._observations import (
+    AgentText,
+    DiffUnavailable,
+    ExecutionObservation,
+    LocalCommit,
+    Observe,
+    RecordObservation,
+    RunObservation,
+    ToolCall,
+    ToolOutput,
+    WorkspaceDiff,
+    WorkspacePreparation,
+)
+from ._ports import CodingAgent, FollowUpInbox, RunPublication
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
-from ._use_cases.decide_publication import DecidePublication
 from ._use_cases.finish_run import FinishRun
-from ._use_cases.get_publication_approvals import GetPublicationApprovals
 from ._use_cases.perform_run import PerformRun
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
-from ._use_cases.revoke_publication import RevokePublication
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
+from ._view import InstructionDeliveryView, RunView
 
 __all__ = [
-    "ActivityEntry",
+    "AgentText",
     "BeginNextRun",
-    "FinishRun",
-    "ObservationKind",
-    "PerformRun",
-    "RunObservation",
-    "StartedRun",
-    "ActivityDTO",
-    "ApprovalDecision",
     "CodingAgent",
-    "DecidePublication",
-    "DecidePublicationRequest",
+    "DiffUnavailable",
+    "ExecutionObservation",
+    "FinishRun",
     "FollowUpInbox",
-    "GetPublicationApprovals",
-    "PendingPublication",
-    "PublicationApprovalState",
-    "PublicationApprovals",
-    "PublicationApprovalsDTO",
-    "PublicationResults",
-    "PublicationScopeDTO",
+    "InstructionDeliveryView",
+    "LocalCommit",
+    "Observe",
+    "PerformRun",
     "RecordObservation",
     "RecoverInterruptedRuns",
-    "RevokePublication",
     "RunDTO",
+    "RunObservation",
     "RunPublication",
+    "RunView",
     "SendFollowUp",
     "SendFollowUpRequest",
     "SendMessage",
     "SendMessageRequest",
     "SendMessageResponse",
+    "StartedRun",
     "StopRun",
-    "activity_dto",
+    "ToolCall",
+    "ToolOutput",
+    "WorkspaceDiff",
+    "WorkspacePreparation",
     "run_dto",
 ]

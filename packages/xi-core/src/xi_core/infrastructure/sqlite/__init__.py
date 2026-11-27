@@ -1,18 +1,18 @@
 from ._database import SqliteDatabase, SqliteTransactionScope
 from ._environment_repository import SqliteEnvironments
 from ._observations import record_observation
-from ._publication_results import SqlitePublicationResults
-from ._queries import SqliteSessionQueries
+from ._published_effects import record_publication
 from ._run_repository import SqliteRuns
+from ._session_query_service import SqliteSessionQueryService
 from ._session_repository import SqliteSessions
 
 __all__ = [
     "SqliteDatabase",
     "SqliteEnvironments",
-    "SqlitePublicationResults",
     "record_observation",
+    "record_publication",
     "SqliteRuns",
-    "SqliteSessionQueries",
+    "SqliteSessionQueryService",
     "SqliteSessions",
     "SqliteTransactionScope",
 ]

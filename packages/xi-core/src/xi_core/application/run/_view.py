@@ -1,0 +1,34 @@
+from dataclasses import dataclass
+
+from ...domain.run import InstructionId, Run, RunId, RunStatus
+
+
+@dataclass(frozen=True, slots=True)
+class InstructionDeliveryView:
+    id: InstructionId
+    prompt: str
+    delivered: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RunView:
+    id: RunId
+    prompt: str
+    status: RunStatus
+    created_at: str
+    follow_ups: tuple[InstructionDeliveryView, ...]
+
+
+def run_view(run: Run) -> RunView:
+    return RunView(
+        run.id,
+        run.initial_instruction.prompt,
+        run.status,
+        run.created_at,
+        tuple(
+            InstructionDeliveryView(
+                entry.instruction.id, entry.instruction.prompt, entry.delivered
+            )
+            for entry in run.live_inputs
+        ),
+    )

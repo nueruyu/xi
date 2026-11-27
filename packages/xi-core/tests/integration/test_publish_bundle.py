@@ -105,3 +105,32 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
         ValueError, match="branch changed after publication was requested"
     ):
         await workspace.push(repo, expected_commit="b" * 40)
+
+
+async def test_reusing_a_pull_request_keeps_its_existing_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xi_core.infrastructure.github import GitHubPullRequest, GitHubPullRequests
+
+    repo = PreparedRepository(
+        RepositorySource("example/one"),
+        tmp_path / "origin.git",
+        "a" * 40,
+        "main",
+        "xi/session-one",
+        "/workspace/example/one",
+    )
+
+    async def command(*args: str) -> str:
+        assert args[:3] == ("gh", "pr", "list")
+        assert args[-2:] == ("--json", "url,title")
+        return (
+            '[{"url":"https://github.com/example/one/pull/1","title":"Existing title"}]'
+        )
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.github._repositories.host_command", command
+    )
+    assert await GitHubPullRequests().create(
+        repo, "New title", "Body"
+    ) == GitHubPullRequest("https://github.com/example/one/pull/1", "Existing title")

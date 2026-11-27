@@ -1,20 +1,19 @@
-from ....domain.session import SessionId, SessionRepository
+from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from ...run import activity_dto
 from .._dto import ListSessionEventsResponse
-from .._queries import SessionQueries
+from .._mapping import timeline_entry_dto
+from .._query_service import SessionQueryService
 
 
 class ListSessionEvents:
-    def __init__(self, queries: SessionQueries, sessions: SessionRepository) -> None:
+    def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
-        self._sessions = sessions
 
     async def execute(self, session_id: str, cursor: int) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
-        if await self._sessions.get(identifier) is None:
+        events = await self._queries.timeline_after(identifier, cursor)
+        if events is None:
             raise NotFoundError("Session not found.")
-        events = await self._queries.events_after(identifier, cursor)
         return ListSessionEventsResponse(
-            events=[activity_dto(event) for event in events]
+            events=[timeline_entry_dto(event) for event in events]
         )

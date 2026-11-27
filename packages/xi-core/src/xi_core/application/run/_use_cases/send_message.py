@@ -12,6 +12,7 @@ from ....domain.session import SessionId, SessionRepository
 from ... import TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import SendMessageRequest, SendMessageResponse, run_dto
+from .._view import run_view
 
 
 class SendMessage:
@@ -38,4 +39,4 @@ class SendMessage:
             session.require_open()
             run = Run.queue(RunId(uuid4().hex), session.id, instruction)
             await self._runs.add(run)
-        return SendMessageResponse(run=run_dto(run))
+        return SendMessageResponse(run=run_dto(run_view(run)))

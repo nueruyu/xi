@@ -1,12 +1,12 @@
 from ....domain.session import SessionId, SessionRepository
 from ...exceptions import NotFoundError
-from .._approval_dto import PublicationApprovalsDTO, approvals_dto
-from .._approvals import PublicationApprovals
+from .._authorization_service import PublicationAuthorizationService
+from .._dto import PublicationApprovalsDTO, approvals_dto
 
 
 class GetPublicationApprovals:
     def __init__(
-        self, sessions: SessionRepository, approvals: PublicationApprovals
+        self, sessions: SessionRepository, approvals: PublicationAuthorizationService
     ) -> None:
         self._sessions = sessions
         self._approvals = approvals

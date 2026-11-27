@@ -6,7 +6,7 @@ from ....domain.session import Session, SessionId, SessionRepository
 from ... import TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import CreateSessionRequest, CreateSessionResponse
-from .._mapping import session_dto
+from .._mapping import session_dto, session_view
 
 
 class CreateSession:
@@ -35,4 +35,4 @@ class CreateSession:
                 datetime.now(UTC).isoformat(),
             )
             await self._sessions.add(session)
-        return CreateSessionResponse(session=session_dto(session))
+        return CreateSessionResponse(session=session_dto(session_view(session)))

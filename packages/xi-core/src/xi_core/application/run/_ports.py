@@ -2,18 +2,16 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from ...domain.publication import PublicationProposal
 from ...domain.run import (
     Instruction,
     InstructionId,
-    PublicationProposal,
-    PublicationResult,
     Run,
     RunId,
 )
 from ...domain.session import Session
-from ._activity import RunObservation
-
-RecordObservation = Callable[[RunObservation], Awaitable[None]]
+from ..publication import RecordPublication
+from ._observations import RecordObservation
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,7 +23,7 @@ class FollowUpInbox:
 @dataclass(frozen=True, slots=True)
 class RunPublication:
     request: Callable[[PublicationProposal], Awaitable[bool]]
-    record: Callable[[PublicationResult], Awaitable[None]]
+    record: RecordPublication
 
 
 class CodingAgent(ABC):

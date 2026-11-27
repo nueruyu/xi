@@ -1,14 +1,38 @@
 from ...domain.session import Session
-from ._dto import SessionDTO
+from ._dto import SessionDTO, SessionTimelineEntryDTO
+from ._view import SessionTimelineEntry, SessionView
 
 
-def session_dto(session: Session) -> SessionDTO:
+def session_view(session: Session) -> SessionView:
+    return SessionView(
+        session.id,
+        session.environment_id,
+        session.environment.name,
+        tuple(repo.slug for repo in session.environment.repositories),
+        session.title,
+        session.created_at,
+        session.deleting,
+    )
+
+
+def session_dto(view: SessionView) -> SessionDTO:
     return SessionDTO(
-        id=session.id.value,
-        environment_id=session.environment_id.value,
-        environment_name=session.environment.name,
-        repositories=[repo.slug for repo in session.environment.repositories],
-        title=session.title,
-        created_at=session.created_at,
-        deleting=session.deleting,
+        id=view.id.value,
+        environment_id=view.environment_id.value,
+        environment_name=view.environment_name,
+        repositories=list(view.repositories),
+        title=view.title,
+        created_at=view.created_at,
+        deleting=view.deleting,
+    )
+
+
+def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
+    return SessionTimelineEntryDTO(
+        id=entry.cursor,
+        run_id=entry.run_id.value,
+        kind=entry.kind,
+        text=entry.text,
+        detail=entry.detail,
+        repository=entry.repository,
     )

@@ -11,8 +11,10 @@ from xi_core.application.run import (
     RecordObservation,
     RunObservation,
     RunPublication,
+    ToolCall,
+    WorkspaceDiff,
 )
-from xi_core.application.session import ModelHistoryRemoval, WorkspaceRemoval
+from xi_core.application.session import SessionTimelineEntry, SessionView
 from xi_core.domain.run import Run, RunId
 from xi_core.domain.session import Session, SessionId
 
@@ -32,12 +34,12 @@ class _Agent(CodingAgent):
         publication: RunPublication | None = None,
     ) -> str:
         self.runs.append((session, run))
-        await record(RunObservation(run.id, "tool_call", "shell", "git status"))
-        await record(RunObservation(run.id, "diff", "+test", repository="example/one"))
+        await record(RunObservation(run.id, ToolCall("shell", "git status")))
+        await record(RunObservation(run.id, WorkspaceDiff("example/one", "+test")))
         return f"Completed with {len(previous_run_ids)} previous runs."
 
 
-class _Removal(WorkspaceRemoval, ModelHistoryRemoval):
+class _DeletionLog:
     def __init__(self) -> None:
         self.deleted: list[str] = []
 
@@ -70,7 +72,9 @@ def _session(client: TestClient, environment: str) -> str:
 def test_create_session_defaults_blank_or_omitted_title(
     tmp_path: Path, title: dict[str, str]
 ) -> None:
-    container = AppContainer(Settings(tmp_path), agent=_Agent(), workspaces=_Removal())
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    )
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
@@ -98,9 +102,12 @@ def _wait_completed(client: TestClient, session: str) -> None:
 
 
 def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -> None:
-    agent, workspaces, history = _Agent(), _Removal(), _Removal()
+    agent, workspaces, history = _Agent(), _DeletionLog(), _DeletionLog()
     container = AppContainer(
-        Settings(tmp_path), agent=agent, workspaces=workspaces, history=history
+        Settings(tmp_path),
+        agent=agent,
+        delete_workspace=workspaces.delete,
+        delete_model_history=history.delete,
     )
     with TestClient(create_app(container), base_url="http://localhost") as client:
         environment = _environment(client)
@@ -136,7 +143,10 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
         assert len(agent.runs[1][0].environment.repositories) == 2
 
     restarted = AppContainer(
-        Settings(tmp_path), agent=agent, workspaces=workspaces, history=history
+        Settings(tmp_path),
+        agent=agent,
+        delete_workspace=workspaces.delete,
+        delete_model_history=history.delete,
     )
     with TestClient(create_app(restarted), base_url="http://localhost") as client:
         detail = client.get(f"/api/sessions/{session}").json()
@@ -151,7 +161,9 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
 def test_cross_origin_writes_are_rejected_and_follow_ups_are_queued(
     tmp_path: Path,
 ) -> None:
-    container = AppContainer(Settings(tmp_path), agent=_Agent(), workspaces=_Removal())
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    )
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
@@ -212,7 +224,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
     from xi_core.application import run as run_app
     from xi_core.application import session as session_app
 
-    container = AppContainer(Settings(tmp_path), agent=_Agent(), workspaces=_Removal())
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    )
     with socket.socket() as bound:
         bound.bind(("127.0.0.1", 0))
         port = int(bound.getsockname()[1])
@@ -243,7 +257,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 cursor = queue.events[0].id
                 async with container.database.transaction_scope():
                     await container.record_observation(
-                        RunObservation(RunId(run.run.id), "tool_call", "shell")
+                        RunObservation(RunId(run.run.id), ToolCall("shell", ""))
                     )
 
                 async with httpx.AsyncClient(trust_env=False) as client:
@@ -291,7 +305,9 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
             return await super().run(session, run, previous_run_ids, record, follow_ups)
 
     agent = BlockingAgent()
-    container = AppContainer(Settings(tmp_path), agent=agent, workspaces=_Removal())
+    container = AppContainer(
+        Settings(tmp_path), agent=agent, delete_workspace=_DeletionLog().delete
+    )
     await container.database.initialize()
     environment = await container.save_environment.execute(
         environment_app.SaveEnvironmentRequest(
@@ -318,6 +334,19 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         await container.begin_next_run.execute()
     async with container.database.connection() as connection:
         await connection.execute("DROP TRIGGER reject_workspace_reservation")
+    view = await container.session_query_service.detail(SessionId(session_id))
+    assert view is not None and isinstance(view.session, SessionView)
+    assert all(isinstance(entry, SessionTimelineEntry) for entry in view.timeline)
+    assert (
+        await container.session_query_service.timeline_after(
+            SessionId(session_id), 9999
+        )
+        == []
+    )
+    assert (
+        await container.session_query_service.timeline_after(SessionId("missing"), 0)
+        is None
+    )
     events = (await container.get_session.execute(session_id)).events
     assert [event.kind for event in events] == ["queued"]
 
@@ -402,7 +431,9 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         """)
         db.execute("UPDATE runs SET status = ? WHERE id = 'old'", (legacy_status,))
         db.commit()
-    container = AppContainer(Settings(tmp_path), agent=_Agent(), workspaces=_Removal())
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    )
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
@@ -472,14 +503,14 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
                     cleaning.set()
                     assert await asyncio.to_thread(release.wait, 5)
                     await record(
-                        RunObservation(
-                            run.id, "diff", "+saved", repository="example/one"
-                        )
+                        RunObservation(run.id, WorkspaceDiff("example/one", "+saved"))
                     )
             return await super().run(session, run, previous_run_ids, record, follow_ups)
 
-    agent, workspaces = StoppableAgent(), _Removal()
-    container = AppContainer(Settings(tmp_path), agent=agent, workspaces=workspaces)
+    agent, workspaces = StoppableAgent(), _DeletionLog()
+    container = AppContainer(
+        Settings(tmp_path), agent=agent, delete_workspace=workspaces.delete
+    )
     with TestClient(create_app(container), base_url="http://localhost") as client:
         try:
             env = _environment(client)
@@ -568,10 +599,10 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     from contextlib import closing
     from sqlite3 import connect
 
-    from xi_core.domain.run import (
-        PublicationProposal,
-        PublicationResult,
-        PublicationScope,
+    from xi_core.domain.publication import (
+        PublicationTarget,
+        PublishedPullRequest,
+        PullRequestProposal,
     )
 
     class PublishingAgent(_Agent):
@@ -588,15 +619,15 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             if run.initial_instruction.prompt == "inspect":
                 return "Inspected."
             assert publication is not None
-            scope = PublicationScope(
-                "pull_request", "example/one", f"xi/session-{session.id.value}"
+            target = PublicationTarget("example/one", f"xi/session-{session.id.value}")
+            proposal = PullRequestProposal(
+                target, "a" * 40, "main", "Review changes", "Notes"
             )
-            proposal = PublicationProposal(scope, "a" * 40, "Review changes", "Notes")
             if await publication.request(proposal):
                 await publication.record(
-                    PublicationResult(
+                    PublishedPullRequest(
                         run.id,
-                        scope,
+                        target,
                         proposal.commit,
                         "https://github.com/example/one/pull/1",
                         proposal.title,

@@ -19,12 +19,13 @@
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
   including instructions never delivered before the run stopped.
-- **Publication approval** answers a specific request by the agent to write
-  to GitHub. Instruction text does not grant authority. One-time approval is
-  limited to the proposal, including the commit. A session grant covers later
-  proposals for the same action, repository and branch until it is revoked,
-  the session is deleted, or the server restarts. A PR approval includes its
-  prerequisite push, but does not grant permission for separate push requests.
+- **Publication** distinguishes a proposal, permission to carry it out, and
+  the fact that a commit was pushed or a PR is available. A proposal identifies
+  the repository, branch, commit, and any PR inputs. Instruction text grants no
+  authority. One-time approval applies to that proposal alone. A session grant
+  covers later proposals for the same action, repository and branch until
+  revoked, the session is deleted, or the server restarts. PR permission covers
+  its prerequisite push, not separate push requests.
 
 The API worker is the sole owner of in-process tasks. The stop use case
 records the request on the run. The worker observes it and cancels the task.
@@ -34,14 +35,13 @@ are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
 
-The session timeline projects run transitions, instruction delivery and
-publication results alongside agent observations. SQLite updates the
-projection in the same transaction as the underlying fact. Use cases do not
-write separate timeline entries. SSE reads the projection using a reconnect
-cursor. Run outcomes and publication results remain separate facts, so a
-failed run does not erase a publication. Pydantic AI Step
-Persistence supplies the model history for later runs in the session. Its
-stored steps are separate from the user-visible timeline and never checkpoint
+The session timeline is a session read model. It projects run transitions,
+instruction delivery and publication alongside execution observations such as
+tool calls and workspace diffs. A run ID ties each entry to its source. The
+cursor orders entries for SSE reconnects and is not part of an observation.
+SQLite projects durable facts in the same transaction as the source change.
+A failed run does not erase a successful push or PR. The Pydantic step history
+is separate. It supplies model context for later runs and never checkpoints
 the workspace.
 
 ### Boundaries
@@ -53,10 +53,14 @@ application use the same singular feature names, such as `session`,
 private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
-Use cases are the entry points and never invoke each other. Run lifecycle and
-publication operations live in the run feature. The session feature owns session
-creation, consolidated views, and deletion. Only they construct API DTOs. Query
-services return their own read models. A transaction scope controls short
+Use cases are the entry points and never invoke each other. The run feature owns
+execution. The publication feature owns authorization and records successful
+external writes. The authorization service decides whether a grant covers an
+operation. Its confirmation inbox only exchanges requests and responses.
+The session feature owns creation, consolidated views, and deletion. Repositories
+reconstitute aggregates for decisions. The session query service returns only read
+models for session summaries, run views and the timeline. Use cases map read models
+to API DTOs. A transaction scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
 under `xi_core.infrastructure`.
