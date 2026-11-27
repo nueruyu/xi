@@ -1,5 +1,5 @@
 import { ChevronRight, FileCode2 } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Button } from '@/presentation/ui/button'
 
 const DiffTokens = lazy(() => import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })))
@@ -44,9 +44,20 @@ function parseFiles(patch: string) {
 function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[number]; initialOpen: boolean }) {
   const [open, setOpen] = useState(initialOpen)
   const [limit, setLimit] = useState(200)
+  const pathPress = useRef<{ x: number; y: number } | null>(null)
   const visible = useMemo(() => file.lines.slice(0, limit), [file.lines, limit])
   return <details className="file-diff" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary><ChevronRight size={14} /><FileCode2 size={15} /><code>{file.path}</code>
+    <summary onPointerDown={(event) => {
+      pathPress.current = event.target instanceof Element && event.target.closest('code')
+        ? { x: event.clientX, y: event.clientY } : null
+    }} onClick={(event) => {
+      const start = pathPress.current
+      if (!start || event.detail === 0 || Math.hypot(start.x - event.clientX, start.y - event.clientY) < 2) return
+      const selection = window.getSelection()
+      if (selection?.type === 'Range' && event.currentTarget.contains(selection.anchorNode)) {
+        event.preventDefault()
+      }
+    }}><ChevronRight size={14} /><FileCode2 size={15} /><code>{file.path}</code>
       <span className="diff-count"><b>+{file.added}</b> <i>−{file.removed}</i></span>
     </summary>
     {open && <><pre tabIndex={0} aria-label={'Diff for ' + file.path}><code><Suspense fallback={visible.join('\n')}>

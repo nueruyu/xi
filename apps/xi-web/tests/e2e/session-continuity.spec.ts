@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 const preview = {
   id: 'preview', name: 'Example workspace', repositories: ['example/xi', 'example/tools'],
@@ -203,6 +203,60 @@ test('formats model reports, keeping code and HTML-like text literal', async ({ 
   await expect(run.getByText('git status', { exact: true })).toBeHidden()
   await run.getByText('Tool call · shell', { exact: true }).click()
   await expect(run.getByText('git status', { exact: true })).toBeVisible()
+})
+
+test('selects conversation content and file paths independently of workbench controls', async ({ page }) => {
+  const seed = history().at(-1)!
+  const run = seed.runs[0]
+  const event = seed.events[0]
+  const patch = 'diff --git a/main.py b/main.py\n--- a/main.py\n+++ b/main.py\n@@ -1 +1 @@\n-old\n+updated'
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), {
+    ...seed, runs: [run], events: [
+      { ...event, kind: 'tool_result', text: 'shell', detail: 'all tests passed' },
+      { ...event, id: 2, text: 'Updated **the parser**.' },
+      { ...event, id: 3, kind: 'diff', text: patch, repository: 'example/xi' },
+    ],
+  })
+  await page.goto('/sessions/long')
+
+  async function dragText(locator: Locator) {
+    await locator.scrollIntoViewIfNeeded()
+    const { left, right, y } = await locator.evaluate((node) => {
+      window.getSelection()?.removeAllRanges()
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rect = range.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, y: rect.y + rect.height / 2 }
+    })
+    await page.mouse.move(left + 1, y)
+    await page.mouse.down()
+    await page.mouse.move(right - 1, y, { steps: 8 })
+    await page.mouse.up()
+    return page.evaluate(() => window.getSelection()?.toString())
+  }
+
+  await expect(page.getByText('Updated the parser.')).toBeVisible()
+  expect(await dragText(page.locator('.user-message > span'))).toBe('')
+  expect(await dragText(page.locator('.agent-message .message-markdown p'))).toBe('Updated the parser.')
+  await page.getByText('Tool result · shell').click()
+  expect(await dragText(page.getByText('all tests passed'))).toBe('all tests passed')
+
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const file = page.locator('.file-diff')
+  expect(await dragText(file.locator('summary code'))).toBe('main.py')
+  await expect(file.locator('pre')).toBeVisible()
+  await file.locator('summary code').click()
+  await expect(file.locator('pre')).toHaveCount(0)
+  await file.locator('summary').press('Enter')
+  expect(await dragText(file.locator('.add'))).toContain('+updated')
+  expect(await dragText(file.locator('.diff-count'))).toBe('')
+
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('Draft')
+  await input.press('Home')
+  await input.press('Shift+End')
+  await page.keyboard.insertText('Replacement')
+  await expect(input).toHaveValue('Replacement')
 })
 
 test('keeps system theme live, persists explicit themes, and submits Markdown with Ctrl+Enter', async ({ page }) => {

@@ -76,6 +76,12 @@
   --color-destructive: var(--destructive);
 }
 body { margin: 0; }
+.frame, [role="dialog"], [role="alertdialog"], [role="tooltip"] { user-select: none; }
+input, textarea, .message-markdown, pre, [role="alert"], .run-error,
+.session-title-row h1, .session-context > div, .session-page code, .diff > h2,
+.activity-row > span, .publication-card > p strong, .publication-metadata dd,
+.publication-metadata details > p, .publication-grants li > span,
+.review-popup strong, .review-revision, .review-popup code { user-select: text; }
 button:not(:disabled), select, summary { cursor: pointer; }
 button:disabled { cursor: default; }
 input, textarea, select { border: 1px solid var(--border); background: var(--background); border-radius: 8px; padding: 8px 10px; color: inherit; }
@@ -268,7 +274,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .file-diff summary { padding: 8px 10px; background: var(--muted); }
 .file-diff summary svg { flex: none; color: var(--muted-foreground); }
 .file-diff[open] summary svg:first-child { transform: rotate(90deg); }
-.file-diff summary code { overflow-wrap: anywhere; }
+.file-diff summary code { overflow-wrap: anywhere; cursor: text; }
 .diff-count { margin-left: auto; flex: none; font: .78rem ui-monospace, monospace; }
 .diff-count b { color: var(--added); }
 .diff-count i { font-style: normal; color: var(--removed); }
