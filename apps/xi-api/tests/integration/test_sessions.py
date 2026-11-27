@@ -1113,3 +1113,38 @@ def test_deferred_patch_bodies_are_scoped_to_the_session(tmp_path: Path) -> None
         assert client.get(path + suffix).json() == patch
         assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
         assert client.get(path + f"/patches/{events[0]['id']}").status_code == 404
+
+
+def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> None:
+    import asyncio
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path = "/api/sessions/" + _session(client, env)
+        other = "/api/sessions/" + _session(client, env)
+        assert client.get(path + "/run-history").json()["runs"] == []
+        runs = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
+            for prompt in ("First", "Second")
+        ]
+        compact = client.get(path + "?include_events=false").json()
+        assert compact["runs"] == runs and compact["events"] == []
+        for i, params in [(0, {"run_id": runs[0]["id"]}), (1, {})]:
+            history = client.get(path + "/run-history", params=params).json()
+            assert history["runs"] == [runs[i]]
+            assert [e["run_id"] for e in history["events"]] == [runs[i]["id"]]
+            page = asyncio.run(
+                container.list_session_events.execute(
+                    compact["session"]["id"],
+                    0,
+                    run_id=runs[i]["id"],
+                )
+            )
+            assert [e.model_dump() for e in page.events] == history["events"]
+        foreign = client.get(
+            other + "/run-history", params={"run_id": runs[0]["id"]}
+        ).json()
+        assert foreign["runs"] == [] and foreign["events"] == []

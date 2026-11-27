@@ -54,18 +54,25 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
     )
 
 
-async def _run_views(connection: Connection, params: tuple[str]) -> tuple[RunView, ...]:
+async def _run_views(
+    connection: Connection, params: tuple[str], run_id: str | None = None
+) -> tuple[RunView, ...]:
+    values = (*params, run_id) if run_id is not None else params
     runs = await connection.execute_fetchall(
         """SELECT r.id, i.prompt, r.status, r.created_at
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-           WHERE r.session_id = ? ORDER BY r.rowid""",
-        params,
+           WHERE r.session_id = ?"""
+        + (" AND r.id = ?" if run_id is not None else "")
+        + " ORDER BY r.rowid",
+        values,
     )
     inputs = await connection.execute_fetchall(
         """SELECT f.run_id, i.id, i.prompt, f.delivered
            FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-           WHERE i.session_id = ? ORDER BY f.rowid""",
-        params,
+           WHERE i.session_id = ?"""
+        + (" AND f.run_id = ?" if run_id is not None else "")
+        + " ORDER BY f.rowid",
+        values,
     )
     by_run: dict[RunId, list[InstructionDeliveryView]] = {}
     for row in inputs:
@@ -121,6 +128,40 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             return await _run_views(connection, params)
 
+    async def run_history(
+        self, session_id: SessionId, run_id: RunId | None
+    ) -> SessionDetail | None:
+        params = (session_id.value,)
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            sessions = await connection.execute_fetchall(
+                _session_columns + " WHERE id = ?", params
+            )
+            session = next(iter(sessions), None)
+            if session is None:
+                return None
+            if run_id is None:
+                latest = await connection.execute_fetchall(
+                    "SELECT id FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1",
+                    params,
+                )
+                latest_row = next(iter(latest), None)
+                if latest_row is None:
+                    return SessionDetail(_session_view(session), (), ())
+                run_id = RunId(latest_row["id"])
+            runs = await _run_views(connection, params, run_id.value)
+            if not runs:
+                return SessionDetail(_session_view(session), (), ())
+            rows = await connection.execute_fetchall(
+                "SELECT * FROM run_events WHERE run_id = ? ORDER BY id",
+                (run_id.value,),
+            )
+            return SessionDetail(
+                _session_view(session),
+                runs,
+                tuple(_timeline_entry(row) for row in rows),
+            )
+
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
@@ -132,7 +173,11 @@ class SqliteSessionQueryService(SessionQueryService):
             return next((row["text"] for row in rows), None)
 
     async def detail(
-        self, session_id: SessionId, *, defer_patches: bool = False
+        self,
+        session_id: SessionId,
+        *,
+        defer_patches: bool = False,
+        include_events: bool = True,
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -144,6 +189,8 @@ class SqliteSessionQueryService(SessionQueryService):
             if session_row is None:
                 return None
             runs = await _run_views(connection, params)
+            if not include_events:
+                return SessionDetail(_session_view(session_row), runs, ())
             events = await connection.execute_fetchall(
                 _timeline(defer_patches) + " WHERE runs.session_id = ? ORDER BY e.id",
                 params,
@@ -155,7 +202,12 @@ class SqliteSessionQueryService(SessionQueryService):
             )
 
     async def timeline_after(
-        self, session_id: SessionId, cursor: int, *, defer_patches: bool = False
+        self,
+        session_id: SessionId,
+        cursor: int,
+        *,
+        defer_patches: bool = False,
+        run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -164,11 +216,13 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             if next(iter(exists), None) is None:
                 return None
+            values = (session_id.value, cursor)
             rows = await connection.execute_fetchall(
                 _timeline(defer_patches)
                 + """
-                WHERE runs.session_id = ? AND e.id > ?
-                ORDER BY e.id LIMIT 100""",
-                (session_id.value, cursor),
+                WHERE runs.session_id = ? AND e.id > ?"""
+                + (" AND e.run_id = ?" if run_id is not None else "")
+                + " ORDER BY e.id LIMIT 100",
+                (*values, run_id.value) if run_id is not None else values,
             )
             return [_timeline_entry(row) for row in rows]

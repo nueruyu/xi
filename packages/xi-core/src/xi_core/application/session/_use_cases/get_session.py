@@ -1,8 +1,7 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from ...run import run_dto
 from .._dto import GetSessionResponse
-from .._mapping import session_dto, timeline_entry_dto
+from .._mapping import session_detail_dto
 from .._query_service import SessionQueryService
 
 
@@ -11,15 +10,17 @@ class GetSession:
         self._queries = queries
 
     async def execute(
-        self, session_id: str, *, defer_patches: bool = False
+        self,
+        session_id: str,
+        *,
+        defer_patches: bool = False,
+        include_events: bool = True,
     ) -> GetSessionResponse:
         detail = await self._queries.detail(
-            SessionId(session_id), defer_patches=defer_patches
+            SessionId(session_id),
+            defer_patches=defer_patches,
+            include_events=include_events,
         )
         if detail is None:
             raise NotFoundError("Session not found.")
-        return GetSessionResponse(
-            session=session_dto(detail.session),
-            runs=[run_dto(run) for run in detail.runs],
-            events=[timeline_entry_dto(event) for event in detail.timeline],
-        )
+        return session_detail_dto(detail)
