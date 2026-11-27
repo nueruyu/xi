@@ -182,6 +182,15 @@ export function useStopRun(id: string) {
 }
 
 
+export function useSessionPatch(id: string, eventId: number) {
+  const gateway = useGateway()
+  return useQuery({
+    queryKey: ['session-patch', id, eventId],
+    queryFn: () => gateway.getPatch(id, eventId),
+    staleTime: Infinity,
+  })
+}
+
 export function usePublicationDiff(sessionId: string, approvalId: string, open: boolean) {
   const gateway = useGateway()
   return useQuery({

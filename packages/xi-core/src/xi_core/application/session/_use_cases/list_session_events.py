@@ -9,9 +9,13 @@ class ListSessionEvents:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
-    async def execute(self, session_id: str, cursor: int) -> ListSessionEventsResponse:
+    async def execute(
+        self, session_id: str, cursor: int, *, defer_patches: bool = False
+    ) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
-        events = await self._queries.timeline_after(identifier, cursor)
+        events = await self._queries.timeline_after(
+            identifier, cursor, defer_patches=defer_patches
+        )
         if events is None:
             raise NotFoundError("Session not found.")
         return ListSessionEventsResponse(

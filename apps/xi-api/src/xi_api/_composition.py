@@ -251,6 +251,10 @@ class AppContainer:
         return session.GetSession(self.session_query_service)
 
     @cached_property
+    def get_session_patch(self) -> session.GetSessionPatch:
+        return session.GetSessionPatch(self.session_query_service)
+
+    @cached_property
     def list_session_runs(self) -> session.ListSessionRuns:
         return session.ListSessionRuns(self.session_query_service)
 

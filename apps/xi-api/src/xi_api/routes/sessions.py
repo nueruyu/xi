@@ -23,8 +23,16 @@ def session_routes(container: AppContainer) -> APIRouter:
         return await container.create_session.execute(request)
 
     @router.get("/{session_id}")
-    async def get_session(session_id: str) -> session.GetSessionResponse:
-        return await container.get_session.execute(session_id)
+    async def get_session(
+        session_id: str, defer_patches: bool = False
+    ) -> session.GetSessionResponse:
+        return await container.get_session.execute(
+            session_id, defer_patches=defer_patches
+        )
+
+    @router.get("/{session_id}/patches/{event_id}")
+    async def get_patch(session_id: str, event_id: int) -> str:
+        return await container.get_session_patch.execute(session_id, event_id)
 
     @router.patch("/{session_id}")
     async def rename_session(
@@ -43,13 +51,15 @@ def session_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/events")
     async def stream_events(
-        session_id: str, request: Request, cursor: int = 0
+        session_id: str, request: Request, cursor: int = 0, defer_patches: bool = False
     ) -> StreamingResponse:
         try:
             cursor = max(0, cursor, int(request.headers.get("last-event-id", "0")))
         except ValueError as exc:
             raise HTTPException(400, "Invalid event cursor.") from exc
-        await container.list_session_events.execute(session_id, cursor)
+        await container.list_session_events.execute(
+            session_id, cursor, defer_patches=defer_patches
+        )
 
         async def stream() -> AsyncIterator[str]:
             nonlocal cursor
@@ -57,7 +67,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             while not await request.is_disconnected():
                 try:
                     result = await container.list_session_events.execute(
-                        session_id, cursor
+                        session_id, cursor, defer_patches=defer_patches
                     )
                 except NotFoundError:
                     return

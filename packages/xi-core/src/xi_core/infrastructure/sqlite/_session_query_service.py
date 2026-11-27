@@ -17,9 +17,16 @@ from ._database import SqliteDatabase
 from ._rows import repository_names
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
-_timeline = (
-    "SELECT run_events.* FROM run_events JOIN runs ON runs.id = run_events.run_id"
-)
+
+
+def _timeline(defer_patches: bool) -> str:
+    columns = "e.*"
+    if defer_patches:
+        columns = """e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
+            CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' ELSE e.text END AS text,
+            CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL
+                 THEN 'deferred' ELSE e.detail END AS detail"""
+    return f"SELECT {columns} FROM run_events e JOIN runs ON runs.id = e.run_id"
 
 
 def _session_view(row: Row) -> SessionView:
@@ -114,7 +121,19 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             return await _run_views(connection, params)
 
-    async def detail(self, session_id: SessionId) -> SessionDetail | None:
+    async def patch(self, session_id: SessionId, event_id: int) -> str | None:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT e.text FROM run_events e JOIN runs ON runs.id = e.run_id
+                   WHERE e.id = ? AND runs.session_id = ?
+                     AND e.kind IN ('diff', 'run_diff') AND e.detail IS NULL""",
+                (event_id, session_id.value),
+            )
+            return next((row["text"] for row in rows), None)
+
+    async def detail(
+        self, session_id: SessionId, *, defer_patches: bool = False
+    ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -126,7 +145,8 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             runs = await _run_views(connection, params)
             events = await connection.execute_fetchall(
-                _timeline + " WHERE runs.session_id = ? ORDER BY run_events.id", params
+                _timeline(defer_patches) + " WHERE runs.session_id = ? ORDER BY e.id",
+                params,
             )
             return SessionDetail(
                 _session_view(session_row),
@@ -135,7 +155,7 @@ class SqliteSessionQueryService(SessionQueryService):
             )
 
     async def timeline_after(
-        self, session_id: SessionId, cursor: int
+        self, session_id: SessionId, cursor: int, *, defer_patches: bool = False
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -145,10 +165,10 @@ class SqliteSessionQueryService(SessionQueryService):
             if next(iter(exists), None) is None:
                 return None
             rows = await connection.execute_fetchall(
-                _timeline
+                _timeline(defer_patches)
                 + """
-                WHERE runs.session_id = ? AND run_events.id > ?
-                ORDER BY run_events.id LIMIT 100""",
+                WHERE runs.session_id = ? AND e.id > ?
+                ORDER BY e.id LIMIT 100""",
                 (session_id.value, cursor),
             )
             return [_timeline_entry(row) for row in rows]
