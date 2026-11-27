@@ -2672,11 +2672,15 @@ name = "xi-cli"
 version = "0.1.0"
 source = { editable = "apps/xi-cli" }
 dependencies = [
+    { name = "httpx" },
     { name = "xi-core" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "xi-core", editable = "packages/xi-core" }]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "xi-core", editable = "packages/xi-core" },
+]
 
 [[package]]
 name = "xi-core"

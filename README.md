@@ -10,7 +10,7 @@ Microsandbox VM and keeps its edited files between turns.
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
 - `packages/xi-core` — application operations, sandbox, and coding agent.
-- `apps/xi-cli` — the original help/version CLI.
+- `apps/xi-cli` — terminal client for the local workbench.
 
 ## Setup
 
@@ -79,6 +79,24 @@ and does not write to GitHub.
 Commit, push and PR results are shown in the session. The server uses the host's
 GitHub authentication and pushes only the session branch, without passing
 credentials into the VM.
+
+## Terminal workbench
+
+With the API running locally, use the same sessions from a terminal:
+
+```sh
+uv run xi environments
+uv run xi new ENVIRONMENT_ID --title "Review parser"
+uv run xi send SESSION_ID "Find the parser and run its tests" --wait
+uv run xi show SESSION_ID
+uv run xi watch SESSION_ID RUN_ID
+```
+
+`xi sessions` lists session IDs and their work state. `xi show` lists run IDs. `xi watch` replays the run, follows activity, and returns zero when it completes successfully. Ctrl+C exits the watcher. Use `xi stop SESSION_ID RUN_ID` to stop a running task or `xi cancel SESSION_ID RUN_ID` to remove a queued one. Pass `--follow-up RUN_ID` to `xi send` to deliver an instruction to a running task. Use `-` for a prompt from stdin.
+
+When a run asks to publish, review the commit and allow or deny the request in the workbench.
+
+Place `--json` before the subcommand for machine-readable output. Watch mode emits one JSON event per line. The default API is `http://127.0.0.1:8000/api`; use `XI_API_URL` or `--api-url` for another local instance.
 
 ## Quality checks
 

@@ -5,6 +5,7 @@ description = "Command-line application for xi."
 requires-python = ">=3.11"
 dependencies = [
     "xi-core==0.1.0",
+    "httpx>=0.28,<1",
 ]
 
 [project.scripts]
