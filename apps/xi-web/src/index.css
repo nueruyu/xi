@@ -26,6 +26,8 @@
   --warning-fill: light-dark(#fff5d9, #362d1f);
   --focus-border: light-dark(#567ab8, #7796c3);
   --focus-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-border) 12%, transparent);
+  --scroll-thumb: light-dark(#70819a, #657b99);
+  --scroll-thumb-hover: light-dark(#526c90, #8ba3c3);
   --cyan: light-dark(#006f88, #79ddf0);
   --violet: light-dark(#7559ad, #b5a1ef);
   --added: light-dark(#126455, #8ce5c7);
@@ -35,6 +37,26 @@
   background: var(--canvas);
 }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .feed, .session-list { scrollbar-gutter: stable; }
+
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: var(--scroll-thumb) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+    ::-webkit-scrollbar-thumb:active { background-color: var(--primary); }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--scroll-thumb) transparent; }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -103,21 +125,24 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .welcome-icon { width: 54px; height: 54px; border-radius: 15px; margin-bottom: 7px; }
 .center-status { margin: 24px auto; }
 .quiet { color: var(--muted-foreground); }
-.settings-page, .session-page { width: min(100%, 1080px); margin: 0 auto; }
-.settings-page { padding: 40px clamp(16px, 5vw, 45px); }
+.settings-page { width: min(100%, 1080px); margin: 0 auto; padding: 40px clamp(16px, 5vw, 45px); }
 .settings-page h1 { margin: 8px 0; }
 .eyebrow { display: flex; align-items: center; gap: 7px; }
 .panel { background: var(--background); border: 1px solid var(--border); border-radius: 13px; padding: 15px; }
-.session-page { min-height: 0; overflow: hidden; display: flex; gap: 0; flex: 1; flex-direction: column; padding: 0 clamp(15px, 5vw, 40px); }
+.session-page {
+  --session-inset: calc(max(0px, (100% - 1080px) / 2) + clamp(15px, 5vw, 40px));
+  min-height: 0; overflow: hidden; display: flex; gap: 0; flex: 1; flex-direction: column;
+}
+.session-header, .composer-wrap { margin-inline: var(--session-inset); }
 .session-header { flex: none; padding: 8px 0 0; }
 .session-header h1 { margin: 0; min-width: 0; font-size: clamp(1.05rem, 2.3vw, 1.42rem); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.025em; }
 .session-view-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-top: 2px; border-bottom: 1px solid var(--border); }
-.feed:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.feed:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .feed[hidden] { display: none; }
 .run-controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .run-flag { display: flex; align-items: center; gap: 5px; font-size: .81rem; margin-left: auto; color: var(--primary); }
 .run-flag span { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
-.feed { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 15px; padding: 17px 0; }
+.feed { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 15px; padding: 17px var(--session-inset); }
 .empty-run { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 44px 0; }
 .empty-run svg { color: var(--ring); }
 .run { display: grid; gap: 10px; }

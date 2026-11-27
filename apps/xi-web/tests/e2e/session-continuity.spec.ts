@@ -44,6 +44,34 @@ test('keeps session controls on screen and preserves the reader’s scroll posit
   await expect(panel.getByText('A new instruction', { exact: true })).toBeInViewport()
 })
 
+test('scrolls the conversation from both outer margins and keeps the reading column aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.addInitScript((items) => localStorage.setItem('xi.mock.sessions', JSON.stringify(items)), history())
+  await page.goto('/sessions/long')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel.getByText('Instruction 39', { exact: true })).toBeInViewport()
+  const main = await page.getByRole('main').boundingBox()
+  const header = await page.locator('.session-header').boundingBox()
+  const row = await panel.locator('article').last().boundingBox()
+  const feed = await panel.boundingBox()
+  if (!main || !header || !row || !feed) throw new Error('Session layout is missing')
+  expect(header.width).toBe(1000)
+  expect(row.x).toBe(header.x)
+  const scrollbarWidth = await panel.evaluate((node) => node.offsetWidth - node.clientWidth)
+  expect(row.width).toBe(header.width - scrollbarWidth)
+
+  const scrollTop = () => panel.evaluate((node) => node.scrollTop)
+  const y = feed.y + feed.height / 2
+  const start = await scrollTop()
+  await page.mouse.move(main.x + 20, y)
+  await page.mouse.wheel(0, -300)
+  await expect.poll(scrollTop).toBeLessThan(start)
+  const afterLeftWheel = await scrollTop()
+  await page.mouse.move(main.x + main.width - 20, y)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(scrollTop).toBeGreaterThan(afterLeftWheel)
+})
+
 test('opens sessions on a narrow screen without scrolling past the sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.addInitScript((items) => localStorage.setItem('xi.mock.sessions', JSON.stringify(items)), history())
