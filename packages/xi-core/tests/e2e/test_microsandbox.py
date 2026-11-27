@@ -315,6 +315,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         assert (
             await workspace.read_file(source.slug, "calculator.py", 1, 1)
         ).startswith("1\tdef add(")
+        start = await workspace.snapshot(prepared, run_start=True)
         await workspace.apply_patch(
             source.slug,
             "--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated\n",
@@ -322,4 +323,10 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         assert (
             await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
         )
+        end = await workspace.snapshot(prepared, run_start=False)
+        assert "+updated" in await workspace.diff(prepared, start, end)
+        assert await workspace.diff(prepared, start, end) == await workspace.diff(
+            prepared, base, end
+        )
+        assert await workspace.diff(prepared, end, end) == ""
     assert (repo / "metadata.txt").read_text() == "$Format:%H$\n"

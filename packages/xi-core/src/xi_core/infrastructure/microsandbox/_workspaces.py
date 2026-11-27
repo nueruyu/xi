@@ -23,7 +23,7 @@ from ...application.workspace import CommandOutput, OpenWorkspace, WorkspaceComm
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId
 from ...environment import Environment
-from ...git import GitRepository, collect_diff
+from ...git import GitRepository, compare_trees, snapshot_worktree
 from ...shell import Shell
 from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
@@ -182,13 +182,17 @@ class ActiveWorkspace(OpenWorkspace):
             with suppress(Exception):
                 await _guest(self.environment, ("rm", "-f", "--", guest_bundle))
 
-    async def diff(self, repo: PreparedRepository) -> str:
-        patch = await collect_diff(
+    async def snapshot(self, repo: PreparedRepository, *, run_start: bool) -> str:
+        return await snapshot_worktree(
             self.environment,
             GitRepository(Workspace(repo.guest_path)),
-            base_commit=repo.base,
+            run_start=run_start,
         )
-        return patch.decode("utf-8", errors="replace")
+
+    async def diff(self, repo: PreparedRepository, before: str, after: str) -> str:
+        return await compare_trees(
+            self.environment, GitRepository(Workspace(repo.guest_path)), before, after
+        )
 
 
 class MicrosandboxWorkspaces:

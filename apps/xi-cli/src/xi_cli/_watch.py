@@ -56,7 +56,9 @@ def _print_event(event: SessionTimelineEntryDTO, as_json: bool) -> None:
         print(json.dumps(event.model_dump()), flush=True)
         return
     text = event.text
-    if event.kind == "diff":
+    if event.kind == "run_diff" and event.detail == "workspace":
+        text = f"{event.repository} (same as workspace diff)"
+    elif event.kind in {"diff", "run_diff"}:
         text = f"{event.repository or ''} ({len(text.splitlines())} diff lines)"
     if event.detail and event.kind in {"tool_call", "tool_result", "tool_error"}:
         text += "\n" + (_shell_detail(event) if event.text == "shell" else event.detail)

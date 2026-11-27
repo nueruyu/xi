@@ -49,7 +49,7 @@ All listed repositories are cloned on the first instruction, not when you
 navigate to the session. During a run, use **Add to current run** to deliver an instruction at the
 next model call, or **Queue next run** to start a separate run. **Stop run** ends the current run while keeping the workspace and
 history. Already queued runs are not cancelled. The **Changes** tab displays the latest saved diff for
-each repository. Deleting a session removes local data and the VM, not branches
+each repository. Choose an individual run to compare its starting and final file contents, including uncommitted changes. **View run changes** opens that comparison directly from the conversation. Older runs retain their original workspace snapshots. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
 The agent can search the working tree (including non-ignored new files), read numbered line ranges, and apply contextual unified diffs inside a selected repository. These tools work without a guest Python installation. Shell remains available for builds and tests.

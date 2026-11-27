@@ -7,7 +7,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from xi_core import git as module
 from xi_core.environment import CommandResult, Environment, EnvironmentOperationError
-from xi_core.git import GitError, GitRepository, collect_diff, create_archive
+from xi_core.git import (
+    GitError,
+    GitRepository,
+    collect_diff,
+    compare_trees,
+    create_archive,
+    snapshot_worktree,
+)
 from xi_core.workspace import Workspace
 
 
@@ -348,3 +355,33 @@ async def test_repository_has_no_comparison_state_and_accepts_different_bases(
     assert b"-original\n" in original_patch
     assert b"-intermediate\n" in intermediate_patch
     assert b"+current\n" in original_patch and b"+current\n" in intermediate_patch
+
+
+async def test_run_snapshot_compares_actual_contents_and_survives_git_gc(
+    repo: Path,
+    local_environment: MagicMock,
+) -> None:
+    repository = GitRepository(Workspace(str(repo)))
+    base = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "tracked.txt").write_text("staged before run\n")
+    git(repo, "add", "tracked.txt")
+    (repo / "tracked.txt").write_text("worktree before run\n")
+    (repo / "prior.txt").write_text("previous run only\n")
+    index = (repo / ".git/index").read_bytes()
+    start = await snapshot_worktree(local_environment, repository, run_start=True)
+    assert (repo / ".git/index").read_bytes() == index
+    (repo / "tracked.txt").write_text("after run\n")
+    (repo / "added.txt").write_text("new\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "work in run")
+    (repo / "added.txt").write_text("final unstaged\n")
+    git(repo, "gc", "--prune=now")
+    final_index = (repo / ".git/index").read_bytes()
+    end = await snapshot_worktree(local_environment, repository, run_start=False)
+    patch = await compare_trees(local_environment, repository, start, end)
+    cumulative = await compare_trees(local_environment, repository, base, end)
+    assert "-worktree before run" in patch and "+after run" in patch
+    assert "prior.txt" not in patch and "prior.txt" in cumulative
+    assert "+final unstaged" in patch and "+final unstaged" in cumulative
+    assert (repo / ".git/index").read_bytes() == final_index
+    assert await compare_trees(local_environment, repository, end, end) == ""
