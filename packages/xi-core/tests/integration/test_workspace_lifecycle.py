@@ -4,7 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from microsandbox import Action, Destination, Network, NetworkPolicy, Protocol, Rule
+from microsandbox import (
+    Action,
+    Destination,
+    Network,
+    NetworkPolicy,
+    Protocol,
+    Rule,
+    TlsConfig,
+)
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
@@ -36,6 +44,7 @@ async def test_named_workspace_awaits_native_stop_future(
     async def boot(*args: object, **kwargs: object) -> SimpleNamespace:
         expected = (
             Network(
+                tls=TlsConfig(),
                 policy=NetworkPolicy(
                     default_ingress=Action.DENY,
                     default_egress=Action.DENY,
@@ -50,12 +59,17 @@ async def test_named_workspace_awaits_native_stop_future(
                             for host in hosts
                         ),
                     ),
-                )
+                ),
             )
             if hosts
             else Network.none()
         )
         assert kwargs["network"] == expected
+        assert kwargs["env"] == (
+            {"PIP_CERT": "/.msb/tls/ca.pem", "UV_SYSTEM_CERTS": "true"}
+            if hosts
+            else None
+        )
         if phase == "boot":
             entered.set()
             await release.wait()

@@ -9,8 +9,11 @@ from uuid import uuid4
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import environment as module
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.shell import Shell
 
 pytestmark = pytest.mark.sandbox_e2e
@@ -230,24 +233,50 @@ async def test_vm_cleanup_after_body_exception(
     assert_host_unchanged(repo, index, head)
 
 
-async def test_guest_installs_uv_and_runs_pytest_from_pypi() -> None:
-    from xi_core.infrastructure.microsandbox._workspaces import _guest_network
+async def test_guest_installs_uv_and_runs_pytest_from_pypi(
+    repo: Path, tmp_path: Path
+) -> None:
+    source = RepositorySource("example/python-tools")
+    session = Session(
+        SessionId(uuid4().hex),
+        EnvironmentId("python-tools"),
+        EnvironmentSpec(
+            "Python tools",
+            "python:3.11",
+            (source,),
+            ("pypi.org", "files.pythonhosted.org"),
+        ),
+        "Install Python tools",
+        "2026-01-01T00:00:00Z",
+    )
+    (repo / "calculator.py").write_text(_FIXED)
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "calculator"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
+        '[dependency-groups]\ndev = ["pytest"]\n'
+    )
+    git(repo, "add", "calculator.py", "pyproject.toml")
+    git(repo, "commit", "-m", "Prepare Python test project")
 
-    policy = _guest_network(("pypi.org", "files.pythonhosted.org"))
-    async with open_environment(image="python:3.11", network=policy) as env:
-        await env.write(
-            "/tmp/test_download.py", b"def test_installed():\n    assert 1 + 1 == 2\n"
-        )
-        result = await env.execute(
-            (
-                "sh",
-                "-ec",
-                "python -m pip --isolated install --disable-pip-version-check --index-url https://pypi.org/simple uv && "
-                "uv run --no-project --no-python-downloads --default-index https://pypi.org/simple --with pytest "
-                "pytest -q /tmp/test_download.py",
-            ),
-            cwd="/tmp",
-            timeout=180,
-        )
-        assert result.exit_code == 0, result.stderr.decode(errors="replace")
-        assert b"1 passed" in result.stdout
+    root = tmp_path / "sessions"
+    origin = root / session.id.value / "repositories" / source.slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    workspaces = MicrosandboxWorkspaces(
+        root, author_name="xi Test", author_email="xi@example.test"
+    )
+    try:
+        async with workspaces.open(session) as workspace:
+            for command in (
+                "python3 -m pip install --disable-pip-version-check --user uv",
+                "python3 -m uv lock",
+                "python3 -m uv sync --dev --locked",
+            ):
+                result = await workspace.execute_command(command, source.slug)
+                assert result.exit_code == 0, (command, result.stdout, result.stderr)
+            tests = await workspace.execute_command(
+                "python3 -m uv run --locked python -m pytest -q", source.slug
+            )
+            assert tests.exit_code == 0, (tests.stdout, tests.stderr)
+            assert "1 passed" in tests.stdout
+    finally:
+        await workspaces.delete(session.id)

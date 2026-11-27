@@ -16,6 +16,7 @@ from microsandbox import (
     Rule,
     Sandbox,
     SandboxNotFoundError,
+    TlsConfig,
 )
 
 from ...application.workspace import CommandOutput, OpenWorkspace, WorkspaceCommit
@@ -42,11 +43,13 @@ def _guest_network(hosts: tuple[str, ...]) -> Network:
         for host in hosts
     )
     return Network(
+        # Strict hostname rules need the HTTPS request authority.
+        tls=TlsConfig(),
         policy=NetworkPolicy(
             default_ingress=Action.DENY,
             default_egress=Action.DENY,
             rules=(*Rule.allow_dns(), *rules),
-        )
+        ),
     )
 
 
@@ -250,6 +253,11 @@ class MicrosandboxWorkspaces:
             memory=1024,
             cpus=2,
             network=_guest_network(session.environment.https_hosts),
+            env=(
+                {"PIP_CERT": "/.msb/tls/ca.pem", "UV_SYSTEM_CERTS": "true"}
+                if session.environment.https_hosts
+                else None
+            ),
             detached=True,
         )
         try:
