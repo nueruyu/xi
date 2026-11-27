@@ -103,7 +103,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
                           active.status AS active_state,
                           (SELECT count(*) FROM runs
-                           WHERE session_id = s.id AND status = 'queued') AS queued_runs
+                           WHERE session_id = s.id AND status = 'queued') AS queued_runs,
+                          (SELECT max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id))
+                           FROM runs r WHERE r.session_id = s.id) AS last_event_id
                    FROM sessions AS s
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
                    ORDER BY s.created_at DESC, s.id DESC"""
@@ -113,6 +115,7 @@ class SqliteSessionQueryService(SessionQueryService):
                     _session_view(row),
                     cast(Literal["running", "stopping"] | None, row["active_state"]),
                     row["queued_runs"],
+                    row["last_event_id"] or 0,
                 )
                 for row in rows
             ]

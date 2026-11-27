@@ -23,6 +23,7 @@ class SessionListItem:
     session: SessionView
     active_state: Literal["running", "stopping"] | None
     queued_runs: int
+    last_event_id: int = 0
 
 
 @dataclass(frozen=True, slots=True)

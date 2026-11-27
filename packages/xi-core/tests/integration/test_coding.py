@@ -97,7 +97,7 @@ class _Workbench:
         self.workspace = MicrosandboxWorkspaces(
             path / "vms", author_name="xi", author_email="xi@example.test"
         )
-        self.history = PydanticStepHistory(path / "history")
+        self.history = PydanticStepHistory(path / "history", self.runs)
         self.events: list[RunObservation] = []
         self.observations = RecordRunObservation(self.record, self.transaction)
         self.workspace_host = MicrosandboxRunWorkspace(
@@ -678,3 +678,98 @@ async def test_partial_diff_failure_does_not_discard_an_independent_comparison(
         if fails == "session"
         else DiffUnavailable(slug, fails, run_only=True)
     ) in results
+
+
+async def test_continues_after_failure_before_the_first_model_checkpoint(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    first = await workbench.start("first", "Repair the parser")
+
+    async def fail(_: list[ModelMessage], __: AgentInfo) -> AsyncIterator[str]:
+        raise RuntimeError("Provider unavailable")
+        yield ""
+
+    with pytest.raises(RuntimeError, match="Provider unavailable"):
+        await workbench.agent(FunctionModel(stream_function=fail)).infer(first)
+    async with workbench.transaction():
+        run = await workbench.runs.get(first.run_id)
+        assert run is not None
+        pending = Instruction(
+            InstructionId("pending"), "Undelivered input", run.created_at
+        )
+        await workbench.runs.save(
+            run.accept_instruction(pending).finish("failed", "Provider unavailable")
+        )
+
+    second = await workbench.start(
+        "second", "Continue from where you stopped", (first.run_id,)
+    )
+    requests: list[list[ModelMessage]] = []
+
+    async def observe(messages: list[ModelMessage], _: AgentInfo) -> AsyncIterator[str]:
+        requests.append(messages)
+        yield "Continued"
+
+    assert (
+        await workbench.agent(FunctionModel(stream_function=observe)).infer(second)
+        == "Continued"
+    )
+    prompts = [
+        p.content
+        for message in requests[0]
+        if isinstance(message, ModelRequest)
+        for p in message.parts
+        if isinstance(p, UserPromptPart)
+    ]
+    assert len(prompts) == 2
+    assert isinstance(prompts[0], str) and "Repair the parser" in prompts[0]
+    assert "failed" in prompts[0] and "Undelivered input" not in prompts[0]
+    assert prompts[1] == "Continue from where you stopped"
+    history, _ = await workbench.history.resume(
+        second.session_id, (second.run_id, first.run_id)
+    )
+    assert repr(history).count("Repair the parser") == 1
+
+
+async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    first = await workbench.start("saved", "First task")
+    await workbench.agent(
+        AgentTestModel(call_tools=[], custom_output_text="First answer")
+    ).infer(first)
+    run = await workbench.runs.get(first.run_id)
+    assert run is not None
+    async with workbench.transaction():
+        await workbench.runs.save(run.finish("completed", "First answer"))
+
+    second = await workbench.start("lost", "Second task")
+    run = await workbench.runs.get(second.run_id)
+    assert run is not None
+    follow = Instruction(InstructionId("follow"), "Delivered follow-up", run.created_at)
+    async with workbench.transaction():
+        await workbench.runs.save(
+            run.accept_instruction(follow)
+            .record_delivery(follow.id)
+            .recover_interruption()
+        )
+        cancelled = Run.queue(
+            RunId("cancelled"),
+            run.session_id,
+            Instruction(InstructionId("unused"), "Withdrawn task", run.created_at),
+        )
+        await workbench.runs.add(cancelled)
+        await workbench.runs.save(cancelled.cancel_queued())
+    history, _ = await workbench.history.resume(
+        run.session_id, (cancelled.id, second.run_id, first.run_id)
+    )
+    assert history is not None
+    messages = repr(history)
+    assert (
+        messages.index("First answer")
+        < messages.index("Second task")
+        < messages.index("Delivered follow-up")
+    )
+    assert "Withdrawn task" not in messages

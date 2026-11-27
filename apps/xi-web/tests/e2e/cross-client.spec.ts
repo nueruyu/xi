@@ -64,3 +64,41 @@ test('opens the conversation without a patch request and reuses the reviewed sna
   }
   expect(patchReads).toBe(1)
 })
+
+test('reconnects a silent stream from its cursor after the API recovers an interrupted run', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
+    title: 'Recover work', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  let restarted = false
+  let detailReads = 0
+  const cursors: string[] = []
+  const run = { id: 'r', prompt: 'Repair the parser', follow_ups: [], created_at: session.created_at }
+  const event = { id: 1, kind: 'started', run_id: 'r', text: 'Started', repository: null, detail: null }
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) {
+      cursors.push(url.searchParams.get('cursor') ?? '')
+      if (!restarted) return
+      return route.fulfill({ contentType: 'text/event-stream', body: 'id: 2\nevent: activity\ndata: ' +
+        JSON.stringify({ ...event, id: 2, kind: 'interrupted', text: 'Stopped during restart' }) + '\n\n' })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    if (url.pathname.endsWith('/runs')) return route.fulfill({ json: { runs: [{ ...run, status: 'interrupted' }] } })
+    if (url.pathname.endsWith('/sessions/s')) {
+      detailReads++
+      return route.fulfill({ json: { session, runs: [{ ...run, status: 'running' }], events: [event] } })
+    }
+    return route.fulfill({ json: { sessions: [{ ...session, last_event_id: restarted ? 2 : 1,
+      work_state: restarted ? null : 'running', queued_runs: 0 }], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Instruction' })
+  await composer.fill('Continue')
+  await expect.poll(() => cursors.length).toBe(1)
+  restarted = true
+  await expect(page.getByText('Stopped during restart')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await expect(composer).toHaveValue('Continue')
+  expect(cursors.slice(0, 2)).toEqual(['1', '1'])
+  expect(detailReads).toBe(1)
+})

@@ -45,13 +45,15 @@ export function useSessions() {
 export function useSession(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
+  const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
   // The frame already refreshes the lightweight session list. Observe its cache
   // so an external rename does not require another transcript download.
-  const summary = useQuery({
+  const list = useQuery({
     queryKey: listKey, queryFn: () => gateway.listSessions(), enabled: false,
     select: sessions => sessions.find(item => item.id === id),
-  }).data
+  })
+  const summary = list.data
   const query = useQuery({
     queryKey: detailKey(id),
     refetchInterval: connection === 'disconnected' ? 2000 : false,
@@ -94,7 +96,17 @@ export function useSession(id: string) {
       alive = false
       unsubscribe()
     }
-  }, [client, gateway, id, ready])
+  }, [client, gateway, id, ready, streamAttempt])
+
+  // A proxy can leave an apparently live stream open after an API restart.
+  // Allow normal SSE delivery to catch up, then reconnect from the saved cursor.
+  const serverCursor = summary?.lastEventId ?? 0
+  const receivedCursor = query.data?.events.at(-1)?.id ?? 0
+  useEffect(() => {
+    if (!ready || serverCursor <= receivedCursor) return
+    const timer = window.setTimeout(() => setStreamAttempt(attempt => attempt + 1), 1500)
+    return () => window.clearTimeout(timer)
+  }, [ready, receivedCursor, serverCursor, list.dataUpdatedAt])
   const detail = query.data
   const data = detail && summary && detail.session.title !== summary.title
     ? { ...detail, session: { ...detail.session, title: summary.title } }

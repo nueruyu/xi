@@ -13,4 +13,5 @@ export type SessionWorkState = 'approval' | 'running' | 'stopping' | 'queued'
 export interface SessionListItem extends Session {
   readonly workState: SessionWorkState | null
   readonly queuedRuns: number
+  readonly lastEventId: number
 }

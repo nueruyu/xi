@@ -48,7 +48,7 @@ export class MockSessionGateway implements SessionGateway {
       const active = detail.runs.find((run) => run.status === 'running' || run.status === 'stopping')
       const queuedRuns = detail.runs.filter((run) => run.status === 'queued').length
       return {
-        ...detail.session, queuedRuns,
+        ...detail.session, queuedRuns, lastEventId: detail.events.at(-1)?.id ?? 0,
         workState: active?.status === 'stopping' ? 'stopping'
           : active ? this.pending.has(detail.session.id) ? 'approval' : 'running'
           : queuedRuns ? 'queued' : null,

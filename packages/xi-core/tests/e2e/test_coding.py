@@ -140,7 +140,7 @@ async def test_llm_creates_and_verifies_calculator(
     observations = RecordRunObservation(record, transaction)
     host = MicrosandboxRunWorkspace(runtime, observations)
     agent = PydanticCodingAgent(
-        PydanticStepHistory(tmp_path / "history"),
+        PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached, observations),
