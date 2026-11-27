@@ -50,12 +50,18 @@ function ToolHistoryButton({ sessionId, marker, expanded, change }: {
   </>
 }
 
-function ActivityRow({ sessionId, event, status }: { sessionId: string; event: TranscriptEntry; status: RunStatus }) {
+function ActivityRow({ sessionId, event, status, loading, requestMessage }: {
+  sessionId: string; event: TranscriptEntry; status: RunStatus; loading: boolean; requestMessage: (id: number) => void
+}) {
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep sessionId={sessionId} call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
-  if (event.textDeferred) return <p className="quiet">Loading message…</p>
   if (event.kind === 'completed' || event.kind === 'text') {
-    return <div tabIndex={-1} id={'event-' + event.id}><MessageMarkdown text={event.text} /></div>
+    return <div tabIndex={-1} id={'event-' + event.id} data-deferred-message={event.textDeferred ? event.id : undefined}>
+      {event.textDeferred ? <Button type="button" size="xs" variant="ghost" aria-busy={loading} onClick={click => {
+        click.currentTarget.parentElement?.focus({ preventScroll: true })
+        requestMessage(event.id)
+      }}>{loading ? 'Loading message…' : 'Load message'}</Button> : <MessageMarkdown text={event.text} />}
+    </div>
   }
   if (event.kind === 'pull_request') {
     return <a className="result-link" href={event.text.startsWith('https://github.com/') ? event.text : undefined}
@@ -129,11 +135,40 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const firstVisible = oldestShown === null
     ? Math.max(0, runs.length - historyPageSize)
     : Math.max(0, runs.findIndex(run => run.id === oldestShown))
-  const visibleBodyIds = useMemo(() => {
+  const deferredBodyIds = useMemo(() => {
     const visible = new Set(runs.slice(firstVisible, historyEnd ?? undefined).map(run => run.id))
-    return (query.data?.events ?? []).filter(event => event.textDeferred && visible.has(event.runId)).slice(0, 32).map(event => event.id)
+    return (query.data?.events ?? []).filter(event => event.textDeferred && visible.has(event.runId)).map(event => event.id)
   }, [runs, query.data?.events, firstVisible, historyEnd])
-  const bodies = useMessageBodies(sessionId, visibleBodyIds)
+  const [nearbyMessages, setNearbyMessages] = useState<ReadonlySet<number>>(new Set())
+  const [requestedMessage, setRequestedMessage] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const panel = conversation.current
+    if (tab !== 'conversation' || !panel || !deferredBodyIds.length) return
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearbyMessages(new Set(deferredBodyIds))
+      return
+    }
+    let active = true
+    const near = new Set<number>()
+    const observer = new IntersectionObserver(entries => {
+      if (!active) return
+      for (const entry of entries) {
+        const id = Number(entry.target.getAttribute('data-deferred-message'))
+        if (entry.isIntersecting) near.add(id)
+        else near.delete(id)
+      }
+      setNearbyMessages(new Set(near))
+    }, { root: panel, rootMargin: '180px 0px' })
+    for (const node of panel.querySelectorAll('[data-deferred-message]')) observer.observe(node)
+    return () => { active = false; observer.disconnect() }
+  }, [deferredBodyIds, tab])
+  const bodyIds = tab === 'conversation'
+    ? deferredBodyIds.filter(id => id === requestedMessage || nearbyMessages.has(id)).slice(0, 32) : []
+  const bodies = useMessageBodies(sessionId, bodyIds)
+  function requestMessage(id: number) {
+    setRequestedMessage(id)
+    if (bodies.isError && bodyIds.includes(id)) void bodies.refetch()
+  }
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
@@ -327,7 +362,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
             </div>
             {entries.map((event) => {
-                if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} sessionId={sessionId} event={event} status={run.status} />
+                if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} sessionId={sessionId} event={event} status={run.status}
+                  loading={bodies.isFetching && bodyIds.includes(event.id)} requestMessage={requestMessage} />
                 const instruction = run.followUps.find((item) => item.id === event.detail)
                 if (!instruction) return null
                 return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group">
