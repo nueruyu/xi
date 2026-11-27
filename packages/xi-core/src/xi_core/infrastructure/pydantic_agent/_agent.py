@@ -1,34 +1,25 @@
-from __future__ import annotations
-
 import asyncio
-import json
 import shutil
 from collections.abc import AsyncIterable
-from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
+from pydantic_ai import Agent, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
-    EnqueuedMessagesEvent,
-    FunctionToolCallEvent,
-    FunctionToolResultEvent,
     ModelMessage,
     ModelResponse,
-    PartEndEvent,
-    TextPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai_harness import StepPersistence
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent, RunEvent
+from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent
 from ...domain.session import InstructionId, Run, RunId, Session, SessionId
-from ...shell import Shell
-from ...workspace import Workspace
 from ..github import GitHubPullRequests
-from ..microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
+from ..microsandbox import MicrosandboxWorkspaces
+from ._activity import RunActivity
+from ._tools import CodingTools
 
 _instructions = """
 You are xi's coding agent. Work in the session's isolated VM.
@@ -50,7 +41,7 @@ class _LiveFollowUps:
         self._inbox = inbox
         self._enqueued: dict[str, InstructionId] = {}
 
-    async def _enqueue(self, ctx: RunContext[ToolDependencies]) -> None:
+    async def _enqueue(self, ctx: RunContext) -> None:
         for instruction in await self._inbox.pending():
             if instruction.id not in self._enqueued.values():
                 enqueue_id = ctx.enqueue(instruction.prompt)
@@ -64,14 +55,14 @@ class _LiveFollowUps:
         )
 
     async def _before_request(
-        self, ctx: RunContext[ToolDependencies], request: ModelRequestContext
+        self, ctx: RunContext, request: ModelRequestContext
     ) -> ModelRequestContext:
         await self._enqueue(ctx)
         return request
 
     async def _after_request(
         self,
-        ctx: RunContext[ToolDependencies],
+        ctx: RunContext,
         *,
         request_context: ModelRequestContext,
         response: ModelResponse,
@@ -84,112 +75,6 @@ class _LiveFollowUps:
         instruction_id = self._enqueued.get(enqueue_id)
         if instruction_id is not None:
             await self._inbox.delivered(instruction_id)
-
-
-@dataclass(frozen=True, slots=True)
-class ToolDependencies:
-    run: Run
-    workspace: ActiveWorkspace
-    pull_requests: GitHubPullRequests
-    record: RecordEvent
-    follow_ups: _LiveFollowUps | None
-
-    async def event(
-        self,
-        kind: str,
-        text: str,
-        *,
-        detail: str | None = None,
-        repo: str | None = None,
-    ) -> None:
-        await self.record(RunEvent(self.run.id, kind, text, detail, repo))
-
-
-async def _shell(
-    ctx: RunContext[ToolDependencies], command: str, repository: str | None = None
-) -> dict[str, str | int]:
-    """Execute a shell command only inside the session's VM."""
-    deps = ctx.deps
-    try:
-        path = (
-            "/workspace"
-            if repository is None
-            else deps.workspace.repository(repository).guest_path
-        )
-        result = await Shell(
-            deps.workspace.environment, Workspace(path), timeout=120
-        ).execute(command)
-    except (ValueError, RuntimeError) as error:
-        raise ModelRetry(str(error)) from error
-    return {
-        "exit_code": result.exit_code,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-    }
-
-
-async def _commit(
-    ctx: RunContext[ToolDependencies], repository: str, message: str
-) -> str:
-    """Commit the selected repository's changes on this session's branch."""
-    deps = ctx.deps
-    try:
-        sha = await deps.workspace.commit(repository, message)
-    except (ValueError, RuntimeError) as error:
-        raise ModelRetry(str(error)) from error
-    await deps.event("commit", sha, detail=message, repo=repository)
-    return sha
-
-
-async def _push(ctx: RunContext[ToolDependencies], repository: str) -> str:
-    """Push committed changes to this session's branch on GitHub."""
-    deps = ctx.deps
-    if not deps.run.can_push:
-        raise ModelRetry("The user did not authorize a push.")
-    try:
-        sha = await deps.workspace.push(repository)
-    except (ValueError, RuntimeError) as error:
-        raise ModelRetry(str(error)) from error
-    await deps.event("pushed", sha, repo=repository)
-    return sha
-
-
-async def _create_pull_request(
-    ctx: RunContext[ToolDependencies], repository: str, title: str, body: str
-) -> str:
-    """Push committed changes and create or retrieve the session's pull request."""
-    deps = ctx.deps
-    if not deps.run.can_open_pull_request:
-        raise ModelRetry("The user did not authorize a pull request.")
-    try:
-        repo = deps.workspace.repository(repository)
-        sha = await deps.workspace.push(repository)
-        await deps.event("pushed", sha, repo=repository)
-        url = await deps.pull_requests.create(repo, title, body)
-    except (ValueError, RuntimeError) as error:
-        raise ModelRetry(str(error)) from error
-    await deps.event("pull_request", url, detail=title, repo=repository)
-    return url
-
-
-async def _record_events(
-    ctx: RunContext[ToolDependencies], events: AsyncIterable[AgentStreamEvent]
-) -> None:
-    async for event in events:
-        if isinstance(event, EnqueuedMessagesEvent):
-            if ctx.deps.follow_ups is not None:
-                await ctx.deps.follow_ups.delivered(event.enqueue_id)
-        elif isinstance(event, FunctionToolCallEvent):
-            detail = json.dumps(event.part.args, ensure_ascii=False, default=str)
-            await ctx.deps.event("tool_call", event.part.tool_name, detail=detail)
-        elif isinstance(event, FunctionToolResultEvent):
-            detail = str(event.part.content)
-            await ctx.deps.event(
-                "tool_result", event.part.tool_name, detail=detail[:120_000]
-            )
-        elif isinstance(event, PartEndEvent) and isinstance(event.part, TextPart):
-            if event.part.content.strip():
-                await ctx.deps.event("text", event.part.content)
 
 
 async def _history(
@@ -233,31 +118,39 @@ class PydanticCodingAgent(CodingAgent):
         store = SqliteStepStore(database=directory / "steps.sqlite3")
         history = await _history(store, previous_run_ids)
         live = None if follow_ups is None else _LiveFollowUps(follow_ups)
-        agent = Agent[ToolDependencies, str](
-            self._model,
-            deps_type=ToolDependencies,
-            instructions=_instructions,
-            name="xi_coding",
-            capabilities=[
-                StepPersistence(store=store),
-                *([live.hooks()] if live else []),
-            ],
-            defer_model_check=True,
-            max_concurrency=1,
-        )
-        agent.tool(name="shell", sequential=True)(_shell)
-        agent.tool(name="commit", sequential=True)(_commit)
-        if run.can_push:
-            agent.tool(name="push", sequential=True)(_push)
-        if run.can_open_pull_request:
-            agent.tool(name="create_pull_request", sequential=True)(
-                _create_pull_request
+        activity = RunActivity(run.id, record)
+
+        async def stream_handler(
+            _context: RunContext, events: AsyncIterable[AgentStreamEvent]
+        ) -> None:
+            await activity.record_stream(
+                events, delivered=None if live is None else live.delivered
             )
 
-        await record(RunEvent(run.id, "workspace", "Opening the session workspace."))
+        await activity.write("workspace", "Opening the session workspace.")
         async with self._workspaces.open(session) as workspace:
-            deps = ToolDependencies(run, workspace, self._pull_requests, record, live)
-            await deps.event("workspace", "Repositories are ready.")
+            tools = CodingTools(workspace, run, self._pull_requests, activity)
+            agent = Agent(
+                self._model,
+                instructions=_instructions,
+                name="xi_coding",
+                capabilities=[
+                    StepPersistence(store=store),
+                    *([live.hooks()] if live else []),
+                ],
+                defer_model_check=True,
+                max_concurrency=1,
+            )
+            agent.tool_plain(name="shell", sequential=True)(tools.shell)
+            agent.tool_plain(name="commit", sequential=True)(tools.commit)
+            if run.can_push:
+                agent.tool_plain(name="push", sequential=True)(tools.push)
+            if run.can_open_pull_request:
+                agent.tool_plain(name="create_pull_request", sequential=True)(
+                    tools.create_pull_request
+                )
+
+            await activity.write("workspace", "Repositories are ready.")
             names = ", ".join(workspace.repositories)
             try:
                 result = await agent.run(
@@ -265,8 +158,7 @@ class PydanticCodingAgent(CodingAgent):
                     conversation_id=session.id.value,
                     run_id=run.id.value,
                     message_history=history,
-                    deps=deps,
-                    event_stream_handler=_record_events,
+                    event_stream_handler=stream_handler,
                     instructions=f"Session repositories: {names}. Publication authority: {run.publication}.",
                     usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
                 )
@@ -275,9 +167,9 @@ class PydanticCodingAgent(CodingAgent):
                     try:
                         diff = await workspace.diff(repo)
                     except (RuntimeError, ValueError) as error:
-                        await deps.event(
+                        await activity.write(
                             "diff_unavailable", str(error), repo=repo.source.slug
                         )
                     else:
-                        await deps.event("diff", diff, repo=repo.source.slug)
+                        await activity.write("diff", diff, repo=repo.source.slug)
             return result.output

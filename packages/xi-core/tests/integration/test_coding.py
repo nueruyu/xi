@@ -71,12 +71,18 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     assert await agent.run(session, run, [], record) == "Done"
     requests = model.last_model_request_parameters
     assert requests is not None
-    assert {tool.name for tool in requests.function_tools} == tools
-    assert all(
-        "credential" not in str(tool.parameters_json_schema)
+    parameters = {
+        "shell": {"command", "repository"},
+        "commit": {"repository", "message"},
+        "push": {"repository"},
+        "create_pull_request": {"repository", "title", "body"},
+    }
+    assert {
+        tool.name: set(tool.parameters_json_schema["properties"])
         for tool in requests.function_tools
-    )
+    } == {name: parameters[name] for name in tools}
     assert any(event.kind == "workspace" for event in events)
+    assert {event.run_id for event in events} == {run.id}
     store = SqliteStepStore(database=path / session.id.value / "steps.sqlite3")
     assert await store.latest_snapshot(run_id=run.id.value) is not None
 
@@ -86,7 +92,9 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         Instruction(InstructionId("input-second"), "Run two", session.created_at),
         publication,
     ).start()
+    events.clear()
     assert await agent.run(session, second, [run.id], record) == "Done"
+    assert {event.run_id for event in events} == {second.id}
     snapshot = await store.latest_snapshot(run_id=second.id.value)
     assert snapshot is not None
     assert "Run one" in repr(snapshot.messages)
