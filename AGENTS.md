@@ -16,6 +16,8 @@ package boundaries.
   apply edits to the host checkout. Use Git bundles at the VM boundary.
 - Define Python interface classes as ABCs with explicit implementations. Use
   callable types directly for single-function values rather than adding a class.
+- Group each package's tests by scope, such as `tests/unit`,
+  `tests/integration`, and `tests/e2e`. Keep shared fixtures at the common test root.
 - Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E
   requires both a real VM and a real provider. Mocks do not count as a pass.
 - Keep concept modeling skills minimal and task-specific. Do not leak case

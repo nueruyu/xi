@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from '@/domain/session'
-import { appendActivity, latestDiffs } from './_activity'
+import { appendActivity, latestDiffs } from '@/application/sessions/_activity'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }

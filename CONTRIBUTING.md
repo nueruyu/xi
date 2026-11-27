@@ -23,6 +23,21 @@ and commit the root lockfile. The independent concept evaluation and provider sm
 Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
 
+## Test layout
+
+Each package and the evaluation suite group tests under their own `tests/`
+directory.
+
+- `unit/` tests exercise a single component in isolation.
+- `integration/` tests exercise boundaries, including the FastAPI and SQLite
+  flow, local Git commands, and agent adapters with test models.
+- `e2e/` tests exercise the complete browser journey or opt-in VM and provider
+  workflows. The browser test runs in mock mode and does not require a provider.
+
+Shared Python fixtures live in the nearest common `conftest.py`. The default
+pytest run includes unit and integration tests and excludes the live E2E
+markers. Vitest and Playwright discover their separate web test directories.
+
 ## Sandbox E2E (opt-in, no LLM)
 
 Microsandbox 0.7.11 is pinned in `xi-core`. Its wheels bundle the runtime: no

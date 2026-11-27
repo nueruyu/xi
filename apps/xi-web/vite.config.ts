@@ -12,5 +12,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false } },
   },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['tests/{unit,integration}/**/*.test.{ts,tsx}'] },
 })

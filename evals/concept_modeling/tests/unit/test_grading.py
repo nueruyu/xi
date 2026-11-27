@@ -40,7 +40,7 @@ def test_single_case_has_private_criteria_and_neutral_prompt() -> None:
         )
         assert "criteria" not in case.problem.description
         assert all(id not in case.problem.description for id in case.criterion_ids)
-        directory = Path(__file__).parents[1] / "cases" / case.id
+        directory = Path(__file__).parents[2] / "cases" / case.id
         assert case.problem.description == (directory / "problem.md").read_text("utf-8")
         assert case.criteria_text == (directory / "criteria.md").read_text("utf-8")
 

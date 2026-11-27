@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { MockEnvironmentGateway } from '@/infrastructure/environments'
-import { MockSessionGateway } from './_mock'
+import { MockSessionGateway } from '@/infrastructure/sessions'
 
 beforeEach(() => {
   const values = new Map<string, string>()
