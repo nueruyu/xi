@@ -53,19 +53,19 @@ uv sync --all-packages --dev --locked
 uv run --locked pytest -m sandbox_e2e -vv
 ```
 
-This marker boots real VMs and never uses an LLM or provider key. It is excluded
-from ordinary pytest and from `-m e2e`, which selects the existing **paid LLM**
-test only. Pull requests that change the VM networking code run the Python package download test on a Linux/KVM runner. Explicit sandbox selection fails on missing virtualization rather
-than skipping. This cloud machine has no `/dev/kvm`: sandbox E2E has not reached
-VM execution here. Use a supported host to verify image tools, actual isolation,
-timeouts, and SDK cleanup; mocked unit results do not establish these properties.
+The `sandbox_e2e` marker boots real VMs and runs without a provider key.
+Pull requests touching the VM paths listed in the
+[guest workflow](.github/workflows/guest-packages.yml) run the Microsandbox
+suite on Linux/KVM. It exercises guest edits and tests, host checkout isolation,
+package downloads, command timeouts, cleanup and workspace recovery after worker
+exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
+The default pytest run excludes these tests.
 
-`open_environment(image=...)` requires an explicit caller-selected OCI image.
-The Python E2E fixture alone selects `python:3.11` (not yet VM-verified or
-digest-pinned). Repository preparation/collection needs `git`, `tar`, `sh`,
-`mkdir`, `rm`, `mktemp`, and `cp`; the core does not invoke guest Python. Select
-an image with the project's toolchain and those utilities. The Python E2E fixture
-additionally requires `python3` and runs stdlib unittest without pip.
+`open_environment(image=...)` requires a caller-selected OCI image. The Python
+E2E fixture uses the `python:3.11` tag. Choose a guest image with the project's
+toolchain, Git and standard Unix utilities including `sh`, `awk`, `tar`, `mkdir`,
+`rm`, `mktemp` and `cp`. The Python fixture also uses `python3` to run its sample
+tests.
 
 The host runtime may download the image on first use and needs its own registry
 access and writable runtime storage (`MSB_HOME`, normally `~/.microsandbox`).
