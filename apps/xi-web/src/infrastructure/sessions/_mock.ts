@@ -1,0 +1,106 @@
+import type { EnvironmentGateway } from '@/application/environments'
+import type { SessionDetail, SessionGateway } from '@/application/sessions'
+import { Run, type Activity, type Publication, type Session } from '@/domain/session'
+
+const storageKey = 'xi.mock.sessions'
+type Listener = (event: Activity) => void
+
+export class MockSessionGateway implements SessionGateway {
+  private details = new Map<string, SessionDetail>()
+  private listeners = new Map<string, Set<Listener>>()
+
+  constructor(private environments: EnvironmentGateway) {
+    const saved = localStorage.getItem(storageKey)
+    if (saved) {
+      for (const detail of JSON.parse(saved) as SessionDetail[]) {
+        const runs = detail.runs.map((run): Run => Run.isActive(run) ? { ...run, status: 'interrupted' } : run)
+        this.details.set(detail.session.id, { ...detail, runs })
+      }
+      this.save()
+    }
+  }
+
+  private save() {
+    localStorage.setItem(storageKey, JSON.stringify([...this.details.values()]))
+  }
+
+  private detail(id: string) {
+    const detail = this.details.get(id)
+    if (!detail) throw new Error('Session not found.')
+    return detail
+  }
+
+  private event(id: string, runId: string, kind: string, text: string, repository: string | null = null, detail: string | null = null) {
+    const state = this.detail(id)
+    const event = { id: (state.events.at(-1)?.id ?? 0) + 1, runId, kind, text, detail, repository }
+    this.details.set(id, { ...state, events: [...state.events, event] })
+    this.save()
+    for (const listener of this.listeners.get(id) ?? []) listener(event)
+  }
+
+  async listSessions() {
+    return [...this.details.values()].map((detail) => detail.session).reverse()
+  }
+
+  async getSession(id: string) {
+    return this.detail(id)
+  }
+
+  async createSession(environmentId: string, title: string): Promise<Session> {
+    const env = (await this.environments.listEnvironments()).find((item) => item.id === environmentId)
+    if (!env) throw new Error('Environment not found.')
+    const session = {
+      id: crypto.randomUUID(), environmentId, environmentName: env.name,
+      repositories: env.repositories, title: title.trim() || 'New session',
+      createdAt: new Date().toISOString(), deleting: false,
+    }
+    this.details.set(session.id, { session, runs: [], events: [] })
+    this.save()
+    return session
+  }
+
+  async deleteSession(id: string) {
+    if (this.detail(id).runs.some(Run.isActive)) throw new Error('Wait for the active run to finish before deleting.')
+    this.details.delete(id)
+    this.save()
+  }
+
+  async sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run> {
+    const model = this.detail(id)
+    if (model.runs.some(Run.isActive)) throw new Error('This session already has an active run.')
+    const action = prompt.trim().toLowerCase().replace(/[.!。！\s]/g, '')
+    const run: Run = {
+      id: crypto.randomUUID(), prompt, status: 'queued', createdAt: new Date().toISOString(),
+      publication: publication ?? (action === 'prまで作って' || action === 'openapullrequest' ? 'pull_request' : 'none'),
+    }
+    this.details.set(id, { ...model, runs: [...model.runs, run] })
+    this.event(id, run.id, 'queued', prompt)
+
+    const repository = model.session.repositories[0] ?? null
+    window.setTimeout(() => {
+      const active = this.detail(id)
+      this.details.set(id, { ...active, runs: active.runs.map((item) => item.id === run.id ? { ...item, status: 'running' } : item) })
+      this.event(id, run.id, 'started', 'Agent started.')
+      this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
+    }, 160)
+    window.setTimeout(() => {
+      this.event(id, run.id, 'tool_result', 'shell', repository, 'exit code 0')
+      this.event(id, run.id, 'diff', '+ Sample workspace change\n', repository)
+      if (run.publication === 'pull_request' && repository) {
+        this.event(id, run.id, 'pull_request', `https://github.com/${repository}/pull/1`, repository, 'Example PR (simulated)')
+      }
+      const active = this.detail(id)
+      this.details.set(id, { ...active, runs: active.runs.map((item) => item.id === run.id ? { ...item, status: 'completed' } : item) })
+      this.event(id, run.id, 'completed', 'Mock run completed. No real VM or GitHub request was used.')
+    }, 550)
+    return run
+  }
+
+  subscribe(id: string, after: number, listener: Listener) {
+    const listeners = this.listeners.get(id) ?? new Set<Listener>()
+    this.listeners.set(id, listeners)
+    listeners.add(listener)
+    for (const event of this.detail(id).events) if (event.id > after) listener(event)
+    return () => { listeners.delete(listener) }
+  }
+}

@@ -1,0 +1,226 @@
+from pathlib import Path
+from time import monotonic, sleep
+
+from fastapi.testclient import TestClient
+from xi_api._composition import AppContainer, Settings
+from xi_api.main import create_app
+from xi_core.application.sessions import RecordEvent
+from xi_core.domain.session import Run, RunEvent, Session
+
+
+class _Agent:
+    def __init__(self) -> None:
+        self.runs: list[tuple[Session, Run]] = []
+        self.deleted: list[str] = []
+
+    async def run(
+        self,
+        session: Session,
+        run: Run,
+        previous_run_ids: list[str],
+        record: RecordEvent,
+    ) -> str:
+        self.runs.append((session, run))
+        await record(RunEvent(run.id, "tool_call", "shell", "git status"))
+        await record(RunEvent(run.id, "diff", "+test", repository="example/one"))
+        if run.publication == "pull_request":
+            await record(
+                RunEvent(
+                    run.id,
+                    "pull_request",
+                    "https://github.com/example/one/pull/1",
+                    repository="example/one",
+                )
+            )
+        return f"Completed with {len(previous_run_ids)} previous runs."
+
+    async def delete_history(self, conversation_id: str) -> None:
+        self.deleted.append(conversation_id)
+
+
+class _Workspaces:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    async def delete(self, session: Session) -> None:
+        self.deleted.append(session.id)
+
+
+def _environment(client: TestClient) -> str:
+    response = client.post(
+        "/api/environments",
+        json={
+            "name": "Development",
+            "image": "python:3.11",
+            "repositories": ["https://github.com/Example/One.git", "example/two"],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["environment"]["id"])
+
+
+def _session(client: TestClient, environment: str) -> str:
+    response = client.post(
+        "/api/sessions", json={"environment_id": environment, "title": "First"}
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["session"]["id"])
+
+
+def _wait_completed(client: TestClient, session: str) -> None:
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        response = client.get(f"/api/sessions/{session}")
+        assert response.status_code == 200
+        if response.json()["runs"][-1]["status"] == "completed":
+            return
+        sleep(0.05)
+    raise AssertionError("The worker did not complete the run.")
+
+
+def test_session_owns_workspace_history_and_publication(tmp_path: Path) -> None:
+    agent, workspaces = _Agent(), _Workspaces()
+    container = AppContainer(Settings(tmp_path), agent=agent, workspaces=workspaces)
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        environment = _environment(client)
+        session = _session(client, environment)
+        assert not agent.runs
+        assert client.get(f"/api/sessions/{session}").json()["session"][
+            "repositories"
+        ] == ["example/one", "example/two"]
+        response = client.put(
+            f"/api/environments/{environment}",
+            json={
+                "name": "Renamed",
+                "image": "alpine",
+                "repositories": ["example/three"],
+            },
+        )
+        assert response.status_code == 200
+
+        for prompt, authority in [
+            ("Implement the change without a PR", "none"),
+            ("PR まで作って", "pull_request"),
+        ]:
+            response = client.post(
+                f"/api/sessions/{session}/messages", json={"prompt": prompt}
+            )
+            assert response.status_code == 202
+            assert response.json()["run"]["publication"] == authority
+            _wait_completed(client, session)
+        assert [r.publication for _, r in agent.runs] == ["none", "pull_request"]
+        assert len(agent.runs[1][0].environment.repositories) == 2
+
+    restarted = AppContainer(Settings(tmp_path), agent=agent, workspaces=workspaces)
+    with TestClient(create_app(restarted), base_url="http://localhost") as client:
+        detail = client.get(f"/api/sessions/{session}").json()
+        assert [r["status"] for r in detail["runs"]] == ["completed", "completed"]
+        assert any(event["kind"] == "pull_request" for event in detail["events"])
+        assert detail["events"][-1]["text"] == "Completed with 1 previous runs."
+        assert client.delete(f"/api/sessions/{session}").status_code == 204
+        assert client.get(f"/api/sessions/{session}").status_code == 404
+        assert agent.deleted == [session]
+        assert workspaces.deleted == [session]
+
+
+def test_cross_origin_writes_and_concurrent_runs_are_rejected(tmp_path: Path) -> None:
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
+    )
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        session = _session(client, _environment(client))
+        url = f"/api/sessions/{session}/messages"
+        payload = {"prompt": "Please open a PR", "publication": "pull_request"}
+        assert (
+            client.post(
+                url, json=payload, headers={"origin": "https://other.test"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                url, json=payload, headers={"origin": "http://localhost"}
+            ).status_code
+            == 202
+        )
+        assert client.post(url, json=payload).status_code == 409
+        assert client.delete(f"/api/sessions/{session}").status_code == 409
+
+
+def test_invalid_repository_does_not_create_environment(tmp_path: Path) -> None:
+    container = AppContainer(Settings(tmp_path))
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        response = client.post(
+            "/api/environments",
+            json={
+                "name": "Not allowed",
+                "repositories": ["https://not-github.test/example/repo"],
+            },
+        )
+        assert response.status_code == 422
+        assert client.get("/api/environments").json() == {"environments": []}
+
+
+async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
+    import asyncio
+    import socket
+
+    import httpx
+    import uvicorn
+    from xi_core.application import environments, sessions
+    from xi_core.domain.session import RunEvent
+
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
+    )
+    with socket.socket() as bound:
+        bound.bind(("127.0.0.1", 0))
+        port = int(bound.getsockname()[1])
+        server = uvicorn.Server(
+            uvicorn.Config(
+                create_app(container, start_worker=False), log_level="warning"
+            )
+        )
+        task = asyncio.create_task(server.serve(sockets=[bound]))
+        try:
+            async with asyncio.timeout(5):
+                while not server.started:
+                    await asyncio.sleep(0.01)
+
+                env = await container.save_environment.execute(
+                    environments.SaveEnvironmentRequest(
+                        name="Code", repositories=["example/one"]
+                    )
+                )
+                session = await container.create_session.execute(
+                    sessions.CreateSessionRequest(environment_id=env.environment.id)
+                )
+                identifier = session.session.id
+                run = await container.send_message.execute(
+                    identifier, sessions.SendMessageRequest(prompt="Inspect the repo.")
+                )
+                queue = await container.list_session_events.execute(identifier, 0)
+                cursor = queue.events[0].id
+                async with container.database.transaction_scope():
+                    await container.run_repository.append(
+                        RunEvent(run.run.id, "tool_call", "shell")
+                    )
+
+                async with httpx.AsyncClient(trust_env=False) as client:
+                    async with client.stream(
+                        "GET",
+                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events",
+                        headers={"last-event-id": str(cursor)},
+                    ) as response:
+                        assert response.status_code == 200
+                        lines = response.aiter_lines()
+                        assert await anext(lines) == f"id: {cursor + 1}"
+                        assert await anext(lines) == "event: activity"
+                        assert '"kind":"tool_call"' in await anext(lines)
+        finally:
+            server.should_exit = True
+            await task

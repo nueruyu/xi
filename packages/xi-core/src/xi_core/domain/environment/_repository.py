@@ -1,0 +1,9 @@
+from typing import Protocol
+
+from ._environment import Environment
+
+
+class EnvironmentRepository(Protocol):
+    async def get(self, environment_id: str) -> Environment | None: ...
+    async def list(self) -> list[Environment]: ...
+    async def save(self, environment: Environment) -> None: ...
