@@ -13,7 +13,8 @@ from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, Repositor
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.github import PreparedRepository
+from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
 from xi_core.shell import Shell
 from xi_core.workspace import Workspace
 
@@ -298,3 +299,27 @@ async def test_stalled_shell_reports_its_last_output() -> None:
             with pytest.raises(ExecTimeoutError, match="stderr: waiting for response"):
                 await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
             assert (await shell.execute("echo ready")).stdout.strip() == "ready"
+
+
+async def test_guest_repository_file_tools(repo: Path) -> None:
+    source = RepositorySource("example/calculator")
+    async with open_environment(image="python:3.11") as env:
+        git_repo, base = await prepare_repository(env, repo)
+        prepared = PreparedRepository(
+            source, repo, base, "main", "xi/test", git_repo.workspace.path
+        )
+        workspace = ActiveWorkspace(env, {source.slug: prepared})
+        assert "calculator.py:" in await workspace.search_files(
+            source.slug, "def add", ".", False, 10
+        )
+        assert (
+            await workspace.read_file(source.slug, "calculator.py", 1, 1)
+        ).startswith("1\tdef add(")
+        await workspace.apply_patch(
+            source.slug,
+            "--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated\n",
+        )
+        assert (
+            await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
+        )
+    assert (repo / "metadata.txt").read_text() == "$Format:%H$\n"

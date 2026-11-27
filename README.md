@@ -52,6 +52,8 @@ history. Already queued runs are not cancelled. The **Changes** tab displays the
 each repository. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
+The agent can search the working tree (including non-ignored new files), read numbered line ranges, and apply contextual unified diffs inside a selected repository. These tools work without a guest Python installation. Shell remains available for builds and tests.
+
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path.
 
 To install Python tools inside the VM, open **Environments**, edit the environment, choose **Add PyPI hosts**, save, and create a **new session**. The session keeps its own copy of the network settings. Existing VMs keep their boot configuration. An empty host list creates an offline VM.

@@ -3,7 +3,13 @@ from dataclasses import dataclass
 from pydantic_ai import ModelRetry
 
 from ...application.publication import PublishChanges
-from ...application.workspace import CommitChanges, ExecuteWorkspaceCommand
+from ...application.workspace import (
+    ApplyWorkspacePatch,
+    CommitChanges,
+    ExecuteWorkspaceCommand,
+    ReadWorkspaceFile,
+    SearchWorkspaceFiles,
+)
 from ...domain.run import RunId
 
 
@@ -11,6 +17,9 @@ from ...domain.run import RunId
 class CodingTools:
     workspace_command: ExecuteWorkspaceCommand
     commit_changes: CommitChanges
+    read_file: ReadWorkspaceFile
+    search_files: SearchWorkspaceFiles
+    apply_patch: ApplyWorkspacePatch
     publication: PublishChanges | None = None
 
     def for_run(self, run_id: RunId) -> "_RunTools":
@@ -41,6 +50,42 @@ class _RunTools:
             "stdout": output.stdout,
             "stderr": output.stderr,
         }
+
+    async def read_file(
+        self, repository: str, path: str, start_line: int = 1, line_count: int = 80
+    ) -> str:
+        """Read a repository-relative text file with 1-based line numbers (at most 200 lines)."""
+        try:
+            return await self._tools.read_file.execute(
+                self._run_id, repository, path, start_line, line_count
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
+
+    async def search_files(
+        self,
+        repository: str,
+        query: str,
+        path: str = ".",
+        regex: bool = False,
+        max_matches: int = 40,
+    ) -> str:
+        """Find matching lines in tracked and non-ignored untracked files. Search a literal by default or a POSIX extended regex."""
+        try:
+            return await self._tools.search_files.execute(
+                self._run_id, repository, query, path, regex, max_matches
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
+
+    async def apply_patch(self, repository: str, patch: str) -> str:
+        """Apply a unified diff to the selected repository. Include context and a trailing newline. Leaves the index untouched."""
+        try:
+            return await self._tools.apply_patch.execute(
+                self._run_id, repository, patch
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
 
     async def commit(self, repository: str, message: str) -> str:
         """Commit the selected repository's changes on this session's branch."""

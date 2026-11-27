@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/guest-packages.yml
       - packages/xi-core/src/xi_core/infrastructure/microsandbox/_workspaces.py
+      - packages/xi-core/src/xi_core/infrastructure/microsandbox/_repository_files.py
       - packages/xi-core/src/xi_core/environment.py
       - packages/xi-core/tests/e2e/test_microsandbox.py
       - packages/xi-core/pyproject.toml
@@ -32,8 +33,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm --settle
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Check package downloads and shell timeouts in real VMs
+      - name: Check guest package downloads, deadlines and repository file tools
         run: >-
           uv run --locked --no-sync pytest -q -m sandbox_e2e
           packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_installs_uv_and_runs_pytest_from_pypi
           packages/xi-core/tests/e2e/test_microsandbox.py::test_stalled_shell_reports_its_last_output
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_repository_file_tools
