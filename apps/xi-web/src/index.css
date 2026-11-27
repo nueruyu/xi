@@ -12,6 +12,11 @@
   --secondary: #e8eee8;
   --secondary-foreground: #253b30;
   --muted: #eff3ef;
+  --muted-foreground: #52665b;
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --accent: var(--secondary);
+  --accent-foreground: var(--secondary-foreground);
   --border: #dce3db;
   --input: #dce3db;
   --ring: #477f66;
@@ -25,6 +30,11 @@
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -61,9 +71,6 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .session-row:hover, .session-row:has(.active) { background: #dce8dd; }
 .session-link { display: flex; align-items: center; gap: 8px; padding: 8px 8px; flex: 1; min-width: 0; }
 .session-link span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.session-menu { position: relative; padding-right: 5px; }
-.session-menu > summary { list-style: none; font-weight: 700; padding: 3px 5px; }
-.session-menu > button { position: absolute; right: 3px; top: 27px; z-index: 5; background: #fff; border: 1px solid var(--border); white-space: nowrap; padding: 6px 12px; border-radius: 7px; color: #922238; }
 .settings-link { display: flex; align-items: center; gap: 8px; padding: 9px; border-top: 1px solid #d7e0d5; }
 .main { min-width: 0; min-height: 100dvh; display: flex; flex-direction: column; }
 .topbar { display: flex; gap: 8px; align-items: center; height: 51px; padding: 0 18px; border-bottom: 1px solid var(--border); color: #3e5549; }
@@ -84,14 +91,14 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .panel { background: #fff; border: 1px solid var(--border); border-radius: 13px; padding: 15px; }
 .env-form { display: grid; gap: 13px; }
 .env-form > button { justify-self: start; }
-.session-page { display: flex; flex: 1; flex-direction: column; padding: 0 clamp(15px, 5vw, 40px); }
+.session-page { display: flex; gap: 0; flex: 1; flex-direction: column; padding: 0 clamp(15px, 5vw, 40px); }
 .session-header { padding: 24px 0 0; }
 .session-header h1 { margin: 8px 0 12px; }
 .repos { display: flex; flex-wrap: wrap; gap: 6px; }
 .repos code { background: #eaf0e9; border-radius: 6px; font-size: .76rem; padding: 3px 7px; }
-.tabs { display: flex; align-items: center; gap: 15px; margin-top: 16px; border-bottom: 1px solid var(--border); }
-.tabs button { display: flex; align-items: center; gap: 6px; padding: 7px 1px; color: #52665b; border-bottom: 2px solid transparent; }
-.tabs button[aria-pressed=true] { border-color: #285844; color: #23513f; font-weight: 650; }
+.session-view-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin-top: 16px; border-bottom: 1px solid var(--border); }
+.feed:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.feed[hidden] { display: none; }
 .run-controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .run-flag { display: flex; align-items: center; gap: 5px; font-size: .81rem; margin-left: auto; color: #23513f; }
 .run-flag span { width: 7px; height: 7px; border-radius: 50%; background: #478768; }

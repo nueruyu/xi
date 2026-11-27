@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { latestDiffs, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/sessions'
 import { Run, type Activity, type Publication } from '@/domain/session'
 import { Button } from '@/presentation/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
 
 function ActivityRow({ event }: { event: Activity }) {
   if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
@@ -56,14 +57,18 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const sending = send.isPending || followUp.isPending
   const delivered = new Set(events.filter((event) => event.kind === 'follow_up_delivered').map((event) => event.detail))
   const diffs = latestDiffs(events)
-  return <section className="session-page">
+  return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
+    if (view === 'conversation' || view === 'changes') setTab(view)
+  }}>
     <header className="session-header">
       <span className="eyebrow"><Anchor size={14} /> {session.environmentName}</span>
       <h1>{session.title}</h1>
       <div className="repos">{session.repositories.map((repo) => <code key={repo}>{repo}</code>)}</div>
-      <div className="tabs" aria-label="Session views">
-        <button type="button" aria-pressed={tab === 'conversation'} onClick={() => setTab('conversation')}><MessageSquare size={15} /> Conversation</button>
-        <button type="button" aria-pressed={tab === 'changes'} onClick={() => setTab('changes')}><CodeXml size={16} /> Changes</button>
+      <div className="session-view-bar">
+        <TabsList variant="line" activateOnFocus aria-label="Session views">
+          <TabsTrigger value="conversation"><MessageSquare size={15} /> Conversation</TabsTrigger>
+          <TabsTrigger value="changes"><CodeXml size={16} /> Changes</TabsTrigger>
+        </TabsList>
         <div className="run-controls">
           {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : current ? 'Working' : 'Queued'}</span>}
           {current && <Button type="button" variant="outline" size="sm" disabled={stopping}
@@ -72,7 +77,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       </div>
       {stop.error && <p role="alert">{stop.error.message}</p>}
     </header>
-    {tab === 'changes' ? <div className="feed" aria-label="Workspace changes">
+    <TabsContent value="changes" className="feed">
       {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
       {[...diffs].map(([repository, event]) => <section className="diff panel" key={repository}>
         <h2>{repository}</h2>
@@ -80,7 +85,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           ? <p role="alert">{event.text}</p>
           : event.text ? <pre>{event.text}</pre> : <p className="quiet">No changes.</p>}
       </section>)}
-    </div> : <div className="feed" aria-label="Conversation" aria-live="polite">
+    </TabsContent>
+    <TabsContent value="conversation" className="feed" aria-live="polite">
       {runs.length === 0 && <div className="empty-run">
         <CodeXml size={24} /><h2>What do you want to build?</h2>
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
@@ -99,7 +105,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               : <ActivityRow key={event.id} event={event} />)}
         </div>
       </article>)}
-    </div>}
+    </TabsContent>
     <div className="composer-wrap">
       <form className="composer" onSubmit={(event) => {
         event.preventDefault()
@@ -142,5 +148,5 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         ? 'Live instructions go to the current run at the next model call. Publishing permission applies to a new run only.'
         : active ? 'Queued runs start after the current run ends.' : 'Changes stay in the session until you request publishing.'}</p>
     </div>
-  </section>
+  </Tabs>
 }

@@ -1,9 +1,10 @@
-import { Link, Outlet, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
 import { Boxes, Command, PanelLeft, Plus, Settings } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useEnvironments } from '@/application/environments'
-import { useCreateSession, useDeleteSession, useSessions } from '@/application/sessions'
+import { useCreateSession, useSessions } from '@/application/sessions'
 import { Button } from '@/presentation/ui/button'
+import { SessionMenu } from './_session-menu'
 import { useSidebar } from './_sidebar-state'
 
 export function Frame() {
@@ -12,7 +13,8 @@ export function Frame() {
   const list = useSessions()
   const environments = useEnvironments()
   const create = useCreateSession()
-  const remove = useDeleteSession()
+  const matchRoute = useMatchRoute()
+  const newSession = useRef<HTMLButtonElement>(null)
   const [creating, setCreating] = useState(false)
 
   return (
@@ -22,7 +24,7 @@ export function Frame() {
           <span className="brand-mark"><Command size={18} /></span>
           <div><strong>xi</strong><span>WORKBENCH</span></div>
         </div>
-        <Button className="new-session" onClick={() => setCreating((value) => !value)}>
+        <Button ref={newSession} className="new-session" onClick={() => setCreating((value) => !value)}>
           <Plus size={16} /> New session
         </Button>
         {creating && (
@@ -58,16 +60,13 @@ export function Frame() {
                 activeProps={{ className: 'active' }}>
                 <Boxes size={15} /><span>{session.title}</span>
               </Link>
-              <details className="session-menu">
-                <summary aria-label={`Options for ${session.title}`}>⋯</summary>
-                <button type="button" onClick={() => {
-                  if (!window.confirm(`Delete “${session.title}” and its workspace?`)) return
-                  remove.mutate(session.id, { onSuccess: () => { void navigate({ to: '/' }) } })
-                }}>Delete session</button>
-              </details>
+              <SessionMenu session={session} fallbackFocus={newSession} onDeleted={(id) => {
+                if (matchRoute({ to: '/sessions/$sessionId', params: { sessionId: id } })) {
+                  void navigate({ to: '/' })
+                }
+              }} />
             </div>
           ))}
-          {remove.error && <p role="alert">{remove.error.message}</p>}
         </nav>
         <Link className="settings-link" to="/environments"><Settings size={16} /> Environments</Link>
       </aside>
