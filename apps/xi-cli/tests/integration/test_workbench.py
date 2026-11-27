@@ -385,3 +385,108 @@ def test_show_requests_run_previews_only_for_terminal_output(
         assert json.loads(out)["runs"][0]["prompt"] == prompt
     else:
         assert out.endswith("r\trunning\t" + "x" * 119 + " \n")
+
+
+def test_watch_drains_pages_then_follows_replaced_progress_from_the_snapshot_boundary(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/run-history"):
+            assert request.url.params["page_size"] == "64"
+            return httpx.Response(
+                200,
+                json={
+                    "session": _SESSION,
+                    "runs": [_RUN],
+                    "events": [event(1, "started", "Ready")],
+                    "history_through": 4,
+                },
+            )
+        if request.url.params.get("through") == "4":
+            assert path.endswith("/events") and request.url.params["cursor"] == "1"
+            return httpx.Response(
+                200,
+                text="event: activity\ndata: "
+                + json.dumps(event(3, "text", "Next"))
+                + "\n\nevent: replay_end\ndata: 4\n\n",
+            )
+        assert path.endswith("/events") and request.url.params["cursor"] == "4"
+        return httpx.Response(
+            200, text="data: " + json.dumps(event(5, "completed", "Done")) + "\n\n"
+        )
+
+    serve(monkeypatch, handle)
+    assert main(["--json", "watch", "s"]) == 0
+    assert [json.loads(s)["id"] for s in capsys.readouterr().out.splitlines()] == [
+        1,
+        3,
+        5,
+    ]
+
+
+def test_watch_reports_the_last_printed_event_when_a_later_history_page_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/run-history"):
+            return httpx.Response(
+                200,
+                json={
+                    "session": _SESSION,
+                    "runs": [{**_RUN, "status": "completed"}],
+                    "events": [event(18, "text", "Kept")],
+                    "history_through": 100,
+                },
+            )
+        return httpx.Response(503)
+
+    delays: list[float] = []
+    monkeypatch.setattr("xi_cli._watch.time.sleep", delays.append)
+    serve(monkeypatch, handle)
+    assert main(["--json", "watch", "s"]) == 1
+    out = capsys.readouterr()
+    assert json.loads(out.out)["id"] == 18
+    assert "xi --json watch s r --after 18" in out.err
+
+
+def test_watch_reconnects_a_truncated_finite_replay_without_reprinting_events(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cursors: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/run-history"):
+            return httpx.Response(
+                200,
+                json={
+                    "session": _SESSION,
+                    "runs": [{**_RUN, "status": "completed"}],
+                    "events": [event(1, "started", "Begin")],
+                    "history_through": 3,
+                },
+            )
+        cursors.append(request.url.params["cursor"])
+        records = (
+            [event(2, "text", "Progress")]
+            if len(cursors) == 1
+            else [event(3, "completed", "Done")]
+        )
+        body = "".join(
+            "event: activity\ndata: " + json.dumps(e) + "\n\n" for e in records
+        )
+        return httpx.Response(
+            200,
+            text=body + ("event: replay_end\ndata: 3\n\n" if len(cursors) > 1 else ""),
+        )
+
+    sleeps: list[float] = []
+    monkeypatch.setattr("xi_cli._watch.time.sleep", sleeps.append)
+    serve(monkeypatch, handle)
+    assert main(["--json", "watch", "s"]) == 0
+    assert cursors == ["1", "2"] and sleeps == [1]
+    assert [json.loads(s)["id"] for s in capsys.readouterr().out.splitlines()] == [
+        1,
+        2,
+        3,
+    ]

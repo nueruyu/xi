@@ -1632,3 +1632,70 @@ def test_message_character_pages_bound_search_data_and_scope_it_to_the_session(
             ).status_code
             == 422
         )
+
+
+def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path = "/api/sessions/" + _session(client, env)
+        other = "/api/sessions/" + _session(client, env)
+        run = client.post(path + "/messages", json={"prompt": "test " * 1000}).json()[
+            "run"
+        ]["id"]
+
+        def append(count: int) -> None:
+            with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+                db.executemany(
+                    "INSERT INTO run_events(run_id,kind,text) VALUES(?,'diff',?)",
+                    [(run, "+one\n+two\n")] * count,
+                )
+
+        append(214)
+        full = client.get(
+            path + "/run-history", params={"summarize_patches": True}
+        ).json()
+        head = client.get(
+            path + "/run-history", params={"page_size": 8, "summarize_patches": True}
+        ).json()
+        through = head["history_through"]
+        assert through == full["events"][-1]["id"]
+        assert len(head["runs"][0]["prompt"]) == 160 and "history_through" not in full
+        assert (
+            "history_through"
+            not in client.get(
+                path + "/run-history", params={"page_size": 8, "cursor": through}
+            ).json()
+        )
+        assert len(head["events"]) == 8
+        append(1)
+        import json
+
+        params = {
+            "cursor": head["events"][-1]["id"],
+            "through": through,
+            "run_id": run,
+            "summarize_patches": True,
+        }
+        stream = client.get(path + "/events", params=params).text.split("\n\n")
+        assert stream[-2] == f"event: replay_end\ndata: {through}"
+        tail = [
+            json.loads(frame.split("data: ", 1)[1])
+            for frame in stream
+            if "event: activity" in frame
+        ]
+        assert head["events"] + tail == full["events"]
+        assert (
+            client.get(other + "/events", params=params).text
+            == f"event: replay_end\ndata: {through}\n\n"
+        )
+        assert (
+            client.get(path + "/run-history", params={"cursor": through}).json()[
+                "events"
+            ][0]["id"]
+            > through
+        )

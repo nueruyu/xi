@@ -45,3 +45,4 @@ class SessionDetail:
     session: SessionView
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
+    history_through: int | None = None
