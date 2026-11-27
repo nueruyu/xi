@@ -1278,3 +1278,50 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
             == compact[-2:]
         )
         assert client.get(path + f"/events/{before[-2]['id']}").json() == before[-2]
+
+
+def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:
+    import json
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + _session(client, _environment(client))
+        rid = client.post(path + "/messages", json={"prompt": "Edit"}).json()["run"][
+            "id"
+        ]
+        args = json.dumps({"repository": "example/one", "patch": "+line\n" * 4500})
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail) VALUES (?, 'tool_call', ?, ?)",
+                [
+                    (rid, "apply_patch", args),
+                    (rid, "apply_patch", args[:5000]),
+                    (rid, "apply_patch", json.dumps(args)),
+                    (rid, "shell", args),
+                    (rid, "apply_patch", "{}"),
+                ],
+            )
+        full = client.get(path + "?compact=true").json()["events"]
+        compact = client.get(path + "?compact=true&defer_patch_inputs=true").json()[
+            "events"
+        ]
+        assert [e.get("detail_deferred", False) for e in compact] == [
+            False,
+            True,
+            True,
+            False,
+            False,
+            False,
+        ]
+        assert json.loads(compact[1]["detail"]) == {"repository": "example/one"}
+        assert compact[2]["detail"] is None
+        assert compact[3:] == full[3:]
+        for event in full[1:3]:
+            assert client.get(path + f"/events/{event['id']}").json() == event
+        assert (
+            client.get(path + "/activity?defer_patch_inputs=true").json()["events"]
+            == compact
+        )

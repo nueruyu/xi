@@ -17,6 +17,7 @@ class SessionQueryService(ABC):
         *,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         include_events: bool = True,
     ) -> SessionDetail | None: ...
 
@@ -44,6 +45,7 @@ class SessionQueryService(ABC):
         *,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""

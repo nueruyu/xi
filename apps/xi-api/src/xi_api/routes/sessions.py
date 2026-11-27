@@ -28,12 +28,14 @@ def session_routes(container: AppContainer) -> APIRouter:
         session_id: str,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         include_events: bool = True,
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
             session_id,
             defer_patches=defer_patches,
             compact=compact,
+            defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
         )
 
@@ -66,10 +68,10 @@ def session_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/activity")
     async def list_activity(
-        session_id: str, cursor: int = 0
+        session_id: str, cursor: int = 0, defer_patch_inputs: bool = False
     ) -> session.ListSessionEventsResponse:
         return await container.list_session_events.execute(
-            session_id, cursor, compact=True
+            session_id, cursor, compact=True, defer_patch_inputs=defer_patch_inputs
         )
 
     @router.get("/{session_id}/events/{event_id}")
@@ -85,6 +87,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         cursor: int = 0,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         run_id: str | None = None,
     ) -> StreamingResponse:
         try:
@@ -96,6 +99,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             cursor,
             defer_patches=defer_patches,
             compact=compact,
+            defer_patch_inputs=defer_patch_inputs,
             run_id=run_id,
         )
 
@@ -109,6 +113,7 @@ def session_routes(container: AppContainer) -> APIRouter:
                         cursor,
                         defer_patches=defer_patches,
                         compact=compact,
+                        defer_patch_inputs=defer_patch_inputs,
                         run_id=run_id,
                     )
                 except NotFoundError:
