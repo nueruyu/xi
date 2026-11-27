@@ -11,7 +11,7 @@ import { ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
 function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
-  if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} runStatus={status} />
+  if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
     return <MessageMarkdown text={event.text} />
@@ -67,7 +67,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const conversation = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
-  const eventCount = query.data?.events.length
+  const lastEventId = query.data?.events.at(-1)?.id
   const runCount = query.data?.runs.length
   const activity = useMemo(() => {
     const events = query.data?.events ?? []
@@ -77,7 +77,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
-  }, [tab, eventCount, runCount])
+  }, [tab, lastEventId, runCount])
 
   function jumpToLatest() {
     followLatest.current = true

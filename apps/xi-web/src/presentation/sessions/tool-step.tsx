@@ -34,13 +34,14 @@ function Output({ label, text }: { label: string; text: string }) {
   return <div className="tool-output"><span>{label}</span><pre tabIndex={0}>{text}</pre></div>
 }
 
-export function ToolStep({ call, result, runStatus }: { call: Activity; result?: Activity; runStatus: RunStatus }) {
+export function ToolStep({ call, result, progress, runStatus }: { call: Activity; result?: Activity; progress?: Activity; runStatus: RunStatus }) {
   const [open, setOpen] = useState(false)
   const args = useMemo(() => fields(call.detail), [call.detail])
   const shell = call.text === 'shell'
   const command = shell && typeof args?.command === 'string' ? args.command : null
   const description = command ?? args?.query ?? args?.path ?? args?.repository
   const data = useMemo(() => shell && result?.kind === 'tool_result' ? fields(result.detail) : null, [shell, result])
+  const preview = useMemo(() => progress && result?.kind !== 'tool_result' ? fields(progress.detail) : null, [progress, result])
   const shellOutput = data && typeof data.exit_code === 'number' && typeof data.stdout === 'string' && typeof data.stderr === 'string'
     ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr } : null
   const running = !result && (runStatus === 'running' || runStatus === 'stopping')
@@ -65,6 +66,8 @@ export function ToolStep({ call, result, runStatus }: { call: Activity; result?:
     {open && <div className="tool-details">
       {command && typeof args?.repository === 'string' && <code className="tool-repository">{args.repository}</code>}
       {call.detail && <Output label={command ? 'Command' : 'Arguments'} text={command ?? formatToolDetail(call.detail)} />}
+      {typeof preview?.stdout === 'string' && preview.stdout && <Output label="Latest stdout" text={preview.stdout} />}
+      {typeof preview?.stderr === 'string' && preview.stderr && <Output label="Latest stderr" text={preview.stderr} />}
       {shellOutput && <>
         {shellOutput.stdout && <Output label="stdout" text={shellOutput.stdout} />}
         {shellOutput.stderr && <Output label="stderr" text={shellOutput.stderr} />}

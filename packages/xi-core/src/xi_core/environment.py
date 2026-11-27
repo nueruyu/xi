@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from microsandbox import (
@@ -15,6 +16,8 @@ from microsandbox import (
     Network,
     Sandbox,
 )
+
+OutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
 
 _MAX_OUTPUT_BYTES = 1024 * 1024
 
@@ -44,6 +47,7 @@ class Environment:
         cwd: str | None = None,
         timeout: float = 30.0,
         max_output_bytes: int = _MAX_OUTPUT_BYTES,
+        on_output: OutputChunk | None = None,
     ) -> CommandResult:
         if not argv or not argv[0]:
             raise ValueError("argv must contain an executable")
@@ -80,6 +84,8 @@ class Environment:
                             else stderr
                         )
                         target.extend(data)
+                        if on_output is not None and data:
+                            on_output("stdout" if target is stdout else "stderr", data)
                     elif (
                         event.event_type == ExecEventType.EXITED
                         and event.code is not None

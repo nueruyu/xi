@@ -1,3 +1,4 @@
+import json
 from typing import assert_never
 
 from ...application.run import (
@@ -7,6 +8,7 @@ from ...application.run import (
     LocalCommit,
     RunDiff,
     RunObservation,
+    ShellProgress,
     ToolCall,
     ToolError,
     ToolOutput,
@@ -31,6 +33,13 @@ def _activity_columns(
             return "tool_call", name, arguments, None
         case ToolOutput(name, output):
             return "tool_result", name, output, None
+        case ShellProgress(_, stdout, stderr):
+            return (
+                "tool_progress",
+                "shell",
+                json.dumps({"stdout": stdout, "stderr": stderr}, ensure_ascii=False),
+                None,
+            )
         case ToolError(name, message):
             return "tool_error", name, message, None
         case LocalCommit(repository, commit, message):
@@ -56,10 +65,16 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     observed = observation.observed
     call_id = (
         observed.call_id
-        if isinstance(observed, (ToolCall, ToolOutput, ToolError))
+        if isinstance(observed, (ToolCall, ToolOutput, ToolError, ShellProgress))
         else None
     )
     async with db.write_connection() as connection:
+        if isinstance(observed, (ShellProgress, ToolOutput)) and call_id:
+            # Advancing IDs allow a reconnecting SSE client to observe replacements.
+            await connection.execute(
+                "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
+                (observation.run_id.value, call_id),
+            )
         await connection.execute(
             """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, observed_at)
                VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",

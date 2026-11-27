@@ -148,7 +148,7 @@ class PydanticCodingAgent(CodingAgent):
         agent.tool_plain(name="read_file", sequential=True)(tools.read_file)
         agent.tool_plain(name="search_files", sequential=True)(tools.search_files)
         agent.tool_plain(name="apply_patch", sequential=True)(tools.apply_patch)
-        agent.tool_plain(name="shell", sequential=True)(tools.shell)
+        agent.tool(name="shell", sequential=True)(tools.shell)
         agent.tool_plain(name="commit", sequential=True)(tools.commit)
         if tools.can_request_publication:
             agent.tool_plain(name="push", sequential=True)(tools.push)

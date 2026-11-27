@@ -1,6 +1,13 @@
 import type { Activity } from '@/domain/run'
 
 export function appendActivity(events: readonly Activity[], event: Activity): readonly Activity[] {
+  if (event.toolCallId && (event.kind === 'tool_progress' || event.kind === 'tool_result')) {
+    const isSameCall = (entry: Activity) => entry.toolCallId === event.toolCallId && entry.runId === event.runId
+    const preview = events.find(entry => entry.kind === 'tool_progress' && isSameCall(entry))
+    if (event.kind === 'tool_progress' && ((preview && preview.id >= event.id) ||
+      events.some(entry => entry.kind === 'tool_result' && isSameCall(entry)))) return events
+    if (preview) events = events.filter(entry => entry !== preview)
+  }
   const last = events.at(-1)
   if (!last || last.id < event.id) return [...events, event]
   let low = 0
@@ -38,6 +45,7 @@ export function reviewChanges(events: readonly Activity[]) {
 }
 
 export interface TranscriptEntry extends Activity {
+  progress?: Activity
   result?: Activity
 }
 
@@ -58,6 +66,9 @@ export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, 
         const call = { ...event }
         calls.set(event.toolCallId, call)
         entries.push(call)
+      } else if (event.toolCallId && event.kind === 'tool_progress') {
+        const call = calls.get(event.toolCallId)
+        if (call?.text === 'shell') call.progress = event
       } else if (event.toolCallId && (event.kind === 'tool_result' || event.kind === 'tool_error')) {
         const call = calls.get(event.toolCallId)
         if (call?.text === event.text) call.result = event

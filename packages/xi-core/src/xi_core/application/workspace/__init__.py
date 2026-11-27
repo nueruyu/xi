@@ -1,4 +1,9 @@
-from ._open_workspace import CommandOutput, OpenWorkspace, WorkspaceCommit
+from ._open_workspace import (
+    CommandOutput,
+    OpenWorkspace,
+    ReportCommandOutput,
+    WorkspaceCommit,
+)
 from ._use_cases.apply_workspace_patch import ApplyWorkspacePatch
 from ._use_cases.commit_changes import CommitChanges
 from ._use_cases.execute_workspace_command import ExecuteWorkspaceCommand
@@ -12,6 +17,7 @@ __all__ = [
     "ExecuteWorkspaceCommand",
     "OpenWorkspace",
     "ReadWorkspaceFile",
+    "ReportCommandOutput",
     "SearchWorkspaceFiles",
     "WorkspaceCommit",
 ]

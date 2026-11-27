@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ...domain.run import RunId
+
+ReportCommandOutput = Callable[[str, str], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +23,11 @@ class WorkspaceCommit:
 class OpenWorkspace(ABC):
     @abstractmethod
     async def execute_command(
-        self, command: str, repository: str | None
+        self,
+        command: str,
+        repository: str | None,
+        *,
+        report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput: ...
 
     @abstractmethod

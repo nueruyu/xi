@@ -41,6 +41,13 @@ def _shell_detail(event: SessionTimelineEntryDTO) -> str:
     command = data.get("command")
     if event.kind == "tool_call" and isinstance(command, str):
         return "$ " + command
+    if event.kind == "tool_progress":
+        lines: list[str] = []
+        for name in ("stdout", "stderr"):
+            stream = data.get(name)
+            if isinstance(stream, str) and stream.rstrip():
+                lines.append(f"{name}: {stream.rstrip().splitlines()[-1]}")
+        return "\n".join(lines)
     if event.kind == "tool_result" and isinstance(data.get("exit_code"), int):
         parts = [f"exit {data['exit_code']}"]
         for name in ("stdout", "stderr"):
@@ -60,7 +67,12 @@ def _print_event(event: SessionTimelineEntryDTO, as_json: bool) -> None:
         text = f"{event.repository} (same as workspace diff)"
     elif event.kind in {"diff", "run_diff"}:
         text = f"{event.repository or ''} ({len(text.splitlines())} diff lines)"
-    if event.detail and event.kind in {"tool_call", "tool_result", "tool_error"}:
+    if event.detail and event.kind in {
+        "tool_call",
+        "tool_result",
+        "tool_error",
+        "tool_progress",
+    }:
         text += "\n" + (_shell_detail(event) if event.text == "shell" else event.detail)
     print(terminal_text(f"[{event.kind}] {text}"), flush=True)
 
