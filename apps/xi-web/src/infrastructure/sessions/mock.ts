@@ -1,19 +1,22 @@
 import type { EnvironmentGateway } from '@/application/environments'
 import type { SessionDetail, SessionGateway } from '@/application/sessions'
-import { Run, type Activity, type Publication, type Session } from '@/domain/session'
+import { Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
+import type { Session } from '@/domain/session'
 
 const storageKey = 'xi.mock.sessions'
 type Listener = (event: Activity) => void
 
 export class MockSessionGateway implements SessionGateway {
   private details = new Map<string, SessionDetail>()
+  private pending = new Map<string, PublicationProposal>()
+  private grants = new Map<string, PublicationScope[]>()
   private listeners = new Map<string, Set<Listener>>()
 
   constructor(private environments: EnvironmentGateway) {
     const saved = localStorage.getItem(storageKey)
     if (saved) {
       for (const detail of JSON.parse(saved) as SessionDetail[]) {
-        const runs = detail.runs.map((run): Run => (run.status === 'running' || run.status === 'stopping') ? { ...run, status: 'interrupted' } : run)
+        const runs = detail.runs.map((run): Run => (run.status === 'running' || run.status === 'stopping') ? { ...run, followUps: run.followUps ?? [], status: 'interrupted' } : { ...run, followUps: run.followUps ?? [] })
         this.details.set(detail.session.id, { ...detail, runs })
       }
       this.save()
@@ -63,15 +66,16 @@ export class MockSessionGateway implements SessionGateway {
   async deleteSession(id: string) {
     if (this.detail(id).runs.some(Run.isActive)) throw new Error('Wait for the active run to finish before deleting.')
     this.details.delete(id)
+    this.pending.delete(id)
+    this.grants.delete(id)
     this.save()
   }
 
-  async sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run> {
+  async sendMessage(id: string, prompt: string): Promise<Run> {
     const model = this.detail(id)
-    const action = prompt.trim().toLowerCase().replace(/[.!\u3002\uff01\s]/g, '')
     const run: Run = {
       id: crypto.randomUUID(), prompt, status: 'queued', createdAt: new Date().toISOString(),
-      publication: publication ?? (action === 'pr\u307e\u3067\u4f5c\u3063\u3066' || action === 'openapullrequest' ? 'pull_request' : 'none'),
+      followUps: [],
     }
     this.details.set(id, { ...model, runs: [...model.runs, run] })
     this.event(id, run.id, 'queued', 'Instruction queued.')
@@ -84,7 +88,9 @@ export class MockSessionGateway implements SessionGateway {
     if (!run) throw new Error('Run not found in this session.')
     if (run.status !== 'running') throw new Error('This run no longer accepts live instructions.')
     if (!prompt.trim()) throw new Error('Enter a follow-up instruction.')
-    this.event(id, runId, 'follow_up_accepted', prompt.trim(), null, crypto.randomUUID())
+    const instruction = { id: crypto.randomUUID(), prompt: prompt.trim(), delivered: false }
+    this.updateRun(id, runId, (current) => ({ ...current, followUps: [...current.followUps, instruction] }))
+    this.event(id, runId, 'follow_up_accepted', '', null, instruction.id)
   }
 
   async stopRun(id: string, runId: string): Promise<void> {
@@ -93,6 +99,7 @@ export class MockSessionGateway implements SessionGateway {
     if (!run) throw new Error('Run not found in this session.')
     if (run.status === 'stopping' || run.status === 'stopped') return
     if (run.status !== 'running') throw new Error('This run is not running.')
+    this.pending.delete(id)
     this.event(id, runId, 'stopping', 'Stop requested.')
     this.details.set(id, {
       ...this.detail(id),
@@ -113,26 +120,87 @@ export class MockSessionGateway implements SessionGateway {
       ...state,
       runs: state.runs.map((item) => item.id === run.id ? { ...item, status: 'running' } : item),
     })
-    this.event(id, run.id, 'started', 'Agent started.')
+    this.event(id, run.id, 'started', 'Run started.')
     this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
     window.setTimeout(() => {
       const current = this.details.get(id)
       if (!current?.runs.some((item) => item.id === run.id && item.status === 'running')) return
-      for (const event of current.events) {
-        if (event.runId === run.id && event.kind === 'follow_up_accepted') {
-          this.event(id, run.id, 'follow_up_delivered', '', null, event.detail)
-        }
+      const running = current.runs.find((item) => item.id === run.id)!
+      for (const instruction of running.followUps.filter((item) => !item.delivered)) {
+        this.updateRun(id, run.id, (item) => ({
+          ...item, followUps: item.followUps.map((entry) =>
+            entry.id === instruction.id ? { ...entry, delivered: true } : entry),
+        }))
+        this.event(id, run.id, 'follow_up_delivered', '', null, instruction.id)
       }
       this.event(id, run.id, 'tool_result', 'shell', repository, 'exit code 0')
       this.event(id, run.id, 'diff', '+ Sample workspace change\n', repository)
-      if (run.publication === 'pull_request' && repository) {
-        this.event(id, run.id, 'pull_request', `https://github.com/${repository}/pull/1`, repository, 'Example PR (simulated)')
+      // Simulate an agent proposing an action. This never grants permission.
+      const action = /\bpull request\b|\bopen a pr\b/i.test(run.prompt) ? 'pull_request'
+        : /\bpush\b/i.test(run.prompt) ? 'push' : null
+      if (action && repository) {
+        const proposal: PublicationProposal = {
+          id: crypto.randomUUID(), runId: run.id, action, repository, branch: `xi/session-${id}`,
+          commit: 'd84f64880a7bb65ff26894c419a652fa40ad829b',
+          baseBranch: action === 'pull_request' ? 'main' : null,
+          title: action === 'pull_request' ? 'Example PR (simulated)' : null,
+          body: action === 'pull_request' ? 'Shows the publication flow without writing to GitHub.' : null,
+        }
+        if (!this.grants.get(id)?.some((scope) => this.matches(scope, proposal))) {
+          this.pending.set(id, proposal)
+          return
+        }
+        this.publish(id, proposal)
       }
-      const active = this.detail(id)
-      this.details.set(id, { ...active, runs: active.runs.map((item) => item.id === run.id ? { ...item, status: 'completed' } : item) })
-      this.event(id, run.id, 'completed', 'Mock run completed. No real VM or GitHub request was used.')
-      this.startNext(id)
+      this.complete(id, run.id)
     }, 550)
+  }
+
+  private updateRun(id: string, runId: string, update: (run: Run) => Run) {
+    const detail = this.detail(id)
+    this.details.set(id, { ...detail, runs: detail.runs.map((run) => run.id === runId ? update(run) : run) })
+    this.save()
+  }
+
+  private complete(id: string, runId: string) {
+    this.updateRun(id, runId, (run) => ({ ...run, status: 'completed' }))
+    this.event(id, runId, 'completed', 'Mock run completed. No real VM or GitHub request was used.')
+    this.startNext(id)
+  }
+
+  private matches(left: PublicationScope, right: PublicationScope) {
+    return left.action === right.action && left.repository === right.repository && left.branch === right.branch
+  }
+
+  private publish(id: string, proposal: PublicationProposal) {
+    const { runId, repository, commit, action, title } = proposal
+    this.event(id, runId, 'pushed', commit, repository)
+    if (action === 'pull_request') {
+      this.event(id, runId, 'pull_request', `https://github.com/${repository}/pull/1`, repository, title)
+    }
+  }
+
+  async getPublicationApprovals(id: string) {
+    this.detail(id)
+    const proposal = this.pending.get(id)
+    return { pending: proposal ? [proposal] : [], grants: this.grants.get(id) ?? [] }
+  }
+
+  async decidePublication(id: string, approvalId: string, decision: ApprovalDecision) {
+    const proposal = this.pending.get(id)
+    if (proposal?.id !== approvalId) throw new Error('Publication approval is no longer pending.')
+    this.pending.delete(id)
+    if (decision === 'session') {
+      const { action, repository, branch } = proposal
+      this.grants.set(id, [...this.grants.get(id) ?? [], { action, repository, branch }])
+    }
+    if (decision !== 'deny') this.publish(id, proposal)
+    else this.event(id, proposal.runId, 'text', 'The user denied publication. Nothing was pushed.')
+    this.complete(id, proposal.runId)
+  }
+
+  async revokePublication(id: string, scope: PublicationScope) {
+    this.grants.set(id, (this.grants.get(id) ?? []).filter((grant) => !this.matches(grant, scope)))
   }
 
   subscribe(id: string, after: number, listener: Listener) {

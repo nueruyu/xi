@@ -1,34 +1,13 @@
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 
-from ...domain.session import Instruction, InstructionId, Run, RunId, Session, SessionId
-from ._activity import RunEvent
-
-RecordEvent = Callable[[RunEvent], Awaitable[None]]
+from ...domain.session import SessionId
 
 
-@dataclass(frozen=True, slots=True)
-class FollowUpInbox:
-    pending: Callable[[], Awaitable[list[Instruction]]]
-    delivered: Callable[[InstructionId], Awaitable[None]]
-
-
-class CodingAgent(ABC):
+class WorkspaceRemoval(ABC):
     @abstractmethod
-    async def run(
-        self,
-        session: Session,
-        run: Run,
-        previous_run_ids: list[RunId],
-        record: RecordEvent,
-        follow_ups: FollowUpInbox | None = None,
-    ) -> str: ...
+    async def delete(self, session_id: SessionId) -> None: ...
 
+
+class ModelHistoryRemoval(ABC):
     @abstractmethod
-    async def delete_history(self, conversation_id: SessionId) -> None: ...
-
-
-class SessionWorkspaces(ABC):
-    @abstractmethod
-    async def delete(self, session: Session) -> None: ...
+    async def delete(self, session_id: SessionId) -> None: ...

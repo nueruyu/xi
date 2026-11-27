@@ -1,7 +1,7 @@
 from ....domain.session import SessionId, SessionRepository
+from ...exceptions import NotFoundError
+from ...run import activity_dto
 from .._dto import ListSessionEventsResponse
-from .._load import load_session
-from .._mapping import event_dto
 from .._queries import SessionQueries
 
 
@@ -12,6 +12,9 @@ class ListSessionEvents:
 
     async def execute(self, session_id: str, cursor: int) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
-        await load_session(self._sessions, identifier)
+        if await self._sessions.get(identifier) is None:
+            raise NotFoundError("Session not found.")
         events = await self._queries.events_after(identifier, cursor)
-        return ListSessionEventsResponse(events=[event_dto(event) for event in events])
+        return ListSessionEventsResponse(
+            events=[activity_dto(event) for event in events]
+        )

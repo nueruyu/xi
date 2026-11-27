@@ -6,19 +6,21 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from xi_core.application.sessions import RunEvent
+from xi_core.application.run import RunObservation
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
-from xi_core.domain.session import (
+from xi_core.domain.run import (
     Instruction,
     InstructionId,
     Run,
     RunId,
-    Session,
-    SessionId,
 )
+from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.github import GitHubPullRequests, PreparedRepository
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
-from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
+from xi_core.infrastructure.pydantic_agent import (
+    PydanticCodingAgent,
+    PydanticStepHistory,
+)
 
 pytestmark = pytest.mark.coding_e2e
 
@@ -60,7 +62,7 @@ async def test_llm_creates_and_verifies_calculator(
         "2026-01-01T00:00:00Z",
     )
     instruction = Instruction(InstructionId(uuid4().hex), _task, session.created_at)
-    run = Run.queue(RunId(uuid4().hex), session.id, instruction, "none").start()
+    run = Run.queue(RunId(uuid4().hex), session.id, instruction).start()
     original = _git(repo, "rev-parse", "HEAD")
     index = (repo / ".git/index").read_bytes()
 
@@ -89,11 +91,11 @@ async def test_llm_creates_and_verifies_calculator(
         tmp_path / "vms", author_name="xi Test", author_email="xi@example.test"
     )
     agent = PydanticCodingAgent(
-        runtime, GitHubPullRequests(), tmp_path / "history", model
+        runtime, GitHubPullRequests(), PydanticStepHistory(tmp_path / "history"), model
     )
-    events: list[RunEvent] = []
+    events: list[RunObservation] = []
 
-    async def record(event: RunEvent) -> None:
+    async def record(event: RunObservation) -> None:
         events.append(event)
 
     try:
@@ -119,6 +121,6 @@ async def test_llm_creates_and_verifies_calculator(
             )
             assert head.stdout.decode().strip() == original
     finally:
-        await runtime.delete(session)
+        await runtime.delete(session.id)
     assert not (repo / "calculator.py").exists()
     assert (repo / ".git/index").read_bytes() == index

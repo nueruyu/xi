@@ -1,29 +1,25 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from ....domain.session import (
+from ....domain.run import (
     Instruction,
     InstructionId,
     RunId,
     RunRepository,
-    SessionId,
 )
+from ....domain.session import SessionId
 from ... import TransactionScope
-from .._activity import RunEvent
-from .._activity_log import RunActivityLog
+from ...exceptions import NotFoundError
 from .._dto import SendFollowUpRequest
-from .._load import load_run
 
 
 class SendFollowUp:
     def __init__(
         self,
         runs: RunRepository,
-        activity: RunActivityLog,
         transaction_scope: TransactionScope,
     ) -> None:
         self._runs = runs
-        self._activity = activity
         self._transaction_scope = transaction_scope
 
     async def execute(
@@ -33,15 +29,9 @@ class SendFollowUp:
             InstructionId(uuid4().hex), request.prompt, datetime.now(UTC).isoformat()
         )
         async with self._transaction_scope():
-            current = await load_run(
-                self._runs, RunId(run_id), session_id=SessionId(session_id)
+            current = await self._runs.get_in_session(
+                SessionId(session_id), RunId(run_id)
             )
+            if current is None:
+                raise NotFoundError("Run not found in this session.")
             await self._runs.save(current.accept_instruction(instruction))
-            await self._activity.append(
-                RunEvent(
-                    current.id,
-                    "follow_up_accepted",
-                    instruction.prompt,
-                    detail=instruction.id.value,
-                )
-            )

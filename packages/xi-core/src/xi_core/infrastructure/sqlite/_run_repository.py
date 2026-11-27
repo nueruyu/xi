@@ -1,6 +1,7 @@
-from ...domain.session import Run, RunId, RunRepository, SessionId
+from ...domain.run import Run, RunId, RunRepository
+from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._rows import input_from_row, run_details, run_from_row
+from ._rows import input_from_row, run_details, run_from_row, run_inputs
 
 
 class SqliteRuns(RunRepository):
@@ -11,13 +12,12 @@ class SqliteRuns(RunRepository):
         initial = run.initial_instruction
         async with self._db.write_connection() as connection:
             await connection.execute(
-                """INSERT INTO instructions (id, session_id, prompt, publication, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO instructions (id, session_id, prompt, created_at)
+                   VALUES (?, ?, ?, ?)""",
                 (
                     initial.id.value,
                     run.session_id.value,
                     initial.prompt,
-                    run.publication,
                     initial.created_at,
                 ),
             )
@@ -36,13 +36,14 @@ class SqliteRuns(RunRepository):
     async def save(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
-                "UPDATE runs SET status = ? WHERE id = ?", (run.status, run.id.value)
+                "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
+                (run.status, run.outcome_text, run.id.value),
             )
             if not run.live_inputs:
                 return
             await connection.executemany(
-                """INSERT INTO instructions (id, session_id, prompt, publication, created_at)
-                   VALUES (?, ?, ?, 'none', ?) ON CONFLICT(id) DO NOTHING""",
+                """INSERT INTO instructions (id, session_id, prompt, created_at)
+                   VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
                 (
                     (
                         entry.instruction.id.value,
@@ -65,20 +66,26 @@ class SqliteRuns(RunRepository):
             )
 
     async def get(self, run_id: RunId) -> Run | None:
+        return await self._find("r.id = ?", (run_id.value,))
+
+    async def get_in_session(self, session_id: SessionId, run_id: RunId) -> Run | None:
+        return await self._find(
+            "r.session_id = ? AND r.id = ?", (session_id.value, run_id.value)
+        )
+
+    async def _find(self, condition: str, parameters: tuple[str, ...]) -> Run | None:
         async with self._db.connection() as connection:
             if not connection.in_transaction:
                 await connection.execute("BEGIN")
             rows = await connection.execute_fetchall(
-                run_details + " WHERE r.id = ?", (run_id.value,)
+                run_details + " WHERE " + condition, parameters
             )
             row = next(iter(rows), None)
             if row is None:
                 return None
             inputs = await connection.execute_fetchall(
-                """SELECT i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at, f.delivered
-                   FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-                   WHERE f.run_id = ? ORDER BY f.rowid""",
-                (run_id.value,),
+                run_inputs + " WHERE f.run_id = ? ORDER BY f.rowid",
+                (row["id"],),
             )
             return run_from_row(row, tuple(input_from_row(item) for item in inputs))
 
@@ -116,5 +123,12 @@ class SqliteRuns(RunRepository):
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 "SELECT id FROM runs WHERE status IN ('running', 'stopping')"
+            )
+            return [RunId(row["id"]) for row in rows]
+
+    async def stop_requested(self) -> list[RunId]:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                "SELECT id FROM runs WHERE status = 'stopping'"
             )
             return [RunId(row["id"]) for row in rows]

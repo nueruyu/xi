@@ -10,24 +10,24 @@ from pydantic_ai.messages import (
     TextPart,
 )
 
-from ...application.sessions import RecordEvent, RunEvent
-from ...domain.session import RunId
+from ...application.run import ObservationKind, RecordObservation, RunObservation
+from ...domain.run import RunId
 
 
-class RunActivity:
-    def __init__(self, run_id: RunId, record: RecordEvent) -> None:
+class ActivityReporter:
+    def __init__(self, run_id: RunId, record: RecordObservation) -> None:
         self._run_id = run_id
         self._record = record
 
     async def write(
         self,
-        kind: str,
+        kind: ObservationKind,
         text: str,
         *,
         detail: str | None = None,
         repo: str | None = None,
     ) -> None:
-        await self._record(RunEvent(self._run_id, kind, text, detail, repo))
+        await self._record(RunObservation(self._run_id, kind, text, detail, repo))
 
     async def record_stream(
         self,

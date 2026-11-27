@@ -4,36 +4,45 @@
 
 - **Environment** is reusable configuration. It lists the VM image and the GitHub
   repositories a session can access. A session takes a copy of that configuration.
-- **Session** is an aggregate with a stable workspace and its effective
-  environment. Its workspace reservation refers to the active run by ID.
-  Queued runs do not hold the workspace, but they block session deletion.
-  Reading a session never boots its VM.
-- **Run** is a separate aggregate that refers to its session by ID. It owns
-  its lifecycle, publication grant, and inputs. A run checks whether it can
-  accept instructions or stop. Its grant applies only to that run and cannot
-  change through another instruction.
-- **Instruction** is one submitted piece of user input. It has the same
-  identity and structure whether it starts a run or is added to a running
-  one. Delivery status belongs to the instruction's assignment to the run,
-  not to a separate follow-up entity. An instruction not delivered before
-  the run ends remains visible and does not start another run.
-- The worker changes the run state and obtains or releases the session
-  reservation in the same transaction. The reservation is kept while
-  stopping, until agent cleanup finishes. Queued runs then resume in order.
-  The database also enforces that only one run can be executing in a session.
-  An unexpected process exit interrupts active runs and releases their
-  reservations on restart. Those runs are not replayed. Later runs use the
-  latest settled history. Stopping does not undo any publication that GitHub
-  already received.
-- **Workspace** is a named Microsandbox instance and its disk. The first run boots
-  it and prepares all repositories. Later runs reattach or restart it. Stopping
-  preserves the disk, not in-memory processes. Deletion removes local workspace,
-  step history, and application records. Remote branches and PRs remain.
+- **Session** is the unit of continued work. It keeps an effective environment
+  and owns a stable workspace. Looking up a session does not boot a VM.
+- **Workspace** is the session's editable checkout and files. A named
+  Microsandbox instance and its disk implement it. Each run uses the same
+  workspace, but stopping the VM preserves files rather than processes.
+- **Run** is one execution of instructions against a session workspace. It
+  owns its lifecycle, and the session records which run has exclusive use of
+  the workspace. The worker starts a queued run and reserves its workspace in
+  one transaction. It settles the run and releases the reservation only after
+  cleanup. Runs in the same session execute in order. A run waiting for
+  approval does not block work in another session.
+- **Instruction** is one piece of user input regardless of whether it starts
+  a run or is added during one. Delivery state belongs to its assignment to
+  the run. The run is the source of truth for instructions and their delivery,
+  including instructions never delivered before the run stopped.
+- **Publication approval** answers a specific request by the agent to write
+  to GitHub. Instruction text does not grant authority. One-time approval is
+  limited to the proposal, including the commit. A session grant covers later
+  proposals for the same action, repository and branch until it is revoked,
+  the session is deleted, or the server restarts. A PR approval includes its
+  prerequisite push, but does not grant permission for separate push requests.
 
-The API writes SQLite activity before streaming it to the UI. SSE uses a
-monotonic event ID and honors the reconnect cursor. Pydantic AI Step Persistence
-writes the model history separately; it does not checkpoint the VM. No DBOS or
-long-term Memory is needed for this workbench.
+The API worker is the sole owner of in-process tasks. The stop use case
+records the request on the run. The worker observes it and cancels the task.
+After an unexpected process exit, active runs become interrupted and their
+reservations are released. They are not replayed. Process-local approvals
+are separate from durable run state. Session deletion is blocked
+by queued or running work. It removes the local workspace, step history, and
+application records. It does not remove remote branches or PRs.
+
+The session timeline projects run transitions, instruction delivery and
+publication results alongside agent observations. SQLite updates the
+projection in the same transaction as the underlying fact. Use cases do not
+write separate timeline entries. SSE reads the projection using a reconnect
+cursor. Run outcomes and publication results remain separate facts, so a
+failed run does not erase a publication. Pydantic AI Step
+Persistence supplies the model history for later runs in the session. Its
+stored steps are separate from the user-visible timeline and never checkpoint
+the workspace.
 
 ### Boundaries
 
@@ -43,7 +52,9 @@ implementations are under each feature's private `_use_cases/` package. DTOs,
 ports, and queries stay at the feature level. Each use case, aggregate, and
 repository is in its own file. Domain identifiers have distinct
 value types. HTTP and SQLite retain their existing string representations.
-Use cases are the entry points and never invoke each other. Only they construct API DTOs. Query
+Use cases are the entry points and never invoke each other. Run lifecycle and
+publication operations live in the run feature. The session feature owns session
+creation, consolidated views, and deletion. Only they construct API DTOs. Query
 services return their own read models. A transaction scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
@@ -62,14 +73,15 @@ An authenticated host Git process prepares a bare origin. A bundle seeds the
 VM from the real remote base commit and history. The VM has no GitHub credential and does
 not need Internet access for GitHub. Each repository in a session has a fixed
 `xi/session-…` branch. Only publication tools can write to GitHub, and only for
-a run that carries a user grant.
+an approved operation.
 
 The model commits in the guest. To push, the guest exports an incremental
 bundle against the pinned base. The host fetches only the session ref into its
 bare repository, checks the imported commit and its ancestry, and pushes that
 exact SHA using the environment's canonical GitHub URL. No host working
 checkout is created or modified. The PR tool pushes first, then opens or
-reuses the corresponding open PR via host `gh` authentication. The PR link is
+reuses the corresponding open PR via host `gh` authentication. Approval comes before
+the push, and a changed branch head cannot substitute for the approved commit. The PR link is
 recorded in the session even if the model's final response fails.
 
 ## Standalone disposable workspace

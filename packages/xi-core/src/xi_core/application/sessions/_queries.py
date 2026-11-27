@@ -1,24 +1,16 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from ...domain.session import Publication, RunId, RunStatus, Session, SessionId
-from ._activity import RunEvent
-
-
-@dataclass(frozen=True, slots=True)
-class RunSummary:
-    id: RunId
-    prompt: str
-    publication: Publication
-    status: RunStatus
-    created_at: str
+from ...domain.run import Run
+from ...domain.session import Session, SessionId
+from ..run import ActivityEntry
 
 
 @dataclass(frozen=True, slots=True)
 class SessionDetailQueryResult:
     session: Session
-    runs: list[RunSummary]
-    events: list[RunEvent]
+    runs: list[Run]
+    events: list[ActivityEntry]
 
 
 class SessionQueries(ABC):
@@ -31,4 +23,4 @@ class SessionQueries(ABC):
     @abstractmethod
     async def events_after(
         self, session_id: SessionId, cursor: int
-    ) -> list[RunEvent]: ...
+    ) -> list[ActivityEntry]: ...

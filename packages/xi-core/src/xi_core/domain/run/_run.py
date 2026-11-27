@@ -1,11 +1,10 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from .._ids import InstructionId, RunId, SessionId
 from ..exceptions import ConflictError
-from ._ids import InstructionId, RunId, SessionId
 from ._instruction import Instruction
 
-Publication = Literal["none", "push", "pull_request"]
 ExecutionResult = Literal["completed", "failed", "interrupted"]
 RunStatus = Literal[
     "queued", "running", "stopping", "stopped", "completed", "failed", "interrupted"
@@ -25,10 +24,10 @@ class Run:
     id: RunId
     session_id: SessionId
     initial_instruction: Instruction
-    publication: Publication
     status: RunStatus
     created_at: str
     live_inputs: tuple[RunInput, ...] = ()
+    outcome_text: str | None = None
 
     @classmethod
     def queue(
@@ -36,24 +35,14 @@ class Run:
         run_id: RunId,
         session_id: SessionId,
         instruction: Instruction,
-        publication: Publication,
     ) -> "Run":
         return cls(
             run_id,
             session_id,
             instruction,
-            publication,
             "queued",
             instruction.created_at,
         )
-
-    @property
-    def can_push(self) -> bool:
-        return self.publication in {"push", "pull_request"}
-
-    @property
-    def can_open_pull_request(self) -> bool:
-        return self.publication == "pull_request"
 
     @property
     def stop_requested(self) -> bool:
@@ -97,15 +86,15 @@ class Run:
                 return replace(self, live_inputs=entries)
         return self
 
-    def finish(self, result: ExecutionResult) -> "Run":
+    def finish(self, result: ExecutionResult, text: str | None = None) -> "Run":
         self._require_executing()
         if self.stop_requested and result != "failed":
             return replace(self, status="stopped")
-        return replace(self, status=result)
+        return replace(self, status=result, outcome_text=text)
 
-    def recover_interruption(self) -> "Run":
+    def recover_interruption(self, reason: str | None = None) -> "Run":
         self._require_executing()
-        return replace(self, status="interrupted")
+        return replace(self, status="interrupted", outcome_text=reason)
 
     def _require_executing(self) -> None:
         if self.status not in {"running", "stopping"}:

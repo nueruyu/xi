@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Publication } from '@/domain/session'
+import type { ApprovalDecision, PublicationScope } from '@/domain/run'
 import { appendActivity } from './activity'
 import type { SessionDetail, SessionGateway } from './gateway'
 
 const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const
 const detailKey = (id: string) => ['session', id] as const
-const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'completed', 'failed', 'interrupted'])
+const runTransitions = new Set(['queued', 'started', 'stopping', 'stopped', 'completed', 'failed', 'interrupted', 'follow_up_accepted', 'follow_up_delivered'])
 
 export function SessionProvider({ gateway, children }: { gateway: SessionGateway; children: ReactNode }) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
@@ -77,8 +77,7 @@ export function useSendMessage(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ text, publication }: { text: string; publication?: Publication }) =>
-      gateway.sendMessage(id, text, publication),
+    mutationFn: (text: string) => gateway.sendMessage(id, text),
     onSuccess: () => client.invalidateQueries({ queryKey: detailKey(id) }),
   })
 }
@@ -100,4 +99,27 @@ export function useStopRun(id: string) {
     mutationFn: (runId: string) => gateway.stopRun(id, runId),
     onSettled: () => client.invalidateQueries({ queryKey: detailKey(id) }),
   })
+}
+
+
+export function usePublicationApprovals(id: string, active: boolean) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  const queryKey = ['publication-approvals', id] as const
+  const query = useQuery({
+    queryKey,
+    queryFn: () => gateway.getPublicationApprovals(id),
+    refetchInterval: active ? 500 : false,
+  })
+  const refresh = () => client.invalidateQueries({ queryKey })
+  const decide = useMutation({
+    mutationFn: ({ approvalId, decision }: { approvalId: string; decision: ApprovalDecision }) =>
+      gateway.decidePublication(id, approvalId, decision),
+    onSettled: refresh,
+  })
+  const revoke = useMutation({
+    mutationFn: (scope: PublicationScope) => gateway.revokePublication(id, scope),
+    onSettled: refresh,
+  })
+  return { query, decide, revoke }
 }

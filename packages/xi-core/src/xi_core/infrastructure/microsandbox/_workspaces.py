@@ -9,16 +9,16 @@ from uuid import uuid4
 
 from microsandbox import Network, Sandbox, SandboxNotFoundError
 
-from ...application.sessions import SessionWorkspaces
-from ...domain.session import Session
+from ...application.sessions import WorkspaceRemoval
+from ...domain.session import Session, SessionId
 from ...environment import Environment
 from ...git import GitRepository, collect_diff
 from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
 
 
-def _sandbox_name(session: Session) -> str:
-    return f"xi-session-{session.id.value}"
+def _sandbox_name(session_id: SessionId) -> str:
+    return f"xi-session-{session_id.value}"
 
 
 async def _guest(
@@ -81,10 +81,8 @@ class ActiveWorkspace:
             self.environment, ("git", "rev-parse", "HEAD"), cwd=repo.guest_path
         )
 
-    async def push(self, slug: str) -> str:
-        repo = self.repository(slug)
+    async def publishable_commit(self, repo: PreparedRepository) -> str:
         ref = f"refs/heads/{repo.branch}"
-        guest_bundle = f"/tmp/xi-publish-{uuid4().hex}.bundle"
         head = await _guest(
             self.environment,
             ("git", "rev-parse", f"{ref}^{{commit}}"),
@@ -92,6 +90,13 @@ class ActiveWorkspace:
         )
         if head == repo.base:
             raise ValueError("Commit changes before pushing.")
+        return head
+
+    async def push(self, repo: PreparedRepository, *, expected_commit: str) -> str:
+        ref = f"refs/heads/{repo.branch}"
+        guest_bundle = f"/tmp/xi-publish-{uuid4().hex}.bundle"
+        if await self.publishable_commit(repo) != expected_commit:
+            raise ValueError("The branch changed after publication was requested.")
         await _guest(
             self.environment,
             ("git", "bundle", "create", guest_bundle, f"{repo.base}..{ref}"),
@@ -103,7 +108,7 @@ class ActiveWorkspace:
                 await self.environment.download(
                     guest_bundle, bundle, max_bytes=64 * 1024 * 1024
                 )
-                return await push_bundle(repo, bundle, expected_head=head)
+                return await push_bundle(repo, bundle, expected_head=expected_commit)
         finally:
             with suppress(Exception):
                 await _guest(self.environment, ("rm", "-f", "--", guest_bundle))
@@ -117,18 +122,18 @@ class ActiveWorkspace:
         return patch.decode("utf-8", errors="replace")
 
 
-class MicrosandboxWorkspaces(SessionWorkspaces):
+class MicrosandboxWorkspaces(WorkspaceRemoval):
     def __init__(self, root: Path, *, author_name: str, author_email: str) -> None:
         self._root = root
         self._author_name = author_name
         self._author_email = author_email
 
-    async def delete(self, session: Session) -> None:
-        path = self._root / session.id.value
+    async def delete(self, session_id: SessionId) -> None:
+        path = self._root / session_id.value
         if not path.exists():
             return
         try:
-            handle = await Sandbox.get(_sandbox_name(session))
+            handle = await Sandbox.get(_sandbox_name(session_id))
         except SandboxNotFoundError:
             pass
         else:
@@ -166,12 +171,12 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
     async def _start(self, session: Session, path: Path) -> Sandbox:
         ref = path / "sandbox-id"
         if ref.exists():
-            handle = await Sandbox.get(_sandbox_name(session))
+            handle = await Sandbox.get(_sandbox_name(session.id))
             self._check_identity(path, handle.id)
             return await handle.connect_or_start(detached=True)
 
         sandbox = await Sandbox.connect_or_create(
-            _sandbox_name(session),
+            _sandbox_name(session.id),
             image=session.environment.image,
             memory=1024,
             cpus=2,
@@ -179,7 +184,7 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
             detached=True,
         )
         try:
-            identity = (await Sandbox.get(_sandbox_name(session))).id
+            identity = (await Sandbox.get(_sandbox_name(session.id))).id
             pending = path / "sandbox-id.pending"
             pending.write_text(identity, encoding="utf-8")
             pending.replace(ref)

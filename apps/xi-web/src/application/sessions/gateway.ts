@@ -1,4 +1,5 @@
-import type { Activity, Publication, Run, Session } from '@/domain/session'
+import type { Activity, ApprovalDecision, PublicationApprovals, PublicationScope, Run } from '@/domain/run'
+import type { Session } from '@/domain/session'
 
 export interface SessionDetail {
   session: Session
@@ -11,8 +12,11 @@ export interface SessionGateway {
   getSession(id: string): Promise<SessionDetail>
   createSession(environmentId: string, title: string): Promise<Session>
   deleteSession(id: string): Promise<void>
-  sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run>
+  sendMessage(id: string, prompt: string): Promise<Run>
   sendFollowUp(id: string, runId: string, prompt: string): Promise<void>
   stopRun(id: string, runId: string): Promise<void>
+  getPublicationApprovals(id: string): Promise<PublicationApprovals>
+  decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void>
+  revokePublication(id: string, scope: PublicationScope): Promise<void>
   subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void
 }

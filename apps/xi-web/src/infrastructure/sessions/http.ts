@@ -1,5 +1,6 @@
 import type { SessionDetail, SessionGateway } from '@/application/sessions'
-import type { Activity, Publication, Run, RunStatus, Session } from '@/domain/session'
+import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
+import type { Session } from '@/domain/session'
 import { request } from '@/infrastructure/http'
 
 interface SessionDTO {
@@ -15,7 +16,7 @@ interface SessionDTO {
 interface RunDTO {
   id: string
   prompt: string
-  publication: Publication
+  follow_ups: FollowUp[]
   status: RunStatus
   created_at: string
 }
@@ -37,7 +38,7 @@ function toSession(dto: SessionDTO): Session {
 }
 
 function toRun(dto: RunDTO): Run {
-  return { id: dto.id, prompt: dto.prompt, publication: dto.publication, status: dto.status, createdAt: dto.created_at }
+  return { id: dto.id, prompt: dto.prompt, followUps: dto.follow_ups, status: dto.status, createdAt: dto.created_at }
 }
 
 function toActivity(dto: RunEventDTO): Activity {
@@ -46,6 +47,11 @@ function toActivity(dto: RunEventDTO): Activity {
 
 function sessionPath(id: string) {
   return `/sessions/${encodeURIComponent(id)}`
+}
+
+interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
+  run_id: string
+  base_branch: string | null
 }
 
 export class HttpSessionGateway implements SessionGateway {
@@ -68,8 +74,8 @@ export class HttpSessionGateway implements SessionGateway {
     await request<void>(sessionPath(id), 'DELETE')
   }
 
-  async sendMessage(id: string, prompt: string, publication?: Publication): Promise<Run> {
-    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt, publication })
+  async sendMessage(id: string, prompt: string): Promise<Run> {
+    const data = await request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', { prompt })
     return toRun(data.run)
   }
 
@@ -79,6 +85,19 @@ export class HttpSessionGateway implements SessionGateway {
 
   async stopRun(id: string, runId: string): Promise<void> {
     await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/stop`, 'POST')
+  }
+
+  async getPublicationApprovals(id: string): Promise<PublicationApprovals> {
+    const data = await request<{ pending: ProposalDTO[]; grants: PublicationScope[] }>(`${sessionPath(id)}/publication-approvals`)
+    return { grants: data.grants, pending: data.pending.map(({ run_id, base_branch, ...proposal }) => ({ ...proposal, runId: run_id, baseBranch: base_branch })) }
+  }
+
+  async decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void> {
+    await request<void>(`${sessionPath(id)}/publication-approvals/${encodeURIComponent(approvalId)}`, 'POST', { decision })
+  }
+
+  async revokePublication(id: string, scope: PublicationScope): Promise<void> {
+    await request<void>(`${sessionPath(id)}/publication-approvals/revoke`, 'POST', scope)
   }
 
   subscribe(id: string, after: number, onEvent: (event: Activity) => void): () => void {

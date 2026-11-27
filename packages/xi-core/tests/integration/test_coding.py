@@ -6,35 +6,37 @@ from typing import cast
 import pytest
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
-from xi_core.application.sessions import RunEvent
+from xi_core.application.run import RunObservation, RunPublication
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
-from xi_core.domain.session import (
+from xi_core.domain.run import (
     Instruction,
     InstructionId,
-    Publication,
+    PublicationProposal,
+    PublicationResult,
     Run,
     RunId,
-    Session,
-    SessionId,
 )
+from xi_core.domain.session import Session, SessionId
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
-from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
+from xi_core.infrastructure.pydantic_agent import (
+    PydanticCodingAgent,
+    PydanticStepHistory,
+)
 
 
 @pytest.mark.parametrize(
-    ("publication", "tools"),
+    ("publish_available", "tools"),
     [
-        ("none", {"shell", "commit"}),
-        ("push", {"shell", "commit", "push"}),
-        ("pull_request", {"shell", "commit", "push", "create_pull_request"}),
+        (False, {"shell", "commit"}),
+        (True, {"shell", "commit", "push", "create_pull_request"}),
     ],
 )
 async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    publication: Publication,
+    publish_available: bool,
     tools: set[str],
 ) -> None:
     workspaces = MicrosandboxWorkspaces(
@@ -56,19 +58,31 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     monkeypatch.setattr(workspaces, "open", open_workspace)
     model = AgentTestModel(call_tools=[], custom_output_text="Done")
     path = tmp_path / "history"
-    agent = PydanticCodingAgent(workspaces, GitHubPullRequests(), path, model)
-    events: list[RunEvent] = []
+    history = PydanticStepHistory(path)
+    agent = PydanticCodingAgent(workspaces, GitHubPullRequests(), history, model)
+    events: list[RunObservation] = []
 
-    async def record(event: RunEvent) -> None:
+    async def record(event: RunObservation) -> None:
         events.append(event)
 
     run = Run.queue(
         RunId("first"),
         session.id,
         Instruction(InstructionId("input-first"), "Run one", session.created_at),
-        publication,
     ).start()
-    assert await agent.run(session, run, [], record) == "Done"
+
+    async def unexpected_request(_: PublicationProposal) -> bool:
+        pytest.fail("The model did not request publication.")
+
+    async def unexpected_result(_: PublicationResult) -> None:
+        pytest.fail("There was no publication.")
+
+    publication = (
+        RunPublication(unexpected_request, unexpected_result)
+        if publish_available
+        else None
+    )
+    assert await agent.run(session, run, [], record, publication=publication) == "Done"
     requests = model.last_model_request_parameters
     assert requests is not None
     parameters = {
@@ -90,7 +104,6 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         RunId("second"),
         session.id,
         Instruction(InstructionId("input-second"), "Run two", session.created_at),
-        publication,
     ).start()
     events.clear()
     assert await agent.run(session, second, [run.id], record) == "Done"
@@ -99,12 +112,13 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     assert snapshot is not None
     assert "Run one" in repr(snapshot.messages)
     assert "Run two" in repr(snapshot.messages)
-    await agent.delete_history(session.id)
+    await history.delete(session.id)
     assert not (path / session.id.value).exists()
 
 
-async def test_agent_records_tool_arguments_results_and_pr_link(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("approved", [True, False])
+async def test_agent_requests_approval_before_writing_and_records_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approved: bool
 ) -> None:
     from collections.abc import AsyncIterator
 
@@ -125,7 +139,6 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
         RunId("run"),
         session.id,
         Instruction(InstructionId("input-run"), "Open a PR", session.created_at),
-        "pull_request",
     ).start()
     repo = PreparedRepository(
         source,
@@ -145,9 +158,19 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
     async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
         yield workspace
 
-    async def push(_: ActiveWorkspace, slug: str) -> str:
-        assert slug == source.slug
+    steps: list[str] = []
+
+    async def head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+        assert selected == repo
         return "b" * 40
+
+    async def push(
+        _: ActiveWorkspace, selected: PreparedRepository, *, expected_commit: str
+    ) -> str:
+        assert selected == repo and expected_commit == "b" * 40
+        assert steps == ["request"]
+        steps.append("push")
+        return expected_commit
 
     async def diff(_: ActiveWorkspace, selected: PreparedRepository) -> str:
         assert selected == repo
@@ -155,9 +178,12 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
 
     async def create(selected: PreparedRepository, title: str, body: str) -> str:
         assert selected == repo and title == "Change" and body == "Tested"
+        assert steps == ["request", "push"]
+        steps.append("pr")
         return "https://github.com/example/one/pull/1"
 
     monkeypatch.setattr(runtime, "open", open_workspace)
+    monkeypatch.setattr(ActiveWorkspace, "publishable_commit", head)
     monkeypatch.setattr(ActiveWorkspace, "push", push)
     monkeypatch.setattr(ActiveWorkspace, "diff", diff)
     monkeypatch.setattr(pr, "create", create)
@@ -170,7 +196,7 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
             and any(isinstance(part, ToolReturnPart) for part in message.parts)
             for message in messages
         ):
-            yield "Pull request opened."
+            yield "Pull request opened." if approved else "Publication denied."
         else:
             yield {
                 0: DeltaToolCall(
@@ -180,25 +206,60 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
                 )
             }
 
-    events: list[RunEvent] = []
+    events: list[RunObservation] = []
 
-    async def record(event: RunEvent) -> None:
+    async def record(event: RunObservation) -> None:
         events.append(event)
 
     agent = PydanticCodingAgent(
-        runtime, pr, tmp_path / "history", FunctionModel(stream_function=stream)
+        runtime,
+        pr,
+        PydanticStepHistory(tmp_path / "history"),
+        FunctionModel(stream_function=stream),
     )
-    assert await agent.run(session, run, [], record) == "Pull request opened."
+    confirmed: list[PublicationResult] = []
+
+    async def request(proposal: PublicationProposal) -> bool:
+        assert proposal.scope.action == "pull_request"
+        assert proposal.scope.repository == repo.source.slug
+        assert proposal.scope.branch == repo.branch
+        assert proposal.base_branch == repo.base_branch
+        assert proposal.commit == "b" * 40
+        assert proposal.title == "Change" and proposal.body == "Tested"
+        steps.append("request")
+        return approved
+
+    async def record_publication(result: PublicationResult) -> None:
+        confirmed.append(result)
+
+    output = await agent.run(
+        session,
+        run,
+        [],
+        record,
+        publication=RunPublication(request, record_publication),
+    )
+    assert output == ("Pull request opened." if approved else "Publication denied.")
     assert any(
         event.kind == "tool_call" and event.detail and "example/one" in event.detail
         for event in events
     )
+    if approved:
+        assert steps == ["request", "push", "pr"]
+        assert [
+            (result.scope.action, result.pull_request_url) for result in confirmed
+        ] == [
+            ("push", None),
+            ("pull_request", "https://github.com/example/one/pull/1"),
+        ]
+    else:
+        assert steps == ["request"]
+        assert confirmed == []
     assert any(
-        event.kind == "tool_result" and event.detail and "/pull/1" in event.detail
+        event.kind == "tool_result"
+        and event.detail
+        and ("/pull/1" if approved else "Nothing was pushed") in event.detail
         for event in events
-    )
-    assert any(
-        event.kind == "pull_request" and "/pull/1" in event.text for event in events
     )
     assert any(event.kind == "diff" and event.text == "+code" for event in events)
 
@@ -211,7 +272,7 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
 
     from pydantic_ai.messages import ModelMessage, ModelRequest, UserPromptPart
     from pydantic_ai.models.function import AgentInfo, FunctionModel
-    from xi_core.application.sessions import FollowUpInbox
+    from xi_core.application.run import FollowUpInbox
 
     workspaces = MicrosandboxWorkspaces(
         tmp_path / "vms", author_name="xi", author_email="xi@example.test"
@@ -227,7 +288,6 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
         RunId("live"),
         session.id,
         Instruction(InstructionId("initial"), "Run one", session.created_at),
-        "none",
     ).start()
     messages_to_add = [
         Instruction(InstructionId(f"follow-{i}"), prompt, session.created_at)
@@ -268,12 +328,15 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
     async def acknowledge(instruction_id: InstructionId) -> None:
         delivered.append(instruction_id)
 
-    async def record(_: RunEvent) -> None:
+    async def record(_: RunObservation) -> None:
         pass
 
     path = tmp_path / "history"
     agent = PydanticCodingAgent(
-        workspaces, GitHubPullRequests(), path, FunctionModel(stream_function=stream)
+        workspaces,
+        GitHubPullRequests(),
+        PydanticStepHistory(path),
+        FunctionModel(stream_function=stream),
     )
     output = await agent.run(
         session, run, [], record, FollowUpInbox(pending, acknowledge)
@@ -315,7 +378,6 @@ async def test_cancelling_a_streamed_run_releases_the_workspace(
         RunId("stop"),
         session.id,
         Instruction(InstructionId("initial"), "Start work", session.created_at),
-        "none",
     ).start()
     waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
 
@@ -338,13 +400,13 @@ async def test_cancelling_a_streamed_run_releases_the_workspace(
         finally:
             stream_closed.set()
 
-    async def record(_: RunEvent) -> None:
+    async def record(_: RunObservation) -> None:
         pass
 
     agent = PydanticCodingAgent(
         workspaces,
         GitHubPullRequests(),
-        tmp_path / "history",
+        PydanticStepHistory(tmp_path / "history"),
         FunctionModel(stream_function=stream),
     )
     async with asyncio.timeout(5):

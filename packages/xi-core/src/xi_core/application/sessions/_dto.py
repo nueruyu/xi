@@ -1,24 +1,11 @@
-from typing import Literal
+from pydantic import BaseModel, Field
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from ...domain.session import RunStatus
+from ..run import ActivityDTO, RunDTO
 
 
 class CreateSessionRequest(BaseModel):
     environment_id: str
     title: str = Field(default="New session", max_length=200)
-
-
-class SendMessageRequest(BaseModel):
-    prompt: str = Field(min_length=1, max_length=100_000)
-    publication: Literal["none", "push", "pull_request"] = "none"
-
-
-class SendFollowUpRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    prompt: str = Field(min_length=1, max_length=100_000)
 
 
 class SessionDTO(BaseModel):
@@ -29,23 +16,6 @@ class SessionDTO(BaseModel):
     title: str
     created_at: str
     deleting: bool
-
-
-class RunDTO(BaseModel):
-    id: str
-    prompt: str
-    publication: Literal["none", "push", "pull_request"]
-    status: RunStatus
-    created_at: str
-
-
-class RunEventDTO(BaseModel):
-    id: int
-    run_id: str
-    kind: str
-    text: str
-    detail: str | None
-    repository: str | None
 
 
 class CreateSessionResponse(BaseModel):
@@ -59,12 +29,8 @@ class ListSessionsResponse(BaseModel):
 class GetSessionResponse(BaseModel):
     session: SessionDTO
     runs: list[RunDTO]
-    events: list[RunEventDTO]
-
-
-class SendMessageResponse(BaseModel):
-    run: RunDTO
+    events: list[ActivityDTO]
 
 
 class ListSessionEventsResponse(BaseModel):
-    events: list[RunEventDTO]
+    events: list[ActivityDTO]

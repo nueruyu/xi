@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from ._ids import SessionId
+from .._ids import SessionId
 from ._session import Session
 
 

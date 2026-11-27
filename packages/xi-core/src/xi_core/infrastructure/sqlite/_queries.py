@@ -1,7 +1,16 @@
-from ...application.sessions import RunEvent, SessionDetailQueryResult, SessionQueries
+from ...application.run import ActivityEntry
+from ...application.sessions import SessionDetailQueryResult, SessionQueries
+from ...domain.run import RunId, RunInput
 from ...domain.session import Session, SessionId
 from ._database import SqliteDatabase
-from ._rows import event_from_row, run_details, run_summary_from_row, session_from_row
+from ._rows import (
+    event_from_row,
+    input_from_row,
+    run_details,
+    run_from_row,
+    run_inputs,
+    session_from_row,
+)
 
 _event_columns = (
     "SELECT run_events.* FROM run_events JOIN runs ON runs.id = run_events.run_id"
@@ -32,17 +41,31 @@ class SqliteSessionQueries(SessionQueries):
                 run_details + " WHERE r.session_id = ? ORDER BY r.rowid",
                 (session_id.value,),
             )
+            inputs_by_run: dict[RunId, list[RunInput]] = {}
+            input_rows = await connection.execute_fetchall(
+                run_inputs + " WHERE i.session_id = ? ORDER BY f.rowid",
+                (session_id.value,),
+            )
+            for row in input_rows:
+                inputs_by_run.setdefault(RunId(row["run_id"]), []).append(
+                    input_from_row(row)
+                )
             events = await connection.execute_fetchall(
                 _event_columns + " WHERE runs.session_id = ? ORDER BY run_events.id",
                 (session_id.value,),
             )
             return SessionDetailQueryResult(
                 session_from_row(session),
-                [run_summary_from_row(row) for row in runs],
+                [
+                    run_from_row(row, tuple(inputs_by_run.get(RunId(row["id"]), [])))
+                    for row in runs
+                ],
                 [event_from_row(row) for row in events],
             )
 
-    async def events_after(self, session_id: SessionId, cursor: int) -> list[RunEvent]:
+    async def events_after(
+        self, session_id: SessionId, cursor: int
+    ) -> list[ActivityEntry]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 _event_columns

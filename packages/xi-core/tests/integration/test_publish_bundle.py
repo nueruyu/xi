@@ -75,3 +75,33 @@ async def test_publish_preserves_guest_commit_without_host_checkout(
     assert _git("show", f"{ref}:work.py", cwd=remote) == "answer = 42"
     assert _git("ls-tree", "--name-only", ref, "--", "uncommitted", cwd=remote) == ""
     assert not (repo / "work.py").exists()
+
+
+async def test_workspace_rejects_a_branch_that_changed_after_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from xi_core.environment import Environment
+    from xi_core.infrastructure.microsandbox import ActiveWorkspace
+
+    repo = PreparedRepository(
+        RepositorySource("example/one"),
+        tmp_path / "origin.git",
+        "a" * 40,
+        "main",
+        "xi/session-one",
+        "/workspace/example/one",
+    )
+    environment = Environment(AsyncMock())
+    workspace = ActiveWorkspace(environment, {repo.source.slug: repo})
+
+    async def changed_head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+        assert selected == repo
+        return "c" * 40
+
+    monkeypatch.setattr(ActiveWorkspace, "publishable_commit", changed_head)
+    with pytest.raises(
+        ValueError, match="branch changed after publication was requested"
+    ):
+        await workspace.push(repo, expected_commit="b" * 40)

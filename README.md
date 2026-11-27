@@ -47,18 +47,22 @@ Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
 Existing sessions keep the VM image and repository list they were created with.
 All listed repositories are cloned on the first instruction, not when you
 navigate to the session. During a run, use **Add to current run** to deliver an instruction at the
-next model call, or **Queue next run** to start separately with its own publishing
-permission. **Stop run** ends the current run while keeping the workspace and
+next model call, or **Queue next run** to start a separate run. **Stop run** ends the current run while keeping the workspace and
 history. Already queued runs are not cancelled. The **Changes** tab displays the latest saved diff for
 each repository. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
-Normal instructions have no publication tools. Select **Allow push** or
-**Allow push and PR** to authorize publication while giving a broader instruction,
-or send a standalone instruction such as `Open a pull request`
-in **Follow instruction** mode. Commit, push and PR results are recorded in the
-session. The server uses the host's GitHub authentication and pushes only the
-session branch, without passing credentials into the VM.
+When the agent is about to push or open a pull request, xi shows the target
+repository, branch and commit before writing to GitHub. For a pull request,
+the approval also covers the push required to open it. Choose **Allow once**,
+**Allow for this session**, or **Deny**. A session grant is limited to the same
+action, repository and branch. Revoke it under **Session publishing permissions**.
+Grants expire when the server restarts. Denying a request keeps local edits
+and does not write to GitHub.
+
+Commit, push and PR results are shown in the session. The server uses the host's
+GitHub authentication and pushes only the session branch, without passing
+credentials into the VM.
 
 ## Quality checks
 

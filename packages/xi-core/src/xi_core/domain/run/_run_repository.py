@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from ._ids import RunId, SessionId
+from .._ids import RunId, SessionId
 from ._run import Run
 
 
@@ -11,6 +11,10 @@ class RunRepository(ABC):
     async def save(self, run: Run) -> None: ...
     @abstractmethod
     async def get(self, run_id: RunId) -> Run | None: ...
+    @abstractmethod
+    async def get_in_session(
+        self, session_id: SessionId, run_id: RunId
+    ) -> Run | None: ...
     @abstractmethod
     async def has_queued(self, session_id: SessionId) -> bool: ...
     @abstractmethod

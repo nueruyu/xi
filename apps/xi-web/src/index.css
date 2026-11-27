@@ -126,8 +126,6 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .composer-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .composer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .follow-up { margin: 5px 0; }
-.publish-label { display: flex; align-items: center; color: #52665b; gap: 6px; font-weight: 500; }
-.publish-label select { border: 0; padding: 3px 4px; }
 .composer-hint { text-align: center; font-size: .75rem; color: #52665b; margin-top: 6px; }
 
 @media (max-width: 680px) {
@@ -136,3 +134,16 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
   .main { min-height: 70dvh; }
   .environments-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+.publication-approvals { max-height: 42vh; overflow: auto; margin-bottom: 8px; }
+.publication-card { border: 1px solid #c3a35a; background: #fff9e9; border-radius: 12px; padding: 12px; margin-bottom: 6px; }
+.publication-card h2 { font-size: 1rem; font-weight: 680; margin: 0 0 4px; }
+.publication-card p, .publication-card dl, .publication-grants { font-size: .83rem; }
+.publication-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 6px 0; }
+.publication-card dt { color: #5f5848; }
+.publication-card dd { margin: 0; overflow-wrap: anywhere; }
+.publication-card details p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.publication-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.publication-grants { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: white; }
+.publication-grants li { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; overflow-wrap: anywhere; }

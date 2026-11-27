@@ -1,7 +1,8 @@
 import pytest
 from xi_core.domain.environment import EnvironmentId
 from xi_core.domain.exceptions import ConflictError
-from xi_core.domain.session import Instruction, InstructionId, Run, RunId, SessionId
+from xi_core.domain.run import Instruction, InstructionId, Run, RunId
+from xi_core.domain.session import SessionId
 
 
 def _instruction(identifier: str, prompt: str = "Do the work") -> Instruction:
@@ -9,9 +10,7 @@ def _instruction(identifier: str, prompt: str = "Do the work") -> Instruction:
 
 
 def _queued() -> Run:
-    return Run.queue(
-        RunId("run"), SessionId("session"), _instruction("initial"), "push"
-    )
+    return Run.queue(RunId("run"), SessionId("session"), _instruction("initial"))
 
 
 def test_identifiers_compare_by_type_and_value() -> None:
@@ -29,14 +28,13 @@ def test_identifiers_compare_by_type_and_value() -> None:
     )
 
 
-def test_run_accepts_same_kind_of_instruction_and_preserves_publication() -> None:
+def test_run_accepts_same_kind_of_instruction() -> None:
     running = _queued().start()
     first = _instruction("one", "  Open a pull request  ")
     second = _instruction("two", "Open a pull request")
     assert first.prompt == second.prompt
     run = running.accept_instruction(first).accept_instruction(second)
     assert run.pending_instructions() == [first, second]
-    assert run.can_push and not run.can_open_pull_request
     with pytest.raises(ConflictError, match="already accepted"):
         run.accept_instruction(first)
 

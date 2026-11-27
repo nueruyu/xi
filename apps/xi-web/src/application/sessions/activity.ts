@@ -1,4 +1,4 @@
-import type { Activity } from '@/domain/session'
+import type { Activity } from '@/domain/run'
 
 export function appendActivity(events: readonly Activity[], event: Activity): readonly Activity[] {
   if (events.some((item) => item.id === event.id)) return events

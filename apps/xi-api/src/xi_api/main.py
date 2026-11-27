@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 
@@ -10,20 +9,10 @@ from xi_core.application.exceptions import NotFoundError
 from xi_core.domain.exceptions import ConflictError
 
 from ._composition import AppContainer, Settings
+from ._run_worker import run_worker
 from .routes.environments import environment_routes
+from .routes.run import run_routes
 from .routes.sessions import session_routes
-
-_logger = logging.getLogger(__name__)
-
-
-async def _worker(container: AppContainer) -> None:
-    while True:
-        try:
-            if await container.execute_next_run.execute():
-                continue
-        except Exception:
-            _logger.exception("The xi run worker could not process the queue")
-        await asyncio.sleep(0.25)
 
 
 def create_app(
@@ -37,7 +26,7 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         await components.database.initialize()
         await components.recover_interrupted_runs.execute()
-        worker = asyncio.create_task(_worker(components)) if start_worker else None
+        worker = asyncio.create_task(run_worker(components)) if start_worker else None
         try:
             yield
         finally:
@@ -80,6 +69,7 @@ def create_app(
 
     app.include_router(environment_routes(components), prefix="/api")
     app.include_router(session_routes(components), prefix="/api")
+    app.include_router(run_routes(components), prefix="/api")
     return app
 
 

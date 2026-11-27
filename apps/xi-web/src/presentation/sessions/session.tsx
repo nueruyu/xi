@@ -1,9 +1,10 @@
 import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { latestDiffs, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/sessions'
-import { Run, type Activity, type Publication } from '@/domain/session'
+import { latestDiffs, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/sessions'
+import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
+import { PublicationApprovals } from './publication-approvals'
 
 function ActivityRow({ event }: { event: Activity }) {
   if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
@@ -45,8 +46,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const followUp = useSendFollowUp(sessionId)
   const stop = useStopRun(sessionId)
   const [text, setText] = useState('')
-  const [publication, setPublication] = useState<Publication | ''>('')
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
+  const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
   if (query.isLoading) return <p className="center-status" role="status">Loading session…</p>
   if (query.error || !query.data) return <p className="center-status" role="alert">{query.error?.message ?? 'Session not found.'}</p>
@@ -55,7 +56,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
   const stopping = current?.status === 'stopping' || stop.isPending
   const sending = send.isPending || followUp.isPending
-  const delivered = new Set(events.filter((event) => event.kind === 'follow_up_delivered').map((event) => event.detail))
+  const pending = approvals.query.data?.pending.filter((proposal) => !stopping && proposal.runId === current?.id) ?? []
   const diffs = latestDiffs(events)
   return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
     if (view === 'conversation' || view === 'changes') setTab(view)
@@ -70,7 +71,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           <TabsTrigger value="changes"><CodeXml size={16} /> Changes</TabsTrigger>
         </TabsList>
         <div className="run-controls">
-          {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : current ? 'Working' : 'Queued'}</span>}
+          {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : pending.length ? 'Waiting for approval' : current ? 'Working' : 'Queued'}</span>}
           {current && <Button type="button" variant="outline" size="sm" disabled={stopping}
             onClick={() => stop.mutate(current.id)}><Square size={13} /> Stop run</Button>}
         </div>
@@ -97,36 +98,36 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           <div className="run-heading"><strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span></div>
           {events.filter((event) => event.runId === run.id && !(event.kind === 'text'
             && events.some((other) => other.runId === run.id && other.kind === 'completed' && other.text === event.text)))
-            .map((event) => event.kind === 'follow_up_accepted'
-              ? <div key={event.id} className="user-message follow-up">
-                <span>YOU · {delivered.has(event.detail) ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
-                <p>{event.text}</p>
+            .map((event) => {
+              if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} />
+              const instruction = run.followUps.find((item) => item.id === event.detail)
+              if (!instruction) return null
+              return <div key={event.id} className="user-message follow-up">
+                <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
+                <p>{instruction.prompt}</p>
               </div>
-              : <ActivityRow key={event.id} event={event} />)}
+            })}
         </div>
       </article>)}
     </TabsContent>
     <div className="composer-wrap">
+      <PublicationApprovals pending={pending} grants={approvals.query.data?.grants ?? []}
+        busy={approvals.decide.isPending || approvals.revoke.isPending}
+        error={approvals.decide.error?.message ?? approvals.revoke.error?.message ?? (active ? approvals.query.error?.message : undefined)}
+        onDecide={(approvalId, decision) => approvals.decide.mutate({ approvalId, decision })}
+        onRevoke={(scope) => approvals.revoke.mutate(scope)} />
       <form className="composer" onSubmit={(event) => {
         event.preventDefault()
         if (!text.trim() || sending) return
         followUp.reset()
-        send.mutate({ text, publication: publication || undefined }, { onSuccess: () => {
+        send.mutate(text, { onSuccess: () => {
           setText((draft) => draft === text ? '' : draft)
-          setPublication('')
           setTab('conversation')
         } })
       }}>
         <textarea aria-label="Instruction" placeholder="Give xi an instruction…" rows={3} value={text}
           onChange={(event) => setText(event.target.value)} disabled={session.deleting} />
         <div className="composer-tools">
-          <label className="publish-label"><GitPullRequest size={15} /> <select value={publication}
-            aria-label="Publishing permission" onChange={(event) => setPublication(event.target.value as Publication | '')}>
-            <option value="">Follow instruction</option>
-            <option value="none">No push or PR</option>
-            <option value="push">Allow push</option>
-            <option value="pull_request">Allow push and PR</option>
-          </select></label>
           <div className="composer-actions">
             <Button size="sm" variant={current && !stopping ? 'outline' : 'default'} type="submit"
               disabled={!text.trim() || sending || session.deleting}>
@@ -145,8 +146,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         {(send.error || followUp.error) && <p role="alert">{(send.error || followUp.error)?.message}</p>}
       </form>
       <p className="composer-hint">{current && !stopping
-        ? 'Live instructions go to the current run at the next model call. Publishing permission applies to a new run only.'
-        : active ? 'Queued runs start after the current run ends.' : 'Changes stay in the session until you request publishing.'}</p>
+        ? 'Live instructions go to the current run at the next model call.'
+        : active ? 'Queued runs start after the current run ends.' : 'xi asks before writing to GitHub.'}</p>
     </div>
   </Tabs>
 }

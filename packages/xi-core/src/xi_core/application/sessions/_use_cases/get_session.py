@@ -1,7 +1,8 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
+from ...run import activity_dto, run_dto
 from .._dto import GetSessionResponse
-from .._mapping import event_dto, run_dto, session_dto
+from .._mapping import session_dto
 from .._queries import SessionQueries
 
 
@@ -16,5 +17,5 @@ class GetSession:
         return GetSessionResponse(
             session=session_dto(detail.session),
             runs=[run_dto(run) for run in detail.runs],
-            events=[event_dto(event) for event in detail.events],
+            events=[activity_dto(event) for event in detail.events],
         )

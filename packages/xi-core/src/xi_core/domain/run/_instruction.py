@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ._ids import InstructionId
+from .._ids import InstructionId
 
 
 @dataclass(frozen=True, slots=True)

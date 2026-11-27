@@ -1,7 +1,4 @@
-import asyncio
-import shutil
 from collections.abc import AsyncIterable
-from pathlib import Path
 
 from pydantic_ai import Agent, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -14,11 +11,18 @@ from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai_harness import StepPersistence
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent
-from ...domain.session import InstructionId, Run, RunId, Session, SessionId
+from ...application.run import (
+    CodingAgent,
+    FollowUpInbox,
+    RecordObservation,
+    RunPublication,
+)
+from ...domain.run import InstructionId, Run, RunId
+from ...domain.session import Session
 from ..github import GitHubPullRequests
 from ..microsandbox import MicrosandboxWorkspaces
-from ._activity import RunActivity
+from ._activity import ActivityReporter
+from ._history import PydanticStepHistory
 from ._tools import CodingTools
 
 _instructions = """
@@ -29,6 +33,8 @@ when a command concerns a specific repository. Work may span repositories.
 
 Use commit only when the user asks for a commit or publication. Never push
 or open a PR through shell. Use only the publication tools when available.
+Only attempt publication when the user asks for it. The workbench asks the user
+for approval before writing to GitHub. If denied, report that and do not retry.
 Before publishing, verify changes and commit them on the session branch.
 For a pull request, call create_pull_request with a factual title and body;
 it also pushes the commit. Never claim unverified tests ran or a PR exists
@@ -92,33 +98,28 @@ class PydanticCodingAgent(CodingAgent):
         self,
         workspaces: MicrosandboxWorkspaces,
         pull_requests: GitHubPullRequests,
-        history_root: Path,
+        history: PydanticStepHistory,
         model: str | Model,
     ) -> None:
         self._workspaces = workspaces
         self._pull_requests = pull_requests
-        self._history_root = history_root
+        self._history = history
         self._model = model
-
-    async def delete_history(self, conversation_id: SessionId) -> None:
-        path = self._history_root / conversation_id.value
-        if path.exists():
-            await asyncio.to_thread(shutil.rmtree, path)
 
     async def run(
         self,
         session: Session,
         run: Run,
         previous_run_ids: list[RunId],
-        record: RecordEvent,
+        record: RecordObservation,
         follow_ups: FollowUpInbox | None = None,
+        *,
+        publication: RunPublication | None = None,
     ) -> str:
-        directory = self._history_root / session.id.value
-        directory.mkdir(parents=True, exist_ok=True)
-        store = SqliteStepStore(database=directory / "steps.sqlite3")
+        store = self._history.store(session.id)
         history = await _history(store, previous_run_ids)
         live = None if follow_ups is None else _LiveFollowUps(follow_ups)
-        activity = RunActivity(run.id, record)
+        activity = ActivityReporter(run.id, record)
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
@@ -129,7 +130,9 @@ class PydanticCodingAgent(CodingAgent):
 
         await activity.write("workspace", "Opening the session workspace.")
         async with self._workspaces.open(session) as workspace:
-            tools = CodingTools(workspace, run, self._pull_requests, activity)
+            tools = CodingTools(
+                workspace, run.id, self._pull_requests, activity, publication
+            )
             agent = Agent(
                 self._model,
                 instructions=_instructions,
@@ -143,9 +146,8 @@ class PydanticCodingAgent(CodingAgent):
             )
             agent.tool_plain(name="shell", sequential=True)(tools.shell)
             agent.tool_plain(name="commit", sequential=True)(tools.commit)
-            if run.can_push:
+            if publication is not None:
                 agent.tool_plain(name="push", sequential=True)(tools.push)
-            if run.can_open_pull_request:
                 agent.tool_plain(name="create_pull_request", sequential=True)(
                     tools.create_pull_request
                 )
@@ -159,7 +161,7 @@ class PydanticCodingAgent(CodingAgent):
                     run_id=run.id.value,
                     message_history=history,
                     event_stream_handler=stream_handler,
-                    instructions=f"Session repositories: {names}. Publication authority: {run.publication}.",
+                    instructions=f"Session repositories: {names}.",
                     usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
                 )
             finally:

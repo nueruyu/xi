@@ -6,13 +6,13 @@ from pathlib import Path
 import aiosqlite
 
 from ...application import TransactionScope
+from ._activity_projection import activity_projection
 
 _instruction_table = """
 CREATE TABLE IF NOT EXISTS instructions (
     id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     prompt TEXT NOT NULL,
-    publication TEXT NOT NULL,
     created_at TEXT NOT NULL,
     UNIQUE (id, session_id)
 );
@@ -24,6 +24,7 @@ _run_columns = """
     initial_instruction_id TEXT NOT NULL,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    outcome_text TEXT,
     FOREIGN KEY (initial_instruction_id, session_id)
         REFERENCES instructions(id, session_id) ON DELETE CASCADE
 """
@@ -67,6 +68,16 @@ CREATE TABLE IF NOT EXISTS run_events (
     repository TEXT
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
+CREATE TABLE IF NOT EXISTS run_publications (
+    id INTEGER PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    repository TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    commit_sha TEXT NOT NULL,
+    pull_request_url TEXT,
+    title TEXT
+);
 """
 
 
@@ -76,8 +87,8 @@ _move_legacy_instructions = f"""
 PRAGMA foreign_keys = OFF;
 BEGIN IMMEDIATE;
 {_instruction_table}
-INSERT INTO instructions (id, session_id, prompt, publication, created_at)
-    SELECT id, session_id, prompt, publication, created_at FROM runs;
+INSERT INTO instructions (id, session_id, prompt, created_at)
+    SELECT id, session_id, prompt, created_at FROM runs;
 CREATE TABLE upgraded_runs ({_run_columns});
 INSERT INTO upgraded_runs (id, session_id, initial_instruction_id, status, created_at)
     SELECT id, session_id, id, status, created_at FROM runs ORDER BY rowid;
@@ -95,6 +106,21 @@ UPDATE sessions SET active_run_id = (
     SELECT runs.id FROM runs
     WHERE runs.session_id = sessions.id AND runs.status IN ('running', 'stopping')
 );
+COMMIT;
+"""
+
+
+_restore_run_outcomes = """
+UPDATE runs SET outcome_text = (
+    SELECT text FROM run_events
+    WHERE run_id = runs.id AND kind = runs.status ORDER BY id DESC LIMIT 1
+) WHERE status IN ('completed', 'failed', 'interrupted') AND outcome_text IS NULL
+"""
+
+_add_run_outcome = f"""
+BEGIN IMMEDIATE;
+ALTER TABLE runs ADD COLUMN outcome_text TEXT;
+{_restore_run_outcomes};
 COMMIT;
 """
 
@@ -120,9 +146,24 @@ class SqliteDatabase:
         async with self._open() as connection:
             await connection.execute("PRAGMA journal_mode = WAL")
             columns = await connection.execute_fetchall("PRAGMA table_info(runs)")
-            if any(column["name"] == "prompt" for column in columns):
+            legacy_runs = any(column["name"] == "prompt" for column in columns)
+            if legacy_runs:
                 await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
+            instruction_columns = await connection.execute_fetchall(
+                "PRAGMA table_info(instructions)"
+            )
+            if any(column["name"] == "publication" for column in instruction_columns):
+                await connection.execute(
+                    "ALTER TABLE instructions DROP COLUMN publication"
+                )
+
+            run_columns = await connection.execute_fetchall("PRAGMA table_info(runs)")
+            if not any(column["name"] == "outcome_text" for column in run_columns):
+                await connection.executescript(_add_run_outcome)
+            elif legacy_runs:
+                await connection.execute(_restore_run_outcomes)
+            await connection.executescript(activity_projection)
             session_columns = await connection.execute_fetchall(
                 "PRAGMA table_info(sessions)"
             )

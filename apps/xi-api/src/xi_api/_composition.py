@@ -1,20 +1,27 @@
 import os
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environments, sessions
+from xi_core.application import environments, run, sessions
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
-from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
+from xi_core.infrastructure.pydantic_agent import (
+    PydanticCodingAgent,
+    PydanticStepHistory,
+)
+from xi_core.infrastructure.runtime import (
+    InMemoryPublicationApprovals,
+)
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
-    SqliteRunActivityLog,
+    SqlitePublicationResults,
     SqliteRuns,
     SqliteSessionQueries,
     SqliteSessions,
     SqliteTransactionScope,
+    record_observation,
 )
 
 
@@ -40,12 +47,14 @@ class AppContainer:
         self,
         settings: Settings,
         *,
-        workspaces: sessions.SessionWorkspaces | None = None,
-        agent: sessions.CodingAgent | None = None,
+        workspaces: sessions.WorkspaceRemoval | None = None,
+        agent: run.CodingAgent | None = None,
+        history: sessions.ModelHistoryRemoval | None = None,
     ) -> None:
         self.settings = settings
         self._workspaces = workspaces
         self._agent = agent
+        self._history = history
 
     @cached_property
     def database(self) -> SqliteDatabase:
@@ -68,8 +77,8 @@ class AppContainer:
         return SqliteRuns(self.database)
 
     @cached_property
-    def run_activity_log(self) -> SqliteRunActivityLog:
-        return SqliteRunActivityLog(self.database)
+    def record_observation(self) -> run.RecordObservation:
+        return partial(record_observation, self.database)
 
     @cached_property
     def session_queries(self) -> SqliteSessionQueries:
@@ -84,13 +93,37 @@ class AppContainer:
         )
 
     @cached_property
-    def coding_agent(self) -> sessions.CodingAgent:
+    def step_history(self) -> PydanticStepHistory:
+        return PydanticStepHistory(self.settings.data / "history")
+
+    @cached_property
+    def publication_results(self) -> SqlitePublicationResults:
+        return SqlitePublicationResults(self.database)
+
+    @cached_property
+    def approvals(self) -> InMemoryPublicationApprovals:
+        return InMemoryPublicationApprovals()
+
+    @cached_property
+    def get_publication_approvals(self) -> run.GetPublicationApprovals:
+        return run.GetPublicationApprovals(self.session_repository, self.approvals)
+
+    @cached_property
+    def decide_publication(self) -> run.DecidePublication:
+        return run.DecidePublication(self.approvals)
+
+    @cached_property
+    def revoke_publication(self) -> run.RevokePublication:
+        return run.RevokePublication(self.session_repository, self.approvals)
+
+    @cached_property
+    def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
         return PydanticCodingAgent(
             self.runtime,
             GitHubPullRequests(),
-            self.settings.data / "history",
+            self.step_history,
             self.settings.model,
         )
 
@@ -125,30 +158,21 @@ class AppContainer:
         return sessions.ListSessionEvents(self.session_queries, self.session_repository)
 
     @cached_property
-    def active_runs(self) -> sessions.ActiveRunTasks:
-        return sessions.ActiveRunTasks()
+    def send_follow_up(self) -> run.SendFollowUp:
+        return run.SendFollowUp(self.run_repository, self.transaction_scope)
 
     @cached_property
-    def send_follow_up(self) -> sessions.SendFollowUp:
-        return sessions.SendFollowUp(
-            self.run_repository, self.run_activity_log, self.transaction_scope
-        )
-
-    @cached_property
-    def stop_run(self) -> sessions.StopRun:
-        return sessions.StopRun(
+    def stop_run(self) -> run.StopRun:
+        return run.StopRun(
             self.run_repository,
-            self.run_activity_log,
-            self.active_runs,
             self.transaction_scope,
         )
 
     @cached_property
-    def send_message(self) -> sessions.SendMessage:
-        return sessions.SendMessage(
+    def send_message(self) -> run.SendMessage:
+        return run.SendMessage(
             self.session_repository,
             self.run_repository,
-            self.run_activity_log,
             self.transaction_scope,
         )
 
@@ -158,26 +182,38 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.runtime if self._workspaces is None else self._workspaces,
-            self.coding_agent,
+            self.step_history if self._history is None else self._history,
+            self.approvals,
             self.transaction_scope,
         )
 
     @cached_property
-    def recover_interrupted_runs(self) -> sessions.RecoverInterruptedRuns:
-        return sessions.RecoverInterruptedRuns(
+    def recover_interrupted_runs(self) -> run.RecoverInterruptedRuns:
+        return run.RecoverInterruptedRuns(
             self.session_repository,
             self.run_repository,
-            self.run_activity_log,
             self.transaction_scope,
         )
 
     @cached_property
-    def execute_next_run(self) -> sessions.ExecuteNextRun:
-        return sessions.ExecuteNextRun(
-            self.session_repository,
+    def begin_next_run(self) -> run.BeginNextRun:
+        return run.BeginNextRun(
+            self.session_repository, self.run_repository, self.transaction_scope
+        )
+
+    @cached_property
+    def perform_run(self) -> run.PerformRun:
+        return run.PerformRun(
             self.run_repository,
-            self.run_activity_log,
             self.coding_agent,
-            self.active_runs,
+            self.record_observation,
+            self.approvals,
+            self.publication_results,
             self.transaction_scope,
+        )
+
+    @cached_property
+    def finish_run(self) -> run.FinishRun:
+        return run.FinishRun(
+            self.session_repository, self.run_repository, self.transaction_scope
         )
