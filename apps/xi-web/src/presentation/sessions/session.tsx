@@ -125,26 +125,15 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     return { byRun: activityByRun(transcript), changes: reviewChanges(events), markers }
   }, [query.data?.events, openedTools])
 
-  const [searchHistory, setSearchHistory] = useState(false)
   const runs = query.data?.runs ?? []
   const firstVisible = oldestShown === null
     ? Math.max(0, runs.length - historyPageSize)
     : Math.max(0, runs.findIndex(run => run.id === oldestShown))
-  const deferred = useMemo(() => {
-    const indices = new Map(runs.map((run, i) => [run.id, i]))
-    const visible: number[] = []
-    const earlier: number[] = []
-    let newestRun = -1
-    for (const e of query.data?.events ?? []) {
-      if (!e.textDeferred) continue
-      const i = indices.get(e.runId) ?? -1
-      newestRun = Math.max(newestRun, i)
-      if (i >= firstVisible && i < (historyEnd ?? runs.length)) visible.push(e.id)
-      else if (searchHistory) earlier.push(e.id)
-    }
-    return { ids: visible.concat(earlier.reverse()).slice(0, 32), newestRun }
-  }, [runs, query.data?.events, firstVisible, historyEnd, searchHistory])
-  const bodies = useMessageBodies(sessionId, deferred.ids)
+  const visibleBodyIds = useMemo(() => {
+    const visible = new Set(runs.slice(firstVisible, historyEnd ?? undefined).map(run => run.id))
+    return (query.data?.events ?? []).filter(event => event.textDeferred && visible.has(event.runId)).slice(0, 32).map(event => event.id)
+  }, [runs, query.data?.events, firstVisible, historyEnd])
+  const bodies = useMessageBodies(sessionId, visibleBodyIds)
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
@@ -239,7 +228,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="session-title-row">
         <h1 title={session.title}>{session.title}</h1>
         <div className="session-header-actions">
-          <FindMessage newestDeferredRun={deferred.newestRun} onNeedHistory={setSearchHistory} historyError={bodies.error?.message} retryHistory={() => void bodies.refetch()} runs={runs} byRun={byRun} onChoose={match => {
+          <FindMessage sessionId={sessionId} runs={runs} byRun={byRun} onChoose={match => {
             followLatest.current = false
             historyAnchor.current = null
             setAwayFromLatest(true)

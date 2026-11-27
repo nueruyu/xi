@@ -78,7 +78,7 @@ export function useSession(id: string) {
       const cursor = snapshot.events.at(-1)?.id ?? 0
       const events = snapshot.events.slice()
       if (current && events.some(event => event.textDeferred)) {
-        const loaded = new Map(current.events.filter(e => !e.textDeferred && (e.kind === 'text' || e.kind === 'completed')).map(e => [e.id, e]))
+        const loaded = new Map(current.events.filter(e => (!e.textDeferred || e.searchCharacters !== undefined) && (e.kind === 'text' || e.kind === 'completed')).map(e => [e.id, e]))
         for (let i = 0; i < events.length; i++) {
           if (events[i].textDeferred) events[i] = loaded.get(events[i].id) ?? events[i]
         }
@@ -271,6 +271,24 @@ export function useLoadRunTools(id: string, marker: Activity) {
         return events
       },
     }),
+  })
+}
+
+export function useMessageCharacters(id: string, ids: readonly number[]) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: ['message-characters', id, ids],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const characters = await gateway.getMessageCharacters(id, ids)
+      if (!ids.every(key => characters[key] === null || typeof characters[key] === 'string')) throw new Error('Incomplete message search data.')
+      client.setQueryData<SessionDetail>(detailKey(id), data => data && {
+        ...data, events: data.events.map(event => event.textDeferred && Object.hasOwn(characters, event.id)
+          ? { ...event, searchCharacters: characters[event.id] } : event),
+      })
+      return ids.length
+    },
   })
 }
 

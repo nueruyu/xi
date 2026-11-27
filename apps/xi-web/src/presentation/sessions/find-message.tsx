@@ -1,17 +1,14 @@
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TranscriptEntry } from '@/application/session'
+import { useMessageBodies, useMessageCharacters, type TranscriptEntry } from '@/application/session'
 import type { Run } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui/dialog'
 
 import type { Match, SearchMessage } from './conversation-search'
 
-export function FindMessage({ runs, byRun, onChoose, newestDeferredRun, onNeedHistory, historyError, retryHistory }: {
-  newestDeferredRun: number
-  onNeedHistory: (needed: boolean) => void
-  historyError?: string
-  retryHistory: () => void
+export function FindMessage({ sessionId, runs, byRun, onChoose }: {
+  sessionId: string
   runs: readonly Run[]
   byRun: ReadonlyMap<string, readonly TranscriptEntry[]>
   onChoose: (match: Match) => void
@@ -27,14 +24,19 @@ export function FindMessage({ runs, byRun, onChoose, newestDeferredRun, onNeedHi
   const [result, setResult] = useState<{ source: SearchMessage[]; query: string; matches: Match[] } | null>(null)
   const [failed, setFailed] = useState(false)
   const term = query.trim()
-  const messages = useMemo(() => {
+  const { messages, deferred } = useMemo(() => {
     const items: SearchMessage[] = []
-    if (!open) return items
+    const deferred: { id: number; runIndex: number; characters?: string | null }[] = []
+    if (!open) return { messages: items, deferred }
     for (let i = runs.length - 1; i >= 0; i--) {
       const run = runs[i]
       items.push({ text: run.prompt, target: 'prompt-' + run.id, runIndex: i, speaker: 'You' })
       for (const entry of byRun.get(run.id) ?? []) {
         if (entry.kind === 'text' || entry.kind === 'completed') {
+          if (entry.textDeferred) {
+            deferred.push({ id: entry.id, runIndex: i, characters: entry.searchCharacters })
+            continue
+          }
           items.push({ text: entry.text, target: 'event-' + entry.id, runIndex: i, speaker: 'xi' })
         } else if (entry.kind === 'follow_up_accepted') {
           const follow = run.followUps.find(f => f.id === entry.detail)
@@ -42,15 +44,26 @@ export function FindMessage({ runs, byRun, onChoose, newestDeferredRun, onNeedHi
         }
       }
     }
-    return items
+    return { messages: items, deferred }
   }, [open, runs, byRun])
   const current = result?.query === term && result.source === messages
   const matches = current ? result.matches : []
+  // These characters have stable case-insensitive equivalents in the API inventory.
+  // Other characters are still matched against the original Markdown by the worker.
+  const required = useMemo(() => [...new Set(term.toLowerCase().match(/[a-z0-9\u3041-\u3096\u30a1-\u30fa\u3400-\u4dbf\u4e00-\u9fff]/g))], [term])
+  const candidates = useMemo(() => deferred.filter(({ characters }) => characters == null ||
+    required.every(char => characters.includes(char))), [deferred, required])
+  const newestDeferredRun = candidates[0]?.runIndex ?? -1
   const needsHistory = newestDeferredRun >= 0 && (matches.length <= limit || matches[limit].runIndex <= newestDeferredRun)
   const canChooseFirst = matches.length > 0 && matches[0].runIndex > newestDeferredRun
-  useEffect(() => {
-    onNeedHistory(Boolean(open && term && current && needsHistory))
-  }, [open, term, current, needsHistory, onNeedHistory])
+  const searching = open && term && current && needsHistory
+  const screen = required.length > 0 && candidates[0]?.characters === undefined
+  const characters = useMessageCharacters(sessionId, searching && screen
+    ? candidates.filter(entry => entry.characters === undefined).slice(0, 256).map(entry => entry.id) : [])
+  const bodies = useMessageBodies(sessionId, searching && !screen
+    ? candidates.filter(entry => !required.length || entry.characters !== undefined).slice(0, 32).map(entry => entry.id) : [])
+  const historyError = characters.error?.message ?? bodies.error?.message
+  const retryHistory = () => void (characters.error ? characters.refetch() : bodies.refetch())
   useEffect(() => {
     if (!open) return
     const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), { type: 'module' })

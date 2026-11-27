@@ -111,6 +111,19 @@ export class HttpSessionGateway implements SessionGateway {
     return data.events.map(toActivity)
   }
 
+  async getMessageCharacters(id: string, ids: readonly number[]) {
+    const params = new URLSearchParams(ids.map(id => ['ids', String(id)]))
+    try {
+      return await request<Record<string, string | null>>(`${sessionPath(id)}/message-characters?${params}`)
+    } catch (error) {
+      // An older API can still supply all the original message bodies.
+      if (error instanceof HttpError && (error.status === 404 || error.status === 405)) {
+        return Object.fromEntries(ids.map(eventId => [eventId, null]))
+      }
+      throw error
+    }
+  }
+
   getMessageBodies(id: string, ids: readonly number[]) {
     const params = new URLSearchParams(ids.map(id => ['ids', String(id)]))
     return request<Record<string, string>>(`${sessionPath(id)}/message-bodies?${params}`)

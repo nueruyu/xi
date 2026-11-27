@@ -259,6 +259,7 @@ test('loads old answers for a search, retries a missing page and keeps the resto
       expect(url.searchParams.get('message_window')).toBe('50')
       return route.fulfill({ json: { session, runs, events } })
     }
+    if (url.pathname.endsWith('/message-characters')) return route.fulfill({ status: 404, body: '' })
     if (url.pathname.endsWith('/message-bodies')) {
       const ids = url.searchParams.getAll('ids')
       expect(ids).toHaveLength(10)
@@ -397,4 +398,47 @@ test('keeps a rejected follow-up editable for a new queued instruction', async (
   await expect(input).toHaveValue('Keep this useful instruction')
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await expect(input).toHaveValue('')
+})
+
+test('remembers archived search characters and reads only plausible bodies', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [], title: 'Archive', created_at: 'today', deleting: false }
+  const runs = Array.from({ length: 70 }, (_, i) => ({ id: 'r' + i, prompt: 'Instruction ' + i, status: 'completed', follow_ups: [], created_at: 'today' }))
+  const events = runs.map((run, i) => ({ id: i + 1, run_id: run.id, kind: 'completed', text: i < 20 ? '' : 'Recent work',
+    text_deferred: i < 20, detail: null, repository: null }))
+  let inventories = 0
+  const bodies: string[][] = []
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) return
+    if (url.pathname.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs, events } })
+    if (url.pathname.endsWith('/message-characters')) {
+      inventories++
+      if (inventories === 1) return route.fulfill({ status: 503, json: { detail: 'Archive unavailable' } })
+      return route.fulfill({ json: Object.fromEntries(url.searchParams.getAll('ids').map(id => [id, id === '1' ? 'deilmopry' : 'abc'])) })
+    }
+    if (url.pathname.endsWith('/message-bodies')) {
+      const ids = url.searchParams.getAll('ids')
+      bodies.push(ids)
+      return route.fulfill({ json: Object.fromEntries(ids.map(id => [id, id === '1' ? 'Re**deploy**' : 'abc'])) })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const find = page.getByRole('button', { name: 'Find message' })
+  await find.click()
+  const input = page.getByRole('searchbox')
+  await input.fill('recent')
+  await expect(page.getByRole('button', { name: 'Show more matches' })).toBeVisible()
+  expect(inventories).toBe(0)
+  await input.fill('quartz')
+  await page.getByRole('button', { name: 'Retry history' }).click()
+  await expect(page.getByText('No matching messages.')).toBeVisible()
+  expect(bodies).toEqual([])
+  await page.keyboard.press('Escape')
+  await find.click()
+  await input.fill('redeploy')
+  await expect(page.getByRole('button', { name: /Run 1 · xi/ })).toBeVisible()
+  expect(inventories).toBe(2)
+  expect(bodies).toEqual([['1']])
 })

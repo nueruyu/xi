@@ -88,6 +88,22 @@ _old_tools = f"""{_tool_events} AND runs.status = 'completed'
     AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
 
 
+def _message_sql(ids: list[int]) -> str:
+    placeholders = ", ".join("?" for _ in ids)
+    return f"""SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
+               WHERE runs.session_id = ? AND e.id IN ({placeholders}) AND e.kind IN ('text', 'completed')"""
+
+
+def _search_characters(text: str) -> str | None:
+    # Entities can introduce letters absent from the source. Null requests the body.
+    if "&" in text:
+        return None
+    characters = {c for c in set(text.casefold()) if c.isalnum()}
+    if "!" in text:
+        characters.update("image")  # Rendered fallback for an image without alt text.
+    return "".join(sorted(characters)) if len(characters) <= 256 else None
+
+
 def _session_view(row: Row) -> SessionView:
     return SessionView(
         SessionId(row["id"]),
@@ -246,14 +262,24 @@ class SqliteSessionQueryService(SessionQueryService):
     async def message_bodies(
         self, session_id: SessionId, ids: list[int]
     ) -> dict[int, str]:
-        placeholders = ", ".join("?" for _ in ids)
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                f"""SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
-                    WHERE runs.session_id = ? AND e.id IN ({placeholders}) AND e.kind IN ('text', 'completed')""",
-                (session_id.value, *ids),
+                _message_sql(ids), (session_id.value, *ids)
             )
         return {row["id"]: row["text"] for row in rows}
+
+    async def message_characters(
+        self, session_id: SessionId, ids: list[int]
+    ) -> dict[int, str | None]:
+        result: dict[int, str | None] = {}
+        async with self._db.connection() as connection:
+            async with connection.execute(
+                _message_sql(ids), (session_id.value, *ids)
+            ) as cursor:
+                while rows := await cursor.fetchmany(8):
+                    for row in rows:
+                        result[row["id"]] = _search_characters(row["text"])
+        return result
 
     async def event(
         self, session_id: SessionId, event_id: int
