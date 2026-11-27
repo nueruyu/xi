@@ -38,6 +38,7 @@ class SessionTimelineEntry:
     observed_at: str | None = None
     detail_deferred: bool = False
     text_deferred: bool = False
+    diff_lines: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

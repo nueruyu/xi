@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS run_events (
     detail TEXT,
     repository TEXT,
     tool_call_id TEXT,
-    observed_at TEXT
+    observed_at TEXT,
+    patch_lines INTEGER
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
 CREATE INDEX IF NOT EXISTS completed_events_by_run ON run_events(run_id, id) WHERE kind = 'completed';
@@ -173,6 +174,10 @@ class SqliteDatabase:
                     await connection.execute(
                         f"ALTER TABLE run_events ADD COLUMN {name} TEXT"
                     )
+            if "patch_lines" not in event_columns:
+                await connection.execute(
+                    "ALTER TABLE run_events ADD COLUMN patch_lines INTEGER"
+                )
             await connection.execute(
                 "CREATE INDEX IF NOT EXISTS shell_progress_by_call ON run_events(run_id, tool_call_id) "
                 "WHERE kind = 'tool_progress'"

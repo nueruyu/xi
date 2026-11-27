@@ -10,6 +10,7 @@ from xi_api.main import create_app
 from xi_core.application.run import (
     CodingAgent,
     InferenceRequest,
+    RunDiff,
     RunObservation,
     ShellProgress,
     ToolCall,
@@ -1473,6 +1474,59 @@ def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
             )
         )
         assert [e.model_dump() for e in streamed.events] == summary
+
+
+def test_stores_counts_for_new_patches_and_keeps_raw_and_deferred_views(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        sid = _session(client, _environment(client))
+        path = "/api/sessions/" + sid
+        rid = client.post(path + "/messages", json={"prompt": "Compare"}).json()["run"][
+            "id"
+        ]
+        patch = "one\r\ntwo\x85three\u2028"
+        for observation in (
+            WorkspaceDiff("example/one", patch),
+            RunDiff("example/one", ""),
+            RunDiff("example/two", None),
+        ):
+            asyncio.run(container.observe_run.execute(RunId(rid), observation))
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            assert db.execute(
+                "SELECT patch_lines FROM run_events WHERE kind IN ('diff','run_diff') ORDER BY id"
+            ).fetchall() == [(3,), (0,), (None,)]
+
+        raw = client.get(path + "/run-history", params={"run_id": rid}).json()[
+            "events"
+        ][1:]
+        assert [entry["text"] for entry in raw] == [patch, "", ""]
+        assert all("diff_lines" not in entry for entry in raw)
+        assert client.get(path + "/patches/" + str(raw[0]["id"])).json() == patch
+        summarized = client.get(
+            path + "/run-history", params={"run_id": rid, "summarize_patches": True}
+        ).json()["events"][1:]
+        assert summarized == [
+            {**raw[0], "text": "", "diff_lines": 3},
+            {**raw[1], "diff_lines": 0},
+            raw[2],
+        ]
+        deferred = asyncio.run(
+            container.list_session_events.execute(
+                sid, 0, run_id=rid, defer_patches=True, summarize_patches=True
+            )
+        )
+        assert [(event.detail, event.diff_lines) for event in deferred.events[1:]] == [
+            ("deferred", None),
+            ("deferred", None),
+            ("workspace", None),
+        ]
 
 
 def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
