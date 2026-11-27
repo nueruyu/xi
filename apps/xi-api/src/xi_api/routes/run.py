@@ -8,6 +8,10 @@ from .._composition import AppContainer
 def run_routes(container: AppContainer) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["runs"])
 
+    @router.get("/{session_id}/runs/{run_id}")
+    async def get_session_run(session_id: str, run_id: str) -> run.RunDTO:
+        return await container.get_session_run.execute(session_id, run_id)
+
     @router.post("/{session_id}/messages", status_code=202)
     async def send_message(
         session_id: str,

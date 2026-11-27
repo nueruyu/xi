@@ -26,6 +26,9 @@ class SessionQueryService(ABC):
     ) -> SessionDetail | None: ...
 
     @abstractmethod
+    async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None: ...
+
+    @abstractmethod
     async def run_history(
         self,
         session_id: SessionId,

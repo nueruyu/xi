@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from xi_core.application.environment import ListEnvironmentsResponse
-from xi_core.application.run import SendMessageResponse
+from xi_core.application.run import RunDTO, SendMessageResponse
 from xi_core.application.session import (
     CreateSessionResponse,
     GetSessionResponse,
@@ -48,8 +48,13 @@ def _parser() -> argparse.ArgumentParser:
     rename = commands.add_parser("rename", help="rename a session")
     rename.add_argument("session")
     rename.add_argument("title")
-    show = commands.add_parser("show", help="show a session and its run IDs")
+    show = commands.add_parser(
+        "show", help="list runs or inspect the instructions for one run"
+    )
     show.add_argument("session")
+    show.add_argument(
+        "run", nargs="?", help="run ID to inspect, including follow-up delivery"
+    )
     send = commands.add_parser(
         "send", help="queue an instruction or add a follow-up to a running task"
     )
@@ -146,6 +151,22 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
         _print(args.json, session.model_dump(), [session.title])
         return 0
     if args.command == "show":
+        if args.run is not None:
+            response = client.get(
+                f"{path}/runs/{quote(args.run, safe='')}"
+            ).raise_for_status()
+            run = RunDTO.model_validate_json(response.content)
+            rows = [f"{run.id}\t{run.status}", "Instruction:", run.prompt]
+            pending = (
+                "Awaiting delivery"
+                if run.status in {"queued", "running", "stopping"}
+                else "Not delivered"
+            )
+            for follow_up in run.follow_ups:
+                label = "Delivered" if follow_up.delivered else pending
+                rows.extend(["", f"Follow-up ({label}):", follow_up.prompt])
+            _print(args.json, run.model_dump(), rows)
+            return 0
         detail = GetSessionResponse.model_validate_json(
             client.get(
                 path,

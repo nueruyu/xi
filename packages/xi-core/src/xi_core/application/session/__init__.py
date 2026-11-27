@@ -20,6 +20,7 @@ from ._use_cases.get_run_history import GetRunHistory
 from ._use_cases.get_session import GetSession
 from ._use_cases.get_session_event import GetSessionEvent
 from ._use_cases.get_session_patch import GetSessionPatch
+from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.list_sessions import ListSessions
@@ -39,6 +40,7 @@ __all__ = [
     "GetSessionEvent",
     "GetSessionPatch",
     "GetSessionResponse",
+    "GetSessionRun",
     "InstructionTextRequest",
     "ListSessionEvents",
     "ListSessionEventsResponse",

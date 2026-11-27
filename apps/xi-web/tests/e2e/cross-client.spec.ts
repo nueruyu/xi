@@ -515,3 +515,31 @@ test('restores an archived follow-up for search and retains its full Markdown on
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(full)
   expect(bodies).toBe(1)
 })
+
+test('recovers undelivered text into a draft without submitting it', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [], title: 'Recovery', created_at: 'today', deleting: false }
+  const prompt = 'Preserve **both**\nlines.'
+  const followUps = [{ id: 'f', prompt, delivered: false }, { id: 'g', prompt: 'Already received', delivered: true }]
+  const runs = [{ id: 'r', prompt: 'Review', status: 'interrupted', created_at: 'today', follow_ups: followUps }]
+  const events = followUps.map((follow, i) => ({ id: i + 1, run_id: 'r', kind: 'follow_up_accepted', text: '', detail: follow.id, repository: null }))
+  let submissions = 0
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return
+    if (path.endsWith('/messages') || path.endsWith('/follow-ups')) submissions++
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs, events } })
+    if (path.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const composer = page.getByRole('textbox', { name: 'Instruction', exact: true })
+  await expect(page.getByRole('button', { name: 'Use in draft' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Use in draft' }).click()
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue(prompt)
+  await composer.fill('Existing draft')
+  await page.getByRole('button', { name: 'Append to draft' }).click()
+  await page.reload()
+  await expect(composer).toHaveValue('Existing draft\n\n' + prompt)
+  expect(submissions).toBe(0)
+})
