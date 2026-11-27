@@ -559,3 +559,38 @@ test('reveals the match inside a scrollable syntax-highlighted code block', asyn
     return pre.scrollTop > 0 && bounds.top >= box.top && bounds.bottom <= box.bottom
   })).toBe(true)
 })
+
+test('finds a line past the displayed diff and restores the previous reading position', async ({ page }) => {
+  const seed = history().at(-1)!
+  const body = Array.from({ length: 4500 }, (_, i) => i === 4 || i === 4498 ? '+const target = 42' : '+const value = ' + i)
+  const patch = ['diff --git a/demo.js b/demo.js', '--- a/demo.js', '+++ b/demo.js', '@@ -0,0 +1,4500 @@', ...body].join('\n')
+  const entry = { ...seed.events[0], kind: 'diff', repository: 'example/xi', text: patch }
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, events: [entry] })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/sessions/long')
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const pane = page.getByLabel('Diff for demo.js')
+  const input = page.getByRole('searchbox', { name: 'Find a line in demo.js' })
+  await expect(pane.locator('.diff-line')).toHaveCount(200)
+  await pane.evaluate(element => { element.scrollTop = 350 })
+  await input.fill('TARGET = 42')
+  const status = page.getByText('1 of 2 · patch line 9')
+  await expect(status).toBeVisible()
+  await input.press('Enter')
+  await expect(page.getByText('2 of 2 · patch line 4503')).toBeVisible()
+  await expect(pane.locator('.add[data-selected]')).toHaveText('+const target = 42')
+  await expect(pane.locator('.diff-line')).toHaveCount(200)
+  await expect.poll(() => page.evaluate(() => {
+    const range = Array.from(CSS.highlights.get('diff-match') ?? [])[0]
+    if (!(range instanceof Range)) return false
+    const bounds = range.getBoundingClientRect(), box = range.startContainer.parentElement!.closest('pre')!.getBoundingClientRect()
+    return range.toString() === 'target = 42' && bounds.top >= box.top && bounds.bottom <= box.bottom
+  })).toBe(true)
+  await input.press('Shift+Enter')
+  await expect(status).toBeVisible()
+  await input.fill('no-such-change')
+  await expect(page.getByText('No matching lines')).toBeVisible()
+  await input.fill('')
+  await expect.poll(() => pane.evaluate(element => element.scrollTop)).toBe(350)
+  await expect(page.getByRole('button', { name: 'Show more lines' })).toBeVisible()
+})

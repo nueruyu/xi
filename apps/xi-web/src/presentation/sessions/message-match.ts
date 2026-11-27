@@ -3,7 +3,7 @@ export function messagePattern(query: string) {
   return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
 }
 
-function matchingRange(root: Element, query: string): Range | undefined {
+export function matchingRange(root: Element, query: string): Range | undefined {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: node => {
       const hidden = node.parentElement?.closest('button, [aria-hidden="true"]')

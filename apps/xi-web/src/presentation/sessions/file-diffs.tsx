@@ -1,8 +1,11 @@
-import { ChevronRight, FileCode2 } from 'lucide-react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, ChevronUp, FileCode2 } from 'lucide-react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 
+import { messagePattern } from './message-match'
+
+const pageSize = 200
 const DiffTokens = lazy(() => import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })))
 
 function gitPath(value: string) {
@@ -44,9 +47,43 @@ function parseFiles(patch: string) {
 
 function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[number]; initialOpen: boolean }) {
   const [open, setOpen] = useState(initialOpen)
-  const [limit, setLimit] = useState(200)
+  const [limit, setLimit] = useState(pageSize)
   const pathPress = useRef<{ x: number; y: number } | null>(null)
-  const visible = useMemo(() => file.lines.slice(0, limit), [file.lines, limit])
+  const pane = useRef<HTMLPreElement>(null)
+  const readingPosition = useRef<{ top: number; left: number } | null>(null)
+  const [query, setQuery] = useState('')
+  const [matchIndex, setMatchIndex] = useState(0)
+  const term = query.trim()
+  const matches = useMemo(() => {
+    const indices: number[] = []
+    if (term) {
+      const pattern = messagePattern(term)
+      file.lines.forEach((line, i) => { if (pattern.test(line)) indices.push(i) })
+    }
+    return indices
+  }, [file.lines, term])
+  const index = Math.min(matchIndex, matches.length - 1)
+  const line = matches[index] ?? -1
+  const start = line < 0 ? 0 : Math.max(0, Math.min(line - pageSize / 2, file.lines.length - pageSize))
+  const end = line < 0 ? limit : start + pageSize
+  const visible = useMemo(() => file.lines.slice(start, end), [file.lines, start, end])
+  useLayoutEffect(() => {
+    const saved = readingPosition.current
+    if (!term && saved && pane.current) {
+      pane.current.scrollTo({ top: saved.top, left: saved.left })
+      readingPosition.current = null
+    }
+  }, [term])
+  function changeQuery(value: string) {
+    if (!term && value.trim() && pane.current) {
+      readingPosition.current = { top: pane.current.scrollTop, left: pane.current.scrollLeft }
+    }
+    setMatchIndex(0)
+    setQuery(value)
+  }
+  function step(direction: number) {
+    if (matches.length) setMatchIndex((index + direction + matches.length) % matches.length)
+  }
   return <div className="file-diff-card copy-group"><details className="file-diff" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary onPointerDown={(event) => {
       pathPress.current = event.target instanceof Element && event.target.closest('code')
@@ -61,10 +98,22 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
     }}><ChevronRight size={14} /><FileCode2 size={15} /><code>{file.path}</code>
       <span className="diff-count"><b>+{file.added}</b> <i>−{file.removed}</i></span>
     </summary>
-    {open && <><pre tabIndex={0} aria-label={'Diff for ' + file.path}><code><Suspense fallback={visible.join('\n')}>
-      <DiffTokens path={file.path} lines={visible} hunk={file.hunk} />
+    {open && <>{file.lines.length > pageSize && <div className="diff-search">
+      <input type="search" aria-label={'Find a line in ' + file.path} placeholder="Find a line in this patch"
+        value={query} onChange={event => changeQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            event.preventDefault()
+            step(event.shiftKey ? -1 : 1)
+          }
+        }} />
+      {term && <><small role="status">{matches.length ? (index + 1) + ' of ' + matches.length + ' · patch line ' + (line + 1) : 'No matching lines'}</small>
+        <Button type="button" size="icon-sm" variant="ghost" aria-label="Previous matching line" disabled={matches.length < 2} onClick={() => step(-1)}><ChevronUp /></Button>
+        <Button type="button" size="icon-sm" variant="ghost" aria-label="Next matching line" disabled={matches.length < 2} onClick={() => step(1)}><ChevronDown /></Button></>}
+    </div>}<pre ref={pane} tabIndex={0} aria-label={'Diff for ' + file.path}><code><Suspense fallback={visible.join('\n')}>
+      <DiffTokens path={file.path} lines={visible} hunk={file.hunk < 0 ? -1 : Math.max(0, file.hunk - start)} insideHunk={file.hunk >= 0 && start > file.hunk} selected={line < 0 ? -1 : line - start} query={term} />
     </Suspense></code></pre>
-    {limit < file.lines.length && <Button type="button" size="sm" variant="outline" onClick={() => setLimit(limit + 200)}>Show more lines</Button>}</>}
+    {!term && limit < file.lines.length && <Button type="button" size="sm" variant="outline" onClick={() => setLimit(limit + pageSize)}>Show more lines</Button>}</>}
   </details><CopyButton label={'Copy patch for ' + file.path} text={file.patch} /></div>
 }
 
