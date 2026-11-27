@@ -316,3 +316,42 @@ def test_wait_can_resume_an_accepted_run_when_history_is_temporarily_unavailable
     assert posts == ["/api/sessions/s/messages"]
     error = capsys.readouterr().err
     assert "watch s r --after 0" in error and "503" in error
+
+
+@pytest.mark.parametrize("failure", ["gateway", "timeout", "interrupt", "malformed"])
+def test_send_exposes_the_generated_retry_key_after_an_uncertain_response(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str
+) -> None:
+    submissions: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        submissions.append(json.loads(request.content)["submission_id"])
+        if len(submissions) > 1:
+            return httpx.Response(202, json={"run": _RUN})
+        if failure == "gateway":
+            return httpx.Response(504, json={"detail": "Upstream timed out."})
+        if failure == "timeout":
+            return httpx.Response(408)
+        if failure == "interrupt":
+            raise KeyboardInterrupt
+        return httpx.Response(202, content=b"partial")
+
+    serve(monkeypatch, handle)
+    command = ["--json", "send", "s", "private instruction"]
+    assert main(command) == (130 if failure == "interrupt" else 1)
+    output = capsys.readouterr()
+    assert output.out == "" and "private instruction" not in output.err
+    assert f"--submission-id {submissions[0]}" in output.err
+    if failure == "gateway":
+        assert "504: Upstream timed out." in output.err
+    assert main([*command, "--submission-id", submissions[0]]) == 0
+    assert len(submissions) == 2 and submissions[0] == submissions[1]
+    assert json.loads(capsys.readouterr().out)["run_id"] == "r"
+
+
+def test_send_preserves_a_definitive_conflict(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(monkeypatch, lambda _: httpx.Response(409, json={"detail": "Run ended."}))
+    assert main(["send", "s", "Review", "--follow-up", "r"]) == 1
+    assert capsys.readouterr().err == "xi: API returned 409: Run ended.\n"

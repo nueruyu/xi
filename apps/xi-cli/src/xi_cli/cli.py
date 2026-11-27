@@ -174,17 +174,28 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
             if run_id
             else f"{path}/messages"
         )
+        retry_hint = (
+            "Delivery could not be confirmed. Repeat the same send command "
+            f"with --submission-id {submission}."
+        )
         try:
             response = client.post(
                 endpoint, json={"prompt": prompt, "submission_id": submission}
             )
             response.raise_for_status()
-        except httpx.TransportError as error:
-            raise ValueError(
-                f"Delivery could not be confirmed. Retry the same instruction with --submission-id {submission}."
-            ) from error
-        if run_id is None:
-            run_id = SendMessageResponse.model_validate_json(response.content).run.id
+            if run_id is None:
+                run_id = SendMessageResponse.model_validate_json(
+                    response.content
+                ).run.id
+        except httpx.HTTPStatusError as error:
+            if error.response.is_server_error or error.response.status_code == 408:
+                print(retry_hint, file=sys.stderr)
+            raise
+        except KeyboardInterrupt:
+            print(retry_hint, file=sys.stderr)
+            raise
+        except (httpx.TransportError, ValueError) as error:
+            raise ValueError(retry_hint) from error
         if args.wait:
             return watch(client, args.session, run_id, args.json)
         _print(args.json, {"run_id": run_id, "submission_id": submission}, [run_id])
