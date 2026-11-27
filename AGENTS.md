@@ -7,6 +7,8 @@ package boundaries.
   application logic in use cases and wire concrete adapters in the entry point.
 - In TypeScript, use filenames without leading underscores. Import from a
   feature's `index.ts` outside the feature.
+- Group Python use cases under each feature's `_use_cases/` package. Export
+  them through the feature's `__init__.py`.
 - Give each use case, aggregate, and repository contract or implementation
   its own file. Plain data models may share a file. Use value objects for domain IDs.
 - Prefer small, direct code over speculative abstractions. Do not reimplement

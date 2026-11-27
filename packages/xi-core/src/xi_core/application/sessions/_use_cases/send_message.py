@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from ...domain.session import (
+from ....domain.session import (
     Instruction,
     InstructionId,
     Publication,
@@ -11,12 +11,12 @@ from ...domain.session import (
     SessionId,
     SessionRepository,
 )
-from .. import TransactionScope
-from ._activity import RunEvent
-from ._activity_log import RunActivityLog
-from ._dto import SendMessageRequest, SendMessageResponse
-from ._load import load_session
-from ._mapping import run_dto
+from ... import TransactionScope
+from .._activity import RunEvent
+from .._activity_log import RunActivityLog
+from .._dto import SendMessageRequest, SendMessageResponse
+from .._load import load_session
+from .._mapping import run_dto
 
 
 def _publication(request: SendMessageRequest) -> Publication:

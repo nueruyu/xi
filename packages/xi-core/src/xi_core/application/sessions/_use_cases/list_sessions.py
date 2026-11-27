@@ -1,6 +1,6 @@
-from ._dto import ListSessionsResponse
-from ._mapping import session_dto
-from ._queries import SessionQueries
+from .._dto import ListSessionsResponse
+from .._mapping import session_dto
+from .._queries import SessionQueries
 
 
 class ListSessions:

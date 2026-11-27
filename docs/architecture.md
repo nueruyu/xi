@@ -38,8 +38,10 @@ long-term Memory is needed for this workbench.
 ### Boundaries
 
 `xi_core.domain` holds concepts and repository contracts. Application packages
-are grouped by feature, with module facades in `__init__.py`. Each use case,
-aggregate, and repository is in its own file. Domain identifiers have distinct
+are grouped by feature, with module facades in `__init__.py`. Use case
+implementations are under each feature's private `_use_cases/` package. DTOs,
+ports, and queries stay at the feature level. Each use case, aggregate, and
+repository is in its own file. Domain identifiers have distinct
 value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other. Only they construct API DTOs. Query
 services return their own read models. A transaction scope controls short

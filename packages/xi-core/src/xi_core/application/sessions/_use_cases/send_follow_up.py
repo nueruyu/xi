@@ -1,18 +1,18 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from ...domain.session import (
+from ....domain.session import (
     Instruction,
     InstructionId,
     RunId,
     RunRepository,
     SessionId,
 )
-from .. import TransactionScope
-from ._activity import RunEvent
-from ._activity_log import RunActivityLog
-from ._dto import SendFollowUpRequest
-from ._load import load_run
+from ... import TransactionScope
+from .._activity import RunEvent
+from .._activity_log import RunActivityLog
+from .._dto import SendFollowUpRequest
+from .._load import load_run
 
 
 class SendFollowUp:
