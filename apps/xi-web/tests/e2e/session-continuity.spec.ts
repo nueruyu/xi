@@ -439,3 +439,50 @@ test('opens an individual run comparison and switches back to cumulative changes
   await page.getByRole('option', { name: 'Workspace since session start' }).click()
   await expect(page.locator('.file-diff summary')).toContainText('all.py')
 })
+
+test('copies Markdown, code and the full file patch without including controls', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:5173' })
+  const seed = history().at(-1)!
+  const run = { ...seed.runs[0], prompt: 'Please **review**.' }
+  const code = '  print("hi")\n\n  return 1\n'
+  const answer = 'Updated the parser.\n\n```python\n' + code + '```'
+  const patch = 'diff --git a/code.py b/code.py\n--- a/code.py\n+++ b/code.py\n@@ -0,0 +1,240 @@\n' +
+    Array.from({ length: 240 }, (_, i) => '+line ' + (i + 1)).join('\n') + '\n'
+  const events = [
+    { ...seed.events[0], kind: 'completed', text: answer },
+    { ...seed.events[0], id: 2, kind: 'diff', text: patch, repository: 'example/xi' },
+  ]
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs: [run], events })
+  await page.goto('/sessions/long')
+  const copy = async (name: string, expected: string) => {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
+  }
+  await copy('Copy instruction', run.prompt)
+  await copy('Copy code', code)
+  await copy('Copy answer as Markdown', answer)
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const file = page.locator('.file-diff')
+  await expect(file.getByText('+line 240', { exact: true })).toHaveCount(0)
+  await copy('Copy patch for code.py', patch)
+  await expect(file.locator('pre')).toBeVisible()
+})
+
+test('offers selected source and restores focus when clipboard access is blocked', async ({ page }) => {
+  const seed = history().at(-1)!
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.addInitScript(item => {
+    localStorage.setItem('xi.mock.sessions', JSON.stringify([item]))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('Unavailable')) } })
+  }, { ...seed, runs: seed.runs.slice(0, 1), events: seed.events.slice(0, 1) })
+  await page.goto('/sessions/long')
+  const copy = page.getByRole('button', { name: 'Copy instruction', exact: true })
+  await copy.click()
+  const dialog = page.getByRole('dialog', { name: 'Copy manually' })
+  const field = dialog.getByRole('textbox', { name: 'Text to copy' })
+  await expect(field).toBeFocused()
+  expect(await field.evaluate((node: HTMLTextAreaElement) => node.value.substring(node.selectionStart, node.selectionEnd))).toBe(seed.runs[0].prompt)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(copy).toBeFocused()
+})

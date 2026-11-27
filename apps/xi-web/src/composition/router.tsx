@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, useParams } from '@tanstack/react-router'
 import { EnvironmentPage } from '@/presentation/environments'
 import { HomePage, SessionPage } from '@/presentation/sessions'
+import { CopyProvider } from '@/presentation/ui/copy-button'
 import { Frame } from '@/presentation/shell'
 
 const root = createRootRoute({ component: Frame })
@@ -14,7 +15,7 @@ const session = createRoute({
 
 function SessionRoute() {
   const { sessionId } = useParams({ from: '/sessions/$sessionId' })
-  return <SessionPage key={sessionId} sessionId={sessionId} />
+  return <CopyProvider key={sessionId}><SessionPage sessionId={sessionId} /></CopyProvider>
 }
 
 export const router = createRouter({ routeTree: root.addChildren([index, environments, session]) })

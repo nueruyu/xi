@@ -54,7 +54,7 @@ or pull requests already pushed to GitHub.
 
 The agent can list paths by glob, read the root and nested `AGENTS.md` guidance for a directory, search the working tree (including non-ignored new files), read numbered line ranges, and apply contextual unified diffs inside a selected repository. These tools work without a guest Python installation. Shell remains available for builds and tests. Expand a running shell command to see the latest stdout and stderr while it runs. Output previews are refreshed at most once per second and keep the last 2 KiB of each stream. Commands that produce no output still show elapsed time.
 
-Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path.
+Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
 To install Python tools inside the VM, open **Environments**, edit the environment, choose **Add PyPI hosts**, save, and create a **new session**. The session keeps its own copy of the network settings. Existing VMs keep their boot configuration. An empty host list creates an offline VM.
 

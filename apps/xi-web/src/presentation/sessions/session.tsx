@@ -2,6 +2,7 @@ import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquar
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun, type TranscriptEntry } from '@/application/session'
 import { Run, type RunStatus } from '@/domain/run'
+import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
@@ -178,32 +179,38 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <CodeXml size={24} /><h2>What do you want to build?</h2>
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
       </div>}
-      {runs.map((run) => <article key={run.id} className="run">
-        <div className="user-message"><span>YOU</span><MessageMarkdown text={run.prompt} /></div>
-        <div className="agent-message">
-          <div className="run-heading">
-            <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
-            {changes.runs.has(run.id) && <Button className="review-run" size="xs" variant="ghost" type="button"
-              onClick={() => {
-                setReviewRun(run.id)
-                setTab('changes')
-                changesTab.current?.focus()
-              }}>View run changes</Button>}
-            {run.status === 'queued' && <Button type="button" className="cancel-queued" size="xs" variant="outline"
-              disabled={cancel.isPending && cancel.variables === run.id}
-              onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
+      {runs.map((run) => {
+        const entries = byRun.get(run.id) ?? []
+        const answer = entries.find(event => event.kind === 'completed')?.text
+        return <article key={run.id} className="run">
+          <div className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
+          <div className="agent-message">
+            <div className="run-heading copy-group">
+              <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
+              {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
+              {changes.runs.has(run.id) && <Button className="review-run" size="xs" variant="ghost" type="button"
+                onClick={() => {
+                  setReviewRun(run.id)
+                  setTab('changes')
+                  changesTab.current?.focus()
+                }}>View run changes</Button>}
+              {run.status === 'queued' && <Button type="button" className="cancel-queued" size="xs" variant="outline"
+                disabled={cancel.isPending && cancel.variables === run.id}
+                onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
+            </div>
+            {entries.map((event) => {
+                if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} status={run.status} />
+                const instruction = run.followUps.find((item) => item.id === event.detail)
+                if (!instruction) return null
+                return <div key={event.id} className="user-message follow-up copy-group">
+                  <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
+                  <CopyButton label="Copy follow-up" text={instruction.prompt} />
+                  <MessageMarkdown text={instruction.prompt} />
+                </div>
+              })}
           </div>
-          {byRun.get(run.id)?.map((event) => {
-              if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} status={run.status} />
-              const instruction = run.followUps.find((item) => item.id === event.detail)
-              if (!instruction) return null
-              return <div key={event.id} className="user-message follow-up">
-                <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
-                <MessageMarkdown text={instruction.prompt} />
-              </div>
-            })}
-        </div>
-      </article>)}
+        </article>
+      })}
     </TabsContent>
     <div className="composer-wrap">
       {tab === 'conversation' && awayFromLatest && <Button className="jump-latest" type="button"

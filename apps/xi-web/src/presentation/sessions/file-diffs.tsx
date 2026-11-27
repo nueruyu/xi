@@ -1,5 +1,6 @@
 import { ChevronRight, FileCode2 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 
 const DiffTokens = lazy(() => import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })))
@@ -37,7 +38,7 @@ function parseFiles(patch: string) {
       if (lines[i].startsWith('+')) added++
       else if (lines[i].startsWith('-')) removed++
     }
-    return { path, lines, hunk, added, removed }
+    return { path, lines, hunk, added, removed, patch: block }
   })
 }
 
@@ -46,7 +47,7 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
   const [limit, setLimit] = useState(200)
   const pathPress = useRef<{ x: number; y: number } | null>(null)
   const visible = useMemo(() => file.lines.slice(0, limit), [file.lines, limit])
-  return <details className="file-diff" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+  return <div className="file-diff-card copy-group"><details className="file-diff" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary onPointerDown={(event) => {
       pathPress.current = event.target instanceof Element && event.target.closest('code')
         ? { x: event.clientX, y: event.clientY } : null
@@ -64,7 +65,7 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
       <DiffTokens path={file.path} lines={visible} hunk={file.hunk} />
     </Suspense></code></pre>
     {limit < file.lines.length && <Button type="button" size="sm" variant="outline" onClick={() => setLimit(limit + 200)}>Show more lines</Button>}</>}
-  </details>
+  </details><CopyButton label={'Copy patch for ' + file.path} text={file.patch} /></div>
 }
 
 export function FileDiffs({ patch }: { patch: string }) {
