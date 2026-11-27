@@ -7,7 +7,7 @@ from ...domain.session import RunStatus
 
 class CreateSessionRequest(BaseModel):
     environment_id: str
-    title: str = Field(default="New session", min_length=1, max_length=200)
+    title: str = Field(default="New session", max_length=200)
 
 
 class SendMessageRequest(BaseModel):

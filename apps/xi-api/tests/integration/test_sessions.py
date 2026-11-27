@@ -75,6 +75,28 @@ def _session(client: TestClient, environment: str) -> str:
     return str(response.json()["session"]["id"])
 
 
+@pytest.mark.parametrize("title", [{}, {"title": ""}, {"title": "   "}])
+def test_create_session_defaults_blank_or_omitted_title(
+    tmp_path: Path, title: dict[str, str]
+) -> None:
+    container = AppContainer(
+        Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
+    )
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        response = client.post(
+            "/api/sessions", json={"environment_id": _environment(client), **title}
+        )
+        assert response.status_code == 201, response.text
+        session = response.json()["session"]
+        assert session["title"] == "New session"
+        assert (
+            client.get(f"/api/sessions/{session['id']}").json()["session"]["title"]
+            == "New session"
+        )
+
+
 def _wait_completed(client: TestClient, session: str) -> None:
     deadline = monotonic() + 5
     while monotonic() < deadline:
