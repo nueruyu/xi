@@ -23,20 +23,25 @@ export function PublicationApprovals({
     {pending.map((proposal) => <article key={proposal.id} className="publication-card">
       <h2>Approval required</h2>
       <p>{actionLabel(proposal.action)} on <strong>{proposal.repository}</strong>.</p>
-      <dl>
-        <dt>Branch</dt><dd><code>{proposal.branch}</code></dd>
-        {proposal.baseBranch !== null && <><dt>PR base</dt><dd><code>{proposal.baseBranch}</code></dd></>}
-        <dt>Commit</dt><dd><code>{proposal.commit}</code></dd>
-        {proposal.title !== null && <><dt>PR title</dt><dd>{proposal.title}</dd></>}
-      </dl>
-      {proposal.body !== null && <details><summary>Proposed PR description</summary><p>{proposal.body}</p></details>}
-      {proposal.action === 'pull_request' && <p>If this branch has an open pull request, xi reuses it.</p>}
-      <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>
+      <details className="publication-details">
+        <summary>Branch, commit and permission scope</summary>
+        <div className="publication-metadata">
+          <dl>
+            <dt>Branch</dt><dd><code>{proposal.branch}</code></dd>
+            {proposal.baseBranch !== null && <><dt>PR base</dt><dd><code>{proposal.baseBranch}</code></dd></>}
+            <dt>Commit</dt><dd><code>{proposal.commit}</code></dd>
+            {proposal.title !== null && <><dt>PR title</dt><dd>{proposal.title}</dd></>}
+          </dl>
+          {proposal.body !== null && <details><summary>Proposed PR description</summary><p>{proposal.body}</p></details>}
+          {proposal.action === 'pull_request' && <p>If this branch has an open pull request, xi reuses it.</p>}
+          <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>
+        </div>
+      </details>
       <div className="publication-actions">
         <PublicationReview sessionId={sessionId} proposal={proposal} />
-        <Button type="button" disabled={busy} onClick={() => onDecide(proposal.id, 'once')}>Allow once</Button>
-        <Button type="button" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'session')}>Allow for this session</Button>
-        <Button type="button" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'deny')}>Deny</Button>
+        <Button type="button" size="sm" disabled={busy} onClick={() => onDecide(proposal.id, 'once')}>Allow once</Button>
+        <Button type="button" size="sm" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'session')}>Allow for this session</Button>
+        <Button type="button" size="sm" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'deny')}>Deny</Button>
       </div>
     </article>)}
     {grants.length > 0 && <details className="publication-grants">

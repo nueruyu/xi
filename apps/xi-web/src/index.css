@@ -115,6 +115,13 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .user-message { justify-self: end; max-width: 85%; background: #eaf1ea; }
 .user-message span { color: #4d6559; font: 700 .65rem ui-monospace, monospace; letter-spacing: .08em; }
 .user-message p, .agent-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-copy { display: grid; gap: 8px; min-width: 0; }
+.agent-copy :is(h2, h3, h4, h5, h6) { font-weight: 650; line-height: 1.35; }
+.agent-copy ul, .agent-copy ol { padding-inline-start: 1.5em; }
+.agent-copy ul { list-style: disc; }
+.agent-copy ol { list-style: decimal; }
+.agent-copy :not(pre) > code { padding: .1em .25em; border-radius: 4px; background: #edf2ed; }
+.agent-copy pre { white-space: pre; overflow-wrap: normal; background: #f0f4ef; border-radius: 6px; }
 .agent-message { display: grid; gap: 6px; background: #fff; }
 .run-heading { display: flex; align-items: center; gap: 8px; }
 .run-heading strong { color: #285844; font-size: 1.05rem; }
@@ -122,6 +129,8 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .status-failed, .status-interrupted { background: #fae8eb; color: #922238; }
 .activity-row, .activity-row summary, .result-link { display: flex; gap: 6px; align-items: center; color: #52665b; font-size: .86rem; overflow-wrap: anywhere; }
 .activity-row[open] { display: block; }
+.activity-row summary svg { flex: none; }
+.activity-row[open] .activity-chevron { transform: rotate(90deg); }
 .activity-row pre, .diff pre { background: #f0f4ef; border-radius: 6px; }
 .result-link { color: #285844; text-decoration: underline; }
 .diff h2 { margin-bottom: 7px; }
@@ -143,14 +152,19 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
   .sidebar-dismiss { margin-left: auto; }
   .sidebar-backdrop { position: absolute; z-index: 19; inset: 0; background: #16292066; }
   .environments-layout { grid-template-columns: minmax(0, 1fr); }
-  .session-header h1 { max-height: 2.18em; overflow: auto; }
+  .session-header { padding-top: 8px; }
+  .session-header h1 { max-height: 2.18em; overflow: auto; margin: 5px 0 8px; }
+  .repos { max-height: 27px; }
+  .session-view-bar { margin-top: 8px; }
   .composer textarea { max-height: 24dvh; }
 }
 
-.publication-approvals { max-height: 42vh; overflow: auto; margin-bottom: 8px; }
-.publication-card { border: 1px solid #c3a35a; background: #fff9e9; border-radius: 12px; padding: 12px; margin-bottom: 6px; }
+.publication-approvals { max-height: 42dvh; overflow: auto; margin-bottom: 8px; }
+.publication-card { border: 1px solid #c3a35a; background: #fff9e9; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; }
 .publication-card h2 { font-size: 1rem; font-weight: 680; margin: 0 0 4px; }
-.publication-card p, .publication-card dl, .publication-grants { font-size: .83rem; }
+.publication-card p, .publication-card dl, .publication-details, .publication-grants { font-size: .83rem; overflow-wrap: anywhere; }
+.publication-details { margin-top: 3px; }
+.publication-metadata { max-height: 7rem; overflow: auto; }
 .publication-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 6px 0; }
 .publication-card dt { color: #5f5848; }
 .publication-card dd { margin: 0; overflow-wrap: anywhere; }
@@ -173,3 +187,14 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .review-revision { color: #52665b; }
 
 .environment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-height: 450px) {
+  .topbar { height: 36px; }
+  .session-header { padding-top: 5px; }
+  .session-header .eyebrow, .session-header .repos { display: none; }
+  .session-header h1 { font-size: 1.35rem; max-height: 1.1em; overflow: auto; margin: 4px 0; }
+  .session-view-bar { margin-top: 3px; }
+  .feed { padding-block: 5px; }
+  .composer textarea { max-height: 39px; }
+  .composer-wrap { padding: 4px 0; }
+}

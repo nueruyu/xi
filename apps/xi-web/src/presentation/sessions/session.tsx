@@ -4,12 +4,13 @@ import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePub
 import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
+import { AgentAnswer } from './agent-answer'
 import { PublicationApprovals } from './publication-approvals'
 
 function ActivityRow({ event }: { event: Activity }) {
   if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
-    return <p className="agent-copy">{event.text}</p>
+    return <AgentAnswer text={event.text} />
   }
   if (event.kind === 'pull_request') {
     return <a className="result-link" href={event.text.startsWith('https://github.com/') ? event.text : undefined}
@@ -21,9 +22,11 @@ function ActivityRow({ event }: { event: Activity }) {
     return <p className="run-error" role="status">{event.text}</p>
   }
   if (event.kind === 'tool_call' || event.kind === 'tool_result') {
+    const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
+    if (!event.detail) return <div className="activity-row"><Terminal size={14} />{label}</div>
     return <details className="activity-row">
-      <summary><Terminal size={14} /> {event.kind === 'tool_call' ? 'Running' : 'Result from'} {event.text}</summary>
-      {event.detail && <pre>{event.detail}</pre>}
+      <summary><ChevronRight size={14} className="activity-chevron" /><Terminal size={14} />{label}</summary>
+      <pre tabIndex={0}>{event.detail}</pre>
     </details>
   }
   return <div className="activity-row"><CircleDot size={14} /><span>{event.kind === 'commit' || event.kind === 'pushed'
@@ -61,7 +64,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     const events = query.data?.events ?? []
     return { byRun: activityByRun(events), diffs: latestDiffs(events) }
   }, [query.data?.events])
-
 
   useLayoutEffect(() => {
     const panel = conversation.current
@@ -193,7 +195,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 followUp.mutate({ runId: current.id, draft }, { onSuccess: () => {
                   clear(draft.submissionId)
                   jumpToLatest()
-          setTab('conversation')
+                  setTab('conversation')
                 } })
               }}>Add to current run</Button>}
           </div>

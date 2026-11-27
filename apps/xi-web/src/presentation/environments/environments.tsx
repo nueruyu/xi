@@ -3,14 +3,9 @@ import { useState } from 'react'
 import { useEnvironments, useSaveEnvironment } from '@/application/environment'
 import type { Environment } from '@/domain/environment'
 import { Button } from '@/presentation/ui/button'
+import { useEnvironmentDrafts, type EnvironmentDraft } from './environment-drafts'
 
-interface Draft {
-  name: string
-  image: string
-  repositories: string
-}
-
-function initialDraft(environment?: Environment): Draft {
+function initialDraft(environment?: Environment): EnvironmentDraft {
   return {
     name: environment?.name ?? '',
     image: environment?.image ?? 'python:3.11',
@@ -21,16 +16,11 @@ function initialDraft(environment?: Environment): Draft {
 export function EnvironmentPage() {
   const query = useEnvironments()
   const save = useSaveEnvironment()
-  const [selection, setSelection] = useState<string | null>(null)
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const { selection, drafts, select: setSelection, edit: setDraft, discard, saved: markSaved } = useEnvironmentDrafts()
   const [notice, setNotice] = useState('')
   const selected = query.data?.find((env) => env.id === selection)
   const key = selection ?? 'new'
   const draft = drafts[key] ?? initialDraft(selected)
-
-  function discard(target: string) {
-    setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== target)))
-  }
 
   function select(id: string | null) {
     setSelection(id)
@@ -38,8 +28,8 @@ export function EnvironmentPage() {
     save.reset()
   }
 
-  function edit(field: keyof Draft, value: string) {
-    setDrafts((current) => ({ ...current, [key]: { ...draft, [field]: value } }))
+  function edit(field: keyof EnvironmentDraft, value: string) {
+    setDraft(key, { ...draft, [field]: value })
     setNotice('')
   }
 
@@ -65,15 +55,15 @@ export function EnvironmentPage() {
       </div>
       <form className="env-form panel" onSubmit={(event) => {
         event.preventDefault()
-        save.mutate({ id: selected?.id, input: {
+        if (save.isPending || (selection !== null && !selected)) return
+        void save.mutateAsync({ id: selected?.id, input: {
           name: draft.name,
           image: draft.image,
           repositories: draft.repositories.split(/\r?\n/).map((repo) => repo.trim()).filter(Boolean),
-        } }, { onSuccess: (saved) => {
-          discard(key)
-          setSelection(saved.id)
+        } }).then((saved) => {
+          markSaved(key, drafts[key], saved)
           setNotice(`Saved ${saved.name}.`)
-        } })
+        }).catch(() => { /* The save error stays visible below. */ })
       }}>
         <h2>{selected ? 'Edit environment' : 'New environment'}</h2>
         <label>Environment name<input name="name" required maxLength={100} value={draft.name}
@@ -87,7 +77,7 @@ export function EnvironmentPage() {
         {save.error && <p role="alert">{save.error.message}</p>}
         {notice && <p role="status">{notice}</p>}
         <div className="environment-actions">
-          <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save environment'}</Button>
+          <Button type="submit" disabled={save.isPending || (selection !== null && !selected)}>{save.isPending ? 'Saving…' : 'Save environment'}</Button>
           {drafts[key] && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => {
             discard(key)
             save.reset()

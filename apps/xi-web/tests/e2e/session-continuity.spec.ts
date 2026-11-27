@@ -89,7 +89,7 @@ test('cancels a single queued run without stopping or losing the current run', a
   await page.getByRole('button', { name: 'Deny', exact: true }).click()
   await expect(page.locator('.run').first().getByText('completed', { exact: true })).toBeVisible()
   await expect(queued.getByText('cancelled', { exact: true })).toBeVisible()
-  await expect(queued.getByText('Running shell', { exact: true })).toHaveCount(0)
+  await expect(queued.getByText('Tool call · shell', { exact: true })).toHaveCount(0)
 })
 
 test('finds another session needing approval from a collapsed sidebar', async ({ page }) => {
@@ -109,6 +109,25 @@ test('finds another session needing approval from a collapsed sidebar', async ({
   await expect(page.getByRole('heading', { name: 'Approval required' })).toBeVisible()
 })
 
+test('keeps approval actions and the composer available on short screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const long = session('compact', 'A long session title and enough repositories to wrap the header')
+  long.repositories = Array.from({ length: 12 }, (_, n) => `example/repository-with-a-long-name-${n}`)
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    { session: long, runs: [], events: [] })
+  await page.goto('/sessions/compact')
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('Open a pull request')
+  await page.getByRole('button', { name: 'Send instruction' }).click()
+  const allow = page.getByRole('button', { name: 'Allow once', exact: true })
+  const deny = page.getByRole('button', { name: 'Deny', exact: true })
+  const stop = page.getByRole('button', { name: 'Stop run' })
+  for (const viewport of [{ width: 320, height: 640 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(viewport)
+    for (const control of [allow, deny, stop, input]) await expect(control).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test('keeps unsaved environment edits while switching and confirms saving', async ({ page }) => {
   await page.goto('/environments')
   const name = page.getByLabel('Environment name')
@@ -123,4 +142,32 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   await expect(name).toHaveValue('Unsaved name')
   await page.getByRole('button', { name: 'New environment · Draft', exact: true }).click()
   await expect(name).toHaveValue('Separate draft')
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Environments' }).click()
+  await expect(name).toHaveValue('Separate draft')
+  await page.reload()
+  await expect(name).toHaveValue('Separate draft')
+  await page.getByRole('button', { name: 'Discard edits' }).click()
+  await expect(name).toHaveValue('')
+  await page.reload()
+  await expect(name).toHaveValue('')
+})
+
+test('formats model reports, keeping code and HTML-like text literal', async ({ page }) => {
+  const [seed] = history().slice(-1)
+  const fixture = { ...seed, events: [
+    { ...seed.events[0], kind: 'tool_call', text: 'shell', detail: 'git status' },
+    { ...seed.events[0], id: 2, text: '# Result\n\n- Kept `api()`\n- **Tests passed**\n\n2. Run it\n3. Verify it\n\n```py\nx = 1\n```\n\n<section>Literal</section>' },
+  ] }
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), fixture)
+  await page.goto('/sessions/long')
+  const run = page.locator('.run').first()
+  await expect(run.getByRole('heading', { name: 'Result' })).toBeVisible()
+  await expect(run.getByRole('listitem')).toHaveText(['Kept api()', 'Tests passed', 'Run it', 'Verify it'])
+  await expect(run.locator('ol')).toHaveAttribute('start', '2')
+  await expect(run.locator('pre code')).toHaveText('x = 1')
+  await expect(run.getByText('<section>Literal</section>', { exact: true })).toBeVisible()
+  await expect(run.getByText('git status', { exact: true })).toBeHidden()
+  await run.getByText('Tool call · shell', { exact: true }).click()
+  await expect(run.getByText('git status', { exact: true })).toBeVisible()
 })
