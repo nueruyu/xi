@@ -1,2 +1,2 @@
-export { HttpSessionGateway } from './_http'
-export { MockSessionGateway } from './_mock'
+export { HttpSessionGateway } from './http'
+export { MockSessionGateway } from './mock'

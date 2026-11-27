@@ -1,2 +1,2 @@
-export { HttpEnvironmentGateway } from './_http'
-export { MockEnvironmentGateway } from './_mock'
+export { HttpEnvironmentGateway } from './http'
+export { MockEnvironmentGateway } from './mock'

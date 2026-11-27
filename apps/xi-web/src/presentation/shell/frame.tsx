@@ -4,8 +4,8 @@ import { useRef, useState } from 'react'
 import { useEnvironments } from '@/application/environments'
 import { useCreateSession, useSessions } from '@/application/sessions'
 import { Button } from '@/presentation/ui/button'
-import { SessionMenu } from './_session-menu'
-import { useSidebar } from './_sidebar-state'
+import { SessionMenu } from './session-menu'
+import { useSidebar } from './sidebar-state'
 
 export function Frame() {
   const navigate = useNavigate()

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EnvironmentGateway, EnvironmentInput } from './_gateway'
+import type { EnvironmentGateway, EnvironmentInput } from './gateway'
 
 const Gateway = createContext<EnvironmentGateway | null>(null)
 const environmentsKey = ['environments'] as const

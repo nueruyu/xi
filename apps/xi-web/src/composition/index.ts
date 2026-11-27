@@ -1,1 +1,1 @@
-export { App } from './_app'
+export { App } from './app'

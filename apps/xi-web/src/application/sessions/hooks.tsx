@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Publication } from '@/domain/session'
-import { appendActivity } from './_activity'
-import type { SessionDetail, SessionGateway } from './_gateway'
+import { appendActivity } from './activity'
+import type { SessionDetail, SessionGateway } from './gateway'
 
 const Gateway = createContext<SessionGateway | null>(null)
 const listKey = ['sessions'] as const

@@ -1,1 +1,1 @@
-export { EnvironmentPage } from './_environments'
+export { EnvironmentPage } from './environments'

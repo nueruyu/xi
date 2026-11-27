@@ -4,7 +4,7 @@ import { EnvironmentProvider } from '@/application/environments'
 import { SessionProvider } from '@/application/sessions'
 import { HttpEnvironmentGateway, MockEnvironmentGateway } from '@/infrastructure/environments'
 import { HttpSessionGateway, MockSessionGateway } from '@/infrastructure/sessions'
-import { router } from './_router'
+import { router } from './router'
 
 const mock = import.meta.env.MODE === 'mock'
 const environmentGateway = mock ? new MockEnvironmentGateway() : new HttpEnvironmentGateway()
