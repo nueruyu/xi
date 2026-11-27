@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .. import ConflictError
+from ..exceptions import ConflictError
 from ._ids import InstructionId, RunId, SessionId
 from ._instruction import Instruction
 

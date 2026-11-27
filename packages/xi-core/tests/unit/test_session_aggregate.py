@@ -1,6 +1,6 @@
 import pytest
-from xi_core.domain import ConflictError
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.exceptions import ConflictError
 from xi_core.domain.session import RunId, Session, SessionId
 
 

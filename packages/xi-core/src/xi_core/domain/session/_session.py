@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 
-from .. import ConflictError
 from ..environment import EnvironmentId, EnvironmentSpec
+from ..exceptions import ConflictError
 from ._ids import RunId, SessionId
 
 

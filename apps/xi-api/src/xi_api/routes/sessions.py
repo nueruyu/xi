@@ -3,7 +3,8 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from xi_core.application import NotFoundError, sessions
+from xi_core.application import sessions
+from xi_core.application.exceptions import NotFoundError
 
 from .._composition import AppContainer
 

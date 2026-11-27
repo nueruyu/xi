@@ -7,7 +7,8 @@ from ....domain.environment import (
     EnvironmentSpec,
     RepositorySource,
 )
-from ... import NotFoundError, TransactionScope
+from ... import TransactionScope
+from ...exceptions import NotFoundError
 from .._dto import SaveEnvironmentRequest, SaveEnvironmentResponse
 from .._mapping import environment_dto
 

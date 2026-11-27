@@ -6,7 +6,7 @@ from ...domain.session import (
     SessionId,
     SessionRepository,
 )
-from .. import NotFoundError
+from ..exceptions import NotFoundError
 
 
 async def load_session(sessions: SessionRepository, session_id: SessionId) -> Session:

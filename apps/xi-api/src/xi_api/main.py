@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from xi_core.application import ConflictError, NotFoundError
+from xi_core.application.exceptions import NotFoundError
+from xi_core.domain.exceptions import ConflictError
 
 from ._composition import AppContainer, Settings
 from .routes.environments import environment_routes
