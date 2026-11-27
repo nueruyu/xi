@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environments, run, sessions
+from xi_core.application import environment, run, session
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
@@ -47,9 +47,9 @@ class AppContainer:
         self,
         settings: Settings,
         *,
-        workspaces: sessions.WorkspaceRemoval | None = None,
+        workspaces: session.WorkspaceRemoval | None = None,
         agent: run.CodingAgent | None = None,
-        history: sessions.ModelHistoryRemoval | None = None,
+        history: session.ModelHistoryRemoval | None = None,
     ) -> None:
         self.settings = settings
         self._workspaces = workspaces
@@ -128,34 +128,34 @@ class AppContainer:
         )
 
     @cached_property
-    def save_environment(self) -> environments.SaveEnvironment:
-        return environments.SaveEnvironment(
+    def save_environment(self) -> environment.SaveEnvironment:
+        return environment.SaveEnvironment(
             self.environment_repository, self.transaction_scope
         )
 
     @cached_property
-    def list_environments(self) -> environments.ListEnvironments:
-        return environments.ListEnvironments(self.environment_repository)
+    def list_environments(self) -> environment.ListEnvironments:
+        return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
-    def create_session(self) -> sessions.CreateSession:
-        return sessions.CreateSession(
+    def create_session(self) -> session.CreateSession:
+        return session.CreateSession(
             self.environment_repository,
             self.session_repository,
             self.transaction_scope,
         )
 
     @cached_property
-    def list_sessions(self) -> sessions.ListSessions:
-        return sessions.ListSessions(self.session_queries)
+    def list_sessions(self) -> session.ListSessions:
+        return session.ListSessions(self.session_queries)
 
     @cached_property
-    def get_session(self) -> sessions.GetSession:
-        return sessions.GetSession(self.session_queries)
+    def get_session(self) -> session.GetSession:
+        return session.GetSession(self.session_queries)
 
     @cached_property
-    def list_session_events(self) -> sessions.ListSessionEvents:
-        return sessions.ListSessionEvents(self.session_queries, self.session_repository)
+    def list_session_events(self) -> session.ListSessionEvents:
+        return session.ListSessionEvents(self.session_queries, self.session_repository)
 
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:
@@ -177,8 +177,8 @@ class AppContainer:
         )
 
     @cached_property
-    def delete_session(self) -> sessions.DeleteSession:
-        return sessions.DeleteSession(
+    def delete_session(self) -> session.DeleteSession:
+        return session.DeleteSession(
             self.session_repository,
             self.run_repository,
             self.runtime if self._workspaces is None else self._workspaces,

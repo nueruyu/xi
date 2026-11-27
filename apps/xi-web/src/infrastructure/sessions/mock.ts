@@ -1,5 +1,5 @@
-import type { EnvironmentGateway } from '@/application/environments'
-import type { SessionDetail, SessionGateway } from '@/application/sessions'
+import type { EnvironmentGateway } from '@/application/environment'
+import type { SessionDetail, SessionGateway } from '@/application/session'
 import { Run, type Activity, type ApprovalDecision, type PublicationProposal, type PublicationScope } from '@/domain/run'
 import type { Session } from '@/domain/session'
 

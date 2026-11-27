@@ -1,4 +1,4 @@
-import type { SessionDetail, SessionGateway } from '@/application/sessions'
+import type { SessionDetail, SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session } from '@/domain/session'
 import { request } from '@/infrastructure/http'

@@ -1,6 +1,6 @@
 import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { latestDiffs, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/sessions'
+import { latestDiffs, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
 import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'

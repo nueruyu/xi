@@ -1,5 +1,5 @@
 from ...application.run import ActivityEntry
-from ...application.sessions import SessionDetailQueryResult, SessionQueries
+from ...application.session import SessionDetailQueryResult, SessionQueries
 from ...domain.run import RunId, RunInput
 from ...domain.session import Session, SessionId
 from ._database import SqliteDatabase

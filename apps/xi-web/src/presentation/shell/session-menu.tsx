@@ -1,6 +1,6 @@
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
-import { useDeleteSession } from '@/application/sessions'
+import { useDeleteSession } from '@/application/session'
 import type { Session } from '@/domain/session'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,

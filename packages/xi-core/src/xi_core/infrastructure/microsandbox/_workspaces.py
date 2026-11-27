@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from microsandbox import Network, Sandbox, SandboxNotFoundError
 
-from ...application.sessions import WorkspaceRemoval
+from ...application.session import WorkspaceRemoval
 from ...domain.session import Session, SessionId
 from ...environment import Environment
 from ...git import GitRepository, collect_diff

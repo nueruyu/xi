@@ -12,7 +12,7 @@ from xi_core.application.run import (
     RunObservation,
     RunPublication,
 )
-from xi_core.application.sessions import ModelHistoryRemoval, WorkspaceRemoval
+from xi_core.application.session import ModelHistoryRemoval, WorkspaceRemoval
 from xi_core.domain.run import Run, RunId
 from xi_core.domain.session import Session, SessionId
 
@@ -208,8 +208,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
 
     import httpx
     import uvicorn
-    from xi_core.application import environments, sessions
+    from xi_core.application import environment as environment_app
     from xi_core.application import run as run_app
+    from xi_core.application import session as session_app
 
     container = AppContainer(Settings(tmp_path), agent=_Agent(), workspaces=_Removal())
     with socket.socket() as bound:
@@ -227,12 +228,12 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                     await asyncio.sleep(0.01)
 
                 env = await container.save_environment.execute(
-                    environments.SaveEnvironmentRequest(
+                    environment_app.SaveEnvironmentRequest(
                         name="Code", repositories=["example/one"]
                     )
                 )
                 session = await container.create_session.execute(
-                    sessions.CreateSessionRequest(environment_id=env.environment.id)
+                    session_app.CreateSessionRequest(environment_id=env.environment.id)
                 )
                 identifier = session.session.id
                 run = await container.send_message.execute(
@@ -266,8 +267,9 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
 ) -> None:
     import asyncio
 
-    from xi_core.application import environments, sessions
+    from xi_core.application import environment as environment_app
     from xi_core.application import run as run_app
+    from xi_core.application import session as session_app
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -292,12 +294,12 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     container = AppContainer(Settings(tmp_path), agent=agent, workspaces=_Removal())
     await container.database.initialize()
     environment = await container.save_environment.execute(
-        environments.SaveEnvironmentRequest(
+        environment_app.SaveEnvironmentRequest(
             name="Development", repositories=["example/one"]
         )
     )
     session = await container.create_session.execute(
-        sessions.CreateSessionRequest(environment_id=environment.environment.id)
+        session_app.CreateSessionRequest(environment_id=environment.environment.id)
     )
     session_id = session.session.id
     first = await container.send_message.execute(

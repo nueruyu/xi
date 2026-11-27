@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import ModelHistoryRemoval
+from ...application.session import ModelHistoryRemoval
 from ...domain.session import SessionId
 
 

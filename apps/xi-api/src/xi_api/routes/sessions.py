@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from xi_core.application import sessions
+from xi_core.application import session
 from xi_core.application.exceptions import NotFoundError
 
 from .._composition import AppContainer
@@ -13,17 +13,17 @@ def session_routes(container: AppContainer) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
 
     @router.get("")
-    async def list_sessions() -> sessions.ListSessionsResponse:
+    async def list_sessions() -> session.ListSessionsResponse:
         return await container.list_sessions.execute()
 
     @router.post("", status_code=201)
     async def create_session(
-        request: sessions.CreateSessionRequest,
-    ) -> sessions.CreateSessionResponse:
+        request: session.CreateSessionRequest,
+    ) -> session.CreateSessionResponse:
         return await container.create_session.execute(request)
 
     @router.get("/{session_id}")
-    async def get_session(session_id: str) -> sessions.GetSessionResponse:
+    async def get_session(session_id: str) -> session.GetSessionResponse:
         return await container.get_session.execute(session_id)
 
     @router.delete("/{session_id}", status_code=204)

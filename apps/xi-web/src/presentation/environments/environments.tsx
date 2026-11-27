@@ -1,6 +1,6 @@
 import { Boxes, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useEnvironments, useSaveEnvironment } from '@/application/environments'
+import { useEnvironments, useSaveEnvironment } from '@/application/environment'
 import type { Environment } from '@/domain/environment'
 import { Button } from '@/presentation/ui/button'
 

@@ -47,11 +47,12 @@ the workspace.
 ### Boundaries
 
 `xi_core.domain` holds concepts and repository contracts. Application packages
-are grouped by feature, with module facades in `__init__.py`. Use case
-implementations are under each feature's private `_use_cases/` package. DTOs,
-ports, and queries stay at the feature level. Each use case, aggregate, and
-repository is in its own file. Domain identifiers have distinct
-value types. HTTP and SQLite retain their existing string representations.
+are grouped by feature, with module facades in `__init__.py`. Domain and
+application use the same singular feature names, such as `session`,
+`environment`, and `run`. Each feature keeps use case implementations in its
+private `_use_cases/` package and DTOs, ports, and queries at the feature level.
+Each use case, aggregate, and repository is in its own file. Domain identifiers
+have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other. Run lifecycle and
 publication operations live in the run feature. The session feature owns session
 creation, consolidated views, and deletion. Only they construct API DTOs. Query
