@@ -6,8 +6,16 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from xi_core.domain.environment import EnvironmentSpec, RepositorySource
-from xi_core.domain.session import Instruction, Run, RunEvent, Session
+from xi_core.application.sessions import RunEvent
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.session import (
+    Instruction,
+    InstructionId,
+    Run,
+    RunId,
+    Session,
+    SessionId,
+)
 from xi_core.infrastructure.github import GitHubPullRequests, PreparedRepository
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
@@ -44,11 +52,15 @@ async def test_llm_creates_and_verifies_calculator(
         model = f"openai:{model}"
     source = RepositorySource("example/calculator")
     spec = EnvironmentSpec("Live", "python:3.11", (source,))
-    session = Session(uuid4().hex, "env", spec, "Calculator", "2026-01-01T00:00:00Z")
-    instruction = Instruction(
-        uuid4().hex, session.id, _task, "none", session.created_at
+    session = Session(
+        SessionId(uuid4().hex),
+        EnvironmentId("env"),
+        spec,
+        "Calculator",
+        "2026-01-01T00:00:00Z",
     )
-    run = Run(uuid4().hex, instruction, "running", session.created_at)
+    instruction = Instruction(InstructionId(uuid4().hex), _task, session.created_at)
+    run = Run.queue(RunId(uuid4().hex), session.id, instruction, "none").start()
     original = _git(repo, "rev-parse", "HEAD")
     index = (repo / ".git/index").read_bytes()
 

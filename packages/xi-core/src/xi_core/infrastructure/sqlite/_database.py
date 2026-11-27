@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     repositories TEXT NOT NULL,
     title TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    deleting INTEGER NOT NULL DEFAULT 0
+    deleting INTEGER NOT NULL DEFAULT 0,
+    active_run_id TEXT REFERENCES runs(id)
 );
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
@@ -87,6 +88,17 @@ PRAGMA foreign_keys = ON;
 """
 
 
+_add_workspace_reservation = """
+BEGIN IMMEDIATE;
+ALTER TABLE sessions ADD COLUMN active_run_id TEXT REFERENCES runs(id);
+UPDATE sessions SET active_run_id = (
+    SELECT runs.id FROM runs
+    WHERE runs.session_id = sessions.id AND runs.status IN ('running', 'stopping')
+);
+COMMIT;
+"""
+
+
 class SqliteDatabase:
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -111,6 +123,11 @@ class SqliteDatabase:
             if any(column["name"] == "prompt" for column in columns):
                 await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
+            session_columns = await connection.execute_fetchall(
+                "PRAGMA table_info(sessions)"
+            )
+            if not any(column["name"] == "active_run_id" for column in session_columns):
+                await connection.executescript(_add_workspace_reservation)
 
     @asynccontextmanager
     async def connection(self) -> AsyncGenerator[aiosqlite.Connection]:

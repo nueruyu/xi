@@ -10,6 +10,7 @@ from xi_core.infrastructure.pydantic_agent import PydanticCodingAgent
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteRunActivityLog,
     SqliteRuns,
     SqliteSessionQueries,
     SqliteSessions,
@@ -65,6 +66,10 @@ class AppContainer:
     @cached_property
     def run_repository(self) -> SqliteRuns:
         return SqliteRuns(self.database)
+
+    @cached_property
+    def run_activity_log(self) -> SqliteRunActivityLog:
+        return SqliteRunActivityLog(self.database)
 
     @cached_property
     def session_queries(self) -> SqliteSessionQueries:
@@ -126,13 +131,16 @@ class AppContainer:
     @cached_property
     def send_follow_up(self) -> sessions.SendFollowUp:
         return sessions.SendFollowUp(
-            self.session_repository, self.run_repository, self.transaction_scope
+            self.run_repository, self.run_activity_log, self.transaction_scope
         )
 
     @cached_property
     def stop_run(self) -> sessions.StopRun:
         return sessions.StopRun(
-            self.run_repository, self.active_runs, self.transaction_scope
+            self.run_repository,
+            self.run_activity_log,
+            self.active_runs,
+            self.transaction_scope,
         )
 
     @cached_property
@@ -140,6 +148,7 @@ class AppContainer:
         return sessions.SendMessage(
             self.session_repository,
             self.run_repository,
+            self.run_activity_log,
             self.transaction_scope,
         )
 
@@ -156,7 +165,10 @@ class AppContainer:
     @cached_property
     def recover_interrupted_runs(self) -> sessions.RecoverInterruptedRuns:
         return sessions.RecoverInterruptedRuns(
-            self.run_repository, self.transaction_scope
+            self.session_repository,
+            self.run_repository,
+            self.run_activity_log,
+            self.transaction_scope,
         )
 
     @cached_property
@@ -164,6 +176,7 @@ class AppContainer:
         return sessions.ExecuteNextRun(
             self.session_repository,
             self.run_repository,
+            self.run_activity_log,
             self.coding_agent,
             self.active_runs,
             self.transaction_scope,

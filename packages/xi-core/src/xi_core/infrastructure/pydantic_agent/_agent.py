@@ -23,8 +23,8 @@ from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai_harness import StepPersistence
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 
-from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent
-from ...domain.session import Run, RunEvent, Session
+from ...application.sessions import CodingAgent, FollowUpInbox, RecordEvent, RunEvent
+from ...domain.session import InstructionId, Run, RunId, Session, SessionId
 from ...shell import Shell
 from ...workspace import Workspace
 from ..github import GitHubPullRequests
@@ -48,7 +48,7 @@ if the tool did not return its URL. Summarize the result briefly.
 class _LiveFollowUps:
     def __init__(self, inbox: FollowUpInbox) -> None:
         self._inbox = inbox
-        self._enqueued: dict[str, str] = {}
+        self._enqueued: dict[str, InstructionId] = {}
 
     async def _enqueue(self, ctx: RunContext[ToolDependencies]) -> None:
         for instruction in await self._inbox.pending():
@@ -144,7 +144,7 @@ async def _commit(
 async def _push(ctx: RunContext[ToolDependencies], repository: str) -> str:
     """Push committed changes to this session's branch on GitHub."""
     deps = ctx.deps
-    if deps.run.initial_instruction.publication == "none":
+    if not deps.run.can_push:
         raise ModelRetry("The user did not authorize a push.")
     try:
         sha = await deps.workspace.push(repository)
@@ -159,7 +159,7 @@ async def _create_pull_request(
 ) -> str:
     """Push committed changes and create or retrieve the session's pull request."""
     deps = ctx.deps
-    if deps.run.initial_instruction.publication != "pull_request":
+    if not deps.run.can_open_pull_request:
         raise ModelRetry("The user did not authorize a pull request.")
     try:
         repo = deps.workspace.repository(repository)
@@ -193,10 +193,10 @@ async def _record_events(
 
 
 async def _history(
-    store: SqliteStepStore, previous_run_ids: list[str]
+    store: SqliteStepStore, previous_run_ids: list[RunId]
 ) -> list[ModelMessage] | None:
     for run_id in previous_run_ids:
-        snapshot = await store.latest_snapshot(run_id=run_id)
+        snapshot = await store.latest_snapshot(run_id=run_id.value)
         if snapshot is not None:
             return list(snapshot.messages)
     return None
@@ -215,8 +215,8 @@ class PydanticCodingAgent(CodingAgent):
         self._history_root = history_root
         self._model = model
 
-    async def delete_history(self, conversation_id: str) -> None:
-        path = self._history_root / conversation_id
+    async def delete_history(self, conversation_id: SessionId) -> None:
+        path = self._history_root / conversation_id.value
         if path.exists():
             await asyncio.to_thread(shutil.rmtree, path)
 
@@ -224,11 +224,11 @@ class PydanticCodingAgent(CodingAgent):
         self,
         session: Session,
         run: Run,
-        previous_run_ids: list[str],
+        previous_run_ids: list[RunId],
         record: RecordEvent,
         follow_ups: FollowUpInbox | None = None,
     ) -> str:
-        directory = self._history_root / session.id
+        directory = self._history_root / session.id.value
         directory.mkdir(parents=True, exist_ok=True)
         store = SqliteStepStore(database=directory / "steps.sqlite3")
         history = await _history(store, previous_run_ids)
@@ -247,9 +247,9 @@ class PydanticCodingAgent(CodingAgent):
         )
         agent.tool(name="shell", sequential=True)(_shell)
         agent.tool(name="commit", sequential=True)(_commit)
-        if run.initial_instruction.publication != "none":
+        if run.can_push:
             agent.tool(name="push", sequential=True)(_push)
-        if run.initial_instruction.publication == "pull_request":
+        if run.can_open_pull_request:
             agent.tool(name="create_pull_request", sequential=True)(
                 _create_pull_request
             )
@@ -262,12 +262,12 @@ class PydanticCodingAgent(CodingAgent):
             try:
                 result = await agent.run(
                     run.initial_instruction.prompt,
-                    conversation_id=session.id,
-                    run_id=run.id,
+                    conversation_id=session.id.value,
+                    run_id=run.id.value,
                     message_history=history,
                     deps=deps,
                     event_stream_handler=_record_events,
-                    instructions=f"Session repositories: {names}. Publication authority: {run.initial_instruction.publication}.",
+                    instructions=f"Session repositories: {names}. Publication authority: {run.publication}.",
                     usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
                 )
             finally:

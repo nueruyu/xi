@@ -17,6 +17,10 @@ from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
 
 
+def _sandbox_name(session: Session) -> str:
+    return f"xi-session-{session.id.value}"
+
+
 async def _guest(
     env: Environment, argv: Sequence[str], *, cwd: str | None = None
 ) -> str:
@@ -120,11 +124,11 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
         self._author_email = author_email
 
     async def delete(self, session: Session) -> None:
-        path = self._root / session.id
+        path = self._root / session.id.value
         if not path.exists():
             return
         try:
-            handle = await Sandbox.get(session.sandbox_name)
+            handle = await Sandbox.get(_sandbox_name(session))
         except SandboxNotFoundError:
             pass
         else:
@@ -135,7 +139,7 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
 
     @asynccontextmanager
     async def open(self, session: Session) -> AsyncGenerator[ActiveWorkspace]:
-        path = self._root / session.id
+        path = self._root / session.id.value
         path.mkdir(parents=True, exist_ok=True)
         boot = asyncio.create_task(self._start(session, path))
         try:
@@ -162,12 +166,12 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
     async def _start(self, session: Session, path: Path) -> Sandbox:
         ref = path / "sandbox-id"
         if ref.exists():
-            handle = await Sandbox.get(session.sandbox_name)
+            handle = await Sandbox.get(_sandbox_name(session))
             self._check_identity(path, handle.id)
             return await handle.connect_or_start(detached=True)
 
         sandbox = await Sandbox.connect_or_create(
-            session.sandbox_name,
+            _sandbox_name(session),
             image=session.environment.image,
             memory=1024,
             cpus=2,
@@ -175,7 +179,7 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
             detached=True,
         )
         try:
-            identity = (await Sandbox.get(session.sandbox_name)).id
+            identity = (await Sandbox.get(_sandbox_name(session))).id
             pending = path / "sandbox-id.pending"
             pending.write_text(identity, encoding="utf-8")
             pending.replace(ref)
@@ -196,7 +200,7 @@ class MicrosandboxWorkspaces(SessionWorkspaces):
         repos: dict[str, PreparedRepository] = {}
         for source in session.environment.repositories:
             directory = path / "repositories" / source.slug
-            repo = await prepare_origin(source, directory, session.id)
+            repo = await prepare_origin(source, directory, session.id.value)
             ready = directory / "ready"
             if ready.exists():
                 await _guest(

@@ -4,24 +4,27 @@
 
 - **Environment** is reusable configuration. It lists the VM image and the GitHub
   repositories a session can access. A session takes a copy of that configuration.
-- **Session** owns its stable workspace and the sequence of user instructions.
+- **Session** is an aggregate with a stable workspace and its effective
+  environment. Its workspace reservation refers to the active run by ID.
+  Queued runs do not hold the workspace, but they block session deletion.
   Reading a session never boots its VM.
-- **Instruction** is a user contribution to a session. One instruction starts a
-  run and sets its publication grant. A live follow-up instead targets an
-  already-running run and does not change that grant.
-- **Run** is an execution with an initial instruction, ordered activity, and a
-  Pydantic AI step record. The service accepts the initial instruction and
-  queues the run in one transaction. A live follow-up is stored and passed to
-  Pydantic AI's message queue at a model-call boundary. Delivery into model
-  history is recorded separately from acceptance. A follow-up not delivered
-  before the run ends remains visible and does not start another run.
-- A local background worker runs independently of the browser. At most one run
-  uses a session at once, including while it is stopping. A stop request
-  cancels the active agent task and lets workspace cleanup finish. It leaves
-  queued runs, session history, and on-disk work intact. It cannot undo a
-  publication that GitHub already received. If the server exits unexpectedly,
-  active runs become interrupted and are never automatically replayed. Later
-  runs use the latest settled history.
+- **Run** is a separate aggregate that refers to its session by ID. It owns
+  its lifecycle, publication grant, and inputs. A run checks whether it can
+  accept instructions or stop. Its grant applies only to that run and cannot
+  change through another instruction.
+- **Instruction** is one submitted piece of user input. It has the same
+  identity and structure whether it starts a run or is added to a running
+  one. Delivery status belongs to the instruction's assignment to the run,
+  not to a separate follow-up entity. An instruction not delivered before
+  the run ends remains visible and does not start another run.
+- The worker changes the run state and obtains or releases the session
+  reservation in the same transaction. The reservation is kept while
+  stopping, until agent cleanup finishes. Queued runs then resume in order.
+  The database also enforces that only one run can be executing in a session.
+  An unexpected process exit interrupts active runs and releases their
+  reservations on restart. Those runs are not replayed. Later runs use the
+  latest settled history. Stopping does not undo any publication that GitHub
+  already received.
 - **Workspace** is a named Microsandbox instance and its disk. The first run boots
   it and prepares all repositories. Later runs reattach or restart it. Stopping
   preserves the disk, not in-memory processes. Deletion removes local workspace,
@@ -35,8 +38,10 @@ long-term Memory is needed for this workbench.
 ### Boundaries
 
 `xi_core.domain` holds concepts and repository contracts. Application packages
-are grouped by feature, with module facades in `__init__.py`. Use cases are the
-entry points and never invoke each other. Only they construct API DTOs. Query
+are grouped by feature, with module facades in `__init__.py`. Each use case,
+aggregate, and repository is in its own file. Domain identifiers have distinct
+value types. HTTP and SQLite retain their existing string representations.
+Use cases are the entry points and never invoke each other. Only they construct API DTOs. Query
 services return their own read models. A transaction scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live

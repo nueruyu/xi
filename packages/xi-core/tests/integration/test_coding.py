@@ -6,8 +6,17 @@ from typing import cast
 import pytest
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
-from xi_core.domain.environment import EnvironmentSpec, RepositorySource
-from xi_core.domain.session import Instruction, Publication, Run, RunEvent, Session
+from xi_core.application.sessions import RunEvent
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.session import (
+    Instruction,
+    InstructionId,
+    Publication,
+    Run,
+    RunId,
+    Session,
+    SessionId,
+)
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import GitHubPullRequests
 from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
@@ -32,7 +41,13 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         tmp_path / "vms", author_name="xi", author_email="xi@example.test"
     )
     spec = EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),))
-    session = Session("session", "env", spec, "Try an agent", "2026-01-01T00:00:00Z")
+    session = Session(
+        SessionId("session"),
+        EnvironmentId("env"),
+        spec,
+        "Try an agent",
+        "2026-01-01T00:00:00Z",
+    )
 
     @asynccontextmanager
     async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
@@ -47,14 +62,12 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
     async def record(event: RunEvent) -> None:
         events.append(event)
 
-    run = Run(
-        "first",
-        Instruction(
-            "input-first", session.id, "Run one", publication, session.created_at
-        ),
-        "running",
-        session.created_at,
-    )
+    run = Run.queue(
+        RunId("first"),
+        session.id,
+        Instruction(InstructionId("input-first"), "Run one", session.created_at),
+        publication,
+    ).start()
     assert await agent.run(session, run, [], record) == "Done"
     requests = model.last_model_request_parameters
     assert requests is not None
@@ -64,24 +77,22 @@ async def test_coding_agent_checkpoints_and_scopes_publication_tools(
         for tool in requests.function_tools
     )
     assert any(event.kind == "workspace" for event in events)
-    store = SqliteStepStore(database=path / session.id / "steps.sqlite3")
-    assert await store.latest_snapshot(run_id=run.id) is not None
+    store = SqliteStepStore(database=path / session.id.value / "steps.sqlite3")
+    assert await store.latest_snapshot(run_id=run.id.value) is not None
 
-    second = Run(
-        "second",
-        Instruction(
-            "input-second", session.id, "Run two", publication, session.created_at
-        ),
-        "running",
-        session.created_at,
-    )
+    second = Run.queue(
+        RunId("second"),
+        session.id,
+        Instruction(InstructionId("input-second"), "Run two", session.created_at),
+        publication,
+    ).start()
     assert await agent.run(session, second, [run.id], record) == "Done"
-    snapshot = await store.latest_snapshot(run_id=second.id)
+    snapshot = await store.latest_snapshot(run_id=second.id.value)
     assert snapshot is not None
     assert "Run one" in repr(snapshot.messages)
     assert "Run two" in repr(snapshot.messages)
     await agent.delete_history(session.id)
-    assert not (path / session.id).exists()
+    assert not (path / session.id.value).exists()
 
 
 async def test_agent_records_tool_arguments_results_and_pr_link(
@@ -95,15 +106,19 @@ async def test_agent_records_tool_arguments_results_and_pr_link(
 
     source = RepositorySource("example/one")
     spec = EnvironmentSpec("Testing", "python:3.11", (source,))
-    session = Session("session", "env", spec, "Publishing", "2026-01-01T00:00:00Z")
-    run = Run(
-        "run",
-        Instruction(
-            "input-run", session.id, "Open a PR", "pull_request", session.created_at
-        ),
-        "running",
-        session.created_at,
+    session = Session(
+        SessionId("session"),
+        EnvironmentId("env"),
+        spec,
+        "Publishing",
+        "2026-01-01T00:00:00Z",
     )
+    run = Run.queue(
+        RunId("run"),
+        session.id,
+        Instruction(InstructionId("input-run"), "Open a PR", session.created_at),
+        "pull_request",
+    ).start()
     repo = PreparedRepository(
         source,
         tmp_path / "origin.git",
@@ -194,24 +209,24 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
         tmp_path / "vms", author_name="xi", author_email="xi@example.test"
     )
     session = Session(
-        "session",
-        "env",
+        SessionId("session"),
+        EnvironmentId("env"),
         EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
         "Steer an agent",
         "2026-01-01T00:00:00Z",
     )
-    run = Run(
-        "live",
-        Instruction("initial", session.id, "Run one", "none", session.created_at),
-        "running",
-        session.created_at,
-    )
+    run = Run.queue(
+        RunId("live"),
+        session.id,
+        Instruction(InstructionId("initial"), "Run one", session.created_at),
+        "none",
+    ).start()
     messages_to_add = [
-        Instruction(f"follow-{i}", session.id, prompt, "none", session.created_at)
+        Instruction(InstructionId(f"follow-{i}"), prompt, session.created_at)
         for i, prompt in enumerate(("Keep the public API", "Add tests as well"))
     ]
     inbox = list(messages_to_add) if arrival == "before_first_request" else []
-    delivered: list[str] = []
+    delivered: list[InstructionId] = []
     requests: list[list[str]] = []
 
     @asynccontextmanager
@@ -242,7 +257,7 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
     async def pending() -> list[Instruction]:
         return [instruction for instruction in inbox if instruction.id not in delivered]
 
-    async def acknowledge(instruction_id: str) -> None:
+    async def acknowledge(instruction_id: InstructionId) -> None:
         delivered.append(instruction_id)
 
     async def record(_: RunEvent) -> None:
@@ -256,14 +271,14 @@ async def test_coding_agent_delivers_follow_ups_in_the_same_run(
         session, run, [], record, FollowUpInbox(pending, acknowledge)
     )
     assert output == "Finished with the follow-up."
-    assert delivered == ["follow-0", "follow-1"]
+    assert delivered == [InstructionId("follow-0"), InstructionId("follow-1")]
     assert len(requests) == (1 if arrival == "before_first_request" else 2)
     assert requests[-1] == ["Run one", "Keep the public API", "Add tests as well"]
     if len(requests) == 2:
         assert requests[0] == ["Run one"]
     snapshot = await SqliteStepStore(
-        database=path / session.id / "steps.sqlite3"
-    ).latest_snapshot(run_id=run.id)
+        database=path / session.id.value / "steps.sqlite3"
+    ).latest_snapshot(run_id=run.id.value)
     assert snapshot is not None
     assert "Keep the public API" in repr(snapshot.messages)
     assert "Add tests as well" in repr(snapshot.messages)
@@ -282,18 +297,18 @@ async def test_cancelling_a_streamed_run_releases_the_workspace(
         tmp_path / "vms", author_name="xi", author_email="xi@example.test"
     )
     session = Session(
-        "session",
-        "env",
+        SessionId("session"),
+        EnvironmentId("env"),
         EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
         "Stop an agent",
         "2026-01-01T00:00:00Z",
     )
-    run = Run(
-        "stop",
-        Instruction("initial", session.id, "Start work", "none", session.created_at),
-        "running",
-        session.created_at,
-    )
+    run = Run.queue(
+        RunId("stop"),
+        session.id,
+        Instruction(InstructionId("initial"), "Start work", session.created_at),
+        "none",
+    ).start()
     waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
 
     @asynccontextmanager

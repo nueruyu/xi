@@ -1,54 +1,36 @@
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, replace
 
-from ...domain.environment import EnvironmentSpec
-
-Publication = Literal["none", "push", "pull_request"]
-RunStatus = Literal[
-    "queued", "running", "stopping", "stopped", "completed", "failed", "interrupted"
-]
+from .. import ConflictError
+from ..environment import EnvironmentId, EnvironmentSpec
+from ._ids import RunId, SessionId
 
 
 @dataclass(frozen=True, slots=True)
 class Session:
-    id: str
-    environment_id: str
+    id: SessionId
+    environment_id: EnvironmentId
     environment: EnvironmentSpec
     title: str
     created_at: str
     deleting: bool = False
+    active_run_id: RunId | None = None
 
-    @property
-    def sandbox_name(self) -> str:
-        return f"xi-session-{self.id}"
+    def require_open(self) -> None:
+        if self.deleting:
+            raise ConflictError("The session is deleting.")
 
+    def reserve_workspace(self, run_id: RunId) -> "Session":
+        self.require_open()
+        if self.active_run_id is not None:
+            raise ConflictError("A run already uses the session workspace.")
+        return replace(self, active_run_id=run_id)
 
-@dataclass(frozen=True, slots=True)
-class Instruction:
-    id: str
-    session_id: str
-    prompt: str
-    publication: Publication
-    created_at: str
+    def release_workspace(self, run_id: RunId) -> "Session":
+        if self.active_run_id != run_id:
+            raise ConflictError("This run does not hold the session workspace.")
+        return replace(self, active_run_id=None)
 
-
-@dataclass(frozen=True, slots=True)
-class Run:
-    id: str
-    initial_instruction: Instruction
-    status: RunStatus
-    created_at: str
-
-    @property
-    def session_id(self) -> str:
-        return self.initial_instruction.session_id
-
-
-@dataclass(frozen=True, slots=True)
-class RunEvent:
-    run_id: str
-    kind: str
-    text: str = ""
-    detail: str | None = None
-    repository: str | None = None
-    id: int = 0
+    def begin_deletion(self, *, has_queued_runs: bool) -> "Session":
+        if has_queued_runs or self.active_run_id is not None:
+            raise ConflictError("Wait for the active run to finish before deleting.")
+        return replace(self, deleting=True)

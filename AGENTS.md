@@ -5,6 +5,8 @@ package boundaries.
 
 - `xi-cli` and `xi-api` may depend on `xi-core`, never the reverse. Keep
   application logic in use cases and wire concrete adapters in the entry point.
+- Give each use case, aggregate, and repository contract or implementation
+  its own file. Plain data models may share a file. Use value objects for domain IDs.
 - Prefer small, direct code over speculative abstractions. Do not reimplement
   Pydantic AI's coding-agent loop or change the Sefia-based concept benchmark
   to migrate the coding agent.

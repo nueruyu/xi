@@ -1,7 +1,7 @@
-from ...application.sessions import SessionDetailQueryResult, SessionQueries
-from ...domain.session import RunEvent, Session
+from ...application.sessions import RunEvent, SessionDetailQueryResult, SessionQueries
+from ...domain.session import Session, SessionId
 from ._database import SqliteDatabase
-from ._repositories import event_from_row, run_details, run_from_row, session_from_row
+from ._rows import event_from_row, run_details, run_summary_from_row, session_from_row
 
 _event_columns = (
     "SELECT run_events.* FROM run_events JOIN runs ON runs.id = run_events.run_id"
@@ -19,36 +19,36 @@ class SqliteSessionQueries(SessionQueries):
             )
             return [session_from_row(row) for row in rows]
 
-    async def detail(self, session_id: str) -> SessionDetailQueryResult | None:
+    async def detail(self, session_id: SessionId) -> SessionDetailQueryResult | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
             sessions = await connection.execute_fetchall(
-                "SELECT * FROM sessions WHERE id = ?", (session_id,)
+                "SELECT * FROM sessions WHERE id = ?", (session_id.value,)
             )
             session = next(iter(sessions), None)
             if session is None:
                 return None
             runs = await connection.execute_fetchall(
                 run_details + " WHERE r.session_id = ? ORDER BY r.rowid",
-                (session_id,),
+                (session_id.value,),
             )
             events = await connection.execute_fetchall(
                 _event_columns + " WHERE runs.session_id = ? ORDER BY run_events.id",
-                (session_id,),
+                (session_id.value,),
             )
             return SessionDetailQueryResult(
                 session_from_row(session),
-                [run_from_row(row) for row in runs],
+                [run_summary_from_row(row) for row in runs],
                 [event_from_row(row) for row in events],
             )
 
-    async def events_after(self, session_id: str, cursor: int) -> list[RunEvent]:
+    async def events_after(self, session_id: SessionId, cursor: int) -> list[RunEvent]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 _event_columns
                 + """
                 WHERE runs.session_id = ? AND run_events.id > ?
                 ORDER BY run_events.id LIMIT 100""",
-                (session_id, cursor),
+                (session_id.value, cursor),
             )
             return [event_from_row(row) for row in rows]

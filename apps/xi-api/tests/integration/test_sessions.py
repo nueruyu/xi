@@ -1,6 +1,7 @@
 from pathlib import Path
 from time import monotonic, sleep
 
+import pytest
 from fastapi.testclient import TestClient
 from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
@@ -8,9 +9,10 @@ from xi_core.application.sessions import (
     CodingAgent,
     FollowUpInbox,
     RecordEvent,
+    RunEvent,
     SessionWorkspaces,
 )
-from xi_core.domain.session import Run, RunEvent, Session
+from xi_core.domain.session import Run, RunId, Session, SessionId
 
 
 class _Agent(CodingAgent):
@@ -22,14 +24,14 @@ class _Agent(CodingAgent):
         self,
         session: Session,
         run: Run,
-        previous_run_ids: list[str],
+        previous_run_ids: list[RunId],
         record: RecordEvent,
         follow_ups: FollowUpInbox | None = None,
     ) -> str:
         self.runs.append((session, run))
         await record(RunEvent(run.id, "tool_call", "shell", "git status"))
         await record(RunEvent(run.id, "diff", "+test", repository="example/one"))
-        if run.initial_instruction.publication == "pull_request":
+        if run.publication == "pull_request":
             await record(
                 RunEvent(
                     run.id,
@@ -40,8 +42,8 @@ class _Agent(CodingAgent):
             )
         return f"Completed with {len(previous_run_ids)} previous runs."
 
-    async def delete_history(self, conversation_id: str) -> None:
-        self.deleted.append(conversation_id)
+    async def delete_history(self, conversation_id: SessionId) -> None:
+        self.deleted.append(conversation_id.value)
 
 
 class _Workspaces(SessionWorkspaces):
@@ -49,7 +51,7 @@ class _Workspaces(SessionWorkspaces):
         self.deleted: list[str] = []
 
     async def delete(self, session: Session) -> None:
-        self.deleted.append(session.id)
+        self.deleted.append(session.id.value)
 
 
 def _environment(client: TestClient) -> str:
@@ -114,7 +116,7 @@ def test_session_owns_workspace_history_and_publication(tmp_path: Path) -> None:
             assert response.status_code == 202
             assert response.json()["run"]["publication"] == authority
             _wait_completed(client, session)
-        assert [r.initial_instruction.publication for _, r in agent.runs] == [
+        assert [r.publication for _, r in agent.runs] == [
             "none",
             "pull_request",
         ]
@@ -189,7 +191,6 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
     import httpx
     import uvicorn
     from xi_core.application import environments, sessions
-    from xi_core.domain.session import RunEvent
 
     container = AppContainer(
         Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
@@ -223,8 +224,8 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 queue = await container.list_session_events.execute(identifier, 0)
                 cursor = queue.events[0].id
                 async with container.database.transaction_scope():
-                    await container.run_repository.append(
-                        RunEvent(run.run.id, "tool_call", "shell")
+                    await container.run_activity_log.append(
+                        RunEvent(RunId(run.run.id), "tool_call", "shell")
                     )
 
                 async with httpx.AsyncClient(trust_env=False) as client:
@@ -258,7 +259,7 @@ async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
             self,
             session: Session,
             run: Run,
-            previous_run_ids: list[str],
+            previous_run_ids: list[RunId],
             record: RecordEvent,
             follow_ups: FollowUpInbox | None = None,
         ) -> str:
@@ -282,6 +283,26 @@ async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
     first = await container.send_message.execute(
         session_id, sessions.SendMessageRequest(prompt="Inspect the worktree")
     )
+
+    class FailedActivityLog(sessions.RunActivityLog):
+        async def append(self, event: RunEvent) -> None:
+            raise RuntimeError("Test activity write failure")
+
+    execution = sessions.ExecuteNextRun(
+        container.session_repository,
+        container.run_repository,
+        FailedActivityLog(),
+        agent,
+        container.active_runs,
+        container.transaction_scope,
+    )
+    with pytest.raises(RuntimeError, match="activity write failure"):
+        await execution.execute()
+    idle = await container.session_repository.get(SessionId(session_id))
+    assert idle is not None and idle.active_run_id is None
+    queued = await container.run_repository.get(RunId(first.run.id))
+    assert queued is not None and queued.status == "queued"
+
     executing = asyncio.create_task(container.execute_next_run.execute())
     try:
         await asyncio.wait_for(started.wait(), timeout=5)
@@ -294,6 +315,9 @@ async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
         detail = await container.get_session.execute(session_id)
         assert [run.id for run in detail.runs] == [first.run.id, second.run.id]
         assert [run.status for run in detail.runs] == ["running", "queued"]
+        reserved = await container.session_repository.get(SessionId(session_id))
+        assert reserved is not None
+        assert reserved.active_run_id == RunId(first.run.id)
         assert not await container.execute_next_run.execute()
     finally:
         release.set()
@@ -305,14 +329,21 @@ async def test_follow_up_waits_for_the_current_run_and_keeps_its_own_grant(
         "Inspect the worktree",
         "Open a pull request",
     ]
-    assert [item.publication for item in instructions] == ["none", "pull_request"]
-    assert len({item.id for item in instructions} | {first.run.id, second.run.id}) == 4
+    assert [run.publication for _, run in agent.runs] == ["none", "pull_request"]
+    assert (
+        len({item.id.value for item in instructions} | {first.run.id, second.run.id})
+        == 4
+    )
     detail = await container.get_session.execute(session_id)
     assert all(run.status == "completed" for run in detail.runs)
+    idle = await container.session_repository.get(SessionId(session_id))
+    assert idle is not None and idle.active_run_id is None
 
 
+@pytest.mark.parametrize("legacy_status", ["completed", "running", "stopping"])
 def test_existing_runs_and_activity_survive_the_instruction_migration(
     tmp_path: Path,
+    legacy_status: str,
 ) -> None:
     from contextlib import closing
     from sqlite3 import connect
@@ -336,8 +367,10 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
                 'Work', '2026-01-01T00:00:00Z', 0);
             INSERT INTO runs VALUES ('old', 'session', 'Check the repository', 'none', 'completed',
                 '2026-01-01T00:00:00Z');
-            INSERT INTO run_events VALUES (42, 'old', 'completed', 'Verified.', NULL, NULL);
+            INSERT INTO run_events VALUES (42, 'old', 'text', 'Verified.', NULL, NULL);
         """)
+        db.execute("UPDATE runs SET status = ? WHERE id = 'old'", (legacy_status,))
+        db.commit()
     container = AppContainer(
         Settings(tmp_path), agent=_Agent(), workspaces=_Workspaces()
     )
@@ -357,12 +390,23 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
                 == 202
             )
         current = client.get("/api/sessions/session").json()
+        recovered_status = (
+            "completed" if legacy_status == "completed" else "interrupted"
+        )
         assert [run["status"] for run in current["runs"]] == [
-            "completed",
+            recovered_status,
             "queued",
             "queued",
         ]
-        assert [event["id"] for event in current["events"]] == [42, 43, 44]
+        expected_ids = (
+            [42, 43, 44] if legacy_status == "completed" else [42, 43, 44, 45]
+        )
+        assert [event["id"] for event in current["events"]] == expected_ids
+        if legacy_status != "completed":
+            assert current["events"][1]["kind"] == "interrupted"
+
+    with closing(connect(tmp_path / "xi.sqlite3")) as db:
+        assert db.execute("SELECT active_run_id FROM sessions").fetchone() == (None,)
 
 
 def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> None:
@@ -377,7 +421,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
             self,
             session: Session,
             run: Run,
-            previous_run_ids: list[str],
+            previous_run_ids: list[RunId],
             record: RecordEvent,
             follow_ups: FollowUpInbox | None = None,
         ) -> str:
@@ -387,9 +431,8 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
                     assert await asyncio.to_thread(deliver.wait, 5)
                     assert follow_ups is not None
                     pending = await follow_ups.pending()
-                    assert [(item.prompt, item.publication) for item in pending] == [
-                        ("Keep the public API", "none")
-                    ]
+                    assert [item.prompt for item in pending] == ["Keep the public API"]
+                    assert not run.can_push
                     await follow_ups.delivered(pending[0].id)
                     await follow_ups.delivered(pending[0].id)
                     assert not await follow_ups.pending()
@@ -484,7 +527,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
             ]
             assert kinds[-3:] == ["stopping", "diff", "stopped"]
             assert not workspaces.deleted
-            assert [executed.id for _, executed in agent.runs] == [queued["id"]]
+            assert [executed.id.value for _, executed in agent.runs] == [queued["id"]]
             assert client.post(f"{run_path}/stop").status_code == 202
         finally:
             release.set()

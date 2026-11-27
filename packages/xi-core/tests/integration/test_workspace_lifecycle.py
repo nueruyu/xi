@@ -4,8 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from xi_core.domain.environment import EnvironmentSpec, RepositorySource
-from xi_core.domain.session import Session
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 
 
@@ -17,8 +17,8 @@ async def test_cancellation_waits_to_stop_named_workspace(
         tmp_path, author_name="xi", author_email="xi@example.test"
     )
     session = Session(
-        "session",
-        "env",
+        SessionId("session"),
+        EnvironmentId("env"),
         EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
         "Workspace",
         "2026-01-01T00:00:00Z",
@@ -63,5 +63,5 @@ async def test_cancellation_waits_to_stop_named_workspace(
             await task
 
     sandbox.stop.assert_awaited_once_with(timeout=30)
-    assert (tmp_path / session.id / "sandbox-id").read_text() == "vm-id"
+    assert (tmp_path / session.id.value / "sandbox-id").read_text() == "vm-id"
     assert prepared.await_count == (0 if phase == "boot" else 1)
