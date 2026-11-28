@@ -1074,3 +1074,42 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
         "pypi.org",
         "files.pythonhosted.org",
     )
+
+
+def test_deferred_patch_bodies_are_scoped_to_the_session(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        sid, other = _session(client, env), _session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Review"}).json()["run"][
+            "id"
+        ]
+        patch = "+Long patch line\n" * 4500
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail, repository) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (rid, "diff", patch, None, "example/one"),
+                    (rid, "run_diff", "", "workspace", "example/one"),
+                    (rid, "diff_unavailable", "Missing baseline", None, "example/two"),
+                ],
+            )
+        full = client.get(path)
+        compact = client.get(path + "?defer_patches=true")
+        assert len(full.content) - len(compact.content) > len(patch)
+        events = compact.json()["events"]
+        assert [e["id"] for e in events] == [e["id"] for e in full.json()["events"]]
+        change, alias, unavailable = events[-3:]
+        assert change["text"] == "" and change["detail"] == "deferred"
+        assert (
+            alias["detail"] == "workspace" and unavailable["text"] == "Missing baseline"
+        )
+        suffix = f"/patches/{change['id']}"
+        assert client.get(path + suffix).json() == patch
+        assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
+        assert client.get(path + f"/patches/{events[0]['id']}").status_code == 404

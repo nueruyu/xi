@@ -34,3 +34,33 @@ test('updates the title and removes an externally revoked grant in an idle sessi
   await expect(composer).toHaveValue('Local draft')
   expect(detailReads).toBe(readsBeforeChange)
 })
+
+test('opens the conversation without a patch request and reuses the reviewed snapshot', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: ['example/one'],
+    title: 'Patch review', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  let patchReads = 0
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) return
+    if (url.pathname.endsWith('/patches/42')) {
+      patchReads++
+      return route.fulfill({ json: 'diff --git a/demo b/demo\n--- a/demo\n+++ b/demo\n@@ -0,0 +1 @@\n+reviewed line\n' })
+    }
+    if (url.pathname.endsWith('/sessions/s')) {
+      expect(url.searchParams.get('defer_patches')).toBe('true')
+      return route.fulfill({ json: { session, runs: [], events: [{ id: 42, run_id: 'r', kind: 'diff',
+        text: '', detail: 'deferred', repository: 'example/one' }] } })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByRole('heading', { name: session.title })).toBeVisible()
+  expect(patchReads).toBe(0)
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('tab', { name: 'Changes' }).click()
+    await expect(page.getByLabel('Diff for demo')).toContainText('+reviewed line')
+    await page.getByRole('tab', { name: 'Conversation' }).click()
+  }
+  expect(patchReads).toBe(1)
+})

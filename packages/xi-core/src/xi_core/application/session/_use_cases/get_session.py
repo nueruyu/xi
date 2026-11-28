@@ -10,8 +10,12 @@ class GetSession:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
-    async def execute(self, session_id: str) -> GetSessionResponse:
-        detail = await self._queries.detail(SessionId(session_id))
+    async def execute(
+        self, session_id: str, *, defer_patches: bool = False
+    ) -> GetSessionResponse:
+        detail = await self._queries.detail(
+            SessionId(session_id), defer_patches=defer_patches
+        )
         if detail is None:
             raise NotFoundError("Session not found.")
         return GetSessionResponse(

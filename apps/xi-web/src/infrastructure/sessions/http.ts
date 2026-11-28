@@ -79,8 +79,12 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(sessionPath(id))
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?defer_patches=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
+  }
+
+  getPatch(id: string, eventId: number) {
+    return request<string>(`${sessionPath(id)}/patches/${eventId}`)
   }
 
   async getSessionRuns(id: string): Promise<readonly Run[]> {
@@ -130,7 +134,7 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void {
-    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}`)
+    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}&defer_patches=true`)
     source.onopen = () => onConnection?.('live')
     source.onerror = () => onConnection?.('disconnected')
     source.addEventListener('activity', (event: MessageEvent<string>) => {

@@ -1,6 +1,6 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun, type TranscriptEntry } from '@/application/session'
+import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useSessionPatch, useStopRun, type TranscriptEntry } from '@/application/session'
 import { Run, type RunStatus } from '@/domain/run'
 import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
@@ -12,6 +12,14 @@ import { ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
 const historyPageSize = 50
+
+function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
+  const query = useSessionPatch(sessionId, eventId)
+  if (query.isError) return <div><p role="alert">{query.error.message}</p>
+    <Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry patch</Button></div>
+  if (query.data === undefined) return <p role="status">Loading patch…</p>
+  return query.data ? <FileDiffs patch={query.data} /> : <p className="quiet">No changes.</p>
+}
 
 function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} progress={event.progress} runStatus={status} />
@@ -195,6 +203,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <h2>{repository}</h2>
         {event.kind.endsWith('_unavailable')
           ? <p role="alert">{event.text}</p>
+          : event.detail === 'deferred' ? tab === 'changes' && <DeferredPatch sessionId={sessionId} eventId={event.id} />
           : event.text ? <FileDiffs patch={event.text} /> : <p className="quiet">No changes.</p>}
       </section>)}
     </TabsContent>
