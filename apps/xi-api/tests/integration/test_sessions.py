@@ -1195,6 +1195,8 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
             container.list_session_events.execute(sid, 0, compact=True)
         )
         assert [e.model_dump() for e in streamed.events] == compact
+        page = client.get(path + "/activity", params={"cursor": compact[1]["id"]})
+        assert page.json()["events"] == compact[2:]
 
 
 def test_second_server_cannot_recover_another_servers_running_work(

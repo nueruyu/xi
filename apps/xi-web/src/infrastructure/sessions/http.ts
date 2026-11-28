@@ -1,7 +1,7 @@
 import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
-import { request } from '@/infrastructure/http'
+import { HttpError, request } from '@/infrastructure/http'
 
 interface SessionDTO {
   id: string
@@ -67,7 +67,7 @@ export class HttpSessionGateway implements SessionGateway {
   async listSessions(): Promise<readonly SessionListItem[]> {
     const data = await request<{ sessions: SessionListItemDTO[] }>('/sessions')
     return data.sessions.map((item) => ({
-      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0, lastEventId: item.last_event_id ?? 0,
+      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0, lastEventId: item.last_event_id,
     }))
   }
 
@@ -83,6 +83,16 @@ export class HttpSessionGateway implements SessionGateway {
   async getSession(id: string): Promise<SessionDetail> {
     const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
+  }
+
+  async getActivityPage(id: string, after: number) {
+    try {
+      const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?cursor=${after}`)
+      return data.events.map(toActivity)
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return null
+      throw error
+    }
   }
 
   async getEvent(id: string, eventId: number) {
@@ -140,12 +150,24 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void {
-    const source = new EventSource(`/api${sessionPath(id)}/events?cursor=${after}&compact=true`)
-    source.onopen = () => onConnection?.('live')
-    source.onerror = () => onConnection?.('disconnected')
-    source.addEventListener('activity', (event: MessageEvent<string>) => {
-      onEvent(toActivity(JSON.parse(event.data) as RunEventDTO))
-    })
-    return () => source.close()
+    let source: EventSource
+    let retry: number | undefined
+    let cursor = after
+    function connect() {
+      source = new EventSource(`/api${sessionPath(id)}/events?cursor=${cursor}&compact=true`)
+      source.onopen = () => onConnection?.('live')
+      source.onerror = () => {
+        onConnection?.('disconnected')
+        // Browsers retry dropped streams, but close permanently on some HTTP errors.
+        if (source.readyState === EventSource.CLOSED) retry = window.setTimeout(connect, 3000)
+      }
+      source.addEventListener('activity', (event: MessageEvent<string>) => {
+        const entry = toActivity(JSON.parse(event.data) as RunEventDTO)
+        cursor = Math.max(cursor, entry.id)
+        onEvent(entry)
+      })
+    }
+    connect()
+    return () => { window.clearTimeout(retry); source.close() }
   }
 }
