@@ -19,6 +19,7 @@ class SessionQueryService(ABC):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        run_previews: bool = False,
         defer_old_tools: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None: ...
