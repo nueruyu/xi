@@ -12,7 +12,6 @@ import type { Session, SessionListItem } from '@/domain/session'
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
 export interface SessionDetail {
-  policy?: SessionPolicy
   session: Session
   runs: readonly Run[]
   events: readonly Activity[]

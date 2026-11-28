@@ -1,6 +1,12 @@
-import type { SessionDetail } from '@/application/session'
+import type { SessionPolicy } from '@/application/session'
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/run'
+import type { Session } from '@/domain/session'
 import { parsePolicy } from '@/infrastructure/environments'
+
+export interface MockRepositoryContext {
+  session: Session
+  policy?: SessionPolicy
+}
 
 function matches(left: PublicationScope, right: PublicationScope) {
   return (
@@ -10,7 +16,7 @@ function matches(left: PublicationScope, right: PublicationScope) {
   )
 }
 
-function policyDecision({ session, policy }: SessionDetail, proposal: PublicationProposal) {
+function policyDecision({ session, policy }: MockRepositoryContext, proposal: PublicationProposal) {
   const key =
     proposal.action === 'push'
       ? proposal.branch === 'xi/session-' + session.id
@@ -50,7 +56,7 @@ export class MockRepositoryAccess {
     return { pending: pending ? [pending] : [], grants: this.grants.get(id) ?? [] }
   }
 
-  propose(id: string, proposal: PublicationProposal, detail: SessionDetail) {
+  propose(id: string, proposal: PublicationProposal, detail: MockRepositoryContext) {
     const mode = policyDecision(detail, proposal)
     if (
       mode === 'allow' ||
@@ -62,7 +68,12 @@ export class MockRepositoryAccess {
     return undefined
   }
 
-  decide(id: string, approvalId: string, decision: ApprovalDecision, detail: SessionDetail) {
+  decide(
+    id: string,
+    approvalId: string,
+    decision: ApprovalDecision,
+    detail: MockRepositoryContext,
+  ) {
     const proposal = this.pending(id)
     if (proposal?.id !== approvalId) throw new Error('Publication approval is no longer pending.')
     if (decision === 'session' && proposal.canGrant === false)

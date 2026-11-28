@@ -11,13 +11,14 @@ import {
 import type { Session, SessionListItem } from '@/domain/session'
 
 import { parsePolicy } from '@/infrastructure/environments'
-import { MockRepositoryAccess } from './mock-repository-access'
+import { MockRepositoryAccess, type MockRepositoryContext } from './mock-repository-access'
 
 const storageKey = 'xi.mock.sessions'
 type Listener = (event: Activity) => void
+type StoredSessionDetail = SessionDetail & MockRepositoryContext
 
 export class MockSessionGateway implements SessionGateway {
-  private details = new Map<string, SessionDetail>()
+  private details = new Map<string, StoredSessionDetail>()
   private access = new MockRepositoryAccess()
   private afterPush = new Map<string, PublicationProposal>()
   private submissions = new Map<
@@ -29,7 +30,7 @@ export class MockSessionGateway implements SessionGateway {
   constructor(private environments: EnvironmentGateway) {
     const saved = localStorage.getItem(storageKey)
     if (saved) {
-      for (const detail of JSON.parse(saved) as SessionDetail[]) {
+      for (const detail of JSON.parse(saved) as StoredSessionDetail[]) {
         const runs = detail.runs.map((run): Run =>
           run.status === 'running' || run.status === 'stopping'
             ? { ...run, followUps: run.followUps ?? [], status: 'interrupted' }
@@ -103,8 +104,9 @@ export class MockSessionGateway implements SessionGateway {
       .reverse()
   }
 
-  async getSession(id: string) {
-    return this.detail(id)
+  async getSession(id: string): Promise<SessionDetail> {
+    const { session, runs, events } = this.detail(id)
+    return { session, runs, events }
   }
 
   async getActivityPage(id: string, after: number) {
@@ -196,7 +198,7 @@ export class MockSessionGateway implements SessionGateway {
   async saveRepositoryPolicy(id: string, text: string) {
     const detail = this.detail(id)
     parsePolicy(text, detail.session.repositories)
-    const policy = { ...(await this.getRepositoryPolicy(id)), session: text }
+    const policy = { environment: detail.policy?.environment ?? '', session: text }
     this.details.set(id, { ...detail, policy })
     this.save()
     return policy

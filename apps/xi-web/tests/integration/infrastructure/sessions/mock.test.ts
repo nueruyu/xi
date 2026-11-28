@@ -18,6 +18,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('keeps a run queued while a repository policy is saved', async () => {
+  const gateway = new MockSessionGateway(new MockEnvironmentGateway())
+  const { id } = await gateway.createSession('preview', 'Concurrent writes')
+  const policy = gateway.saveRepositoryPolicy(id, '# changed')
+  const run = await gateway.sendMessage(id, 'Inspect the repository')
+  await policy
+  expect((await gateway.getRepositoryPolicy(id)).session).toBe('# changed')
+  expect((await gateway.getSession(id)).runs.map((item) => item.id)).toContain(run.id)
+})
+
 it('accepts later instructions while a run is active and applies them in order', async () => {
   const gateway = new MockSessionGateway(new MockEnvironmentGateway())
   const { id } = await gateway.createSession('preview', 'Workbench')
