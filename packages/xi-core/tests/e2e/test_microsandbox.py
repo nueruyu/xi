@@ -481,6 +481,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     git(upstream, "config", "http.receivepack", "true")
     branch = f"xi/session-{session.id.value}"
     actions: list[str] = []
+    allow_pr = False
 
     class Decisions(PublicationAuthorizationService):
         async def authorize(
@@ -488,8 +489,12 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         ) -> bool:
             assert session_id == session.id
             actions.append(proposal.scope.action)
-            return proposal.scope.action == "read" or (
-                proposal.scope.action == "push" and proposal.target.branch == branch
+            return (
+                (proposal.scope.action == "pull_request" and allow_pr)
+                or proposal.scope.action == "read"
+                or (
+                    proposal.scope.action == "push" and proposal.target.branch == branch
+                )
             )
 
     async def credential(*args: str) -> str:
@@ -501,14 +506,46 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         if request.url.host == "api.github.com":
             assert request.headers["Authorization"] == "Bearer host-test-credential"
             if request.url.path == "/graphql":
+                owner, name = slug.split("/")
+                repository = {
+                    "id": "Repo",
+                    "databaseId": 1,
+                    "name": name,
+                    "owner": {"login": owner},
+                    "defaultBranchRef": {"name": "main"},
+                    "viewerPermission": "WRITE",
+                    "pullRequest": {
+                        "number": 56,
+                        "title": "Stack",
+                        "url": f"https://github.com/{slug}/pull/56",
+                    },
+                    "pullRequests": {
+                        "nodes": [],
+                        "totalCount": 0,
+                        "pageInfo": {"hasNextPage": False},
+                    },
+                }
                 return httpx.Response(
                     200,
                     json={
                         "data": {
-                            "repository": {
-                                "pullRequest": {"number": 56, "title": "Stack"}
-                            }
+                            "repository": repository,
+                            "repo_000": repository,
+                            "viewer": {"login": owner},
                         }
+                    },
+                )
+            if request.url.path == f"/repos/{slug}/pulls/56":
+                return httpx.Response(200, text="diff --git a/example b/example\n")
+            if request.url.path == f"/repos/{slug}":
+                return httpx.Response(200, json={"node_id": "Repo"})
+            if request.url.path == f"/repos/{slug}/pulls":
+                assert request.method == "POST" and allow_pr
+                return httpx.Response(
+                    201,
+                    json={
+                        "node_id": "PR",
+                        "html_url": f"https://github.com/{slug}/pull/57",
                     },
                 )
             if request.url.path == f"/repos/{slug}/git/ref/heads/{branch}":
@@ -580,6 +617,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             await shell("git fetch origin")
             assert "origin/integration/stack" in await shell("git branch -r")
             assert await shell("gh pr view 56 --json title --jq .title") == "Stack"
+            assert "diff --git" in await shell("gh pr diff 56")
             assert "host-test-credential" not in await shell("env")
             await shell("git commit --allow-empty -m test && git push origin HEAD")
             assert git(upstream, "rev-parse", branch).decode().strip() == await shell(
@@ -591,5 +629,14 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             )
             assert result.exit_code != 0 and actions[-1] == "pull_request"
             assert "push" in actions
+            allow_pr = True
+            pushes = actions.count("push")
+            assert (
+                await shell(
+                    f"gh pr create -R {slug} --head {branch} --base main --title Stack --body Tested"
+                )
+                == f"https://github.com/{slug}/pull/57"
+            )
+            assert actions.count("push") == pushes
     finally:
         await runtime.delete(session.id)

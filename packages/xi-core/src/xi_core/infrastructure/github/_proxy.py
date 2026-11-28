@@ -77,6 +77,17 @@ def push_update(data: bytes) -> tuple[str, str]:
     return branch_name(match[2]), match[1]
 
 
+def _without_clone_tokens(reply: ProxyReply) -> ProxyReply:
+    # A PR embeds repository objects for both its base and head.
+    def metadata(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        return {key: value for key, value in pairs if key != "temp_clone_token"}
+
+    if b'"temp_clone_token"' not in reply.data or "json" not in reply.content_type:
+        return reply
+    body = json.loads(reply.data, object_pairs_hook=metadata)
+    return ProxyReply(reply.status, reply.content_type, json.dumps(body).encode())
+
+
 async def github_token() -> str:
     return await host_command("gh", "auth", "token", "--hostname", "github.com")
 
@@ -221,7 +232,14 @@ class GitHubProxy:
                     raise ValueError("Select a repository for the pull request.")
                 # Resolve the opaque node ID only within the registered repositories.
                 for slug in sorted(self._repos):
-                    info = await self._metadata(f"/repos/{slug}")
+                    response = await self._send("GET", f"{_API}/repos/{slug}", {})
+                    if response.status in (403, 404):
+                        continue
+                    if response.status != 200:
+                        raise ValueError(
+                            "GitHub could not resolve the pull request repository."
+                        )
+                    info = _OBJECT.validate_json(response.data)
                     if info.get("node_id") == args.get("repositoryId"):
                         result = await self._create(
                             slug,
@@ -288,10 +306,8 @@ class GitHubProxy:
         result = await self._send(
             "GET", _API + req.path, {"Accept": accept or "application/vnd.github+json"}
         )
-        if not path and result.status == 200:
-            metadata = _OBJECT.validate_json(result.data)
-            metadata.pop("temp_clone_token", None)
-            return ProxyReply(200, "application/json", json.dumps(metadata).encode())
+        if not path or re.fullmatch(r"/pulls(?:/[0-9]+)?", path):
+            return _without_clone_tokens(result)
         return result
 
     async def _metadata(self, path: str) -> dict[str, object]:
@@ -341,9 +357,10 @@ class GitHubProxy:
         )
         if sha != await head_sha():
             raise ValueError("The remote branch changed during approval.")
-        return await self._send(
+        result = await self._send(
             "POST",
             f"{_API}/repos/{slug}/pulls",
             {"Content-Type": "application/json"},
             json.dumps(dict(args)).encode(),
         )
+        return _without_clone_tokens(result)

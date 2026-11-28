@@ -107,14 +107,18 @@ def approvals(
             )
         for line in summary:
             print(terminal_text(line), file=sys.stderr)
-        review_command = shlex.join(
-            ["xi", "approvals", "review", args.session, proposal.id]
-        )
+        if proposal.commit:
+            review_command = shlex.join(
+                ["xi", "approvals", "review", args.session, proposal.id]
+            )
+            print(
+                terminal_text(f"Inspect the patch with {review_command}."),
+                file=sys.stderr,
+            )
         print(
-            terminal_text(f"Inspect the patch with {review_command}."), file=sys.stderr
-        )
-        print(
-            "Type once to allow this request, session to allow this action on this branch for the session, or deny. Enter leaves it pending: ",
+            "Type once to allow this request, session to allow this action on this branch for the session, or deny. Enter leaves it pending: "
+            if proposal.can_grant
+            else "Type once or deny. Enter leaves it pending: ",
             end="",
             flush=True,
             file=sys.stderr,
@@ -124,6 +128,8 @@ def approvals(
             return {"submitted": False}, ["No decision submitted."]
         if decision not in {"once", "session", "deny"}:
             raise ValueError("Unknown decision. The request was left pending.")
+    if decision == "session" and not proposal.can_grant:
+        raise ValueError("This policy requires a decision for each operation.")
     client.post(request_path, json={"decision": decision}).raise_for_status()
     return {"request_id": proposal.id, "decision": decision}, [
         f"Recorded {decision} for request {proposal.id}."

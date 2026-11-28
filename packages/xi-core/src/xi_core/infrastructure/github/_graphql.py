@@ -30,7 +30,7 @@ _IDENTITY = set(
 _SCALARS = set(
     """
 id databaseId number title body bodyText bodyHTML url permalink login name nameWithOwner
-isPrivate isArchived isFork hasIssuesEnabled hasProjectsEnabled hasWikiEnabled
+sshUrl isPrivate isArchived isFork hasIssuesEnabled hasProjectsEnabled hasWikiEnabled
 viewerPermission viewerCanPush viewerCanUpdate viewerCanSubscribe viewerDidAuthor
 viewerSubscription viewerCanMergeAsAdmin viewerMergeBodyText viewerMergeHeadlineText
 merged closed locked state isDraft createdAt updatedAt closedAt mergedAt
@@ -127,7 +127,18 @@ def classify_graphql(query: str, variables: dict[str, object]) -> GraphRequest:
                 allowed = name in (_IDENTITY | {"slug"}) and children is None
             elif context == "related":
                 allowed = (
-                    name in (_IDENTITY | {"viewerPermission", "isPrivate"})
+                    name
+                    in (
+                        _IDENTITY
+                        | {
+                            "viewerPermission",
+                            "isPrivate",
+                            "sshUrl",
+                            "description",
+                            "hasWikiEnabled",
+                            "hasIssuesEnabled",
+                        }
+                    )
                     and children is None
                 )
                 if children and name in ("owner", "defaultBranchRef"):
@@ -174,6 +185,9 @@ def classify_graphql(query: str, variables: dict[str, object]) -> GraphRequest:
     for root in roots:
         if root.selection_set is None:
             raise ValueError("Missing GitHub query selection.")
+        if root.name.value in ("__type", "__schema"):
+            # These roots expose only GraphQL schema and CLI feature metadata.
+            continue
         if root.name.value == "viewer":
             check(root.selection_set, "viewer")
             continue

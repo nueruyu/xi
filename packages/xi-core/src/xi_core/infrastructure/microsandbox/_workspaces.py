@@ -328,8 +328,11 @@ class MicrosandboxWorkspaces:
                         httpx.AsyncClient(timeout=90)
                     )
                     proxy = GitHubProxy(repositories, authorize, client)
-                    await prepare_github_cli(env)
-                    relay = partial(github_bridge, sandbox, env, proxy)
+                    relay = (
+                        partial(github_bridge, sandbox, env, proxy)
+                        if await prepare_github_cli(env)
+                        else nullcontext
+                    )
                     for repo in repositories.values():
                         for key, value in (
                             ("remote.origin.url", repo.source.url),
@@ -410,7 +413,10 @@ class MicrosandboxWorkspaces:
         repos: dict[str, PreparedRepository] = {}
         for source in session.environment.repositories:
             directory = path / "repositories" / source.slug
-            if authorize is not None and not (directory / "ready").exists():
+            if authorize is not None and (
+                not (directory / "ready").exists()
+                or not (directory / "origin.git").exists()
+            ):
                 if not await authorize(
                     ReadProposal(PublicationTarget(source.slug, ""))
                 ):

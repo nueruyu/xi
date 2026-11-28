@@ -40,7 +40,7 @@ async def _frames(handle: ExecHandle) -> AsyncGenerator[tuple[bytes, bytes]]:
             yield result
 
 
-async def prepare_github_cli(env: Environment) -> None:
+async def prepare_github_cli(env: Environment) -> bool:
     result = await env.execute(
         ["mkdir", "-p", _DIRECTORY + "/bin", _DIRECTORY + "/config"]
     )
@@ -50,6 +50,16 @@ async def prepare_github_cli(env: Environment) -> None:
         _DIRECTORY + "/config/config.yml",
         f"http_unix_socket: {_DIRECTORY}/github.sock\n".encode(),
     )
+    if (await env.execute(["sh", "-c", "command -v python3 >/dev/null"])).exit_code:
+        await env.write(
+            _DIRECTORY + "/bin/git-remote-xi",
+            b'#!/bin/sh\necho "The GitHub transport requires Python 3 in the guest image." >&2\nexit 1\n',
+        )
+        if (
+            await env.execute(["chmod", "755", _DIRECTORY + "/bin/git-remote-xi"])
+        ).exit_code:
+            raise RuntimeError("Could not configure Git transport.")
+        return False
     # The standard Python guest image already has Git. Reuse the host gh on a
     # matching Linux architecture when the selected guest image lacks gh.
     arch = await env.execute(
@@ -68,6 +78,7 @@ async def prepare_github_cli(env: Environment) -> None:
         await env.copy_from_host(Path(binary), _DIRECTORY + "/bin/gh")
         if (await env.execute(["chmod", "755", _DIRECTORY + "/bin/gh"])).exit_code:
             raise RuntimeError("Could not install the GitHub CLI in the guest.")
+    return True
 
 
 @asynccontextmanager
