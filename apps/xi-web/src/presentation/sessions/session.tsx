@@ -11,6 +11,8 @@ import { FileDiffs } from './file-diffs'
 import { ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
+const historyPageSize = 50
+
 function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
@@ -67,6 +69,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
 
   const conversation = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
+  const [oldestShown, setOldestShown] = useState<string | null>(null)
+  const historyAnchor = useRef<{ article: HTMLElement; top: number; focusPrevious: boolean } | null>(null)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const lastEventId = query.data?.events.at(-1)?.id
   const runCount = query.data?.runs.length
@@ -79,6 +83,20 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
   }, [tab, lastEventId, runCount])
+
+  useLayoutEffect(() => {
+    const anchor = historyAnchor.current
+    const panel = conversation.current
+    if (!anchor || !panel) return
+    historyAnchor.current = null
+    const previous = anchor.article.previousElementSibling
+    if (anchor.focusPrevious && previous instanceof HTMLElement) {
+      previous.focus({ preventScroll: true })
+      panel.scrollTop += previous.getBoundingClientRect().top - panel.getBoundingClientRect().top
+    } else {
+      panel.scrollTop += anchor.article.getBoundingClientRect().top - anchor.top
+    }
+  }, [oldestShown])
 
   function jumpToLatest() {
     followLatest.current = true
@@ -93,6 +111,17 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button>
   </div>
   const { session, runs } = query.data
+  const firstVisible = oldestShown === null
+    ? Math.max(0, runs.length - historyPageSize)
+    : Math.max(0, runs.findIndex(run => run.id === oldestShown))
+  function showEarlier(focusPrevious: boolean) {
+    const article = conversation.current?.querySelector<HTMLElement>('article.run')
+    if (!firstVisible || !article || historyAnchor.current) return
+    historyAnchor.current = { article, top: article.getBoundingClientRect().top, focusPrevious }
+    followLatest.current = false
+    setAwayFromLatest(true)
+    setOldestShown(runs[Math.max(0, firstVisible - historyPageSize)].id)
+  }
   const active = runs.some(Run.isActive)
   const queuedCount = runs.filter(run => run.status === 'queued').length
   const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
@@ -174,15 +203,21 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       if (tab !== 'conversation') return
       followLatest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64
       setAwayFromLatest(!followLatest.current)
+      if (!followLatest.current && firstVisible > 0) {
+        if (panel.scrollTop < 32) showEarlier(false)
+        else if (oldestShown === null) setOldestShown(runs[firstVisible].id)
+      }
     }}>
+      {firstVisible > 0 && <Button type="button" variant="ghost" size="sm" className="load-history"
+        onClick={() => showEarlier(true)}>Show {Math.min(firstVisible, historyPageSize)} earlier runs</Button>}
       {runs.length === 0 && <div className="empty-run">
         <CodeXml size={24} /><h2>What do you want to build?</h2>
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
       </div>}
-      {runs.map((run) => {
+      {runs.slice(firstVisible).map((run, offset) => {
         const entries = byRun.get(run.id) ?? []
         const answer = entries.find(event => event.kind === 'completed')?.text
-        return <article key={run.id} className="run">
+        return <article key={run.id} className="run" tabIndex={-1} aria-label={'Run ' + (firstVisible + offset + 1)}>
           <div className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
           <div className="agent-message">
             <div className="run-heading copy-group">

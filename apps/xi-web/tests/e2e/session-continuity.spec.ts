@@ -486,3 +486,28 @@ test('offers selected source and restores focus when clipboard access is blocked
   await expect(dialog).toBeHidden()
   await expect(copy).toBeFocused()
 })
+
+test('opens a long conversation at the latest run and preserves the reader when prepending history', async ({ page }) => {
+  const seed = history().at(-1)!
+  const runs = Array.from({ length: 121 }, (_, i) => ({ ...seed.runs[0], id: 'r' + i, prompt: 'Task ' + i }))
+  const events = runs.map((run, i) => ({ ...seed.events[0], id: i + 1, runId: run.id }))
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs, events })
+  await page.goto('/sessions/long')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel.getByText('Task 120', { exact: true })).toBeInViewport()
+  await expect(panel.getByRole('article')).toHaveCount(50)
+  const first = panel.getByRole('article', { name: 'Run 72', exact: true })
+  await panel.evaluate(node => { node.scrollTop = 0 })
+  await expect(panel.getByRole('article')).toHaveCount(100)
+  await expect(first).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
+  const older = panel.getByRole('button', { name: 'Show 21 earlier runs' })
+  // Keyboard users can activate the control without a pointer or a wheel.
+  await older.evaluate((button: HTMLButtonElement) => button.focus({ preventScroll: true }))
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('article')).toHaveCount(121)
+  await expect(panel.getByRole('article', { name: 'Run 21', exact: true })).toBeFocused()
+  await expect(panel.getByText('Task 20', { exact: true })).toBeInViewport()
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(panel.getByText('Task 120', { exact: true })).toBeInViewport()
+})

@@ -382,3 +382,6 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
   .copy-group:hover > .copy-action, .copy-group:focus-within > .copy-action,
   .copy-group:hover > .output-heading > .copy-action, .copy-group:focus-within > .output-heading > .copy-action { opacity: 1; }
 }
+
+.load-history { justify-self: center; }
+.run:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
