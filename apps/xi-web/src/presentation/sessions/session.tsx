@@ -7,6 +7,7 @@ import { Button } from '@/presentation/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
 import { MessageMarkdown } from './message-markdown'
+import { FindMessage } from './find-message'
 import { FileDiffs } from './file-diffs'
 import { ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
@@ -25,7 +26,7 @@ function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunSta
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} progress={event.progress} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
-    return <MessageMarkdown text={event.text} />
+    return <div tabIndex={-1} id={'event-' + event.id}><MessageMarkdown text={event.text} /></div>
   }
   if (event.kind === 'pull_request') {
     return <a className="result-link" href={event.text.startsWith('https://github.com/') ? event.text : undefined}
@@ -78,6 +79,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const conversation = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const [oldestShown, setOldestShown] = useState<string | null>(null)
+  const [historyEnd, setHistoryEnd] = useState<number | null>(null)
+  const [searchTarget, setSearchTarget] = useState<{ id: string } | null>(null)
   const historyAnchor = useRef<{ article: HTMLElement; top: number; focusPrevious: boolean } | null>(null)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const lastEventId = query.data?.events.at(-1)?.id
@@ -90,7 +93,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   useLayoutEffect(() => {
     const panel = conversation.current
     if (tab === 'conversation' && panel && followLatest.current) panel.scrollTop = panel.scrollHeight
-  }, [tab, lastEventId, runCount])
+  }, [tab, lastEventId, runCount, historyEnd, oldestShown])
 
   useLayoutEffect(() => {
     const anchor = historyAnchor.current
@@ -106,7 +109,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     }
   }, [oldestShown])
 
+  useLayoutEffect(() => {
+    if (searchTarget) document.getElementById(searchTarget.id)?.scrollIntoView({ block: 'center' })
+  }, [searchTarget])
+
   function jumpToLatest() {
+    setHistoryEnd(null)
+    setOldestShown(null)
     followLatest.current = true
     setAwayFromLatest(false)
     const panel = conversation.current
@@ -166,10 +175,22 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <header className="session-header">
       <div className="session-title-row">
         <h1 title={session.title}>{session.title}</h1>
-        <details className="session-context">
-          <summary><Layers2 size={14} /> {session.repositories.length} {session.repositories.length === 1 ? 'repo' : 'repos'}</summary>
-          <div><strong>{session.environmentName}</strong>{session.repositories.map((repo) => <code key={repo}>{repo}</code>)}</div>
-        </details>
+        <div className="session-header-actions">
+          <FindMessage runs={runs} byRun={byRun} onChoose={match => {
+            followLatest.current = false
+            historyAnchor.current = null
+            setAwayFromLatest(true)
+            const start = Math.max(0, match.runIndex - 3)
+            setOldestShown(runs[start].id)
+            setHistoryEnd(start + historyPageSize < runs.length ? start + historyPageSize : null)
+            setTab('conversation')
+            setSearchTarget({ id: match.target })
+          }} />
+          <details className="session-context">
+            <summary><Layers2 size={14} /> {session.repositories.length} {session.repositories.length === 1 ? 'repo' : 'repos'}</summary>
+            <div><strong>{session.environmentName}</strong>{session.repositories.map((repo) => <code key={repo}>{repo}</code>)}</div>
+          </details>
+        </div>
       </div>
       <div className="session-view-bar">
         <TabsList variant="line" activateOnFocus aria-label="Session views">
@@ -210,7 +231,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     <TabsContent value="conversation" className="feed" keepMounted ref={conversation} onScroll={(event) => {
       const panel = event.currentTarget
       if (tab !== 'conversation') return
-      followLatest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64
+      followLatest.current = historyEnd === null && panel.scrollHeight - panel.scrollTop - panel.clientHeight < 64
       setAwayFromLatest(!followLatest.current)
       if (!followLatest.current && firstVisible > 0) {
         if (panel.scrollTop < 32) showEarlier(false)
@@ -223,11 +244,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <CodeXml size={24} /><h2>What do you want to build?</h2>
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
       </div>}
-      {runs.slice(firstVisible).map((run, offset) => {
+      {runs.slice(firstVisible, historyEnd ?? undefined).map((run, offset) => {
         const entries = byRun.get(run.id) ?? []
         const answer = entries.find(event => event.kind === 'completed')?.text
         return <article key={run.id} className="run" tabIndex={-1} aria-label={'Run ' + (firstVisible + offset + 1)}>
-          <div className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
+          <div id={'prompt-' + run.id} tabIndex={-1} className="user-message copy-group"><span>YOU</span><CopyButton label="Copy instruction" text={run.prompt} /><MessageMarkdown text={run.prompt} /></div>
           <div className="agent-message">
             <div className="run-heading copy-group">
               <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
@@ -246,7 +267,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} status={run.status} />
                 const instruction = run.followUps.find((item) => item.id === event.detail)
                 if (!instruction) return null
-                return <div key={event.id} className="user-message follow-up copy-group">
+                return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group">
                   <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
                   <CopyButton label="Copy follow-up" text={instruction.prompt} />
                   <MessageMarkdown text={instruction.prompt} />
@@ -255,6 +276,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           </div>
         </article>
       })}
+      {historyEnd !== null && <Button type="button" size="sm" variant="ghost" className="load-history"
+        onClick={() => setHistoryEnd(historyEnd + historyPageSize < runs.length ? historyEnd + historyPageSize : null)}>
+        Show {Math.min(historyPageSize, runs.length - historyEnd)} later runs
+      </Button>}
     </TabsContent>
     <div className="composer-wrap">
       {tab === 'conversation' && awayFromLatest && <Button className="jump-latest" type="button"
