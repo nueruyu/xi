@@ -1,58 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Activity, MessageRef } from '@/domain/run'
-import { detailKey, useWorkbenchGateway, type SessionDetail } from '@/application/workbench'
+import { historyQueries, queryKeys } from '@/application/queries'
+import { useWorkbenchGateway, type SessionDetail } from '@/application/workbench'
 import { applyMessageText } from './message-text'
 
 export function useLoadRunTools(id: string, marker: Activity) {
   const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      client.fetchQuery({
-        queryKey: ['run-tools', id, marker.runId, marker.id],
-        staleTime: Infinity,
-        queryFn: async () => {
-          const events: Activity[] = []
-          let cursor = 0
-          while (cursor < marker.id) {
-            const page = await gateway.getToolPage(id, marker.runId, cursor, marker.id)
-            const next = page.at(-1)?.id ?? cursor
-            if (next <= cursor || next > marker.id) throw new Error('Incomplete tool activity.')
-            events.push(...page)
-            cursor = next
-          }
-          if (events.length !== Number(marker.text))
-            throw new Error('Tool activity changed. Refresh the session.')
-          return events
-        },
-      }),
+    mutationFn: () => client.fetchQuery(historyQueries.tools(gateway, id, marker)),
   })
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], characters: boolean) {
   const gateway = useWorkbenchGateway()
   const client = useQueryClient()
-  return useQuery({
-    queryKey: [characters ? 'message-characters' : 'message-bodies', id, ids],
-    enabled: ids.length > 0,
-    queryFn: async () => {
-      const values = characters
-        ? await gateway.getMessageCharacters(id, ids)
-        : await gateway.getMessageBodies(id, ids)
-      if (
-        !ids.every(
-          (key) => typeof values.get(key) === 'string' || (characters && values.get(key) === null),
-        )
-      ) {
-        throw new Error('Incomplete message history.')
-      }
+  return useQuery(
+    historyQueries.messageText(gateway, id, ids, characters, (values) => {
       client.setQueryData<SessionDetail>(
-        detailKey(id),
+        queryKeys.sessionDetail(id),
         (data) => data && applyMessageText(data, values, characters),
       )
-      return ids.length
-    },
-  })
+    }),
+  )
 }
 
 export function useMessageCharacters(id: string, ids: readonly MessageRef[]) {
@@ -65,18 +35,10 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
 
 export function useSessionEvent(id: string, eventId: number) {
   const gateway = useWorkbenchGateway()
-  return useQuery({
-    queryKey: ['session-event', id, eventId],
-    queryFn: () => gateway.getEvent(id, eventId),
-    staleTime: Infinity,
-  })
+  return useQuery(historyQueries.event(gateway, id, eventId))
 }
 
 export function useSessionPatch(id: string, eventId: number) {
   const gateway = useWorkbenchGateway()
-  return useQuery({
-    queryKey: ['session-patch', id, eventId],
-    queryFn: () => gateway.getPatch(id, eventId),
-    staleTime: Infinity,
-  })
+  return useQuery(historyQueries.patch(gateway, id, eventId))
 }

@@ -1,29 +1,15 @@
+import { historyQueries, queryKeys, sessionQueries } from '@/application/queries'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { appendActivity, retainLoadedTools } from './activity'
+import { appendActivity } from './activity'
 import {
-  detailKey,
-  listKey,
   refreshRuns,
   useWorkbenchGateway,
   type CachedSession,
   type SessionConnection,
   type SessionDetail,
 } from '@/application/workbench'
-import { retainInstructionText } from './message-text'
-
-const runTransitions = new Set([
-  'queued',
-  'started',
-  'stopping',
-  'stopped',
-  'cancelled',
-  'completed',
-  'failed',
-  'interrupted',
-  'follow_up_accepted',
-  'follow_up_delivered',
-])
+import { catchUpHistory, reconcileSnapshot, runTransitions } from './live-sync'
 
 export function useLiveHistory(id: string) {
   const gateway = useWorkbenchGateway()
@@ -33,56 +19,22 @@ export function useLiveHistory(id: string) {
   // The frame already refreshes the lightweight session list. Observe its cache
   // so an external rename does not require another transcript download.
   const list = useQuery({
-    queryKey: listKey,
-    queryFn: () => gateway.listSessions(),
+    ...sessionQueries.list(gateway),
     enabled: false,
     select: (sessions) => sessions.find((item) => item.id === id),
   })
   const summary = list.data
   const query = useQuery({
-    queryKey: detailKey(id),
     refetchInterval:
       connection === 'disconnected' && summary?.lastEventId === undefined ? 2000 : false,
-    queryFn: async () => {
-      const snapshot = await gateway.getSession(id)
-      const current = client.getQueryData<CachedSession>(detailKey(id))
-      const cursor = snapshot.events.at(-1)?.id ?? 0
-      const events = snapshot.events.slice()
-      if (current && events.some((event) => event.textDeferred)) {
-        const loaded = new Map(
-          current.events
-            .filter(
-              (e) =>
-                (!e.textDeferred || e.searchCharacters !== undefined) &&
-                (e.kind === 'text' || e.kind === 'completed'),
-            )
-            .map((e) => [e.id, e]),
-        )
-        for (let i = 0; i < events.length; i++) {
-          if (events[i].textDeferred) events[i] = loaded.get(events[i].id) ?? events[i]
-        }
-      }
-      const pending = current?.events.filter((event) => event.id > cursor) ?? []
-      const newerRuns = current?.runsCursor !== undefined && current.runsCursor > cursor
-      return {
-        ...snapshot,
-        runs: newerRuns
-          ? current.runs
-          : current
-            ? retainInstructionText(snapshot.runs, current.runs)
-            : snapshot.runs,
-        runsCursor: newerRuns ? current.runsCursor : cursor,
-        events: pending.reduce(
-          appendActivity,
-          current ? retainLoadedTools(events, current.events) : events,
-        ),
-      }
-    },
+    ...sessionQueries.detail(gateway, id, (snapshot) =>
+      reconcileSnapshot(snapshot, client.getQueryData<CachedSession>(queryKeys.sessionDetail(id))),
+    ),
   })
   const ready = query.data !== undefined
   useEffect(() => {
     if (!ready) return
-    const key = detailKey(id)
+    const key = queryKeys.sessionDetail(id)
     const after = client.getQueryData<SessionDetail>(key)?.events.at(-1)?.id ?? 0
     let alive = true
     let syncing = false
@@ -118,41 +70,12 @@ export function useLiveHistory(id: string) {
   const serverCursor = summary?.lastEventId ?? 0
   const receivedCursor = query.data?.events.at(-1)?.id ?? 0
   useQuery({
-    queryKey: ['session-catch-up', id],
     enabled: ready && connection === 'disconnected' && serverCursor > receivedCursor,
-    refetchInterval: 2000,
-    queryFn: async ({ signal }) => {
-      const key = detailKey(id)
-      const after = client.getQueryData<SessionDetail>(key)?.events.at(-1)?.id ?? 0
-      let cursor = after
-      let refresh = false
-      try {
-        while (!signal.aborted && cursor < serverCursor) {
-          const page = await gateway.getActivityPage(id, cursor)
-          if (signal.aborted) break
-          if (page === null) {
-            await client.invalidateQueries({ queryKey: key })
-            break
-          }
-          const next = page.at(-1)?.id ?? cursor
-          if (next <= cursor) break
-          cursor = next
-          refresh ||= page.some((event) => runTransitions.has(event.kind))
-          client.setQueryData<SessionDetail>(
-            key,
-            (data) =>
-              data && {
-                ...data,
-                events: page.reduce(appendActivity, data.events),
-              },
-          )
-        }
-      } finally {
-        if (refresh && !signal.aborted) await refreshRuns(gateway, client, id)
-      }
+    ...historyQueries.catchUp(id, async (signal) => {
+      const { after, cursor } = await catchUpHistory(gateway, client, id, serverCursor, signal)
       if (cursor > after && !signal.aborted) setStreamAttempt((attempt) => attempt + 1)
       return cursor
-    },
+    }),
   })
   // A proxy may also keep a dead stream open without reporting an error.
   useEffect(() => {

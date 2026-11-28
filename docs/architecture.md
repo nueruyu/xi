@@ -89,6 +89,8 @@ In the application layer, `session` owns lifecycle, editing and instruction
 delivery. `history` owns live synchronization, transcript and archive loading,
 message search and change review. `publication` owns approval and preview
 queries. They use the shared gateway and session snapshot cache in `workbench`.
+`application/queries` defines TanStack Query keys and typed read options.
+Feature hooks choose when to fetch, synchronize local state and run mutations.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
 Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are
