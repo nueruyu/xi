@@ -17,6 +17,7 @@ from xi_core.application.session import (
     SessionDTO,
 )
 
+from ._approvals import approvals, approvals_parser
 from ._watch import terminal_text, watch
 
 
@@ -36,6 +37,9 @@ def _parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="write JSON; watch emits one event per line"
     )
     commands = parser.add_subparsers(dest="command")
+    approvals_parser(
+        commands.add_parser("approvals", help="review and manage publication requests")
+    )
     commands.add_parser("environments", help="list environments")
     commands.add_parser("sessions", help="list sessions")
     new = commands.add_parser("new", help="open a session in an environment")
@@ -125,6 +129,10 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
         return 0
 
     path = "sessions/" + quote(args.session, safe="")
+    if args.command == "approvals":
+        result, lines = approvals(client, path, args)
+        _print(args.json, result, lines)
+        return 0
     if args.command == "rename":
         response = client.patch(path, json={"title": args.title}).raise_for_status()
         session = SessionDTO.model_validate_json(response.content)

@@ -163,3 +163,73 @@ def test_http_error_is_actionable(
     )
     assert main(["stop", "s", "r"]) == 1
     assert "409: This run is not running." in capsys.readouterr().err
+
+
+def test_reviews_and_decides_only_the_selected_publication(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    proposal = {
+        "id": "approval",
+        "run_id": "r",
+        "action": "pull_request",
+        "repository": "owner/repo",
+        "branch": "xi/work",
+        "commit": "a" * 40,
+        "base_branch": "main",
+        "title": "Parser fix",
+        "body": "Tested with pytest.",
+    }
+    scope = {key: proposal[key] for key in ("action", "repository", "branch")}
+    posts: list[tuple[str, object]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            posts.append((request.url.path, json.loads(request.content)))
+            return httpx.Response(204)
+        if request.url.path.endswith("/approval/diff"):
+            return httpx.Response(
+                200,
+                json={
+                    "base_commit": "b" * 40,
+                    "commit": proposal["commit"],
+                    "patch": "+changed\n",
+                },
+            )
+        assert request.url.path == "/api/sessions/s/publication-approvals"
+        return httpx.Response(200, json={"pending": [proposal], "grants": [scope]})
+
+    serve(monkeypatch, handle)
+    assert main(["approvals", "list", "s"]) == 0
+    listed = capsys.readouterr().out
+    assert "Pending approval" in listed and "Session grant: pull_request" in listed
+    assert main(["--json", "approvals", "review", "s", "approval"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["proposal"] == proposal and result["diff"]["patch"] == "+changed\n"
+    assert main(["approvals", "decide", "s", "unknown", "once"]) == 1
+    assert "no longer pending" in capsys.readouterr().err
+    assert posts == []
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setattr(sys, "stdin", Terminal("\n"))
+    assert main(["approvals", "decide", "s", "approval"]) == 0
+    feedback = capsys.readouterr()
+    assert "Parser fix" in feedback.err and "No decision submitted" in feedback.out
+    assert posts == []
+    monkeypatch.setattr(sys, "stdin", io.StringIO("session\n"))
+    assert main(["approvals", "decide", "s", "approval"]) == 1
+    assert posts == []
+    monkeypatch.setattr(sys, "stdin", Terminal("once\n"))
+    assert main(["approvals", "decide", "s", "approval"]) == 0
+    assert main(["approvals", "decide", "s", "approval", "deny"]) == 0
+    assert (
+        main(["approvals", "revoke", "s", "pull_request", "owner/repo", "xi/work"]) == 0
+    )
+    assert posts == [
+        ("/api/sessions/s/publication-approvals/approval", {"decision": "once"}),
+        ("/api/sessions/s/publication-approvals/approval", {"decision": "deny"}),
+        ("/api/sessions/s/publication-approvals/revoke", scope),
+    ]

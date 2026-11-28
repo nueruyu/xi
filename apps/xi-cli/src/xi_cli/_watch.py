@@ -1,4 +1,5 @@
 import json
+import shlex
 import time
 from collections.abc import Iterable, Iterator
 from typing import cast
@@ -58,7 +59,9 @@ def _shell_detail(event: SessionTimelineEntryDTO) -> str:
     return detail
 
 
-def _print_event(event: SessionTimelineEntryDTO, as_json: bool) -> None:
+def _print_event(
+    event: SessionTimelineEntryDTO, as_json: bool, session_id: str
+) -> None:
     if as_json:
         print(json.dumps(event.model_dump()), flush=True)
         return
@@ -74,6 +77,11 @@ def _print_event(event: SessionTimelineEntryDTO, as_json: bool) -> None:
         "tool_progress",
     }:
         text += "\n" + (_shell_detail(event) if event.text == "shell" else event.detail)
+    if event.kind == "tool_call" and event.text in {"push", "create_pull_request"}:
+        command = shlex.join(["xi", "approvals", "list", session_id])
+        text += (
+            f"\nCheck pending publication requests with {command} in another terminal."
+        )
     print(terminal_text(f"[{event.kind}] {text}"), flush=True)
 
 
@@ -93,7 +101,7 @@ def watch(
         )
     for event in snapshot.events:
         if event.run_id == run.id:
-            _print_event(event, as_json)
+            _print_event(event, as_json, session_id)
     if run.status in _TERMINAL:
         return int(run.status != "completed")
 
@@ -116,7 +124,7 @@ def watch(
                     cursor = event.id
                     failures = 0
                     if event.run_id == run.id:
-                        _print_event(event, as_json)
+                        _print_event(event, as_json, session_id)
                         if event.kind in _TERMINAL:
                             return int(event.kind != "completed")
         except httpx.TransportError:
