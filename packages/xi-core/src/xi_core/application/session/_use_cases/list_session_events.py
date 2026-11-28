@@ -1,3 +1,4 @@
+from ....domain.run import RunId
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
 from .._dto import ListSessionEventsResponse
@@ -10,11 +11,19 @@ class ListSessionEvents:
         self._queries = queries
 
     async def execute(
-        self, session_id: str, cursor: int, *, defer_patches: bool = False
+        self,
+        session_id: str,
+        cursor: int,
+        *,
+        defer_patches: bool = False,
+        run_id: str | None = None,
     ) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
         events = await self._queries.timeline_after(
-            identifier, cursor, defer_patches=defer_patches
+            identifier,
+            cursor,
+            defer_patches=defer_patches,
+            run_id=RunId(run_id) if run_id is not None else None,
         )
         if events is None:
             raise NotFoundError("Session not found.")

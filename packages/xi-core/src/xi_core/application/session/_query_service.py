@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from ...domain.run import RunId
 from ...domain.session import SessionId
 from ..run import RunView
 from ._view import SessionDetail, SessionListItem, SessionTimelineEntry
@@ -11,7 +12,16 @@ class SessionQueryService(ABC):
 
     @abstractmethod
     async def detail(
-        self, session_id: SessionId, *, defer_patches: bool = False
+        self,
+        session_id: SessionId,
+        *,
+        defer_patches: bool = False,
+        include_events: bool = True,
+    ) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def run_history(
+        self, session_id: SessionId, run_id: RunId | None
     ) -> SessionDetail | None: ...
 
     @abstractmethod
@@ -22,6 +32,11 @@ class SessionQueryService(ABC):
 
     @abstractmethod
     async def timeline_after(
-        self, session_id: SessionId, cursor: int, *, defer_patches: bool = False
+        self,
+        session_id: SessionId,
+        cursor: int,
+        *,
+        defer_patches: bool = False,
+        run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""

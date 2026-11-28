@@ -87,7 +87,8 @@ def test_send_from_stdin_and_resume_event_stream(
                     for item in entries
                 ),
             )
-        assert request.url.path == "/api/sessions/s"
+        assert request.url.path == "/api/sessions/s/run-history"
+        assert request.url.params["run_id"] == "r"
         return httpx.Response(
             200,
             json={

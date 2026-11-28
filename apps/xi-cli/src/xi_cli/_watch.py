@@ -89,7 +89,12 @@ def watch(
     client: httpx.Client, session_id: str, run_id: str | None, as_json: bool
 ) -> int:
     path = f"sessions/{quote(session_id, safe='')}"
-    response = client.get(path)
+    response = client.get(
+        f"{path}/run-history", params={"run_id": run_id} if run_id is not None else {}
+    )
+    if response.status_code == 404:
+        # Older servers only offer the complete session snapshot.
+        response = client.get(path)
     response.raise_for_status()
     snapshot = GetSessionResponse.model_validate_json(response.content)
     if run_id is None and snapshot.runs:
@@ -112,7 +117,7 @@ def watch(
             with client.stream(
                 "GET",
                 f"{path}/events",
-                params={"cursor": cursor},
+                params={"cursor": cursor, "run_id": run.id},
                 headers={"Accept": "text/event-stream"},
             ) as stream:
                 if not stream.is_success:

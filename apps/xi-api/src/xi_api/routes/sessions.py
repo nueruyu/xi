@@ -24,10 +24,10 @@ def session_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}")
     async def get_session(
-        session_id: str, defer_patches: bool = False
+        session_id: str, defer_patches: bool = False, include_events: bool = True
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
-            session_id, defer_patches=defer_patches
+            session_id, defer_patches=defer_patches, include_events=include_events
         )
 
     @router.get("/{session_id}/patches/{event_id}")
@@ -45,20 +45,30 @@ def session_routes(container: AppContainer) -> APIRouter:
         await container.delete_session.execute(session_id)
         return Response(status_code=204)
 
+    @router.get("/{session_id}/run-history")
+    async def get_run_history(
+        session_id: str, run_id: str | None = None
+    ) -> session.GetSessionResponse:
+        return await container.get_run_history.execute(session_id, run_id)
+
     @router.get("/{session_id}/runs")
     async def list_session_runs(session_id: str) -> session.ListSessionRunsResponse:
         return await container.list_session_runs.execute(session_id)
 
     @router.get("/{session_id}/events")
     async def stream_events(
-        session_id: str, request: Request, cursor: int = 0, defer_patches: bool = False
+        session_id: str,
+        request: Request,
+        cursor: int = 0,
+        defer_patches: bool = False,
+        run_id: str | None = None,
     ) -> StreamingResponse:
         try:
             cursor = max(0, cursor, int(request.headers.get("last-event-id", "0")))
         except ValueError as exc:
             raise HTTPException(400, "Invalid event cursor.") from exc
         await container.list_session_events.execute(
-            session_id, cursor, defer_patches=defer_patches
+            session_id, cursor, defer_patches=defer_patches, run_id=run_id
         )
 
         async def stream() -> AsyncIterator[str]:
@@ -67,7 +77,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             while not await request.is_disconnected():
                 try:
                     result = await container.list_session_events.execute(
-                        session_id, cursor, defer_patches=defer_patches
+                        session_id, cursor, defer_patches=defer_patches, run_id=run_id
                     )
                 except NotFoundError:
                     return
