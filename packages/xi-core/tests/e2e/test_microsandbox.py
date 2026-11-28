@@ -311,6 +311,16 @@ async def test_stalled_shell_reports_its_last_output() -> None:
             assert (await shell.execute("echo ready")).stdout.strip() == "ready"
 
 
+async def test_guest_process_can_be_read_to_its_natural_exit() -> None:
+    async with open_environment(image="python:3.11") as environment:
+        async with asyncio.timeout(12):
+            async with environment.open_process(["printf", "response"]) as process:
+                assert (
+                    b"".join([chunk async for chunk in process.stdout]) == b"response"
+                )
+            assert (await environment.execute(["printf", "ready"])).stdout == b"ready"
+
+
 async def test_guest_repository_file_tools(repo: Path) -> None:
     source = RepositorySource("example/calculator")
     async with open_environment(image="python:3.11") as env:

@@ -290,7 +290,8 @@ Environment.read also returns bytes, default 1 MiB with maximum 5 MiB.
 
 One deadline covers admission and output (0 < timeout <= 600 seconds).
 Timeout, cancellation, overflow, or incomplete streams request kill and wait for
-exit, discarding pending output with a separate five-second cleanup budget.
+exit with a separate five-second cleanup budget. An in-flight read survives
+cancellation through cleanup, so a terminal event read by the SDK is not lost.
 Failure to confirm exit invalidates the Environment. Admission failure without
 a handle may leave an unidentified guest command; all subsequent operations are
 refused and the caller must exit the SDK context. Late handles are killed and
