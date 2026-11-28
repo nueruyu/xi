@@ -23,17 +23,22 @@ def _search(query: str, hosts: tuple[str, ...]) -> list[dict[str, str]]:
     )
     sources: list[dict[str, str]] = []
     for item in results:
-        url = item["href"]
+        url = item.get("href")
+        if not isinstance(url, str):
+            continue
         # DuckDuckGo HTML sometimes returns a click-through link instead of the target.
-        link = urlsplit(url)
+        try:
+            link = urlsplit(url)
+        except ValueError:
+            continue
         if link.hostname == "duckduckgo.com" and link.path == "/l/":
             url = parse_qs(link.query).get("uddg", [""])[0]
         if permitted_url(url, hosts):
             sources.append(
                 {
                     "url": url,
-                    "title": item["title"][:300],
-                    "excerpt": item["body"][:1200],
+                    "title": str(item.get("title") or "")[:300],
+                    "excerpt": str(item.get("body") or "")[:1200],
                 }
             )
     return sources
