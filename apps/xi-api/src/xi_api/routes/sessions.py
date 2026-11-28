@@ -50,6 +50,16 @@ def session_routes(container: AppContainer) -> APIRouter:
             message_window=message_window,
         )
 
+    @router.get("/{session_id}/message-characters")
+    async def get_message_characters(
+        session_id: str,
+        ids: Annotated[
+            list[Annotated[int, Query(ge=1, le=2**63 - 1)]],
+            Query(min_length=1, max_length=256),
+        ],
+    ) -> dict[int, str | None]:
+        return await container.get_message_characters.execute(session_id, ids)
+
     @router.get("/{session_id}/message-bodies")
     async def get_message_bodies(
         session_id: str,

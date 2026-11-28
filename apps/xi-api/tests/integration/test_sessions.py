@@ -1577,3 +1577,58 @@ def test_run_index_projects_only_normalized_prompts_and_keeps_full_history(
             {**run, "prompt": " ".join(prompt.split())[:160], "follow_ups": []}
         ]
         assert client.get(path + "?include_events=false").json()["runs"] == full["runs"]
+
+
+def test_message_character_pages_bound_search_data_and_scope_it_to_the_session(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path, other = ["/api/sessions/" + _session(client, env) for _ in range(2)]
+        run = client.post(path + "/messages", json={"prompt": "Review"}).json()["run"][
+            "id"
+        ]
+        texts = [
+            "**\u79fb\u884c** [plan](url)" * 200,
+            "&#109;",
+            "![](x)",
+            "\u212a",
+            "".join(chr(0x4E00 + i) for i in range(257)),
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            ids = [
+                db.execute(
+                    "INSERT INTO run_events(run_id,kind,text) VALUES (?,'text',?)",
+                    (run, text),
+                ).lastrowid
+                for text in texts
+            ]
+        response = client.get(
+            path + "/message-characters", params=[("ids", str(i)) for i in ids]
+        )
+        assert response.is_success and len(response.content) < 200
+        expected = ["alnpru\u79fb\u884c", None, "aegimx", "k", None]
+        assert response.json() == {
+            str(i): v for i, v in zip(ids, expected, strict=True)
+        }
+        assert (
+            client.get(
+                other + "/message-characters", params={"ids": str(ids[0])}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(path + "/message-characters", params={"ids": 0}).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                path + "/message-characters", params={"ids": [1] * 257}
+            ).status_code
+            == 422
+        )

@@ -20,6 +20,7 @@ export interface SessionGateway {
   getSession(id: string): Promise<SessionDetail>
   getActivityPage(id: string, after: number): Promise<readonly Activity[] | null>
   getToolPage(id: string, runId: string, after: number, through: number): Promise<readonly Activity[]>
+  getMessageCharacters(id: string, ids: readonly number[]): Promise<Record<string, string | null>>
   getMessageBodies(id: string, ids: readonly number[]): Promise<Record<string, string>>
   getEvent(id: string, eventId: number): Promise<Activity>
   getPatch(id: string, eventId: number): Promise<string>

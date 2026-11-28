@@ -35,6 +35,11 @@ class SessionQueryService(ABC):
     ) -> dict[int, str]: ...
 
     @abstractmethod
+    async def message_characters(
+        self, session_id: SessionId, ids: list[int]
+    ) -> dict[int, str | None]: ...
+
+    @abstractmethod
     async def event(
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None: ...

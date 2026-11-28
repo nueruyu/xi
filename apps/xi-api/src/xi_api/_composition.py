@@ -255,6 +255,10 @@ class AppContainer:
         return session.GetSession(self.session_query_service)
 
     @cached_property
+    def get_message_characters(self) -> session.GetMessageCharacters:
+        return session.GetMessageCharacters(self.session_query_service)
+
+    @cached_property
     def get_message_bodies(self) -> session.GetMessageBodies:
         return session.GetMessageBodies(self.session_query_service)
 
