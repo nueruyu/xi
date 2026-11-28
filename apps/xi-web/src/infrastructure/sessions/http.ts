@@ -109,9 +109,10 @@ export class HttpSessionGateway implements SessionGateway {
     return request<string>(`${sessionPath(id)}/patches/${eventId}`)
   }
 
-  async getSessionRuns(id: string): Promise<readonly Run[]> {
-    const data = await request<{ runs: RunDTO[] }>(`${sessionPath(id)}/runs`)
-    return data.runs.map(toRun)
+  async getSessionRuns(id: string, after?: number) {
+    const suffix = after === undefined ? '' : '?after=' + after
+    const data = await request<{ runs: RunDTO[]; partial?: boolean }>(`${sessionPath(id)}/runs${suffix}`)
+    return { runs: data.runs.map(toRun), partial: data.partial === true }
   }
 
   async deleteSession(id: string): Promise<void> {

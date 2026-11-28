@@ -41,7 +41,9 @@ class SessionQueryService(ABC):
     async def patch(self, session_id: SessionId, event_id: int) -> str | None: ...
 
     @abstractmethod
-    async def runs(self, session_id: SessionId) -> tuple[RunView, ...] | None: ...
+    async def runs(
+        self, session_id: SessionId, after: int | None = None
+    ) -> tuple[RunView, ...] | None: ...
 
     @abstractmethod
     async def timeline_after(

@@ -1376,3 +1376,57 @@ def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None
         assert (
             client.get(path + "?compact=true&message_window=2").json()["events"] == full
         )
+
+
+def test_run_refresh_returns_only_changed_runs_in_insertion_order(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        sid = _session(client, env)
+        path = "/api/sessions/" + sid
+        foreign = "/api/sessions/" + _session(client, env)
+
+        def send(target: str, message: str) -> str:
+            return client.post(target + "/messages", json={"prompt": message}).json()[
+                "run"
+            ]["id"]
+
+        send(path, "Unchanged")
+        active = send(path, "Existing task")
+        start = client.get(path).json()["events"][-1]["id"]
+        assert client.get(path + "/runs", params={"after": start}).json() == {
+            "runs": [],
+            "partial": True,
+        }
+        new = send(path, "New queued task")
+        send(foreign, "Elsewhere")
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status='running' WHERE id=?", (active,))
+            db.execute(
+                "INSERT INTO instructions(id,session_id,prompt,created_at) VALUES('follow',?,'Check another file','today')",
+                (sid,),
+            )
+            db.execute(
+                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('follow',?,0)",
+                (active,),
+            )
+            db.execute(
+                "UPDATE run_follow_ups SET delivered=1 WHERE instruction_id='follow'"
+            )
+        changed = client.get(path + "/runs", params={"after": start}).json()
+        assert changed["partial"] and [r["id"] for r in changed["runs"]] == [
+            active,
+            new,
+        ]
+        assert changed["runs"][0]["follow_ups"] == [
+            {"id": "follow", "prompt": "Check another file", "delivered": True}
+        ]
+        all_runs = client.get(path + "/runs").json()
+        assert "partial" not in all_runs and len(all_runs["runs"]) == 3
+        assert changed["runs"] == all_runs["runs"][1:]

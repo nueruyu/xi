@@ -75,8 +75,10 @@ def session_routes(container: AppContainer) -> APIRouter:
         return await container.get_run_history.execute(session_id, run_id, cursor)
 
     @router.get("/{session_id}/runs")
-    async def list_session_runs(session_id: str) -> session.ListSessionRunsResponse:
-        return await container.list_session_runs.execute(session_id)
+    async def list_session_runs(
+        session_id: str, after: Annotated[int | None, Query(ge=0, le=2**63 - 1)] = None
+    ) -> session.ListSessionRunsResponse:
+        return await container.list_session_runs.execute(session_id, after)
 
     @router.get("/{session_id}/activity")
     async def list_activity(
