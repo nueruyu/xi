@@ -17,6 +17,7 @@ class GetSession:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        defer_old_tools: bool = False,
         message_window: int | None = None,
     ) -> GetSessionResponse:
         detail = await self._queries.detail(
@@ -25,6 +26,7 @@ class GetSession:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            defer_old_tools=defer_old_tools,
             message_window=message_window,
         )
         if detail is None:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from '@/domain/run'
-import { appendActivity, reviewChanges, activityByRun } from '@/application/session/activity'
+import { appendActivity, reviewChanges, activityByRun, retainLoadedTools } from '@/application/session/activity'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }
@@ -61,4 +61,15 @@ it('replaces stale stream previews and removes them when the final result arrive
   entries = appendActivity(entries, event(6, 'tool_result'))
   expect(entries.map(item => item.id)).toEqual([1, 2, 6])
   expect(appendActivity(entries, event(4, 'tool_progress'))).toBe(entries)
+})
+
+it('retains a complete on-screen tool transcript across the history window boundary', () => {
+  const call = { ...activity(2, 'shell'), kind: 'tool_call' }
+  const message = { ...activity(3, 'A note'), kind: 'text' }
+  const result = { ...activity(4, 'shell'), kind: 'tool_result' }
+  const marker = { ...result, kind: 'tool_history', text: '2' }
+  const compact = [message, marker]
+  expect(retainLoadedTools(compact, [call, message, result])).toEqual([call, message, result])
+  expect(retainLoadedTools(compact, [message, result])).toBe(compact)
+  expect(retainLoadedTools(compact, compact)).toBe(compact)
 })

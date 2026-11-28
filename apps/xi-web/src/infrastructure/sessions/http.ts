@@ -82,7 +82,7 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50`)
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50&defer_old_tools=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
   }
 
@@ -94,6 +94,12 @@ export class HttpSessionGateway implements SessionGateway {
       if (error instanceof HttpError && error.status === 404) return null
       throw error
     }
+  }
+
+  async getToolPage(id: string, runId: string, after: number, through: number) {
+    const url = `${sessionPath(id)}/runs/${encodeURIComponent(runId)}/tools?cursor=${after}&through=${through}`
+    const data = await request<{ events: RunEventDTO[] }>(url)
+    return data.events.map(toActivity)
   }
 
   getMessageBodies(id: string, ids: readonly number[]) {

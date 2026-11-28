@@ -30,6 +30,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        defer_old_tools: bool = False,
         message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
@@ -38,6 +39,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
             include_events=include_events,
+            defer_old_tools=defer_old_tools,
             message_window=message_window,
         )
 
@@ -82,6 +84,22 @@ def session_routes(container: AppContainer) -> APIRouter:
         session_id: str, after: Annotated[int | None, Query(ge=0, le=2**63 - 1)] = None
     ) -> session.ListSessionRunsResponse:
         return await container.list_session_runs.execute(session_id, after)
+
+    @router.get("/{session_id}/runs/{run_id}/tools")
+    async def get_tool_activity(
+        session_id: str,
+        run_id: str,
+        through: Annotated[int, Query(ge=1, le=2**63 - 1)],
+        cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    ) -> session.ListSessionEventsResponse:
+        return await container.list_session_events.execute(
+            session_id,
+            cursor,
+            compact=True,
+            defer_patch_inputs=True,
+            run_id=run_id,
+            tools_through=through,
+        )
 
     @router.get("/{session_id}/activity")
     async def list_activity(

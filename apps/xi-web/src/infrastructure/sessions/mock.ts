@@ -64,6 +64,11 @@ export class MockSessionGateway implements SessionGateway {
     return this.detail(id).events.filter(event => event.id > after).slice(0, 100)
   }
 
+  async getToolPage(id: string, runId: string, after: number, through: number) {
+    return this.detail(id).events.filter(event => event.runId === runId && event.kind.startsWith('tool_') &&
+      event.kind !== 'tool_history' && event.id > after && event.id <= through).slice(0, 100)
+  }
+
   async getMessageBodies(id: string, ids: readonly number[]) {
     return Object.fromEntries(this.detail(id).events.filter(event => ids.includes(event.id)).map(event => [event.id, event.text]))
   }

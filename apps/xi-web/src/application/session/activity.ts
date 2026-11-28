@@ -21,6 +21,24 @@ export function appendActivity(events: readonly Activity[], event: Activity): re
   return [...events.slice(0, low), event, ...events.slice(low)]
 }
 
+// Keep a tool transcript on screen when its run crosses the recent-history boundary.
+export function retainLoadedTools(snapshot: readonly Activity[], previous: readonly Activity[]): readonly Activity[] {
+  const groups = new Map(snapshot.filter(event => event.kind === 'tool_history')
+    .map(marker => [marker.runId, { marker, events: [] as Activity[] }]))
+  if (!groups.size) return snapshot
+  for (const event of previous) {
+    const group = groups.get(event.runId)
+    if (group && event.id <= group.marker.id && event.kind !== 'tool_history' && event.kind.startsWith('tool_')) {
+      group.events.push(event)
+    }
+  }
+  const complete = new Map<number, Activity[]>()
+  for (const { marker, events } of groups.values()) {
+    if (events.length === Number(marker.text) && events.at(-1)?.id === marker.id) complete.set(marker.id, events)
+  }
+  return complete.size ? snapshot.flatMap(event => complete.get(event.id) ?? [event]).sort((a, b) => a.id - b.id) : snapshot
+}
+
 export function reviewChanges(events: readonly Activity[]) {
   const workspace = new Map<string, Activity>()
   const runs = new Map<string, Map<string, Activity>>()
