@@ -50,6 +50,57 @@ trap 'rm -f -- "$status"' EXIT
 case "$(cat "$status")" in 0) ;; 1) printf '%s\n' '[No matches]' ;; *) exit 2 ;; esac
 """
 
+_LIST = r"""set -eu
+status=$(mktemp)
+trap 'rm -f -- "$status"' EXIT
+{
+    code=0
+    git -c core.quotePath=false ls-files --cached --others --exclude-standard --deduplicate -- ":(top,glob)$1" || code=$?
+    printf '%s\n' "$code" > "$status"
+} | LC_ALL=C awk -v offset="$2" -v limit="$3" '
+    NR <= offset { next }
+    count >= limit || bytes + length($0) > 32000 {
+        if (!more++) print "[More files: continue with offset " (offset + count) "]"
+        next
+    }
+    !more { print; count++; bytes += length($0) + 1 }
+    END { if (NR <= offset) print "[No files on this page]" }
+'
+test "$(cat "$status")" = 0
+"""
+
+_GUIDANCE = r"""set -eu
+dir=.
+rest=$1
+found=0
+budget=24000
+while :; do
+    file=${dir#./}/AGENTS.md
+    if [ "$dir" = . ]; then file=AGENTS.md; fi
+    if [ -L "./$file" ]; then
+        found=1
+        printf '[Skipped symbolic link: %s]\n' "$file"
+    elif [ -f "./$file" ]; then
+        found=1
+        printf '\n[%s]\n' "$file"
+        size=$(wc -c < "./$file")
+        take=8192
+        if [ "$budget" -lt "$take" ]; then take=$budget; fi
+        if [ "$size" -lt "$take" ]; then take=$size; fi
+        head -c "$take" "./$file"
+        printf '\n'
+        budget=$((budget - take))
+        if [ "$size" -gt "$take" ]; then printf '[Excerpt limited; use read_file on %s for the rest.]\n' "$file"; fi
+    fi
+    case "$rest" in .|'') break ;; */*) part=${rest%%/*}; rest=${rest#*/} ;; *) part=$rest; rest='' ;; esac
+    dir="$dir/$part"
+    if [ -L "$dir" ]; then printf 'Choose a directory inside the repository, not a symbolic link.\n' >&2; exit 2; fi
+    if [ ! -e "$dir" ]; then break; fi
+    if [ ! -d "$dir" ]; then printf 'Choose the containing directory of the file.\n' >&2; exit 2; fi
+done
+if [ "$found" = 0 ]; then printf '[No applicable AGENTS.md files]\n'; fi
+"""
+
 _APPLY = """printf '%s' "$1" | git apply --whitespace=nowarn -"""
 
 
@@ -111,3 +162,23 @@ async def apply_patch(env: Environment, root: str, patch: str) -> str:
         raise ValueError("Provide a unified text diff of up to 96 KiB.")
     await _run(env, root, _APPLY, patch)
     return "Applied patch to the working tree."
+
+
+async def list_files(
+    env: Environment, root: str, pattern: str, offset: int, limit: int
+) -> str:
+    if len(pattern.encode()) > 1024 or "\n" in pattern:
+        raise ValueError("Use a repository-relative glob of up to 1024 bytes.")
+    if not 0 <= offset <= 2**31 - 1 or not 1 <= limit <= 200:
+        raise ValueError(
+            "Use a nonnegative offset and request between 1 and 200 paths."
+        )
+    return await _run(env, root, _LIST, _path(pattern), str(offset), str(limit))
+
+
+async def project_instructions(env: Environment, root: str, directory: str) -> str:
+    if len(directory.encode()) > 4095:
+        raise ValueError("Directory path is too long.")
+    return (
+        await _run(env, root, _GUIDANCE, _path(directory, allow_root=True))
+    ).removeprefix("\n")

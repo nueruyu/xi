@@ -104,6 +104,22 @@ class ActiveWorkspace(OpenWorkspace):
             result = await shell.execute(command)
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
 
+    async def list_files(
+        self, repository: str, pattern: str, offset: int, limit: int
+    ) -> str:
+        return await _repository_files.list_files(
+            self.environment,
+            self.repository(repository).guest_path,
+            pattern,
+            offset,
+            limit,
+        )
+
+    async def project_instructions(self, repository: str, directory: str) -> str:
+        return await _repository_files.project_instructions(
+            self.environment, self.repository(repository).guest_path, directory
+        )
+
     async def read_file(
         self, repository: str, path: str, start_line: int, line_count: int
     ) -> str:

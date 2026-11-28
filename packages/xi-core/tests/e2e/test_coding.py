@@ -18,6 +18,8 @@ from xi_core.application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
     ExecuteWorkspaceCommand,
+    ListWorkspaceFiles,
+    ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
@@ -146,6 +148,8 @@ async def test_llm_creates_and_verifies_calculator(
             ReadWorkspaceFile(runtime.attached),
             SearchWorkspaceFiles(runtime.attached),
             ApplyWorkspacePatch(runtime.attached),
+            ListWorkspaceFiles(runtime.attached),
+            ReadProjectInstructions(runtime.attached),
         ),
         ListPendingInstructions(runs),
         AcknowledgeInstructionDelivery(runs, transaction),

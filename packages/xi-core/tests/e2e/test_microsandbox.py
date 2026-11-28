@@ -349,4 +349,17 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             prepared, base, end
         )
         assert await workspace.diff(prepared, end, end) == ""
+        paths = await workspace.list_files(source.slug, "**/*.py", 0, 30)
+        assert (
+            "calculator.py" in paths.splitlines()
+            and "tests/test_calculator.py" in paths.splitlines()
+        )
+        await env.write(f"{git_repo.workspace.path}/AGENTS.md", b"Root instructions.")
+        await env.write(
+            f"{git_repo.workspace.path}/tests/AGENTS.md", b"Test conventions."
+        )
+        instructions = await workspace.project_instructions(source.slug, "tests/new")
+        assert instructions.index("Root instructions.") < instructions.index(
+            "Test conventions."
+        )
     assert (repo / "metadata.txt").read_text() == "$Format:%H$\n"

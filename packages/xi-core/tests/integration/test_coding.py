@@ -43,6 +43,8 @@ from xi_core.application.workspace import (
     CommandOutput,
     CommitChanges,
     ExecuteWorkspaceCommand,
+    ListWorkspaceFiles,
+    ReadProjectInstructions,
     ReadWorkspaceFile,
     ReportCommandOutput,
     SearchWorkspaceFiles,
@@ -149,6 +151,8 @@ class _Workbench:
                 ReadWorkspaceFile(self.workspace.attached),
                 SearchWorkspaceFiles(self.workspace.attached),
                 ApplyWorkspacePatch(self.workspace.attached),
+                ListWorkspaceFiles(self.workspace.attached),
+                ReadProjectInstructions(self.workspace.attached),
                 publication,
             ),
             ListPendingInstructions(self.runs),
@@ -177,6 +181,8 @@ async def test_inference_keeps_history_without_opening_a_workspace(
         "read_file": {"repository", "path", "start_line", "line_count"},
         "search_files": {"repository", "query", "path", "regex", "max_matches"},
         "apply_patch": {"repository", "patch"},
+        "list_files": {"repository", "pattern", "offset", "limit"},
+        "project_instructions": {"repository", "directory"},
     }
 
     store = SqliteStepStore(

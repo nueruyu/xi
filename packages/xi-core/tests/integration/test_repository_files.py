@@ -1,4 +1,5 @@
 import asyncio
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -118,3 +119,63 @@ async def test_applies_context_patch_without_staging_or_partially_applying(
         )
     assert (repo / "tracked.txt").read_bytes() == original
     assert (repo / ".git/index").read_bytes() == index
+
+
+async def test_lists_paths_with_stable_pages_and_git_globs(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    (repo / "pkg").mkdir()
+    (repo / "root.py").write_text("")
+    (repo / "pkg" / "extra 1.py").write_text("")
+    (repo / "pkg" / "tracked.py").write_text("")
+    (repo / "ignored.py").write_text("")
+    (repo / ".gitignore").write_text("ignored.py\n")
+    subprocess.run(["git", "add", "pkg/tracked.py"], cwd=repo, check=True)
+    found = await workspace.list_files(_SLUG, "**/*.py", 0, 20)
+    assert set(found.splitlines()) == {"root.py", "pkg/extra 1.py", "pkg/tracked.py"}
+    first = await workspace.list_files(_SLUG, "**/*.py", 0, 2)
+    assert first.splitlines() == [
+        *found.splitlines()[:2],
+        "[More files: continue with offset 2]",
+    ]
+    assert await workspace.list_files(_SLUG, "**/*.py", 2, 2) == found.splitlines()[2]
+    assert await workspace.list_files(_SLUG, "*.py", 0, 20) == "root.py"
+    assert (
+        await workspace.list_files(_SLUG, "**/*.py", 3, 20) == "[No files on this page]"
+    )
+    for invalid in ("../*", "/src/*", ".git/objects/*"):
+        with pytest.raises(ValueError, match="relative"):
+            await workspace.list_files(_SLUG, invalid, 0, 1)
+
+
+async def test_reads_only_applicable_guidance_for_existing_and_new_directories(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    assert (
+        await workspace.project_instructions(_SLUG, ".")
+        == "[No applicable AGENTS.md files]"
+    )
+    (repo / "AGENTS.md").write_text("Top-level convention.\n")
+    for name in ("a b", "sibling"):
+        (repo / name).mkdir()
+        (repo / name / "AGENTS.md").write_text(f"Guidance for {name}.")
+    assert await workspace.project_instructions(_SLUG, "a b/new/future") == (
+        "[AGENTS.md]\nTop-level convention.\n\n\n[a b/AGENTS.md]\nGuidance for a b."
+    )
+    with pytest.raises(ValueError, match="containing directory"):
+        await workspace.project_instructions(_SLUG, "AGENTS.md")
+    (repo / "a b" / "AGENTS.md").unlink()
+    (repo / "a b" / "AGENTS.md").symlink_to(repo / "sibling" / "AGENTS.md")
+    guidance = await workspace.project_instructions(_SLUG, "a b")
+    assert "Top-level convention" in guidance and "Skipped symbolic link" in guidance
+    assert "Guidance for sibling" not in guidance
+    (repo / "alias").symlink_to(repo / "sibling", target_is_directory=True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        await workspace.project_instructions(_SLUG, "alias/deeper")
+    (repo / "AGENTS.md").write_text("x" * 50000)
+    shortened = await workspace.project_instructions(_SLUG, "sibling")
+    assert (
+        len(shortened) < 8500
+        and "Excerpt limited" in shortened
+        and "Guidance for sibling." in shortened
+    )

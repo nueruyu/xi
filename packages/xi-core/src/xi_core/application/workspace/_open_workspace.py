@@ -31,6 +31,14 @@ class OpenWorkspace(ABC):
     ) -> CommandOutput: ...
 
     @abstractmethod
+    async def list_files(
+        self, repository: str, pattern: str, offset: int, limit: int
+    ) -> str: ...
+
+    @abstractmethod
+    async def project_instructions(self, repository: str, directory: str) -> str: ...
+
+    @abstractmethod
     async def read_file(
         self, repository: str, path: str, start_line: int, line_count: int
     ) -> str: ...
