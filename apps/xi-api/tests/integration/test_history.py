@@ -790,3 +790,33 @@ def test_archived_instructions_keep_full_text_for_reads_and_recovery(
         )
         assert client.post(endpoint, json={"ids": ["follow"] * 33}).status_code == 422
         assert client.post(endpoint, json={"ids": []}).status_code == 422
+
+
+def test_history_rejects_cursors_and_event_ids_outside_storage_range(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False),
+        base_url="http://localhost",
+        raise_server_exceptions=False,
+    ) as client:
+        sid = create_session(client, create_environment(client))
+        path = f"/api/sessions/{sid}"
+        past_end = 2**63
+        invalid_requests = [
+            (path + "/activity", {"cursor": past_end}),
+            (path + "/events", {"cursor": past_end, "through": 1}),
+            (f"{path}/events/{past_end}", {}),
+            (f"{path}/patches/{past_end}", {}),
+        ]
+        for url, parameters in invalid_requests:
+            response = client.get(url, params=parameters)
+            assert response.status_code == 422, (url, response.text)
+
+        replay = path + "/events?through=1"
+        invalid = client.get(replay, headers={"last-event-id": str(past_end)})
+        assert invalid.status_code == 400
+        boundary = client.get(replay, headers={"last-event-id": str(past_end - 1)})
+        assert boundary.status_code == 200
+        assert boundary.text == "event: replay_end\ndata: 1\n\n"

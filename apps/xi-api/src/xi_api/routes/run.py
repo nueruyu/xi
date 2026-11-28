@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from xi_core.application import run
 
 from .._composition import AppContainer
+from ._event_id import MAX_EVENT_ID
 
 
 def run_routes(container: AppContainer) -> APIRouter:
@@ -12,7 +13,8 @@ def run_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/runs")
     async def list_session_runs(
-        session_id: str, after: Annotated[int | None, Query(ge=0, le=2**63 - 1)] = None
+        session_id: str,
+        after: Annotated[int | None, Query(ge=0, le=MAX_EVENT_ID)] = None,
     ) -> run.ListSessionRunsResponse:
         return await container.list_session_runs.execute(session_id, after)
 

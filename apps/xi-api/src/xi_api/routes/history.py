@@ -8,6 +8,7 @@ from xi_core.application import history, session
 from xi_core.application.exceptions import NotFoundError
 
 from .._composition import AppContainer
+from ._event_id import MAX_EVENT_ID, EventCursor, PathEventId, QueryEventId
 
 
 def history_routes(container: AppContainer) -> APIRouter:
@@ -24,7 +25,7 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def get_message_characters(
         session_id: str,
         ids: Annotated[
-            list[Annotated[int, Query(ge=1, le=2**63 - 1)]],
+            list[QueryEventId],
             Query(min_length=1, max_length=256),
         ],
         bucketed: bool = False,
@@ -42,21 +43,21 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def get_message_bodies(
         session_id: str,
         ids: Annotated[
-            list[Annotated[int, Query(ge=1, le=2**63 - 1)]],
+            list[QueryEventId],
             Query(min_length=1, max_length=32),
         ],
     ) -> dict[int, str]:
         return await container.get_message_bodies.execute(session_id, ids)
 
     @router.get("/{session_id}/patches/{event_id}")
-    async def get_patch(session_id: str, event_id: int) -> str:
+    async def get_patch(session_id: str, event_id: PathEventId) -> str:
         return await container.get_session_patch.execute(session_id, event_id)
 
     @router.get("/{session_id}/run-history")
     async def get_run_history(
         session_id: str,
         run_id: str | None = None,
-        cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        cursor: EventCursor = 0,
         summarize_patches: bool = False,
         page_size: Annotated[
             int | None,
@@ -79,8 +80,8 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def get_tool_activity(
         session_id: str,
         run_id: str,
-        through: Annotated[int, Query(ge=1, le=2**63 - 1)],
-        cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+        through: QueryEventId,
+        cursor: EventCursor = 0,
     ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
             session_id,
@@ -94,7 +95,7 @@ def history_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/activity")
     async def list_activity(
-        session_id: str, cursor: int = 0, defer_patch_inputs: bool = False
+        session_id: str, cursor: EventCursor = 0, defer_patch_inputs: bool = False
     ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
             session_id, cursor, compact=True, defer_patch_inputs=defer_patch_inputs
@@ -102,7 +103,7 @@ def history_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/events/{event_id}")
     async def get_event(
-        session_id: str, event_id: int
+        session_id: str, event_id: PathEventId
     ) -> history.SessionTimelineEntryDTO:
         return await container.get_session_event.execute(session_id, event_id)
 
@@ -110,18 +111,20 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def stream_events(
         session_id: str,
         request: Request,
-        cursor: int = 0,
+        cursor: EventCursor = 0,
         defer_patches: bool = False,
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
         summarize_patches: bool = False,
-        through: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+        through: Annotated[int | None, Query(ge=1, le=MAX_EVENT_ID)] = None,
     ) -> StreamingResponse:
         try:
             cursor = max(0, cursor, int(request.headers.get("last-event-id", "0")))
         except ValueError as exc:
             raise HTTPException(400, "Invalid event cursor.") from exc
+        if cursor > MAX_EVENT_ID:
+            raise HTTPException(400, "Invalid event cursor.")
 
         async def read_page(after: int) -> history.ListSessionEventsResponse:
             return await container.list_session_events.execute(
