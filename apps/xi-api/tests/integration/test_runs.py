@@ -300,6 +300,55 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
             deliver.set()
 
 
+def test_stop_during_workspace_finalization_preserves_the_diff(tmp_path: Path) -> None:
+    import asyncio
+    from threading import Event
+
+    finalizing, release = Event(), Event()
+
+    @asynccontextmanager
+    async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
+        run = await container.run_repository.get(run_id)
+        assert run is not None
+        yield
+        if run.initial_instruction.prompt == "Edit a file":
+            finalizing.set()
+            assert await asyncio.to_thread(release.wait, 5)
+            await container.observe_run.execute(
+                run_id, WorkspaceDiff("example/one", "+saved")
+            )
+
+    agent = RecordingAgent()
+    container = make_container(
+        Settings(tmp_path), agent=agent, open_workspace=open_workspace
+    )
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        try:
+            session = create_session(client, create_environment(client))
+            path = f"/api/sessions/{session}"
+            first = client.post(f"{path}/messages", json={"prompt": "Edit a file"})
+            assert first.status_code == 202
+            assert finalizing.wait(5)
+            run_id = first.json()["run"]["id"]
+            assert client.post(f"{path}/runs/{run_id}/stop").status_code == 202
+            next_run = client.post(f"{path}/messages", json={"prompt": "Read the edit"})
+            assert next_run.status_code == 202
+            # Span multiple worker polls while the workspace refuses to close.
+            assert not release.wait(0.8)
+            detail = client.get(path).json()
+            assert [run["status"] for run in detail["runs"]] == ["stopping", "queued"]
+
+            release.set()
+            wait_completed(client, session)
+            detail = client.get(path).json()
+            kinds = [
+                event["kind"] for event in detail["events"] if event["run_id"] == run_id
+            ]
+            assert kinds[-3:] == ["stopping", "diff", "stopped"]
+        finally:
+            release.set()
+
+
 def test_cancel_queued_run_does_not_start_it_or_cancel_other_work(
     tmp_path: Path,
 ) -> None:
