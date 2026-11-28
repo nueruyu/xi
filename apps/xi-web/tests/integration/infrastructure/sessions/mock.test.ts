@@ -23,13 +23,21 @@ it('accepts later instructions while a run is active and applies them in order',
   const { id } = await gateway.createSession('preview', 'Workbench')
   await gateway.sendMessage(id, 'Inspect the repository')
   await gateway.sendMessage(id, 'Open a pull request')
-  expect((await gateway.getSession(id)).runs.map((run) => run.status)).toEqual(['running', 'queued'])
+  expect((await gateway.getSession(id)).runs.map((run) => run.status)).toEqual([
+    'running',
+    'queued',
+  ])
   await vi.advanceTimersToNextTimerAsync()
-  expect((await gateway.getSession(id)).runs.map((run) => run.status)).toEqual(['completed', 'running'])
+  expect((await gateway.getSession(id)).runs.map((run) => run.status)).toEqual([
+    'completed',
+    'running',
+  ])
   await vi.advanceTimersToNextTimerAsync()
   const { pending } = await gateway.getPublicationApprovals(id)
   expect(pending).toHaveLength(1)
-  expect((await gateway.getSession(id)).events.some((event) => event.kind === 'pull_request')).toBe(false)
+  expect((await gateway.getSession(id)).events.some((event) => event.kind === 'pull_request')).toBe(
+    false,
+  )
   expect(pending[0].action).toBe('push')
   await gateway.decidePublication(id, pending[0].id, 'once')
   const [pr] = (await gateway.getPublicationApprovals(id)).pending
@@ -37,7 +45,9 @@ it('accepts later instructions while a run is active and applies them in order',
   await gateway.decidePublication(id, pr.id, 'once')
   const detail = await gateway.getSession(id)
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
-  expect(detail.events.find((event) => event.kind === 'pull_request')?.runId).toBe(detail.runs[1].id)
+  expect(detail.events.find((event) => event.kind === 'pull_request')?.runId).toBe(
+    detail.runs[1].id,
+  )
 })
 
 it('reuses a session grant only for its action and clears it when revoked or restarted', async () => {
@@ -62,7 +72,9 @@ it('reuses a session grant only for its action and clears it when revoked or res
   await gateway.sendMessage(id, 'Open a pull request')
   await vi.advanceTimersToNextTimerAsync()
   expect((await gateway.getPublicationApprovals(id)).pending).toEqual([])
-  expect((await gateway.getSession(id)).events.filter((event) => event.kind === 'pull_request')).toHaveLength(2)
+  expect(
+    (await gateway.getSession(id)).events.filter((event) => event.kind === 'pull_request'),
+  ).toHaveLength(2)
   expect((await new MockSessionGateway(environment).getPublicationApprovals(id)).grants).toEqual([])
 
   await gateway.revokePublication(id, state.grants[0])

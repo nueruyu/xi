@@ -9,7 +9,9 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
   const [oldestShown, setOldestShown] = useState<string | null>(null)
   const [historyEnd, setHistoryEnd] = useState<number | null>(null)
   const [searchTarget, setSearchTarget] = useState<{ id: string; query: string } | null>(null)
-  const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(new Map())
+  const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(
+    new Map(),
+  )
   const activity = useMemo(() => {
     const markers = new Map<string, Activity>()
     const transcript: Activity[] = []
@@ -24,13 +26,22 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
   }, [events, openedTools])
   const changes = useMemo(() => reviewChanges(events), [events])
 
-  const firstVisible = oldestShown === null
-    ? Math.max(0, runs.length - historyPageSize)
-    : Math.max(0, runs.findIndex(run => run.id === oldestShown))
-  const visibleRuns = useMemo(() => runs.slice(firstVisible, historyEnd ?? undefined), [runs, firstVisible, historyEnd])
+  const firstVisible =
+    oldestShown === null
+      ? Math.max(0, runs.length - historyPageSize)
+      : Math.max(
+          0,
+          runs.findIndex((run) => run.id === oldestShown),
+        )
+  const visibleRuns = useMemo(
+    () => runs.slice(firstVisible, historyEnd ?? undefined),
+    [runs, firstVisible, historyEnd],
+  )
   const deferredBodyIds = useMemo(() => {
-    const visible = new Set(visibleRuns.map(run => run.id))
-    const refs: MessageRef[] = events.filter(event => event.textDeferred && visible.has(event.runId)).map(event => event.id)
+    const visible = new Set(visibleRuns.map((run) => run.id))
+    const refs: MessageRef[] = events
+      .filter((event) => event.textDeferred && visible.has(event.runId))
+      .map((event) => event.id)
     for (const run of visibleRuns) {
       if (run.promptRef) refs.push(run.promptRef)
       for (const input of run.followUps) if (input.promptRef) refs.push(input.promptRef)
@@ -42,7 +53,10 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
     if (firstVisible) setOldestShown(runs[Math.max(0, firstVisible - historyPageSize)].id)
   }
   function showLater() {
-    if (historyEnd !== null) setHistoryEnd(historyEnd + historyPageSize < runs.length ? historyEnd + historyPageSize : null)
+    if (historyEnd !== null)
+      setHistoryEnd(
+        historyEnd + historyPageSize < runs.length ? historyEnd + historyPageSize : null,
+      )
   }
   function showLatest() {
     setSearchTarget(null)
@@ -59,7 +73,7 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
     if (oldestShown === null && runs[firstVisible]) setOldestShown(runs[firstVisible].id)
   }
   function changeExpandedTools(markerId: number, steps?: readonly Activity[]) {
-    setOpenedTools(previous => {
+    setOpenedTools((previous) => {
       const next = new Map(previous)
       if (steps) next.set(markerId, steps)
       else next.delete(markerId)
@@ -68,10 +82,24 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
   }
 
   return {
-    ...activity, changes, firstVisible, oldestShown, historyEnd, searchTarget, openedTools, visibleRuns,
-    deferredBodyIds, lastEventId: events.at(-1)?.id, runCount: runs.length,
+    ...activity,
+    changes,
+    firstVisible,
+    oldestShown,
+    historyEnd,
+    searchTarget,
+    openedTools,
+    visibleRuns,
+    deferredBodyIds,
+    lastEventId: events.at(-1)?.id,
+    runCount: runs.length,
     earlierCount: Math.min(firstVisible, historyPageSize),
     laterCount: historyEnd === null ? 0 : Math.min(historyPageSize, runs.length - historyEnd),
-    showEarlier, showLater, showLatest, showMatch, pinWindow, changeExpandedTools,
+    showEarlier,
+    showLater,
+    showLatest,
+    showMatch,
+    pinWindow,
+    changeExpandedTools,
   }
 }

@@ -20,7 +20,14 @@ test('keeps rename-only and modified files in one patch without losing source', 
     '',
   ].join('\n')
 
-  expect(parseGitPatch(rename + edit).map(({ path, added, removed, patch }) => ({ path, added, removed, patch }))).toEqual([
+  expect(
+    parseGitPatch(rename + edit).map(({ path, added, removed, patch }) => ({
+      path,
+      added,
+      removed,
+      patch,
+    })),
+  ).toEqual([
     { path: 'new name.txt', added: 0, removed: 0, patch: rename },
     { path: '\u00e9.txt', added: 2, removed: 1, patch: edit },
   ])
@@ -37,5 +44,8 @@ test('uses the old path for deletes and the header for binary files', () => {
     'Binary files a/image.png and b/image.png differ',
     '',
   ].join('\n')
-  expect(parseGitPatch(patch).map(file => [file.path, file.removed])).toEqual([['deleted.txt', 1], ['image.png', 0]])
+  expect(parseGitPatch(patch).map((file) => [file.path, file.removed])).toEqual([
+    ['deleted.txt', 1],
+    ['image.png', 0],
+  ])
 })

@@ -23,12 +23,16 @@ export function useInstructionComposer(
   const retrying = draft?.attemptedRun !== undefined
   const canSend = Boolean(text.trim()) && !sending && !overLimit && !deleting
   const currentRunId = stopping ? undefined : current?.id
-  const deliveryError = (send.variables?.submissionId === draft?.submissionId && send.error) ||
+  const deliveryError =
+    (send.variables?.submissionId === draft?.submissionId && send.error) ||
     (followUp.variables?.draft.submissionId === draft?.submissionId && followUp.error)
 
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
-    const runId = draft.attemptedRun !== undefined ? draft.attemptedRun : (toCurrent ? currentRunId : undefined) ?? null
+    const runId =
+      draft.attemptedRun !== undefined
+        ? draft.attemptedRun
+        : ((toCurrent ? currentRunId : undefined) ?? null)
     const onSuccess = () => {
       clear(draft.submissionId)
       onSent()
@@ -51,7 +55,15 @@ export function useInstructionComposer(
   }
 
   return {
-    text, setText, append, submit, canSend, sending, retrying, overLimit, deleting,
+    text,
+    setText,
+    append,
+    submit,
+    canSend,
+    sending,
+    retrying,
+    overLimit,
+    deleting,
     canAddToCurrent: !retrying && currentRunId !== undefined,
     canReuseInstruction: !sending && !retrying && !deleting,
     retryIsFollowUp: typeof draft?.attemptedRun === 'string',

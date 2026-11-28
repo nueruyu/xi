@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from '@/domain/run'
-import { appendActivity, reviewChanges, activityByRun, retainLoadedTools } from '@/application/session/activity'
+import {
+  appendActivity,
+  reviewChanges,
+  activityByRun,
+  retainLoadedTools,
+} from '@/application/session/activity'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }
@@ -21,15 +26,26 @@ describe('session activity', () => {
 })
 
 it('pairs interleaved tool results by invocation, preserving older entries and narrative order', () => {
-  const event = (id: number, kind: string, toolCallId?: string): Activity =>
-    ({ ...activity(id, 'shell'), kind, toolCallId })
+  const event = (id: number, kind: string, toolCallId?: string): Activity => ({
+    ...activity(id, 'shell'),
+    kind,
+    toolCallId,
+  })
   const entries = activityByRun([
-    event(1, 'tool_call', 'a'), event(2, 'text'), event(3, 'tool_call', 'b'),
-    event(4, 'tool_result', 'b'), event(5, 'tool_error', 'a'), event(6, 'tool_result'),
+    event(1, 'tool_call', 'a'),
+    event(2, 'text'),
+    event(3, 'tool_call', 'b'),
+    event(4, 'tool_result', 'b'),
+    event(5, 'tool_error', 'a'),
+    event(6, 'tool_result'),
     event(7, 'tool_result', 'missing'),
   ]).get('run')!
-  expect(entries.map(entry => [entry.id, entry.result?.id])).toEqual([
-    [1, 5], [2, undefined], [3, 4], [6, undefined], [7, undefined],
+  expect(entries.map((entry) => [entry.id, entry.result?.id])).toEqual([
+    [1, 5],
+    [2, undefined],
+    [3, 4],
+    [6, undefined],
+    [7, undefined],
   ])
 })
 
@@ -49,17 +65,22 @@ it('resolves shared patches against their own run and preserves independently em
 })
 
 it('replaces stale stream previews and removes them when the final result arrives', () => {
-  const event = (id: number, kind: string, runId = 'one'): Activity =>
-    ({ ...activity(id, 'build_project'), kind, runId, toolCallId: 'call', detail: String(id) })
+  const event = (id: number, kind: string, runId = 'one'): Activity => ({
+    ...activity(id, 'build_project'),
+    kind,
+    runId,
+    toolCallId: 'call',
+    detail: String(id),
+  })
   const call = event(1, 'tool_call')
   const other = event(2, 'tool_progress', 'another-run')
   let entries: readonly Activity[] = [call, other, event(3, 'tool_progress')]
   entries = appendActivity(entries, event(5, 'tool_progress'))
-  expect(entries.map(item => item.id)).toEqual([1, 2, 5])
+  expect(entries.map((item) => item.id)).toEqual([1, 2, 5])
   expect(appendActivity(entries, event(4, 'tool_progress'))).toBe(entries)
   expect(activityByRun(entries).get('one')?.[0].progress?.id).toBe(5)
   entries = appendActivity(entries, event(6, 'tool_result'))
-  expect(entries.map(item => item.id)).toEqual([1, 2, 6])
+  expect(entries.map((item) => item.id)).toEqual([1, 2, 6])
   expect(appendActivity(entries, event(4, 'tool_progress'))).toBe(entries)
 })
 

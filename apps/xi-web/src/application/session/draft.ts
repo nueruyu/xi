@@ -15,11 +15,19 @@ function loadDraft(sessionId: string): InstructionDraft | null {
     if (!value) return null
     try {
       const parsed: unknown = JSON.parse(value)
-      if (parsed && typeof parsed === 'object' && 'text' in parsed &&
-          typeof parsed.text === 'string' && 'submissionId' in parsed &&
-          typeof parsed.submissionId === 'string') {
-        const attemptedRun = 'attemptedRun' in parsed && (parsed.attemptedRun === null || typeof parsed.attemptedRun === 'string')
-          ? parsed.attemptedRun : undefined
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'text' in parsed &&
+        typeof parsed.text === 'string' &&
+        'submissionId' in parsed &&
+        typeof parsed.submissionId === 'string'
+      ) {
+        const attemptedRun =
+          'attemptedRun' in parsed &&
+          (parsed.attemptedRun === null || typeof parsed.attemptedRun === 'string')
+            ? parsed.attemptedRun
+            : undefined
         return { text: parsed.text, submissionId: parsed.submissionId, attemptedRun }
       }
     } catch {
@@ -53,7 +61,9 @@ function storeDraft(sessionId: string, draft: InstructionDraft | null) {
 export function useSessionDraft(sessionId: string) {
   const [draft, setDraft] = useState(() => loadDraft(sessionId))
 
-  useEffect(() => { storeDraft(sessionId, draft) }, [sessionId, draft])
+  useEffect(() => {
+    storeDraft(sessionId, draft)
+  }, [sessionId, draft])
 
   return {
     draft,
@@ -63,15 +73,21 @@ export function useSessionDraft(sessionId: string) {
       setDraft(pending)
     },
     releaseDelivery(submissionId: string) {
-      setDraft(current => current?.submissionId === submissionId ? { ...current, attemptedRun: undefined } : current)
+      setDraft((current) =>
+        current?.submissionId === submissionId ? { ...current, attemptedRun: undefined } : current,
+      )
     },
     setText(text: string) {
-      setDraft((current) => current?.text === text
-        ? current
-        : text ? { text, submissionId: crypto.randomUUID() } : null)
+      setDraft((current) =>
+        current?.text === text
+          ? current
+          : text
+            ? { text, submissionId: crypto.randomUUID() }
+            : null,
+      )
     },
     clear(submissionId: string) {
-      setDraft((current) => current?.submissionId === submissionId ? null : current)
+      setDraft((current) => (current?.submissionId === submissionId ? null : current))
     },
   }
 }

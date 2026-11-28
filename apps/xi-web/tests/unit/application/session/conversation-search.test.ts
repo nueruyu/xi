@@ -5,7 +5,10 @@ const message = (text: string) => ({ text, target: 'event-1', runIndex: 0, speak
 
 it('skips parsing a nonmatching ASCII message and still finds matches split by markup', () => {
   const cache = new Map<string, string>()
-  const messages = [message('Review the **configuration**'), message('The **XML** [format](./format)')]
+  const messages = [
+    message('Review the **configuration**'),
+    message('The **XML** [format](./format)'),
+  ]
   expect(searchMessages(messages, 'xml format', 30, cache)).toHaveLength(1)
   expect([...cache.keys()]).toEqual([messages[1].text])
   expect(searchMessages(messages, 'configuration', 30, cache)).toHaveLength(1)

@@ -1,4 +1,12 @@
-import type { Activity, ApprovalDecision, MessageRef, PublicationApprovals, PublicationDiff, PublicationScope, Run } from '@/domain/run'
+import type {
+  Activity,
+  ApprovalDecision,
+  MessageRef,
+  PublicationApprovals,
+  PublicationDiff,
+  PublicationScope,
+  Run,
+} from '@/domain/run'
 import type { Session, SessionListItem } from '@/domain/session'
 
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
@@ -27,9 +35,20 @@ export interface SessionGateway {
   listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>
   getActivityPage(id: string, after: number): Promise<readonly Activity[] | null>
-  getToolPage(id: string, runId: string, after: number, through: number): Promise<readonly Activity[]>
-  getMessageCharacters(id: string, ids: readonly MessageRef[]): Promise<ReadonlyMap<MessageRef, string | null>>
-  getMessageBodies(id: string, ids: readonly MessageRef[]): Promise<ReadonlyMap<MessageRef, string | null>>
+  getToolPage(
+    id: string,
+    runId: string,
+    after: number,
+    through: number,
+  ): Promise<readonly Activity[]>
+  getMessageCharacters(
+    id: string,
+    ids: readonly MessageRef[],
+  ): Promise<ReadonlyMap<MessageRef, string | null>>
+  getMessageBodies(
+    id: string,
+    ids: readonly MessageRef[],
+  ): Promise<ReadonlyMap<MessageRef, string | null>>
   getEvent(id: string, eventId: number): Promise<Activity>
   getPatch(id: string, eventId: number): Promise<string>
   getSessionRuns(id: string, after?: number): Promise<{ runs: readonly Run[]; partial: boolean }>
@@ -44,5 +63,10 @@ export interface SessionGateway {
   getPublicationDiff(id: string, approvalId: string): Promise<PublicationDiff>
   decidePublication(id: string, approvalId: string, decision: ApprovalDecision): Promise<void>
   revokePublication(id: string, scope: PublicationScope): Promise<void>
-  subscribe(id: string, after: number, onEvent: (event: Activity) => void, onConnection?: (status: SessionConnection) => void): () => void
+  subscribe(
+    id: string,
+    after: number,
+    onEvent: (event: Activity) => void,
+    onConnection?: (status: SessionConnection) => void,
+  ): () => void
 }

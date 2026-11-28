@@ -5,6 +5,8 @@
   "scripts": {
     "web": "npm run dev -w xi-web",
     "web:mock": "npm run dev -w xi-web -- --mode mock",
+    "web:format": "npm run format -w xi-web",
+    "web:format:check": "npm run format:check -w xi-web",
     "web:build": "npm run build -w xi-web",
     "web:test": "npm run test -w xi-web",
     "web:e2e": "npm run e2e -w xi-web"

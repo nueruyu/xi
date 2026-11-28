@@ -12,11 +12,13 @@ const sessionGateway = mock ? new MockSessionGateway(environmentGateway) : new H
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function App() {
-  return <QueryClientProvider client={queryClient}>
-    <EnvironmentProvider gateway={environmentGateway}>
-      <SessionProvider gateway={sessionGateway}>
-        <RouterProvider router={router} />
-      </SessionProvider>
-    </EnvironmentProvider>
-  </QueryClientProvider>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <EnvironmentProvider gateway={environmentGateway}>
+        <SessionProvider gateway={sessionGateway}>
+          <RouterProvider router={router} />
+        </SessionProvider>
+      </EnvironmentProvider>
+    </QueryClientProvider>
+  )
 }

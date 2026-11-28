@@ -3,12 +3,17 @@ import { searchMessages, type SearchMessage } from './conversation-search'
 let messages: SearchMessage[] = []
 const cache = new Map<string, string>()
 
-self.onmessage = ({ data }: MessageEvent<SearchMessage[] | { request: number; query: string; limit: number }>) => {
+self.onmessage = ({
+  data,
+}: MessageEvent<SearchMessage[] | { request: number; query: string; limit: number }>) => {
   if (Array.isArray(data)) {
     messages = data
-    const retained = new Set(messages.map(message => message.text))
+    const retained = new Set(messages.map((message) => message.text))
     for (const text of cache.keys()) if (!retained.has(text)) cache.delete(text)
   } else {
-    self.postMessage({ request: data.request, matches: searchMessages(messages, data.query, data.limit, cache) })
+    self.postMessage({
+      request: data.request,
+      matches: searchMessages(messages, data.query, data.limit, cache),
+    })
   }
 }

@@ -23,6 +23,19 @@ and commit the root lockfile. The independent concept evaluation and provider sm
 Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
 
+## Formatting
+
+VS Code formats Python with Ruff and TypeScript/TSX with Prettier on save
+when the recommended extensions are installed. Run the same formatters
+from the repo root after installing the Python and npm dependencies.
+
+```sh
+uv run --locked ruff format .
+npm run web:format
+```
+
+CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
+
 ## Test layout
 
 Each package and the evaluation suite group tests under their own `tests/`
@@ -54,11 +67,12 @@ uv run --locked pytest -m sandbox_e2e -vv
 ```
 
 The `sandbox_e2e` marker boots real VMs and runs without a provider key.
-Pull requests touching the VM paths listed in the
-[guest workflow](.github/workflows/guest-packages.yml) run the Microsandbox
-suite on Linux/KVM. It exercises guest edits and tests, host checkout isolation,
-package downloads, command timeouts, cleanup and workspace recovery after worker
-exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
+The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
+on Linux/KVM when a pull request changes `xi-core`, the root Python dependency
+configuration or lockfile, or the workflow itself. This covers changes to
+transitive code as well as to the VM adapter. It exercises guest editing, GitHub
+operations, host checkout isolation, package downloads, command timeouts,
+cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
 The default pytest run excludes these tests.
 
 `open_environment(image=...)` requires a caller-selected OCI image. The Python

@@ -3,7 +3,13 @@ import type { SessionGateway } from './gateway'
 
 const Gateway = createContext<SessionGateway | null>(null)
 
-export function SessionProvider({ gateway, children }: { gateway: SessionGateway; children: ReactNode }) {
+export function SessionProvider({
+  gateway,
+  children,
+}: {
+  gateway: SessionGateway
+  children: ReactNode
+}) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
 }
 

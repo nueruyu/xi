@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "format": "prettier --ignore-path ../../.gitignore --write \"**/*.{ts,tsx}\"",
+    "format:check": "prettier --ignore-path ../../.gitignore --check \"**/*.{ts,tsx}\"",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "e2e": "playwright test"
@@ -37,6 +39,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "decode-named-character-reference": "^1.3.0",
+    "prettier": "3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

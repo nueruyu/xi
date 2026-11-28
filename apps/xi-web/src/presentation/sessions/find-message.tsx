@@ -5,7 +5,12 @@ import { useConversationSearch, type Match, type TranscriptEntry } from '@/appli
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui'
 
-export function FindMessage({ sessionId, runs, byRun, onChoose }: {
+export function FindMessage({
+  sessionId,
+  runs,
+  byRun,
+  onChoose,
+}: {
   sessionId: string
   runs: readonly Run[]
   byRun: ReadonlyMap<string, readonly TranscriptEntry[]>
@@ -18,8 +23,16 @@ export function FindMessage({ sessionId, runs, byRun, onChoose }: {
   const chosen = useRef<string | null>(null)
   const enter = useRef(false)
   const term = query.trim()
-  const { matches, current, canChooseFirst, needsHistory, failed, historyError, retryHistory, reset } =
-    useConversationSearch(sessionId, runs, byRun, open, term, limit)
+  const {
+    matches,
+    current,
+    canChooseFirst,
+    needsHistory,
+    failed,
+    historyError,
+    retryHistory,
+    reset,
+  } = useConversationSearch(sessionId, runs, byRun, open, term, limit)
   useEffect(() => {
     if (enter.current && open && current && (canChooseFirst || !needsHistory)) {
       enter.current = false
@@ -31,35 +44,94 @@ export function FindMessage({ sessionId, runs, byRun, onChoose }: {
     onChoose(match)
     setOpen(false)
   }
-  return <Dialog open={open} onOpenChangeComplete={visible => {
-    if (!visible && chosen.current) document.getElementById(chosen.current)?.focus({ preventScroll: true })
-  }} onOpenChange={next => {
-    if (next) { chosen.current = null; enter.current = false; reset(); setQuery(''); setLimit(30) }
-    setOpen(next)
-  }}>
-    <DialogTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label="Find message" title="Find message" />}>
-      <Search size={16} />
-    </DialogTrigger>
-    <DialogContent className="workbench-dialog find-session" initialFocus={input}
-      finalFocus={() => !chosen.current}>
-      <DialogTitle>Find message</DialogTitle>
-      <input ref={input} type="search" aria-label="Search this conversation" placeholder="Search this conversation"
-        value={query} onChange={e => { enter.current = false; setQuery(e.target.value); setLimit(30) }}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && !isComposing(e.nativeEvent) && term) {
-            e.preventDefault()
-            if (canChooseFirst) choose(matches[0])
-            else enter.current = !current || needsHistory
-          }
-        }} />
-      {term && !matches.length && <p role="status">{failed ? 'Search unavailable. Reopen to retry.' : historyError ? historyError : current && !needsHistory ? 'No matching messages.' : 'Searching…'}</p>}
-      {term && historyError && <Button type="button" onClick={retryHistory}>Retry history</Button>}
-      <div className="session-matches">
-        {matches.slice(0, limit).map(m => <button type="button" key={m.target} onClick={() => choose(m)}>
-          <strong>Run {m.runIndex + 1} · {m.speaker}</strong><small>{m.excerpt}</small>
-        </button>)}
-        {matches.length > limit && <button type="button" onClick={() => setLimit(limit + 30)}>Show more matches</button>}
-      </div>
-    </DialogContent>
-  </Dialog>
+  return (
+    <Dialog
+      open={open}
+      onOpenChangeComplete={(visible) => {
+        if (!visible && chosen.current)
+          document.getElementById(chosen.current)?.focus({ preventScroll: true })
+      }}
+      onOpenChange={(next) => {
+        if (next) {
+          chosen.current = null
+          enter.current = false
+          reset()
+          setQuery('')
+          setLimit(30)
+        }
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Find message"
+            title="Find message"
+          />
+        }
+      >
+        <Search size={16} />
+      </DialogTrigger>
+      <DialogContent
+        className="workbench-dialog find-session"
+        initialFocus={input}
+        finalFocus={() => !chosen.current}
+      >
+        <DialogTitle>Find message</DialogTitle>
+        <input
+          ref={input}
+          type="search"
+          aria-label="Search this conversation"
+          placeholder="Search this conversation"
+          value={query}
+          onChange={(e) => {
+            enter.current = false
+            setQuery(e.target.value)
+            setLimit(30)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !isComposing(e.nativeEvent) && term) {
+              e.preventDefault()
+              if (canChooseFirst) choose(matches[0])
+              else enter.current = !current || needsHistory
+            }
+          }}
+        />
+        {term && !matches.length && (
+          <p role="status">
+            {failed
+              ? 'Search unavailable. Reopen to retry.'
+              : historyError
+                ? historyError
+                : current && !needsHistory
+                  ? 'No matching messages.'
+                  : 'Searching…'}
+          </p>
+        )}
+        {term && historyError && (
+          <Button type="button" onClick={retryHistory}>
+            Retry history
+          </Button>
+        )}
+        <div className="session-matches">
+          {matches.slice(0, limit).map((m) => (
+            <button type="button" key={m.target} onClick={() => choose(m)}>
+              <strong>
+                Run {m.runIndex + 1} · {m.speaker}
+              </strong>
+              <small>{m.excerpt}</small>
+            </button>
+          ))}
+          {matches.length > limit && (
+            <button type="button" onClick={() => setLimit(limit + 30)}>
+              Show more matches
+            </button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
 }

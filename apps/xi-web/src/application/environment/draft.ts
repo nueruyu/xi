@@ -22,21 +22,24 @@ function withoutDraft(drafts: EnvironmentDrafts['drafts'], key: string) {
   return next
 }
 
-export const useEnvironmentDrafts = create<EnvironmentDrafts>()(persist(
-  (set) => ({
-    drafts: {},
-    edit: (key, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [key]: draft } })),
-    discard: (key) => set(({ drafts }) => ({ drafts: withoutDraft(drafts, key) })),
-    saved: (key, submitted) => set((state) => {
-      if (state.drafts[key] !== submitted) return state
-      return {
-        drafts: withoutDraft(state.drafts, key),
-      }
+export const useEnvironmentDrafts = create<EnvironmentDrafts>()(
+  persist(
+    (set) => ({
+      drafts: {},
+      edit: (key, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [key]: draft } })),
+      discard: (key) => set(({ drafts }) => ({ drafts: withoutDraft(drafts, key) })),
+      saved: (key, submitted) =>
+        set((state) => {
+          if (state.drafts[key] !== submitted) return state
+          return {
+            drafts: withoutDraft(state.drafts, key),
+          }
+        }),
     }),
-  }),
-  {
-    name: 'xi.environment-drafts',
-    storage: createJSONStorage(() => window.sessionStorage),
-    partialize: ({ drafts }) => ({ drafts }),
-  },
-))
+    {
+      name: 'xi.environment-drafts',
+      storage: createJSONStorage(() => window.sessionStorage),
+      partialize: ({ drafts }) => ({ drafts }),
+    },
+  ),
+)

@@ -57,20 +57,27 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(pr).toBeVisible()
   const conversation = page.getByRole('tab', { name: 'Conversation' })
   const changes = page.getByRole('tab', { name: 'Changes' })
-  const tabBounds = () => page.getByRole('tab').evaluateAll(tabs => tabs.map(tab => {
-    const { x, width } = tab.getBoundingClientRect()
-    return { x, width }
-  }))
+  const tabBounds = () =>
+    page.getByRole('tab').evaluateAll((tabs) =>
+      tabs.map((tab) => {
+        const { x, width } = tab.getBoundingClientRect()
+        return { x, width }
+      }),
+    )
   const initialBounds = await tabBounds()
   await conversation.focus()
   await conversation.press('ArrowRight')
   await expect(changes).toBeFocused()
   await expect(changes).toHaveAttribute('aria-selected', 'true')
   expect(await tabBounds()).toEqual(initialBounds)
-  await expect(page.getByRole('tabpanel', { name: 'Changes' })).toContainText('+ Sample workspace change')
+  await expect(page.getByRole('tabpanel', { name: 'Changes' })).toContainText(
+    '+ Sample workspace change',
+  )
   await changes.press('ArrowLeft')
   await expect(conversation).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toContainText('Example PR (simulated)')
+  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toContainText(
+    'Example PR (simulated)',
+  )
 
   const options = page.getByRole('button', { name: 'Options for Publish change' })
   const deleteItem = page.getByRole('menuitem', { name: 'Delete session' })
@@ -90,7 +97,10 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   const cancel = dialog.getByRole('button', { name: 'Cancel' })
   await expect(dialog).toContainText('its conversation history, and its workspace')
   await expect(cancel).toBeFocused()
-  await expect(page.locator('[data-slot="alert-dialog-overlay"]')).toHaveCSS('backdrop-filter', 'none')
+  await expect(page.locator('[data-slot="alert-dialog-overlay"]')).toHaveCSS(
+    'backdrop-filter',
+    'none',
+  )
   await cancel.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(options).toBeFocused()
@@ -132,7 +142,9 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.clock.runFor(25)
   await dialog.getByRole('button', { name: 'Delete session' }).press('Enter')
   await page.clock.runFor(25)
-  await expect(dialog.getByRole('alert')).toHaveText('Wait for the active run to finish before deleting.')
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Wait for the active run to finish before deleting.',
+  )
   await dialog.getByRole('button', { name: 'Cancel' }).press('Escape')
   await page.clock.runFor(100)
   await expect(dialog).toBeHidden()
@@ -194,15 +206,20 @@ test('returns keyboard focus after closing the select and creation dialog', asyn
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('keeps supplementary characters at the API limits for names and instructions', async ({ page }) => {
+test('keeps supplementary characters at the API limits for names and instructions', async ({
+  page,
+}) => {
   const letter = '\u{20bb7}'
-  const name = letter.repeat(100), title = letter.repeat(200)
+  const name = letter.repeat(100),
+    title = letter.repeat(200)
   await page.goto('/')
   await page.getByRole('link', { name: 'Environments' }).click()
   await page.getByRole('button', { name: 'New environment' }).click()
   const environmentName = page.getByLabel('Environment name')
   await environmentName.fill(name + 'a')
-  expect(await environmentName.evaluate(input => (input as HTMLInputElement).validity.patternMismatch)).toBe(true)
+  expect(
+    await environmentName.evaluate((input) => (input as HTMLInputElement).validity.patternMismatch),
+  ).toBe(true)
   await environmentName.fill(name)
   await page.getByLabel('GitHub repositories').fill('example/repo')
   await page.getByRole('button', { name: 'Create environment' }).click()

@@ -17,11 +17,22 @@ export function useSessionPolicyEditor(sessionId: string) {
   const canSave = draft !== undefined && !save.isPending
   function submit() {
     if (!canSave) return
-    save.mutate(draft, { onSuccess: () => { setDraft(undefined); setOpen(false) } })
+    save.mutate(draft, {
+      onSuccess: () => {
+        setDraft(undefined)
+        setOpen(false)
+      },
+    })
   }
   return {
-    open, changeOpen, query, setDraft, canSave, submit,
-    saving: save.isPending, error: save.error?.message,
+    open,
+    changeOpen,
+    query,
+    setDraft,
+    canSave,
+    submit,
+    saving: save.isPending,
+    error: save.error?.message,
     text: draft ?? query.data?.session ?? '',
   }
 }

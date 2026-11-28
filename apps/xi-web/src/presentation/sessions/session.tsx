@@ -1,6 +1,13 @@
 import { CodeXml, Layers2, MessageSquare, Square } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useConversationBodies, useInstructionComposer, useReviewSelection, useRunControls, useSession, useSessionConversation } from '@/application/session'
+import {
+  useConversationBodies,
+  useInstructionComposer,
+  useReviewSelection,
+  useRunControls,
+  useSession,
+  useSessionConversation,
+} from '@/application/session'
 import type { Activity, Run } from '@/domain/run'
 import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from '@/presentation/ui'
 import { FindMessage } from './find-message'
@@ -23,76 +30,206 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const history = useSessionConversation(runs, query.data?.events ?? noEvents)
   const review = useReviewSelection(runs, history.changes)
   const viewport = useConversationViewport(history, tab === 'conversation')
-  const bodies = useConversationBodies(sessionId, tab === 'conversation', history.deferredBodyIds, viewport.nearby)
+  const bodies = useConversationBodies(
+    sessionId,
+    tab === 'conversation',
+    history.deferredBodyIds,
+    viewport.nearby,
+  )
   const controls = useRunControls(sessionId, runs)
-  const composer = useInstructionComposer(sessionId, controls.current, controls.stopping, query.data?.session.deleting ?? false, () => {
-    viewport.jumpToLatest()
-    setTab('conversation')
-  })
+  const composer = useInstructionComposer(
+    sessionId,
+    controls.current,
+    controls.stopping,
+    query.data?.session.deleting ?? false,
+    () => {
+      viewport.jumpToLatest()
+      setTab('conversation')
+    },
+  )
 
-  if (query.isLoading) return <p className="center-status" role="status">Loading session…</p>
-  if (!query.data) return <RetryNotice className="center-status" message={query.error?.message ?? 'Session not found.'}
-    label="Retry" disabled={query.isFetching} retry={() => void query.refetch()} />
+  if (query.isLoading)
+    return (
+      <p className="center-status" role="status">
+        Loading session…
+      </p>
+    )
+  if (!query.data)
+    return (
+      <RetryNotice
+        className="center-status"
+        message={query.error?.message ?? 'Session not found.'}
+        label="Retry"
+        disabled={query.isFetching}
+        retry={() => void query.refetch()}
+      />
+    )
 
   const { session } = query.data
   const { current, active, stopping, queuedCount, pending, approvals } = controls
-  return <Tabs render={<section />} className="session-page" value={tab} onValueChange={view => {
-    if (view === 'conversation' || view === 'changes') setTab(view)
-  }}>
-    <header className="session-header">
-      <div className="session-title-row">
-        <h1 title={session.title}>{session.title}</h1>
-        <div className="session-header-actions">
-          <SessionPolicyEditor key={sessionId} sessionId={sessionId} repositories={session.repositories} />
-          <FindMessage sessionId={sessionId} runs={runs} byRun={history.byRun} onChoose={match => {
-            viewport.showMatch(match)
-            setTab('conversation')
-          }} />
-          <details className="session-context">
-            <summary><Layers2 size={14} /> {session.repositories.length} {session.repositories.length === 1 ? 'repo' : 'repos'}</summary>
-            <div><strong>{session.environmentName}</strong>{session.repositories.map(repo => <code key={repo}>{repo}</code>)}</div>
-          </details>
-        </div>
-      </div>
-      <div className="session-view-bar">
-        <TabsList variant="line" activateOnFocus aria-label="Session views">
-          <TabsTrigger value="conversation"><MessageSquare size={15} /> Conversation</TabsTrigger>
-          <TabsTrigger value="changes" ref={changesTab}><CodeXml size={16} /> Changes</TabsTrigger>
-        </TabsList>
-        <div className="run-controls">
-          {current && queuedCount > 0 && <span className="queued-count">{queuedCount} queued</span>}
-          {active && <span className="run-flag" role="status"><span /> {stopping ? 'Stopping…' : pending.length ? 'Waiting for approval' : current ? 'Working' : 'Queued'}</span>}
-          {current && <Button type="button" variant="outline" size="sm" disabled={stopping}
-            onClick={() => controls.stop(current.id)}><Square size={13} /> Stop run</Button>}
-        </div>
-      </div>
-      <div className="session-notices">
-        {bodies.error && <RetryNotice className="session-notice" message={bodies.error} label="Retry messages" retry={() => void bodies.retry()} />}
-        {query.connection === 'disconnected' && <p role="status">Live updates disconnected. Checking for updates…</p>}
-        {query.error && <RetryNotice className="session-notice" message="Could not refresh the session. Showing the last known state."
-          label="Retry refresh" size="xs" disabled={query.isFetching} retry={() => void query.refetch()} />}
-        {controls.error && <p role="alert">{controls.error}</p>}
-      </div>
-    </header>
-    <SessionChanges sessionId={sessionId} review={review} activeRun={Boolean(current)} visible={tab === 'changes'} />
-    <SessionConversation sessionId={sessionId} history={history} viewport={viewport} bodies={bodies} controls={controls}
-      draft={{
-        reuse: prompt => { composer.append(prompt); input.current?.focus() },
-        canReuse: composer.canReuseInstruction,
-        hasDraft: Boolean(composer.text),
+  return (
+    <Tabs
+      render={<section />}
+      className="session-page"
+      value={tab}
+      onValueChange={(view) => {
+        if (view === 'conversation' || view === 'changes') setTab(view)
       }}
-      review={runId => {
-        review.select(runId)
-        setTab('changes')
-        changesTab.current?.focus()
-      }} />
-    <div className="composer-wrap">
-      {tab === 'conversation' && viewport.awayFromLatest && <Button className="jump-latest" type="button"
-        size="sm" variant="outline" onClick={viewport.jumpToLatest}>Jump to latest</Button>}
-      <PublicationApprovals sessionId={sessionId} pending={approvals.pending} grants={approvals.grants} busy={approvals.busy}
-        notice={approvals.decisionExpired ? 'This request is no longer pending. Check the run for the outcome.' : undefined}
-        error={approvals.error} onDecide={(approvalId, decision) => approvals.decide({ approvalId, decision })} onRevoke={scope => approvals.revoke(scope)} />
-      <SessionComposer composer={composer} input={input} active={active} waiting={pending.length > 0} />
-    </div>
-  </Tabs>
+    >
+      <header className="session-header">
+        <div className="session-title-row">
+          <h1 title={session.title}>{session.title}</h1>
+          <div className="session-header-actions">
+            <SessionPolicyEditor
+              key={sessionId}
+              sessionId={sessionId}
+              repositories={session.repositories}
+            />
+            <FindMessage
+              sessionId={sessionId}
+              runs={runs}
+              byRun={history.byRun}
+              onChoose={(match) => {
+                viewport.showMatch(match)
+                setTab('conversation')
+              }}
+            />
+            <details className="session-context">
+              <summary>
+                <Layers2 size={14} /> {session.repositories.length}{' '}
+                {session.repositories.length === 1 ? 'repo' : 'repos'}
+              </summary>
+              <div>
+                <strong>{session.environmentName}</strong>
+                {session.repositories.map((repo) => (
+                  <code key={repo}>{repo}</code>
+                ))}
+              </div>
+            </details>
+          </div>
+        </div>
+        <div className="session-view-bar">
+          <TabsList variant="line" activateOnFocus aria-label="Session views">
+            <TabsTrigger value="conversation">
+              <MessageSquare size={15} /> Conversation
+            </TabsTrigger>
+            <TabsTrigger value="changes" ref={changesTab}>
+              <CodeXml size={16} /> Changes
+            </TabsTrigger>
+          </TabsList>
+          <div className="run-controls">
+            {current && queuedCount > 0 && (
+              <span className="queued-count">{queuedCount} queued</span>
+            )}
+            {active && (
+              <span className="run-flag" role="status">
+                <span />{' '}
+                {stopping
+                  ? 'Stopping…'
+                  : pending.length
+                    ? 'Waiting for approval'
+                    : current
+                      ? 'Working'
+                      : 'Queued'}
+              </span>
+            )}
+            {current && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={stopping}
+                onClick={() => controls.stop(current.id)}
+              >
+                <Square size={13} /> Stop run
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="session-notices">
+          {bodies.error && (
+            <RetryNotice
+              className="session-notice"
+              message={bodies.error}
+              label="Retry messages"
+              retry={() => void bodies.retry()}
+            />
+          )}
+          {query.connection === 'disconnected' && (
+            <p role="status">Live updates disconnected. Checking for updates…</p>
+          )}
+          {query.error && (
+            <RetryNotice
+              className="session-notice"
+              message="Could not refresh the session. Showing the last known state."
+              label="Retry refresh"
+              size="xs"
+              disabled={query.isFetching}
+              retry={() => void query.refetch()}
+            />
+          )}
+          {controls.error && <p role="alert">{controls.error}</p>}
+        </div>
+      </header>
+      <SessionChanges
+        sessionId={sessionId}
+        review={review}
+        activeRun={Boolean(current)}
+        visible={tab === 'changes'}
+      />
+      <SessionConversation
+        sessionId={sessionId}
+        history={history}
+        viewport={viewport}
+        bodies={bodies}
+        controls={controls}
+        draft={{
+          reuse: (prompt) => {
+            composer.append(prompt)
+            input.current?.focus()
+          },
+          canReuse: composer.canReuseInstruction,
+          hasDraft: Boolean(composer.text),
+        }}
+        review={(runId) => {
+          review.select(runId)
+          setTab('changes')
+          changesTab.current?.focus()
+        }}
+      />
+      <div className="composer-wrap">
+        {tab === 'conversation' && viewport.awayFromLatest && (
+          <Button
+            className="jump-latest"
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={viewport.jumpToLatest}
+          >
+            Jump to latest
+          </Button>
+        )}
+        <PublicationApprovals
+          sessionId={sessionId}
+          pending={approvals.pending}
+          grants={approvals.grants}
+          busy={approvals.busy}
+          notice={
+            approvals.decisionExpired
+              ? 'This request is no longer pending. Check the run for the outcome.'
+              : undefined
+          }
+          error={approvals.error}
+          onDecide={(approvalId, decision) => approvals.decide({ approvalId, decision })}
+          onRevoke={(scope) => approvals.revoke(scope)}
+        />
+        <SessionComposer
+          composer={composer}
+          input={input}
+          active={active}
+          waiting={pending.length > 0}
+        />
+      </div>
+    </Tabs>
+  )
 }

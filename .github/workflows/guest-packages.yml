@@ -1,24 +1,18 @@
-name: VM package downloads
+name: Sandbox E2E
 
 on:
   pull_request:
     paths:
       - .github/workflows/guest-packages.yml
-      - packages/xi-core/src/xi_core/infrastructure/github/**
-      - packages/xi-core/src/xi_core/infrastructure/microsandbox/**
-      - packages/xi-core/src/xi_core/infrastructure/runtime/**
-      - packages/xi-core/src/xi_core/infrastructure/python_tools.py
-      - packages/xi-core/src/xi_core/git.py
-      - packages/xi-core/src/xi_core/shell.py
-      - packages/xi-core/src/xi_core/environment.py
-      - packages/xi-core/tests/e2e/test_microsandbox.py
-      - packages/xi-core/pyproject.toml
+      - packages/xi-core/**
+      - pyproject.toml
+      - uv.lock
 
 permissions:
   contents: read
 
 jobs:
-  pypi:
+  sandbox:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -37,7 +31,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm --settle
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Test guest edits, isolation, package installs and recovery
+      - name: Test the real VM boundary
         run: >-
           uv run --locked --no-sync pytest -q -m sandbox_e2e
-          packages/xi-core/tests/e2e/test_microsandbox.py
+          packages/xi-core/tests/e2e

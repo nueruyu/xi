@@ -67,6 +67,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Prettier format
+        run: npm run web:format:check
       - run: npm run web:build
       - run: npm run web:test
       - run: npm exec -w xi-web -- playwright install --with-deps chromium

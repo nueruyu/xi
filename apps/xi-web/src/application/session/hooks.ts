@@ -12,10 +12,14 @@ export function useRepositoryPolicy(id: string, open: boolean) {
   const gateway = useGateway()
   const client = useQueryClient()
   const queryKey = ['repository-policy', id] as const
-  const query = useQuery({ queryKey, queryFn: () => gateway.getRepositoryPolicy(id), enabled: open })
+  const query = useQuery({
+    queryKey,
+    queryFn: () => gateway.getRepositoryPolicy(id),
+    enabled: open,
+  })
   const save = useMutation({
     mutationFn: (text: string) => gateway.saveRepositoryPolicy(id, text),
-    onSuccess: data => client.setQueryData(queryKey, data),
+    onSuccess: (data) => client.setQueryData(queryKey, data),
   })
   return { query, save }
 }
@@ -23,7 +27,9 @@ export function useRepositoryPolicy(id: string, open: boolean) {
 export function useSessions() {
   const gateway = useGateway()
   return useQuery({
-    queryKey: listKey, queryFn: () => gateway.listSessions(), refetchInterval: 3000,
+    queryKey: listKey,
+    queryFn: () => gateway.listSessions(),
+    refetchInterval: 3000,
   })
 }
 
@@ -42,12 +48,18 @@ export function useRenameSession() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
-    onSuccess: session => {
-      client.setQueryData<SessionDetail>(detailKey(session.id), current => current && {
-        ...current, session: { ...current.session, title: session.title },
-      })
-      client.setQueryData<readonly SessionListItem[]>(listKey, current => current?.map(item =>
-        item.id === session.id ? { ...item, title: session.title } : item))
+    onSuccess: (session) => {
+      client.setQueryData<SessionDetail>(
+        detailKey(session.id),
+        (current) =>
+          current && {
+            ...current,
+            session: { ...current.session, title: session.title },
+          },
+      )
+      client.setQueryData<readonly SessionListItem[]>(listKey, (current) =>
+        current?.map((item) => (item.id === session.id ? { ...item, title: session.title } : item)),
+      )
       return client.invalidateQueries({ queryKey: listKey })
     },
   })
@@ -66,7 +78,8 @@ export function useSendMessage(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (draft: InstructionDraft) => gateway.sendMessage(id, draft.text, draft.submissionId),
+    mutationFn: (draft: InstructionDraft) =>
+      gateway.sendMessage(id, draft.text, draft.submissionId),
     onSuccess: (_, draft) => {
       clearStoredSubmission(id, draft.submissionId)
       return refreshRuns(gateway, client, id)
@@ -110,23 +123,25 @@ export function useLoadRunTools(id: string, marker: Activity) {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () => client.fetchQuery({
-      queryKey: ['run-tools', id, marker.runId, marker.id],
-      staleTime: Infinity,
-      queryFn: async () => {
-        const events: Activity[] = []
-        let cursor = 0
-        while (cursor < marker.id) {
-          const page = await gateway.getToolPage(id, marker.runId, cursor, marker.id)
-          const next = page.at(-1)?.id ?? cursor
-          if (next <= cursor || next > marker.id) throw new Error('Incomplete tool activity.')
-          events.push(...page)
-          cursor = next
-        }
-        if (events.length !== Number(marker.text)) throw new Error('Tool activity changed. Refresh the session.')
-        return events
-      },
-    }),
+    mutationFn: () =>
+      client.fetchQuery({
+        queryKey: ['run-tools', id, marker.runId, marker.id],
+        staleTime: Infinity,
+        queryFn: async () => {
+          const events: Activity[] = []
+          let cursor = 0
+          while (cursor < marker.id) {
+            const page = await gateway.getToolPage(id, marker.runId, cursor, marker.id)
+            const next = page.at(-1)?.id ?? cursor
+            if (next <= cursor || next > marker.id) throw new Error('Incomplete tool activity.')
+            events.push(...page)
+            cursor = next
+          }
+          if (events.length !== Number(marker.text))
+            throw new Error('Tool activity changed. Refresh the session.')
+          return events
+        },
+      }),
   })
 }
 
@@ -137,11 +152,20 @@ function useMessageText(id: string, ids: readonly MessageRef[], characters: bool
     queryKey: [characters ? 'message-characters' : 'message-bodies', id, ids],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const values = characters ? await gateway.getMessageCharacters(id, ids) : await gateway.getMessageBodies(id, ids)
-      if (!ids.every(key => typeof values.get(key) === 'string' || (characters && values.get(key) === null))) {
+      const values = characters
+        ? await gateway.getMessageCharacters(id, ids)
+        : await gateway.getMessageBodies(id, ids)
+      if (
+        !ids.every(
+          (key) => typeof values.get(key) === 'string' || (characters && values.get(key) === null),
+        )
+      ) {
         throw new Error('Incomplete message history.')
       }
-      client.setQueryData<SessionDetail>(detailKey(id), data => data && applyMessageText(data, values, characters))
+      client.setQueryData<SessionDetail>(
+        detailKey(id),
+        (data) => data && applyMessageText(data, values, characters),
+      )
       return ids.length
     },
   })
@@ -197,7 +221,8 @@ export function usePublicationApprovals(id: string, active: boolean) {
   const wasActive = useRef(active)
   useEffect(() => {
     // A different client can grant permission immediately before the run ends.
-    if (wasActive.current && !active) void client.invalidateQueries({ queryKey: ['publication-approvals', id] })
+    if (wasActive.current && !active)
+      void client.invalidateQueries({ queryKey: ['publication-approvals', id] })
     wasActive.current = active
   }, [active, id, client])
   const refresh = () => client.invalidateQueries({ queryKey })

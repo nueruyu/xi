@@ -6,7 +6,11 @@ import { Frame } from '@/presentation/shell'
 
 const root = createRootRoute({ component: Frame })
 const index = createRoute({ getParentRoute: () => root, path: '/', component: HomePage })
-const environments = createRoute({ getParentRoute: () => root, path: '/environments', component: EnvironmentPage })
+const environments = createRoute({
+  getParentRoute: () => root,
+  path: '/environments',
+  component: EnvironmentPage,
+})
 const session = createRoute({
   getParentRoute: () => root,
   path: '/sessions/$sessionId',
@@ -15,11 +19,17 @@ const session = createRoute({
 
 function SessionRoute() {
   const { sessionId } = useParams({ from: '/sessions/$sessionId' })
-  return <CopyProvider key={sessionId}><SessionPage sessionId={sessionId} /></CopyProvider>
+  return (
+    <CopyProvider key={sessionId}>
+      <SessionPage sessionId={sessionId} />
+    </CopyProvider>
+  )
 }
 
 export const router = createRouter({ routeTree: root.addChildren([index, environments, session]) })
 
 declare module '@tanstack/react-router' {
-  interface Register { router: typeof router }
+  interface Register {
+    router: typeof router
+  }
 }

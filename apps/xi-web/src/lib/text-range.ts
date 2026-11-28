@@ -1,6 +1,10 @@
-export function findTextRange(root: Element, pattern: RegExp, include: (node: Node) => boolean = () => true): Range | undefined {
+export function findTextRange(
+  root: Element,
+  pattern: RegExp,
+  include: (node: Node) => boolean = () => true,
+): Range | undefined {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: node => include(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    acceptNode: (node) => (include(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   })
   const nodes: Text[] = []
   const parts: string[] = []

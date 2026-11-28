@@ -6,16 +6,40 @@ import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from './message-markdown'
 import { ToolHistoryButton } from './tool-history-button'
 
-function InstructionBody({ input, copyLabel, request }: {
-  input: InstructionText; copyLabel: string; request: (id: MessageRef) => void
+function InstructionBody({
+  input,
+  copyLabel,
+  request,
+}: {
+  input: InstructionText
+  copyLabel: string
+  request: (id: MessageRef) => void
 }) {
-  if (!input.promptRef) return <><CopyButton label={copyLabel} text={input.prompt} /><MessageMarkdown text={input.prompt} /></>
+  if (!input.promptRef)
+    return (
+      <>
+        <CopyButton label={copyLabel} text={input.prompt} />
+        <MessageMarkdown text={input.prompt} />
+      </>
+    )
   const ref = input.promptRef
-  return <><p className="quiet">{input.prompt}…</p>
-    <DeferredMessage label="Load full instruction" load={() => request(ref)} /></>
+  return (
+    <>
+      <p className="quiet">{input.prompt}…</p>
+      <DeferredMessage label="Load full instruction" load={() => request(ref)} />
+    </>
+  )
 }
 
-export function RunTranscript({ sessionId, run, number, entries, tools, bodies, actions }: {
+export function RunTranscript({
+  sessionId,
+  run,
+  number,
+  entries,
+  tools,
+  bodies,
+  actions,
+}: {
   sessionId: string
   run: Run
   number: number
@@ -31,35 +55,99 @@ export function RunTranscript({ sessionId, run, number, entries, tools, bodies, 
     hasDraft: boolean
   }
 }) {
-  const answer = entries.find(event => event.kind === 'completed')?.text
+  const answer = entries.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
-  return <article className="run" tabIndex={-1} aria-label={`Run ${number}`}>
-    <div id={'prompt-' + run.id} tabIndex={-1} className="user-message copy-group" data-deferred-instruction={run.promptRef}>
-      <span>YOU</span><InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
-    </div>
-    <div className="agent-message">
-      <div className="run-heading copy-group">
-        <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
-        {tools && <ToolHistoryButton sessionId={sessionId} {...tools} />}
-        {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
-        {actions.review && <Button className="review-run" size="xs" variant="ghost" type="button" onClick={actions.review}>View run changes</Button>}
-        {actions.cancel && <Button type="button" className="cancel-queued" size="xs" variant="outline"
-          disabled={actions.cancelling} onClick={actions.cancel}>Cancel queued run</Button>}
+  return (
+    <article className="run" tabIndex={-1} aria-label={`Run ${number}`}>
+      <div
+        id={'prompt-' + run.id}
+        tabIndex={-1}
+        className="user-message copy-group"
+        data-deferred-instruction={run.promptRef}
+      >
+        <span>YOU</span>
+        <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
       </div>
-      {entries.map(event => {
-        if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} sessionId={sessionId} event={event} status={run.status}
-          loading={bodies.isLoading(event.id)} requestMessage={bodies.request} />
-        const instruction = run.followUps.find(item => item.id === event.detail)
-        if (!instruction) return null
-        return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group" data-deferred-instruction={instruction.promptRef}>
-          <span>YOU · {instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}</span>
-          <InstructionBody input={instruction} copyLabel="Copy follow-up" request={bodies.request} />
-          {!instruction.delivered && !active && !instruction.promptRef &&
-            <Button type="button" size="xs" variant="outline" disabled={!actions.canReuse} onClick={() => actions.reuse(instruction.prompt)}>
-              {actions.hasDraft ? 'Append to draft' : 'Use in draft'}
-            </Button>}
+      <div className="agent-message">
+        <div className="run-heading copy-group">
+          <strong>xi</strong>
+          <span className={`status status-${run.status}`}>{run.status}</span>
+          {tools && <ToolHistoryButton sessionId={sessionId} {...tools} />}
+          {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
+          {actions.review && (
+            <Button
+              className="review-run"
+              size="xs"
+              variant="ghost"
+              type="button"
+              onClick={actions.review}
+            >
+              View run changes
+            </Button>
+          )}
+          {actions.cancel && (
+            <Button
+              type="button"
+              className="cancel-queued"
+              size="xs"
+              variant="outline"
+              disabled={actions.cancelling}
+              onClick={actions.cancel}
+            >
+              Cancel queued run
+            </Button>
+          )}
         </div>
-      })}
-    </div>
-  </article>
+        {entries.map((event) => {
+          if (event.kind !== 'follow_up_accepted')
+            return (
+              <ActivityRow
+                key={event.id}
+                sessionId={sessionId}
+                event={event}
+                status={run.status}
+                loading={bodies.isLoading(event.id)}
+                requestMessage={bodies.request}
+              />
+            )
+          const instruction = run.followUps.find((item) => item.id === event.detail)
+          if (!instruction) return null
+          return (
+            <div
+              key={event.id}
+              id={'event-' + event.id}
+              tabIndex={-1}
+              className="user-message follow-up copy-group"
+              data-deferred-instruction={instruction.promptRef}
+            >
+              <span>
+                YOU ·{' '}
+                {instruction.delivered
+                  ? 'Delivered'
+                  : active
+                    ? 'Awaiting delivery'
+                    : 'Not delivered'}
+              </span>
+              <InstructionBody
+                input={instruction}
+                copyLabel="Copy follow-up"
+                request={bodies.request}
+              />
+              {!instruction.delivered && !active && !instruction.promptRef && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!actions.canReuse}
+                  onClick={() => actions.reuse(instruction.prompt)}
+                >
+                  {actions.hasDraft ? 'Append to draft' : 'Use in draft'}
+                </Button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </article>
+  )
 }

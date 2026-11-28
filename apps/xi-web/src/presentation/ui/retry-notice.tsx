@@ -1,6 +1,13 @@
 import { Button } from './button'
 
-export function RetryNotice({ message, label, retry, disabled, className, size = 'sm' }: {
+export function RetryNotice({
+  message,
+  label,
+  retry,
+  disabled,
+  className,
+  size = 'sm',
+}: {
   message: string
   label: string
   retry: () => void
@@ -8,8 +15,12 @@ export function RetryNotice({ message, label, retry, disabled, className, size =
   className?: string
   size?: 'xs' | 'sm'
 }) {
-  return <div className={className}>
-    <p role="alert">{message}</p>
-    <Button type="button" size={size} variant="outline" disabled={disabled} onClick={retry}>{label}</Button>
-  </div>
+  return (
+    <div className={className}>
+      <p role="alert">{message}</p>
+      <Button type="button" size={size} variant="outline" disabled={disabled} onClick={retry}>
+        {label}
+      </Button>
+    </div>
+  )
 }

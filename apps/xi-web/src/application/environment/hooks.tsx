@@ -5,7 +5,13 @@ import type { EnvironmentGateway, EnvironmentInput } from './gateway'
 const Gateway = createContext<EnvironmentGateway | null>(null)
 const environmentsKey = ['environments'] as const
 
-export function EnvironmentProvider({ gateway, children }: { gateway: EnvironmentGateway; children: ReactNode }) {
+export function EnvironmentProvider({
+  gateway,
+  children,
+}: {
+  gateway: EnvironmentGateway
+  children: ReactNode
+}) {
   return <Gateway.Provider value={gateway}>{children}</Gateway.Provider>
 }
 
@@ -24,7 +30,8 @@ export function useSaveEnvironment() {
   const gateway = useGateway()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ input, id }: { input: EnvironmentInput; id?: string }) => gateway.saveEnvironment(input, id),
+    mutationFn: ({ input, id }: { input: EnvironmentInput; id?: string }) =>
+      gateway.saveEnvironment(input, id),
     onSuccess: () => client.invalidateQueries({ queryKey: environmentsKey }),
   })
 }

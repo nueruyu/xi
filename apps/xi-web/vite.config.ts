@@ -6,11 +6,15 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: { include: ['unified', 'remark-parse', 'remark-gfm'] },
-  resolve: { alias: {
-    '@': fileURLToPath(new URL('./src', import.meta.url)),
-    // The search worker shares the Markdown parser and needs its DOM-free entity decoder.
-    'decode-named-character-reference': fileURLToPath(import.meta.resolve('decode-named-character-reference')),
-  } },
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // The search worker shares the Markdown parser and needs its DOM-free entity decoder.
+      'decode-named-character-reference': fileURLToPath(
+        import.meta.resolve('decode-named-character-reference'),
+      ),
+    },
+  },
   server: {
     host: 'localhost',
     port: 5173,
