@@ -240,3 +240,38 @@ test('keeps a cancellation observed while a previous snapshot is still downloadi
   await expect(page.getByText('cancelled', { exact: true })).toBeVisible()
   await expect(cancel).toHaveCount(0)
 })
+
+test('loads old answers for a search, retries a missing page and keeps the restored text', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [], title: 'Past work', created_at: 'today', deleting: false }
+  const runs = Array.from({ length: 60 }, (_, i) => ({ id: 'r' + i, prompt: 'Instruction ' + i, status: 'completed', follow_ups: [], created_at: 'today' }))
+  const events = runs.map((run, i) => ({ id: i + 1, run_id: run.id, kind: 'completed', text: i < 10 ? '' : 'Completed',
+    text_deferred: i < 10, detail: null, repository: null }))
+  let reads = 0
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) return
+    if (url.pathname.endsWith('/sessions/s')) {
+      expect(url.searchParams.get('message_window')).toBe('50')
+      return route.fulfill({ json: { session, runs, events } })
+    }
+    if (url.pathname.endsWith('/message-bodies')) {
+      const ids = url.searchParams.getAll('ids')
+      expect(ids).toHaveLength(10)
+      if (++reads === 1) return route.fulfill({ status: 503, json: { detail: 'History is temporarily unavailable' } })
+      return route.fulfill({ json: Object.fromEntries(ids.map(id => [id, id === '1' ? 'Archived **migration** decision' : 'Older answer'])) })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByText('Instruction 59', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Find message' }).click()
+  expect(reads).toBe(0)
+  await page.getByRole('searchbox').fill('migration decision')
+  await page.getByRole('button', { name: 'Retry history' }).click()
+  await page.getByRole('button', { name: /Run 1 · xi/ }).click()
+  await expect(page.locator('#event-1')).toBeFocused()
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.locator('#event-1')).toHaveText('Archived migration decision')
+  expect(reads).toBe(2)
+})

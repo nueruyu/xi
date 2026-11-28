@@ -19,12 +19,18 @@ class SessionQueryService(ABC):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        message_window: int | None = None,
     ) -> SessionDetail | None: ...
 
     @abstractmethod
     async def run_history(
         self, session_id: SessionId, run_id: RunId | None, cursor: int = 0
     ) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def message_bodies(
+        self, session_id: SessionId, ids: list[int]
+    ) -> dict[int, str]: ...
 
     @abstractmethod
     async def event(

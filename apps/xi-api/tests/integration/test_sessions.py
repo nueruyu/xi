@@ -1325,3 +1325,54 @@ def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -
             client.get(path + "/activity?defer_patch_inputs=true").json()["events"]
             == compact
         )
+
+
+def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path, foreign = ["/api/sessions/" + _session(client, env) for _ in range(2)]
+        older, recent = [
+            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
+            for task in ["First", "Second"]
+        ]
+        large = "A measured paragraph.\n" * 120
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, ?, ?)",
+                [
+                    (older, "text", large),
+                    (older, "completed", large + "done"),
+                    (recent, "completed", large),
+                    (older, "text", "A short update"),
+                    (older, "failed", large),
+                ],
+            )
+        full = client.get(path + "?compact=true").json()["events"]
+        events = client.get(path + "?compact=true&message_window=1").json()["events"]
+        assert [e["id"] for e in events] == [e["id"] for e in full]
+        assert [e for e in events if e.get("text_deferred")] == [
+            {**e, "text": "", "text_deferred": True} for e in full[-5:-3]
+        ]
+        assert events[-3:] == full[-3:]
+        params = [("ids", e["id"]) for e in full[-5:-3]]
+        assert client.get(path + "/message-bodies", params=params).json() == {
+            str(e["id"]): e["text"] for e in full[-5:-3]
+        }
+        assert client.get(foreign + "/message-bodies", params=params).status_code == 404
+        assert (
+            client.get(
+                path + "/message-bodies", params={"ids": full[-1]["id"]}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(path + "/message-bodies", params=params * 17).status_code == 422
+        )
+        assert (
+            client.get(path + "?compact=true&message_window=2").json()["events"] == full
+        )

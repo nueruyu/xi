@@ -39,6 +39,7 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         tool_call_id=entry.tool_call_id,
         observed_at=entry.observed_at,
         detail_deferred=entry.detail_deferred,
+        text_deferred=entry.text_deferred,
     )
 
 

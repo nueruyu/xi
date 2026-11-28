@@ -23,6 +23,7 @@ export interface Activity {
   readonly runId: string
   readonly kind: string
   readonly text: string
+  readonly textDeferred?: boolean
   readonly detailDeferred?: boolean
   readonly toolCallId?: string | null
   readonly observedAt?: string | null

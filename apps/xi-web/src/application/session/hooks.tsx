@@ -67,13 +67,20 @@ export function useSession(id: string) {
       const snapshot = await gateway.getSession(id)
       const current = client.getQueryData<CachedSession>(detailKey(id))
       const cursor = snapshot.events.at(-1)?.id ?? 0
+      const events = snapshot.events.slice()
+      if (current && events.some(event => event.textDeferred)) {
+        const loaded = new Map(current.events.filter(e => !e.textDeferred && (e.kind === 'text' || e.kind === 'completed')).map(e => [e.id, e]))
+        for (let i = 0; i < events.length; i++) {
+          if (events[i].textDeferred) events[i] = loaded.get(events[i].id) ?? events[i]
+        }
+      }
       const pending = current?.events.filter(event => event.id > cursor) ?? []
       const newerRuns = current?.runsCursor !== undefined && current.runsCursor > cursor
       return {
         ...snapshot,
         runs: newerRuns ? current.runs : snapshot.runs,
         runsCursor: newerRuns ? current.runsCursor : cursor,
-        events: pending.reduce(appendActivity, snapshot.events),
+        events: pending.reduce(appendActivity, events),
       }
     },
   })
@@ -234,6 +241,24 @@ export function useStopRun(id: string) {
   })
 }
 
+
+export function useMessageBodies(id: string, ids: readonly number[]) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: ['message-bodies', id, ids],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const bodies = await gateway.getMessageBodies(id, ids)
+      if (!ids.every(eventId => typeof bodies[eventId] === 'string')) throw new Error('Incomplete message history.')
+      client.setQueryData<SessionDetail>(detailKey(id), data => data && {
+        ...data, events: data.events.map(event => event.textDeferred && typeof bodies[event.id] === 'string'
+          ? { ...event, text: bodies[event.id], textDeferred: false } : event),
+      })
+      return ids.length
+    },
+  })
+}
 
 export function useSessionEvent(id: string, eventId: number) {
   const gateway = useGateway()

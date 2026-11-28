@@ -13,6 +13,7 @@ export interface SessionGateway {
   listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>
   getActivityPage(id: string, after: number): Promise<readonly Activity[] | null>
+  getMessageBodies(id: string, ids: readonly number[]): Promise<Record<string, string>>
   getEvent(id: string, eventId: number): Promise<Activity>
   getPatch(id: string, eventId: number): Promise<string>
   getSessionRuns(id: string): Promise<readonly Run[]>

@@ -40,7 +40,11 @@ def _compact_events(defer_patch_inputs: bool) -> str:
 
 
 def _timeline(
-    defer_patches: bool, compact: bool = False, defer_patch_inputs: bool = False
+    defer_patches: bool,
+    compact: bool = False,
+    defer_patch_inputs: bool = False,
+    *,
+    windowed: bool = False,
 ) -> str:
     if not (defer_patches or compact):
         return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
@@ -55,8 +59,15 @@ def _timeline(
         else ""
     )
     flag = ", e.detail_deferred" if compact else ""
+    text_projection = ""
+    if windowed:
+        # The subquery uses the same run insertion order as the transcript.
+        old_text = """e.kind IN ('completed','text') AND length(CAST(e.text AS BLOB)) > 1024
+            AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
+        text_projection = f"WHEN {old_text} THEN ''"
+        flag += f", ({old_text}) AS text_deferred"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
-        CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' ELSE e.text END AS text,
+        CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag}
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
@@ -93,6 +104,7 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
         row["tool_call_id"],
         row["observed_at"],
         "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
+        "text_deferred" in row.keys() and bool(row["text_deferred"]),
     )
 
 
@@ -207,6 +219,18 @@ class SqliteSessionQueryService(SessionQueryService):
                 tuple(_timeline_entry(row) for row in rows),
             )
 
+    async def message_bodies(
+        self, session_id: SessionId, ids: list[int]
+    ) -> dict[int, str]:
+        placeholders = ", ".join("?" for _ in ids)
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                f"""SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
+                    WHERE runs.session_id = ? AND e.id IN ({placeholders}) AND e.kind IN ('text', 'completed')""",
+                (session_id.value, *ids),
+            )
+        return {row["id"]: row["text"] for row in rows}
+
     async def event(
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None:
@@ -235,6 +259,7 @@ class SqliteSessionQueryService(SessionQueryService):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         include_events: bool = True,
+        message_window: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -248,12 +273,20 @@ class SqliteSessionQueryService(SessionQueryService):
             runs = await _run_views(connection, params)
             if not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
+            windowed = (
+                compact
+                and message_window is not None
+                and 0 < message_window < len(runs)
+            )
+            bindings = {"session": session_id.value}
+            if windowed and message_window is not None:
+                bindings["first_recent"] = runs[-message_window].id.value
             events = await connection.execute_fetchall(
-                _timeline(defer_patches, compact, defer_patch_inputs)
-                + " WHERE runs.session_id = ?"
+                _timeline(defer_patches, compact, defer_patch_inputs, windowed=windowed)
+                + " WHERE runs.session_id = :session"
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id",
-                params,
+                bindings,
             )
             return SessionDetail(
                 _session_view(session_row),
