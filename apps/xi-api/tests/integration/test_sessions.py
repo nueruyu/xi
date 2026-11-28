@@ -1702,6 +1702,57 @@ def test_message_character_pages_bound_search_data_and_scope_it_to_the_session(
         )
 
 
+def test_bucketed_search_keeps_every_character_and_supports_older_clients(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + _session(client, _environment(client))
+        alphabet = "".join(chr(0x4E00 + i) for i in range(320))
+        prompt = alphabet + "&#x99c5;"
+        run = client.post(path + "/messages", json={"prompt": prompt}).json()["run"][
+            "id"
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            instruction_id = db.execute(
+                "SELECT initial_instruction_id FROM runs WHERE id=?", (run,)
+            ).fetchone()[0]
+            event = db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?,'text',?)",
+                (run, prompt),
+            ).lastrowid
+            saturated = db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?,'text',?)",
+                (run, "".join(chr(0x4E00 + i) for i in range(960))),
+            ).lastrowid
+        endpoint = path + "/message-characters"
+        assert client.get(endpoint, params={"ids": event}).json()[str(event)] is None
+        body = {"ids": [instruction_id], "characters_only": True}
+        assert (
+            client.post(path + "/instruction-text", json=body).json()[instruction_id]
+            is None
+        )
+        result = client.get(
+            endpoint, params={"bucketed": True, "ids": [event, saturated]}
+        ).json()
+        assert result[str(saturated)] is None
+        encoded = result[str(event)]
+        assert encoded.startswith("~") and len(encoded) <= 256
+        assert client.post(
+            path + "/instruction-text", json={**body, "bucketed": True}
+        ).json() == {instruction_id: encoded}
+        mask = int(encoded[1:], 16)
+        assert all(mask & (1 << (ord(c) % 960)) for c in alphabet + "59cx\u99c5")
+        assert mask.bit_count() < 960
+        assert client.post(
+            path + "/instruction-text", json={"ids": [instruction_id], "bucketed": True}
+        ).json() == {instruction_id: prompt}
+
+
 def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -> None:
     import sqlite3
 

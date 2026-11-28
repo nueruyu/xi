@@ -41,7 +41,12 @@ class SessionQueryService(ABC):
 
     @abstractmethod
     async def instruction_text(
-        self, session_id: SessionId, ids: list[str], characters_only: bool
+        self,
+        session_id: SessionId,
+        ids: list[str],
+        characters_only: bool,
+        *,
+        bucketed: bool = False,
     ) -> dict[str, str | None]: ...
 
     @abstractmethod
@@ -51,7 +56,7 @@ class SessionQueryService(ABC):
 
     @abstractmethod
     async def message_characters(
-        self, session_id: SessionId, ids: list[int]
+        self, session_id: SessionId, ids: list[int], *, bucketed: bool = False
     ) -> dict[int, str | None]: ...
 
     @abstractmethod
