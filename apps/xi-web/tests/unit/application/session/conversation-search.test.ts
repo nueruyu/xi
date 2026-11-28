@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { searchMessages } from '@/presentation/sessions/conversation-search'
+import { searchMessages } from '@/application/session/conversation-search'
 
 const message = (text: string) => ({ text, target: 'event-1', runIndex: 0, speaker: 'xi' })
 

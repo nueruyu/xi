@@ -2,7 +2,7 @@ import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router
 import { Boxes, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSessions } from '@/application/session'
-import { Button } from '@/presentation/ui/button'
+import { Button } from '@/presentation/ui'
 import { FindSession } from './find-session'
 import { NewSession } from './new-session'
 import { ThemeSelect } from './theme'

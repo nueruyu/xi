@@ -1,4 +1,5 @@
-import { matchingRange } from './message-match'
+import { findTextRange } from '@/lib/text-range'
+import { literalPattern } from '@/lib/literal-pattern'
 import { common, createLowlight } from 'lowlight'
 import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 
@@ -67,7 +68,7 @@ export function DiffTokens({ path, lines, hunk, insideHunk, selected, query }: {
     const line = active.current
     const pane = line?.closest('pre')
     if (!line || !pane || !query) return
-    const range = matchingRange(line, query)
+    const range = findTextRange(line, literalPattern(query))
     const bounds = range?.getBoundingClientRect() ?? line.getBoundingClientRect()
     const box = pane.getBoundingClientRect()
     pane.scrollTop += bounds.top - box.top - (pane.clientHeight - bounds.height) / 2

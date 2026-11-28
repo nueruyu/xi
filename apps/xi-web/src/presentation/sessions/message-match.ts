@@ -1,35 +1,12 @@
-// The match may cross text nodes after Markdown or syntax highlighting has rendered.
-export function messagePattern(query: string) {
-  return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
-}
+import { literalPattern } from '@/lib/literal-pattern'
+import { findTextRange } from '@/lib/text-range'
 
-export function matchingRange(root: Element, query: string): Range | undefined {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: node => {
-      const hidden = node.parentElement?.closest('button, [aria-hidden="true"]')
-      return hidden && root.contains(hidden) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
-    },
+// A match may cross text nodes when the Markdown renderer adds syntax spans.
+function matchingRange(body: Element, query: string) {
+  return findTextRange(body, literalPattern(query), node => {
+    const hidden = node.parentElement?.closest('button, [aria-hidden="true"]')
+    return !hidden || !body.contains(hidden)
   })
-  const nodes: Text[] = []
-  const parts: string[] = []
-  for (let node = walker.nextNode(); node instanceof Text; node = walker.nextNode()) {
-    nodes.push(node)
-    parts.push(node.data)
-  }
-  const match = messagePattern(query).exec(parts.join(''))
-  if (!match) return
-  const end = match.index + match[0].length
-  let offset = 0
-  const range = document.createRange()
-  for (const node of nodes) {
-    const next = offset + node.length
-    if (offset <= match.index && match.index < next) range.setStart(node, match.index - offset)
-    if (offset < end && end <= next) {
-      range.setEnd(node, end - offset)
-      return range
-    }
-    offset = next
-  }
 }
 
 export function revealMessageMatch(panel: HTMLElement, message: HTMLElement, query: string) {

@@ -1,9 +1,8 @@
+import { isComposing } from '@/lib/keyboard'
 import { Search } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { useSessions } from '@/application/session'
-import { Button } from '@/presentation/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/presentation/ui/tooltip'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui/dialog'
+import { matchingSessions, type useSessions } from '@/application/session'
+import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/presentation/ui'
 
 export function FindSession({ sessions, onChoose }: { sessions: ReturnType<typeof useSessions>; onChoose: (id: string) => void }) {
   const [open, setOpen] = useState(false)
@@ -12,18 +11,12 @@ export function FindSession({ sessions, onChoose }: { sessions: ReturnType<typeo
   const input = useRef<HTMLInputElement>(null)
   const resultList = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const results = useMemo(() => {
-    const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
-    return (sessions.data ?? []).filter(session => {
-      const text = [session.title, session.environmentName, ...session.repositories].join(' ').toLocaleLowerCase()
-      return terms.every(term => text.includes(term))
-    })
-  }, [query, sessions.data])
+  const results = useMemo(() => matchingSessions(sessions.data ?? [], query), [query, sessions.data])
   const index = Math.max(0, results.findIndex(session => session.id === highlighted))
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+      if (event.defaultPrevented || isComposing(event) || event.altKey || event.shiftKey ||
         !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
       if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable=true], [role=dialog], [role=alertdialog], [role=menu]')) return
       event.preventDefault()
@@ -59,7 +52,7 @@ export function FindSession({ sessions, onChoose }: { sessions: ReturnType<typeo
         placeholder="Title, environment or repository" value={query}
         onChange={event => { setQuery(event.target.value); setHighlighted(null) }}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !results.length) return
+          if (isComposing(event.nativeEvent) || !results.length) return
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             const next = Math.max(0, Math.min(results.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))

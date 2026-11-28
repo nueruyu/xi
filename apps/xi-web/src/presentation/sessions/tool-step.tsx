@@ -1,24 +1,8 @@
 import { ChevronRight, Terminal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useSessionEvent } from '@/application/session'
-import { Button } from '@/presentation/ui/button'
-import { CopyButton } from '@/presentation/ui/copy-button'
+import { formatToolDetail, processResult, toolActivity, useSessionEvent } from '@/application/session'
+import { CopyButton, RetryNotice } from '@/presentation/ui'
 import type { Activity, RunStatus } from '@/domain/run'
-
-function fields(detail: string | null): Record<string, unknown> | null {
-  if (!detail) return null
-  try {
-    let value: unknown = JSON.parse(detail)
-    // Older calls persisted the provider's serialized arguments as a JSON string.
-    if (typeof value === 'string') value = JSON.parse(value)
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
-  } catch { return null }
-}
-
-export function formatToolDetail(detail: string): string {
-  const data = fields(detail)
-  return data ? JSON.stringify(data, null, 2) : detail
-}
 
 function Elapsed({ start, end, running }: { start?: string | null; end?: string | null; running: boolean }) {
   const [now, setNow] = useState(Date.now)
@@ -37,15 +21,6 @@ function Output({ label, text }: { label: string; text: string }) {
   return <div className="tool-output copy-group"><div className="output-heading"><span>{label}</span><CopyButton label={'Copy ' + label} text={text} /></div><pre tabIndex={0}>{text}</pre></div>
 }
 
-function processResult(result?: Activity) {
-  if (result?.kind !== 'tool_result') return null
-  const data = fields(result.detail)
-  if (typeof data?.exit_code !== 'number') return null
-  if (result.detailDeferred) return { code: data.exit_code }
-  return typeof data.stdout === 'string' && typeof data.stderr === 'string'
-    ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr } : null
-}
-
 function ResultOutput({ result, output }: { result: Activity; output: ReturnType<typeof processResult> }) {
   if (!output) return result.detail && <Output label={result.kind === 'tool_error' ? 'Error' : 'Result'} text={result.detail} />
   return <>
@@ -57,8 +32,7 @@ function ResultOutput({ result, output }: { result: Activity; output: ReturnType
 
 export function DeferredToolDetail({ sessionId, eventId, input = false }: { sessionId: string; eventId: number; input?: boolean }) {
   const query = useSessionEvent(sessionId, eventId)
-  if (query.isError) return <div><p role="alert">{query.error.message}</p>
-    <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Retry {input ? 'arguments' : 'output'}</Button></div>
+  if (query.isError) return <RetryNotice message={query.error.message} label={input ? 'Retry arguments' : 'Retry output'} retry={() => void query.refetch()} />
   if (!query.data) return <p role="status">Loading {input ? 'arguments' : 'output'}…</p>
   if (input) return query.data.detail && <Output label="Arguments" text={formatToolDetail(query.data.detail)} />
   return <ResultOutput result={query.data} output={processResult(query.data)} />
@@ -66,22 +40,8 @@ export function DeferredToolDetail({ sessionId, eventId, input = false }: { sess
 
 export function ToolStep({ sessionId, call, result, progress, runStatus }: { sessionId: string; call: Activity; result?: Activity; progress?: Activity; runStatus: RunStatus }) {
   const [open, setOpen] = useState(false)
-  const args = useMemo(() => fields(call.detail), [call.detail])
-  const command = typeof args?.command === 'string' ? args.command : null
-  const description = command ?? args?.query ?? args?.path ?? args?.repository
-  const processOutput = useMemo(() => processResult(result), [result])
-  const preview = useMemo(() => progress && result?.kind !== 'tool_result' ? fields(progress.detail) : null, [progress, result])
-  const running = !result && (runStatus === 'running' || runStatus === 'stopping')
-  const failed = result?.kind === 'tool_error' || (processOutput !== null && processOutput.code !== 0)
-  let state = 'No result'
-  if (processOutput) state = 'Exit ' + processOutput.code
-  else if (failed) state = 'Failed'
-  else if (result) state = 'Done'
-  else if (runStatus === 'running') state = 'Running'
-  else if (runStatus === 'stopping') state = 'Stopping'
-  else if (runStatus === 'stopped') state = 'Stopped'
-  else if (runStatus === 'interrupted') state = 'Interrupted'
-  const failure = result?.kind === 'tool_error' ? result.detail?.split('\n', 1)[0] : null
+  const { command, description, processOutput, running, failed, state, failure, repository, latestStdout, latestStderr, progressText } =
+    useMemo(() => toolActivity(call, runStatus, result, progress), [call, runStatus, result, progress])
   return <div className="tool-activity"><details className="tool-step" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>
       <ChevronRight size={14} className="tool-chevron" /><Terminal size={14} />
@@ -91,11 +51,11 @@ export function ToolStep({ sessionId, call, result, progress, runStatus }: { ses
       <Elapsed start={call.observedAt} end={result?.observedAt} running={running} />
     </summary>
     {open && <div className="tool-details">
-      {command && typeof args?.repository === 'string' && <code className="tool-repository">{args.repository}</code>}
+      {command && repository && <code className="tool-repository">{repository}</code>}
       {call.detailDeferred ? <DeferredToolDetail sessionId={sessionId} eventId={call.id} input /> : call.detail && <Output label={command ? 'Command' : 'Arguments'} text={command ?? formatToolDetail(call.detail)} />}
-      {typeof preview?.stdout === 'string' && preview.stdout && <Output label="Latest stdout" text={preview.stdout} />}
-      {typeof preview?.stderr === 'string' && preview.stderr && <Output label="Latest stderr" text={preview.stderr} />}
-      {progress?.detail && !result && typeof preview?.stdout !== 'string' && typeof preview?.stderr !== 'string' && <Output label="Progress" text={formatToolDetail(progress.detail)} />}
+      {latestStdout && <Output label="Latest stdout" text={latestStdout} />}
+      {latestStderr && <Output label="Latest stderr" text={latestStderr} />}
+      {progressText && <Output label="Progress" text={progressText} />}
       {result && (result.detailDeferred
         ? <DeferredToolDetail sessionId={sessionId} eventId={result.id} />
         : <ResultOutput result={result} output={processOutput} />)}

@@ -1,16 +1,9 @@
+import { SessionNameInput } from './session-name-input'
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
-import { useRef, useState, type RefObject } from 'react'
-import { useDeleteSession, useRenameSession } from '@/application/session'
+import { useRef, type RefObject } from 'react'
+import { useSessionManagement } from '@/application/session'
 import type { Session } from '@/domain/session'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/presentation/ui/alert-dialog'
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/presentation/ui/dialog'
-import { Button } from '@/presentation/ui/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from '@/presentation/ui/dropdown-menu'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Button, Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/presentation/ui'
 
 export function SessionMenu({
   session, fallbackFocus, onDeleted,
@@ -21,12 +14,11 @@ export function SessionMenu({
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  const remove = useDeleteSession()
-  const rename = useRenameSession()
-  const [renaming, setRenaming] = useState(false)
-  const [title, setTitle] = useState('')
   const nameInput = useRef<HTMLInputElement>(null)
-  const [confirming, setConfirming] = useState(false)
+  const management = useSessionManagement(session, id => {
+    onDeleted(id)
+    fallbackFocus.current?.focus()
+  })
 
   return <>
     <DropdownMenu>
@@ -38,40 +30,27 @@ export function SessionMenu({
         <Ellipsis size={16} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-max">
-        <DropdownMenuItem onClick={() => {
-          rename.reset()
-          setTitle(session.title)
-          setRenaming(true)
-        }}><Pencil /> Rename session</DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={() => {
-          remove.reset()
-          setConfirming(true)
-        }}>
+        <DropdownMenuItem onClick={management.startRename}><Pencil /> Rename session</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onClick={management.startDelete}>
           <Trash2 /> Delete session
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <Dialog open={renaming} onOpenChange={open => { if (!rename.isPending) setRenaming(open) }}>
+    <Dialog open={management.renaming} onOpenChange={management.changeRenaming}>
       <DialogContent className="workbench-dialog" initialFocus={nameInput} finalFocus={trigger} showCloseButton={false}>
         <DialogTitle>Rename session</DialogTitle>
-        <form className="dialog-form" onSubmit={event => {
-          event.preventDefault()
-          if (!title.trim() || rename.isPending) return
-          rename.mutate({ id: session.id, title }, { onSuccess: () => setRenaming(false) })
-        }}>
-          <label>Session name<input ref={nameInput} value={title} pattern="[\s\S]{0,200}" title="Use up to 200 characters." required
-            onFocus={event => event.currentTarget.select()} onChange={event => setTitle(event.target.value)} disabled={rename.isPending} /></label>
-          {rename.error && <p role="alert">{rename.error.message}</p>}
+        <form className="dialog-form" onSubmit={event => { event.preventDefault(); management.submitRename() }}>
+          <SessionNameInput ref={nameInput} value={management.title} required
+            onFocus={event => event.currentTarget.select()} onChange={event => management.setTitle(event.target.value)} disabled={management.renamingPending} />
+          {management.renameError && <p role="alert">{management.renameError}</p>}
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" disabled={rename.isPending} />}>Cancel</DialogClose>
-            <Button type="submit" disabled={!title.trim() || rename.isPending}>Save name</Button>
+            <DialogClose render={<Button variant="outline" type="button" disabled={management.renamingPending} />}>Cancel</DialogClose>
+            <Button type="submit" disabled={!management.canRename}>Save name</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-    <AlertDialog open={confirming} onOpenChange={(open) => {
-      if (!remove.isPending) setConfirming(open)
-    }}>
+    <AlertDialog open={management.confirming} onOpenChange={management.changeConfirming}>
       <AlertDialogContent
         className="w-[calc(100%-2rem)]"
         initialFocus={cancel}
@@ -84,20 +63,11 @@ export function SessionMenu({
             Branches and pull requests already pushed to GitHub will stay.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {remove.error && <p role="alert">{remove.error.message}</p>}
+        {management.deleteError && <p role="alert">{management.deleteError}</p>}
         <AlertDialogFooter>
-          <AlertDialogCancel ref={cancel} disabled={remove.isPending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" aria-disabled={remove.isPending} onClick={() => {
-            if (remove.isPending) return
-            void remove.mutateAsync(session.id).then(() => {
-              setConfirming(false)
-              onDeleted(session.id)
-              fallbackFocus.current?.focus()
-            }).catch(() => {
-              // The mutation error stays visible in the dialog.
-            })
-          }}>
-            {remove.isPending ? 'Deleting…' : 'Delete session'}
+          <AlertDialogCancel ref={cancel} disabled={management.deletingPending}>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" aria-disabled={management.deletingPending} onClick={management.submitDelete}>
+            {management.deletingPending ? 'Deleting…' : 'Delete session'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

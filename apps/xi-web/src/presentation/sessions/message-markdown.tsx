@@ -1,7 +1,7 @@
 import { lazy, memo, Suspense } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { CopyButton } from '@/presentation/ui/copy-button'
+import { CopyButton } from '@/presentation/ui'
 
 const CodeTokens = lazy(() => import('./syntax').then(({ CodeTokens }) => ({ default: CodeTokens })))
 

@@ -1,10 +1,5 @@
-import type { Nodes } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
-import { messagePattern } from './message-match'
-
-const parser = unified().use(remarkParse).use(remarkGfm)
+import { literalPattern } from '@/lib/literal-pattern'
+import { markdownText } from '@/lib/markdown-text'
 
 export interface SearchMessage {
   target: string
@@ -18,19 +13,10 @@ export interface Match extends Omit<SearchMessage, 'text'> {
   excerpt: string
 }
 
-function visibleText(node: Nodes): string {
-  if (node.type === 'definition' || node.type === 'footnoteDefinition') return ''
-  if ('value' in node) return node.value
-  if ('alt' in node) return node.alt || 'Image'
-  if (!('children' in node)) return '\n'
-  const block = ['root', 'blockquote', 'list', 'listItem', 'table', 'tableRow'].includes(node.type)
-  return node.children.map(visibleText).join(block ? '\n' : '')
-}
-
 // Index only messages that need a rendered-text fallback. Raw source remains searchable.
 export function searchMessages(messages: SearchMessage[], query: string, limit: number, cache: Map<string, string>): Match[] {
   const found: Match[] = []
-  const pattern = messagePattern(query)
+  const pattern = literalPattern(query)
   const required = [...new Set(query.toLowerCase().match(/[a-z0-9]/g))]
   for (const message of messages) {
     let text = message.text
@@ -44,7 +30,7 @@ export function searchMessages(messages: SearchMessage[], query: string, limit: 
           const lower = text.toLowerCase()
           if (required.some(character => !lower.includes(character))) continue
         }
-        rendered = visibleText(parser.parse(text))
+        rendered = markdownText(text)
         cache.set(text, rendered)
       }
       text = rendered

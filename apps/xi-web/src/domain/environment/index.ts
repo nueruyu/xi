@@ -6,3 +6,5 @@ export interface Environment {
   readonly image: string
   readonly repositories: readonly string[]
 }
+
+export { repositorySlug } from './repository-slug'

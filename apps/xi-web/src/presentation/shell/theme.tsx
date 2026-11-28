@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 
-import { Button } from '@/presentation/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/presentation/ui/tooltip'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/presentation/ui/dropdown-menu'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/presentation/ui'
 
 const choices = { system: { label: 'System', icon: Monitor }, light: { label: 'Light', icon: Sun }, dark: { label: 'Dark', icon: Moon } }
 type Theme = 'light' | 'dark' | 'system'

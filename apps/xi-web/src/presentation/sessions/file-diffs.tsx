@@ -1,51 +1,15 @@
+import { isComposing } from '@/lib/keyboard'
 import { ChevronDown, ChevronRight, ChevronUp, FileCode2 } from 'lucide-react'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CopyButton } from '@/presentation/ui/copy-button'
-import { Button } from '@/presentation/ui/button'
+import { Button, CopyButton } from '@/presentation/ui'
 
-import { messagePattern } from './message-match'
+import { literalPattern } from '@/lib/literal-pattern'
+import { parseGitPatch } from '@/lib/git-patch'
 
 const pageSize = 200
 const DiffTokens = lazy(() => import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })))
 
-function gitPath(value: string) {
-  let path = value.split('\t')[0]
-  if (path.startsWith('"') && path.endsWith('"')) {
-    const escaped: Record<string, string> = { t: '\t', n: '\n', r: '\r', b: '\b', f: '\f', v: '\v', a: '\x07' }
-    path = path.slice(1, -1).replace(/(?:\\[0-7]{3})+|\\(.)/g, (chunk: string, char?: string) => {
-      if (char !== undefined) return escaped[char] ?? char
-      const bytes = chunk.split('\\').slice(1).map((octal) => parseInt(octal, 8))
-      return new TextDecoder().decode(Uint8Array.from(bytes))
-    })
-  }
-  return path
-}
-
-function parseFiles(patch: string) {
-  const files = patch.trimEnd() ? patch.split(/^(?=diff --git )/m) : []
-  return files.map((block) => {
-    const lines = block.split('\n')
-    if (lines.at(-1) === '') lines.pop()
-    const hunk = lines.findIndex((line) => line.startsWith('@@'))
-    const headers = hunk < 0 ? lines : lines.slice(0, hunk)
-    const headerPath = (prefix: string) => {
-      const raw = headers.find((line) => line.startsWith(prefix))?.slice(prefix.length)
-      return raw && raw !== '/dev/null' ? gitPath(raw).replace(/^[ab]\//, '') : undefined
-    }
-    const rename = headers.find((line) => line.startsWith('rename to ') || line.startsWith('copy to '))
-    const names = lines[0].match(/^diff --git (?:"(?:\\.|[^"\\])*"|a\/.*?) ("(?:\\.|[^"\\])*"|b\/.*)$/)
-    const path = headerPath('+++ ') ?? headerPath('--- ') ?? (rename && gitPath(rename.slice(rename.indexOf(' to ') + 4)))
-      ?? (names && gitPath(names[1]).replace(/^b\//, '')) ?? 'Patch'
-    let added = 0, removed = 0
-    if (hunk >= 0) for (let i = hunk + 1; i < lines.length; i++) {
-      if (lines[i].startsWith('+')) added++
-      else if (lines[i].startsWith('-')) removed++
-    }
-    return { path, lines, hunk, added, removed, patch: block }
-  })
-}
-
-function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[number]; initialOpen: boolean }) {
+function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseGitPatch>[number]; initialOpen: boolean }) {
   const [open, setOpen] = useState(initialOpen)
   const [limit, setLimit] = useState(pageSize)
   const pathPress = useRef<{ x: number; y: number } | null>(null)
@@ -57,7 +21,7 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
   const matches = useMemo(() => {
     const indices: number[] = []
     if (term) {
-      const pattern = messagePattern(term)
+      const pattern = literalPattern(term)
       file.lines.forEach((line, i) => { if (pattern.test(line)) indices.push(i) })
     }
     return indices
@@ -102,7 +66,7 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
       <input type="search" aria-label={'Find a line in ' + file.path} placeholder="Find a line in this patch"
         value={query} onChange={event => changeQuery(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+          if (event.key === 'Enter' && !isComposing(event.nativeEvent)) {
             event.preventDefault()
             step(event.shiftKey ? -1 : 1)
           }
@@ -118,7 +82,7 @@ function FileDiff({ file, initialOpen }: { file: ReturnType<typeof parseFiles>[n
 }
 
 export function FileDiffs({ patch }: { patch: string }) {
-  const files = useMemo(() => parseFiles(patch), [patch])
+  const files = useMemo(() => parseGitPatch(patch), [patch])
   return <div className="file-diffs">{files.map((file, index) =>
     <FileDiff key={file.path + ':' + index} file={file} initialOpen={files.length === 1} />)}</div>
 }

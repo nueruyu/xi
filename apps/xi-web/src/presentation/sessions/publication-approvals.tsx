@@ -1,5 +1,5 @@
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/run'
-import { Button } from '@/presentation/ui/button'
+import { Button } from '@/presentation/ui'
 import { PublicationReview } from './publication-review'
 
 function actionLabel(action: PublicationScope['action']) {
