@@ -36,3 +36,5 @@ before revealing the next match or discarding the view.
 From the repository root, `npm run build -w coding-agent-ui` emits JavaScript
 and declarations. `npm pack -w coding-agent-ui` builds a tarball for local
 consumption. The package is not published to a registry.
+
+The adapted shadcn controls retain their [original notice](LICENSE-shadcn.md).

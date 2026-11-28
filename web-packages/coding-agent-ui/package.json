@@ -23,6 +23,7 @@
     "./styles.css": "./styles.css"
   },
   "files": [
+    "LICENSE-shadcn.md",
     "dist",
     "src",
     "styles.css"
