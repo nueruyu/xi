@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity } from '@/domain/run'
-import { appendActivity, latestDiffs, activityByRun } from '@/application/session/activity'
+import { appendActivity, reviewChanges, activityByRun } from '@/application/session/activity'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }
@@ -15,8 +15,8 @@ describe('session activity', () => {
 
   it('keeps the latest diff for each repository, including an empty diff', () => {
     const events = [activity(1, '+ old'), activity(2, '+ tools', 'example/tools'), activity(3, '')]
-    expect(latestDiffs(events).get('example/xi')?.text).toBe('')
-    expect(latestDiffs(events).get('example/tools')?.text).toBe('+ tools')
+    expect(reviewChanges(events).workspace.get('example/xi')?.text).toBe('')
+    expect(reviewChanges(events).workspace.get('example/tools')?.text).toBe('+ tools')
   })
 })
 
@@ -31,4 +31,19 @@ it('pairs interleaved tool results by invocation, preserving older entries and n
   expect(entries.map(entry => [entry.id, entry.result?.id])).toEqual([
     [1, 5], [2, undefined], [3, 4], [6, undefined], [7, undefined],
   ])
+})
+
+it('resolves shared patches against their own run and preserves independently empty comparisons', () => {
+  const events = [
+    activity(1, 'first'),
+    { ...activity(2, ''), kind: 'run_diff', detail: 'workspace' },
+    { ...activity(3, 'cumulative'), runId: 'two' },
+    { ...activity(4, ''), runId: 'two', kind: 'run_diff' },
+    { ...activity(5, ''), runId: 'missing', kind: 'run_diff', detail: 'workspace' },
+  ]
+  const { workspace, runs } = reviewChanges(events)
+  expect(workspace.get('example/xi')?.text).toBe('cumulative')
+  expect(runs.get('run')?.get('example/xi')?.text).toBe('first')
+  expect(runs.get('two')?.get('example/xi')?.text).toBe('')
+  expect(runs.get('missing')?.get('example/xi')?.kind).toBe('run_diff_unavailable')
 })

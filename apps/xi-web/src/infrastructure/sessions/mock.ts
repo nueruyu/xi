@@ -189,7 +189,9 @@ export class MockSessionGateway implements SessionGateway {
         this.event(id, run.id, 'follow_up_delivered', '', null, instruction.id)
       }
       this.event(id, run.id, 'tool_result', 'shell', repository, JSON.stringify({ exit_code: 0, stdout: '', stderr: '' }), shellCallId)
+      const previouslyRecorded = current.events.some(event => event.kind === 'diff' && event.repository === repository)
       this.event(id, run.id, 'diff', 'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -0,0 +1 @@\n+ Sample workspace change\n', repository)
+      this.event(id, run.id, 'run_diff', '', repository, previouslyRecorded ? null : 'workspace')
       // Simulate an agent proposing an action. This never grants permission.
       const action = /\bpull request\b|\bopen a pr\b/i.test(run.prompt) ? 'pull_request'
         : /\bpush\b/i.test(run.prompt) ? 'push' : null

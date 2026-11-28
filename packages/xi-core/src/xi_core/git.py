@@ -76,7 +76,7 @@ async def prepare_repository(
 
 # Use a private copy of the index: observing changes must preserve staged state.
 # Only the comparison ID is passed as data; paths are discovered inside the guest.
-_DIFF = """set -eu
+_PRIVATE_INDEX = """set -eu
 temporary=$(mktemp -d "${TMPDIR:-/tmp}/xi-index-XXXXXXXXXX")
 trap 'rm -rf -- "$temporary"' 0
 trap 'exit 1' 1 2 15
@@ -88,8 +88,60 @@ else
     git --no-replace-objects read-tree HEAD
 fi
 git -c core.splitIndex=false -c core.fsmonitor=false add -A
-git --no-replace-objects diff --cached --binary --no-ext-diff --no-textconv "$1" --
 """
+_DIFF = (
+    _PRIVATE_INDEX
+    + 'git --no-replace-objects diff --cached --binary --no-ext-diff --no-textconv "$1" --'
+)
+_SNAPSHOT = (
+    _PRIVATE_INDEX
+    + """tree=$(git --no-replace-objects write-tree)
+if [ "$1" = start ]; then
+    git update-ref refs/xi/run-start "$tree"
+fi
+printf '%s\\n' "$tree"
+"""
+)
+
+
+async def snapshot_worktree(
+    environment: Environment, repository: GitRepository, *, run_start: bool
+) -> str:
+    """Pin the starting contents across commits, resets and ordinary Git GC."""
+    result = await environment.execute(
+        ["sh", "-c", _SNAPSHOT, "xi-snapshot", "start" if run_start else "end"],
+        cwd=repository.workspace.path,
+    )
+    _require_guest_success(result)
+    oid = result.stdout.strip()
+    if re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) is None:
+        raise GitError("guest returned an invalid worktree snapshot ID")
+    return oid.decode("ascii")
+
+
+async def compare_trees(
+    environment: Environment, repository: GitRepository, before: str, after: str
+) -> str:
+    for oid in (before, after):
+        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) is None:
+            raise GitError("comparison requires a full Git object ID")
+    result = await environment.execute(
+        [
+            "git",
+            "--no-replace-objects",
+            "diff",
+            "--binary",
+            "--no-ext-diff",
+            "--no-textconv",
+            f"{before}^{{tree}}",
+            f"{after}^{{tree}}",
+            "--",
+        ],
+        cwd=repository.workspace.path,
+        max_output_bytes=5 * 1024 * 1024,
+    )
+    _require_guest_success(result)
+    return result.stdout.decode("utf-8", errors="replace")
 
 
 async def collect_diff(

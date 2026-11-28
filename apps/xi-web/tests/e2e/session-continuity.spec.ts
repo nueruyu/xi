@@ -407,3 +407,31 @@ test('finds sessions by repository and title, and persists a rename without losi
   await query.press('Enter')
   await expect(composer).toHaveValue('Unsent work')
 })
+
+test('opens an individual run comparison and switches back to cumulative changes', async ({ page }) => {
+  const seed = history().at(-1)!
+  const runs = seed.runs.slice(0, 3)
+  const event = seed.events[0]
+  const patch = (file: string) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-old\n+updated`
+  const events = [
+    { ...event, id: 1, runId: runs[0].id, kind: 'diff', text: patch('old.txt') },
+    { ...event, id: 2, runId: runs[1].id, kind: 'diff', text: patch('one.py') },
+    { ...event, id: 3, runId: runs[1].id, kind: 'run_diff', text: '', detail: 'workspace' },
+    { ...event, id: 4, runId: runs[2].id, kind: 'diff', text: patch('all.py') },
+    { ...event, id: 5, runId: runs[2].id, kind: 'run_diff', text: '' },
+  ].map(item => ({ ...item, repository: 'example/xi' }))
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs, events })
+  await page.goto('/sessions/long')
+  await expect(page.getByRole('button', { name: 'View run changes' })).toHaveCount(2)
+  await page.getByRole('button', { name: 'View run changes' }).first().click()
+  await expect(page.getByRole('tab', { name: 'Changes' })).toBeFocused()
+  const scope = page.getByRole('combobox', { name: 'Change comparison' })
+  await expect(scope).toContainText('Run 2')
+  await expect(page.locator('.file-diff summary')).toContainText('one.py')
+  await scope.click()
+  await page.getByRole('option', { name: /Run 3/ }).click()
+  await expect(page.getByText('No changes.', { exact: true })).toBeVisible()
+  await scope.click()
+  await page.getByRole('option', { name: 'Workspace since session start' }).click()
+  await expect(page.locator('.file-diff summary')).toContainText('all.py')
+})

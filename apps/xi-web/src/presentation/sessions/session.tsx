@@ -1,8 +1,9 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun, type TranscriptEntry } from '@/application/session'
+import { activityByRun, reviewChanges, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun, type TranscriptEntry } from '@/application/session'
 import { Run, type RunStatus } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
 import { MessageMarkdown } from './message-markdown'
 import { FileDiffs } from './file-diffs'
@@ -11,7 +12,7 @@ import { PublicationApprovals } from './publication-approvals'
 
 function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
   if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} runStatus={status} />
-  if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
+  if (['queued', 'diff', 'diff_unavailable', 'run_diff', 'run_diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
     return <MessageMarkdown text={event.text} />
   }
@@ -59,6 +60,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const text = draft?.text ?? ''
   const overLimit = text.length > 100_000
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
+  const [reviewRun, setReviewRun] = useState<string | null>(null)
+  const changesTab = useRef<HTMLButtonElement>(null)
   const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
   const conversation = useRef<HTMLDivElement>(null)
@@ -68,7 +71,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const runCount = query.data?.runs.length
   const activity = useMemo(() => {
     const events = query.data?.events ?? []
-    return { byRun: activityByRun(events), diffs: latestDiffs(events) }
+    return { byRun: activityByRun(events), changes: reviewChanges(events) }
   }, [query.data?.events])
 
   useLayoutEffect(() => {
@@ -112,7 +115,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       send.mutate(draft, { onSuccess })
     }
   }
-  const { byRun, diffs } = activity
+  const { byRun, changes } = activity
+  const diffs = (reviewRun && changes.runs.get(reviewRun)) || changes.workspace
+  const scopes = [{ value: '', label: 'Workspace since session start' }, ...runs.flatMap((run, index) => {
+    if (!changes.runs.has(run.id)) return []
+    const prompt = run.prompt.trim().replace(/\s+/g, ' ')
+    return [{ value: run.id, label: `Run ${index + 1} · ${prompt.length > 60 ? prompt.slice(0, 59) + '…' : prompt}` }]
+  }).reverse()]
   return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
     if (view === 'conversation' || view === 'changes') setTab(view)
   }}>
@@ -127,7 +136,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="session-view-bar">
         <TabsList variant="line" activateOnFocus aria-label="Session views">
           <TabsTrigger value="conversation"><MessageSquare size={15} /> Conversation</TabsTrigger>
-          <TabsTrigger value="changes"><CodeXml size={16} /> Changes</TabsTrigger>
+          <TabsTrigger value="changes" ref={changesTab}><CodeXml size={16} /> Changes</TabsTrigger>
         </TabsList>
         <div className="run-controls">
           {current && queuedCount > 0 && <span className="queued-count">{queuedCount} queued</span>}
@@ -146,11 +155,15 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       </div>
     </header>
     <TabsContent value="changes" className="feed">
-      {current && <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>}
+      {scopes.length > 1 && <Select items={scopes} value={reviewRun ?? ''} onValueChange={setReviewRun}>
+        <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm"><SelectValue /></SelectTrigger>
+        <SelectContent align="start">{scopes.map(scope => <SelectItem key={scope.value} value={scope.value}>{scope.label}</SelectItem>)}</SelectContent>
+      </Select>}
+      {current && !reviewRun && <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>}
       {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
       {[...diffs].map(([repository, event]) => <section className="diff panel" key={repository}>
         <h2>{repository}</h2>
-        {event.kind === 'diff_unavailable'
+        {event.kind.endsWith('_unavailable')
           ? <p role="alert">{event.text}</p>
           : event.text ? <FileDiffs patch={event.text} /> : <p className="quiet">No changes.</p>}
       </section>)}
@@ -170,6 +183,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <div className="agent-message">
           <div className="run-heading">
             <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
+            {changes.runs.has(run.id) && <Button className="review-run" size="xs" variant="ghost" type="button"
+              onClick={() => {
+                setReviewRun(run.id)
+                setTab('changes')
+                changesTab.current?.focus()
+              }}>View run changes</Button>}
             {run.status === 'queued' && <Button type="button" className="cancel-queued" size="xs" variant="outline"
               disabled={cancel.isPending && cancel.variables === run.id}
               onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}

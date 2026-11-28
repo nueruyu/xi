@@ -5,6 +5,7 @@ from ...application.run import (
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
+    RunDiff,
     RunObservation,
     ToolCall,
     ToolError,
@@ -36,6 +37,15 @@ def _activity_columns(
             return "commit", commit, message, repository
         case WorkspaceDiff(repository, patch):
             return "diff", patch, None, repository
+        case RunDiff(repository, patch):
+            return (
+                "run_diff",
+                patch or "",
+                "workspace" if patch is None else None,
+                repository,
+            )
+        case DiffUnavailable(repository, reason, True):
+            return "run_diff_unavailable", reason, None, repository
         case DiffUnavailable(repository, reason):
             return "diff_unavailable", reason, None, repository
         case _:

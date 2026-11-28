@@ -361,3 +361,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 @media (forced-colors: active) {
   .session-matches > button[aria-selected="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+.change-scope { max-width: 100%; }
+.change-scope [data-slot="select-value"] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.review-run { margin-left: auto; }

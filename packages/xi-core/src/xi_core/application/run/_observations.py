@@ -49,9 +49,17 @@ class WorkspaceDiff:
 
 
 @dataclass(frozen=True, slots=True)
+class RunDiff:
+    repository: str
+    # None reuses the cumulative patch recorded for this repository and run.
+    patch: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class DiffUnavailable:
     repository: str
     reason: str
+    run_only: bool = False
 
 
 ExecutionObservation = (
@@ -62,6 +70,7 @@ ExecutionObservation = (
     | ToolError
     | LocalCommit
     | WorkspaceDiff
+    | RunDiff
     | DiffUnavailable
 )
 Observe = Callable[[ExecutionObservation], Awaitable[None]]
