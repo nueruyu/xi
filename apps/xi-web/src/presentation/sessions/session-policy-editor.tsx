@@ -1,10 +1,11 @@
 import { Settings2 } from 'lucide-react'
 import { useState } from 'react'
 import { useRepositoryPolicy } from '@/application/session'
+import { RepositoryPolicyInput } from '@/presentation/repository-policy'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/presentation/ui/dialog'
 
-export function SessionPolicyEditor({ sessionId }: { sessionId: string }) {
+export function SessionPolicyEditor({ sessionId, repositories }: { sessionId: string; repositories: readonly string[] }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string>()
   const { query, save } = useRepositoryPolicy(sessionId, open)
@@ -22,8 +23,8 @@ export function SessionPolicyEditor({ sessionId }: { sessionId: string }) {
           save.mutate(draft, { onSuccess: () => { setDraft(undefined); setOpen(false) } })
         }}>
           <label>Environment at session creation<textarea rows={4} readOnly value={query.data.environment} placeholder="Using xi defaults" /></label>
-          <label>Session overrides (TOML)<textarea rows={6} spellCheck={false} disabled={save.isPending}
-            placeholder="Leave empty to inherit" value={draft ?? query.data.session} onChange={event => setDraft(event.target.value)} /></label>
+          <RepositoryPolicyInput label="Session overrides (TOML)" repositories={repositories}
+            value={draft ?? query.data.session} disabled={save.isPending} onChange={setDraft} />
           {save.error && <p role="alert">{save.error.message}</p>}
           <DialogFooter><DialogClose render={<Button type="button" variant="outline" disabled={save.isPending} />}>Close</DialogClose>
             <Button type="submit" disabled={draft === undefined || save.isPending}>Save changes</Button></DialogFooter>

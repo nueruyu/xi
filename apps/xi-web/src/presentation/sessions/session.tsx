@@ -288,7 +288,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="session-title-row">
         <h1 title={session.title}>{session.title}</h1>
         <div className="session-header-actions">
-          <SessionPolicyEditor key={sessionId} sessionId={sessionId} />
+          <SessionPolicyEditor key={sessionId} sessionId={sessionId} repositories={session.repositories} />
           <FindMessage sessionId={sessionId} runs={runs} byRun={byRun} onChoose={match => {
             followLatest.current = false
             historyAnchor.current = null

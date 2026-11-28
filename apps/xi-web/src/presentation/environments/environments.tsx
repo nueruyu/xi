@@ -1,6 +1,7 @@
 import { Boxes, ChevronRight, Plus } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { useEnvironments, useSaveEnvironment } from '@/application/environment'
+import { RepositoryPolicyInput } from '@/presentation/repository-policy'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/presentation/ui/dialog'
 import { useEnvironmentDrafts, type EnvironmentDraft } from './environment-drafts'
@@ -84,10 +85,9 @@ export function EnvironmentPage() {
           <div className="network-setting"><Button size="sm" type="button" variant="outline" disabled={save.isPending}
             onClick={() => edit('httpsHosts', [...new Set([...(draft.httpsHosts ?? '').split(/\s+/).filter(Boolean), 'pypi.org', 'files.pythonhosted.org'])].join('\n'))}>Add PyPI hosts</Button>
             <p className="quiet">Leave empty for an offline VM. PyPI enables Python package downloads.</p></div>
-          <label>Repository policy (TOML)<textarea rows={5} spellCheck={false}
-            placeholder={'[repositories."owner/repo"]\nread = "allow"\npush.session_branch = "ask"\ncreate_pull_request = "ask"'}
-            disabled={save.isPending} value={draft.repositoryPolicy ?? selected?.repositoryPolicy ?? ''}
-            onChange={event => edit('repositoryPolicy', event.target.value)} /></label>
+          <RepositoryPolicyInput label="Repository policy (TOML)" repositories={draft.repositories.split(/\r?\n/)}
+            value={draft.repositoryPolicy ?? selected?.repositoryPolicy ?? ''} disabled={save.isPending}
+            onChange={value => edit('repositoryPolicy', value)} />
           {save.error && <p role="alert">{save.error.message}</p>}
           <DialogFooter>
             {key && drafts[key] && <Button type="button" variant="ghost" className="discard-draft" disabled={save.isPending} onClick={() => {

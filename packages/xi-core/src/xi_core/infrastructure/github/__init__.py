@@ -1,3 +1,4 @@
+from ._app import GitHubApp, InstallationToken, missing_app
 from ._proxy import GitHubProxy
 from ._repositories import (
     GitHubPullRequest,
@@ -15,6 +16,9 @@ __all__ = [
     "GitHubPullRequests",
     "PreparedRepository",
     "GitHubProxy",
+    "GitHubApp",
+    "InstallationToken",
+    "missing_app",
     "create_seed_bundle",
     "prepare_origin",
     "push_bundle",

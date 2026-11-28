@@ -112,6 +112,10 @@ async def test_reusing_a_pull_request_keeps_its_existing_title(
 ) -> None:
     from xi_core.infrastructure.github import GitHubPullRequest, GitHubPullRequests
 
+    async def read_token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == ("example/one",) and access == "read"
+        return "read-only"
+
     repo = PreparedRepository(
         RepositorySource("example/one"),
         tmp_path / "origin.git",
@@ -119,9 +123,11 @@ async def test_reusing_a_pull_request_keeps_its_existing_title(
         "main",
         "xi/session-one",
         "/workspace/example/one",
+        read_token,
     )
 
-    async def command(*args: str) -> str:
+    async def command(*args: str, extra_env: dict[str, str]) -> str:
+        assert extra_env["GH_TOKEN"] == "read-only"
         assert args[:3] == ("gh", "pr", "list")
         assert args[-2:] == ("--json", "url,title")
         return (

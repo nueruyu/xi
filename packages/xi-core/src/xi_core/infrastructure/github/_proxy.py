@@ -4,9 +4,14 @@ import re
 import zlib
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
+from io import BytesIO
 from urllib.parse import quote, urlsplit
 
 import httpx
+from dulwich.errors import GitProtocolError
+from dulwich.objects import valid_hexsha
+from dulwich.protocol import CAPABILITY_PUSH_OPTIONS, Protocol, extract_capabilities
+from dulwich.refs import Ref, check_ref_format
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from ...domain.publication import (
@@ -16,7 +21,7 @@ from ...domain.publication import (
     PushProposal,
     ReadProposal,
 )
-from ._git import host_command
+from ._app import Access, InstallationToken
 from ._graphql import classify_graphql
 
 MAX_TRANSFER = 64 << 20
@@ -46,35 +51,34 @@ class ProxyReply:
 def branch_name(value: object) -> str:
     if not isinstance(value, str) or not value or len(value.encode()) > 1024:
         raise ValueError("Invalid branch.")
-    if (
-        any(ord(c) < 32 or ord(c) == 127 or c in " ~^:?*[\\" for c in value)
-        or any(
-            not p or p.startswith(".") or p.endswith(".lock") for p in value.split("/")
-        )
-        or value.endswith(".")
-        or ".." in value
-        or "@{" in value
-        or value.startswith("-")
+    if value.startswith("-") or not check_ref_format(
+        Ref(("refs/heads/" + value).encode())
     ):
         raise ValueError("Invalid branch.")
     return value
 
 
 def push_update(data: bytes) -> tuple[str, str]:
-    # Only one ordinary branch update can be bound to a single approval.
-    if not re.fullmatch(b"[0-9a-fA-F]{4}", data[:4]):
-        raise ValueError("Invalid Git update.")
-    end = int(data[:4], 16)
-    if end < 5 or data[end : end + 4] != b"0000":
-        raise ValueError("Push one branch at a time.")
-    line = data[4:end].removesuffix(b"\n")
-    command, _, caps = line.partition(b"\0")
-    if b"push-options" in caps.split() or b"\n" in line:
+    stream = BytesIO(data)
+    try:
+        line = Protocol(stream.read, stream.write).read_pkt_line()
+        if not line or stream.read(4) != b"0000":
+            raise ValueError("Push one branch at a time.")
+        command, capabilities = extract_capabilities(line.removesuffix(b"\n"))
+        old, new, ref = command.split(b" ")
+    except GitProtocolError as exc:
+        raise ValueError("Invalid Git update.") from exc
+    if CAPABILITY_PUSH_OPTIONS in capabilities or b"\n" in line.removesuffix(b"\n"):
         raise ValueError("Unsupported Git push options.")
-    match = re.fullmatch(rf"{_SHA} ({_SHA}) refs/heads/(.+)", command.decode())
-    if match is None or match[1] == "0" * 40:
+    if not (
+        valid_hexsha(old)
+        and valid_hexsha(new)
+        and len(old) == len(new)
+        and new.strip(b"0")
+        and ref.startswith(b"refs/heads/")
+    ):
         raise ValueError("Only branch updates are enabled.")
-    return branch_name(match[2]), match[1]
+    return branch_name(ref.removeprefix(b"refs/heads/").decode()), new.decode()
 
 
 def _without_clone_tokens(reply: ProxyReply) -> ProxyReply:
@@ -88,17 +92,13 @@ def _without_clone_tokens(reply: ProxyReply) -> ProxyReply:
     return ProxyReply(reply.status, reply.content_type, json.dumps(body).encode())
 
 
-async def github_token() -> str:
-    return await host_command("gh", "auth", "token", "--hostname", "github.com")
-
-
 class GitHubProxy:
     def __init__(
         self,
         repositories: Collection[str],
         authorize: Callable[[PublicationProposal], Awaitable[bool]],
         client: httpx.AsyncClient,
-        token: Callable[[], Awaitable[str]] = github_token,
+        token: InstallationToken,
     ) -> None:
         self._repos = frozenset(repositories)
         self._authorize = authorize
@@ -120,9 +120,15 @@ class GitHubProxy:
         await self._approve(ReadProposal(PublicationTarget(self._registered(slug), "")))
 
     async def _send(
-        self, method: str, url: str, headers: dict[str, str], data: bytes = b""
+        self,
+        repositories: tuple[str, ...],
+        access: Access,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        data: bytes = b"",
     ) -> ProxyReply:
-        token = await self._token()
+        token = await self._token(repositories, access)
         if url.startswith(_API + "/"):
             headers["Authorization"] = "Bearer " + token
         else:
@@ -144,7 +150,9 @@ class GitHubProxy:
                 bytes(body),
             )
 
-    async def handle(self, req: ProxyRequest, data: bytes) -> ProxyReply:
+    async def handle(
+        self, req: ProxyRequest, data: bytes, *, repository: str | None = None
+    ) -> ProxyReply:
         url = urlsplit(req.path)
         if (
             not req.path.startswith("/")
@@ -177,6 +185,7 @@ class GitHubProxy:
                 raise ValueError("Unsupported Git endpoint.")
             slug = self._registered(match[1])
             endpoint = match[2]
+            access: Access = "read"
             headers: dict[str, str] = {}
             if req.protocol == "version=2":
                 headers["Git-Protocol"] = req.protocol
@@ -187,6 +196,8 @@ class GitHubProxy:
                 and not data
             ):
                 await self._read(slug)
+                if url.query == "service=git-receive-pack":
+                    access = "push"  # GitHub may require Contents:write to advertise receive-pack.
             elif (
                 req.method == "POST"
                 and not url.query
@@ -196,6 +207,7 @@ class GitHubProxy:
                 if endpoint == "git-upload-pack":
                     await self._read(slug)
                 else:
+                    access = "push"
                     branch, commit = push_update(data)
                     await self._approve(
                         PushProposal(PublicationTarget(slug, branch), commit)
@@ -203,7 +215,12 @@ class GitHubProxy:
             else:
                 raise ValueError("Unsupported Git operation.")
             return await self._send(
-                req.method, "https://github.com" + req.path, headers, data
+                (slug,),
+                access,
+                req.method,
+                "https://github.com" + req.path,
+                headers,
+                data,
             )
         if req.service != "api":
             raise ValueError("Unknown proxy service.")
@@ -215,7 +232,10 @@ class GitHubProxy:
             if not isinstance(query, str):
                 raise ValueError("Invalid GitHub query.")
             variables = _OBJECT.validate_python(payload.get("variables") or {})
-            graph = classify_graphql(query, variables)
+            operation_name = payload.get("operationName")
+            if operation_name is not None and not isinstance(operation_name, str):
+                raise ValueError("Invalid GraphQL operation name.")
+            graph = classify_graphql(query, variables, operation_name)
             if graph.create is not None:
                 args = graph.create
                 if set(args) - {
@@ -232,16 +252,20 @@ class GitHubProxy:
                     raise ValueError("Select a repository for the pull request.")
                 # Resolve the opaque node ID only within the registered repositories.
                 for slug in sorted(self._repos):
-                    response = await self._send("GET", f"{_API}/repos/{slug}", {})
+                    response = await self._send(
+                        (slug,), "read", "GET", f"{_API}/repos/{slug}", {}
+                    )
                     if response.status in (403, 404):
                         continue
                     if response.status != 200:
                         raise ValueError(
                             "GitHub could not resolve the pull request repository."
                         )
-                    info = _OBJECT.validate_json(response.data)
-                    if info.get("node_id") == args.get("repositoryId"):
-                        result = await self._create(
+                    if (
+                        _OBJECT.validate_json(response.data).get("node_id")
+                        == args["repositoryId"]
+                    ):
+                        await self._approve_pr(
                             slug,
                             {
                                 "head": args.get("headRefName"),
@@ -254,31 +278,36 @@ class GitHubProxy:
                                 ),
                             },
                         )
-                        if result.status >= 400:
-                            return result
-                        pr = _OBJECT.validate_json(result.data)
-                        body = {
-                            graph.result_key: {
-                                "pullRequest": {
-                                    "id": pr["node_id"],
-                                    "url": pr["html_url"],
-                                }
-                            }
-                        }
-                        return ProxyReply(
-                            200, "application/json", json.dumps({"data": body}).encode()
+                        break
+                else:
+                    raise ValueError("The pull request repository is not registered.")
+                targets: tuple[str, ...]
+                api_access: Access
+                targets, api_access = (slug,), "pull_request"
+            else:
+                targets = graph.repositories
+                if not targets:
+                    if repository is None and len(self._repos) != 1:
+                        raise ValueError(
+                            "Select a workspace repository for this query."
                         )
-                raise ValueError("The pull request repository is not registered.")
-            for slug in graph.repositories:
-                await self._read(slug)
-            if not graph.repositories:
-                # A viewer-only query must still have a repository read grant.
-                await self._read(sorted(self._repos)[0])
+                    targets = (repository or next(iter(self._repos)),)
+                for slug in targets:
+                    await self._read(slug)
+                api_access = "read"
             return await self._send(
+                targets,
+                api_access,
                 "POST",
                 _API + "/graphql",
                 {"Content-Type": "application/json"},
-                json.dumps({"query": query, "variables": variables}).encode(),
+                json.dumps(
+                    {
+                        "query": query,
+                        "variables": variables,
+                        "operationName": operation_name,
+                    }
+                ).encode(),
             )
         match = re.fullmatch(rf"/repos/({_SLUG})(/.*)?", url.path)
         if not match:
@@ -286,39 +315,41 @@ class GitHubProxy:
         slug = self._registered(match[1])
         path = match[2] or ""
         if req.method == "POST" and path == "/pulls" and not url.query:
-            return await self._create(slug, _OBJECT.validate_json(data))
-        if (
-            req.method != "GET"
-            or data
-            or (
-                path
-                and not re.fullmatch(
-                    r"/(?:pulls|branches|tags|commits|contents|compare|git/refs|git/ref|git/trees|git/blobs)(?:/[A-Za-z0-9_./~-]+)?",
-                    path,
-                )
+            args = _OBJECT.validate_json(data)
+            head = await self._approve_pr(slug, args)
+            result = await self._send(
+                (slug,),
+                "pull_request",
+                "POST",
+                _API + req.path,
+                {"Content-Type": "application/json"},
+                json.dumps({**args, "head": head}).encode(),
             )
-        ):
+            return _without_clone_tokens(result)
+        if req.method != "GET" or data:
             raise ValueError("This GitHub operation is not enabled.")
         await self._read(slug)
         accept = (
             req.accept if re.fullmatch(r"[A-Za-z0-9+.,;= */_-]*", req.accept) else ""
         )
         result = await self._send(
-            "GET", _API + req.path, {"Accept": accept or "application/vnd.github+json"}
+            (slug,),
+            "read",
+            "GET",
+            _API + req.path,
+            {"Accept": accept or "application/vnd.github+json"},
         )
-        if not path or re.fullmatch(r"/pulls(?:/[0-9]+)?", path):
-            return _without_clone_tokens(result)
-        return result
+        return _without_clone_tokens(result)
 
-    async def _metadata(self, path: str) -> dict[str, object]:
-        result = await self._send("GET", _API + path, {})
+    async def _metadata(self, slug: str, path: str) -> dict[str, object]:
+        result = await self._send((slug,), "read", "GET", _API + path, {})
         if result.status != 200:
             raise ValueError(
                 "GitHub could not resolve the repository or pushed branch."
             )
         return _OBJECT.validate_json(result.data)
 
-    async def _create(self, slug: str, args: Mapping[str, object]) -> ProxyReply:
+    async def _approve_pr(self, slug: str, args: Mapping[str, object]) -> str:
         raw_head = args.get("head")
         if isinstance(raw_head, str) and ":" in raw_head:
             owner, _, ref = raw_head.partition(":")
@@ -326,7 +357,6 @@ class GitHubProxy:
                 raise ValueError("Use a head branch in the same repository.")
             raw_head = ref
         head, base = branch_name(raw_head), branch_name(args.get("base"))
-        args = {**args, "head": head}
         title, body = args.get("title"), args.get("body", "")
         if not isinstance(title, str) or not title.strip() or not isinstance(body, str):
             raise ValueError("A pull request title and text body are required.")
@@ -345,7 +375,7 @@ class GitHubProxy:
         ref_path = f"/repos/{slug}/git/ref/heads/{quote(head, safe='/')}"
 
         async def head_sha() -> str:
-            ref = await self._metadata(ref_path)
+            ref = await self._metadata(slug, ref_path)
             sha = _OBJECT.validate_python(ref["object"]).get("sha")
             if not isinstance(sha, str) or not re.fullmatch(_SHA, sha):
                 raise ValueError("The pull request head is unavailable.")
@@ -357,10 +387,4 @@ class GitHubProxy:
         )
         if sha != await head_sha():
             raise ValueError("The remote branch changed during approval.")
-        result = await self._send(
-            "POST",
-            f"{_API}/repos/{slug}/pulls",
-            {"Content-Type": "application/json"},
-            json.dumps(dict(args)).encode(),
-        )
-        return _without_clone_tokens(result)
+        return head

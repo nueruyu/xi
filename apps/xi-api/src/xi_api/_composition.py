@@ -8,7 +8,7 @@ from pathlib import Path
 from xi_core.application import environment, publication, run, session, workspace
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import GitHubPullRequests
+from xi_core.infrastructure.github import GitHubApp, GitHubPullRequests
 from xi_core.infrastructure.microsandbox import (
     MicrosandboxPublicationGateway,
     MicrosandboxRunWorkspace,
@@ -41,14 +41,19 @@ class Settings:
     model: str = "openai:gpt-5.4"
     author_name: str = "xi"
     author_email: str = "xi@localhost"
+    github_app_client_id: str | None = None
+    github_app_private_key: Path | None = None
 
     @classmethod
     def from_environment(cls) -> "Settings":
+        key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
         return cls(
             Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
             os.getenv("XI_MODEL", "openai:gpt-5.4"),
             os.getenv("XI_GIT_NAME", "xi"),
             os.getenv("XI_GIT_EMAIL", "xi@localhost"),
+            os.getenv("XI_GITHUB_APP_CLIENT_ID"),
+            Path(key_file).expanduser() if key_file else None,
         )
 
 
@@ -110,6 +115,9 @@ class AppContainer:
             author_name=self.settings.author_name,
             author_email=self.settings.author_email,
             authorization=self.publication_authorization,
+            github_token=GitHubApp(
+                self.settings.github_app_client_id, self.settings.github_app_private_key
+            ).token,
         )
 
     @cached_property

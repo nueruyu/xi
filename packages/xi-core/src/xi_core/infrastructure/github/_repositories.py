@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 from typing import cast
 
 from ...domain.environment import RepositorySource
-from ._git import git_host, host_command
+from ._app import InstallationToken, missing_app
+from ._git import git_credentials, git_host, host_command
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,10 +18,14 @@ class PreparedRepository:
     base_branch: str
     branch: str
     guest_path: str
+    token: InstallationToken = missing_app
 
 
 async def prepare_origin(
-    source: RepositorySource, directory: Path, session_id: str
+    source: RepositorySource,
+    directory: Path,
+    session_id: str,
+    token: InstallationToken = missing_app,
 ) -> PreparedRepository:
     directory.mkdir(parents=True, exist_ok=True)
     origin = directory / "origin.git"
@@ -39,6 +44,9 @@ async def prepare_origin(
                 "--",
                 source.url,
                 str(clone),
+                extra_env=git_credentials(
+                    source.url, await token((source.slug,), "read")
+                ),
             )
             clone.rename(origin)
     head = await git_host("-C", str(origin), "symbolic-ref", "HEAD")
@@ -54,6 +62,7 @@ async def prepare_origin(
         head.removeprefix("refs/heads/"),
         f"xi/session-{session_id}",
         f"/workspace/{source.slug}",
+        token,
     )
 
 
@@ -103,7 +112,16 @@ async def push_bundle(
 
 async def remote_head(repo: PreparedRepository) -> str | None:
     ref = f"refs/heads/{repo.branch}"
-    output = await git_host("ls-remote", "--refs", "--", repo.source.url, ref)
+    output = await git_host(
+        "ls-remote",
+        "--refs",
+        "--",
+        repo.source.url,
+        ref,
+        extra_env=git_credentials(
+            repo.source.url, await repo.token((repo.source.slug,), "read")
+        ),
+    )
     return next(
         (
             line.split("\t")[0]
@@ -127,6 +145,9 @@ async def push_commit(repo: PreparedRepository, sha: str) -> None:
         "--",
         repo.source.url,
         f"{sha}:{ref}",
+        extra_env=git_credentials(
+            repo.source.url, await repo.token((repo.source.slug,), "push")
+        ),
     )
 
 
@@ -151,7 +172,18 @@ class GitHubPullRequests:
             repo.base_branch,
         )
         existing = await host_command(
-            "gh", "pr", "list", *args, "--state", "open", "--json", "url,title"
+            "gh",
+            "pr",
+            "list",
+            *args,
+            "--state",
+            "open",
+            "--json",
+            "url,title",
+            extra_env={
+                "GH_TOKEN": await repo.token((repo.source.slug,), "read"),
+                "GH_HOST": "github.com",
+            },
         )
         matches = cast(list[dict[str, str]], json.loads(existing))
         if matches:
@@ -163,5 +195,9 @@ class GitHubPullRequests:
             *args,
             f"--title={title.strip()}",
             f"--body={body}",
+            extra_env={
+                "GH_TOKEN": await repo.token((repo.source.slug,), "pull_request"),
+                "GH_HOST": "github.com",
+            },
         )
         return GitHubPullRequest(url, title.strip())

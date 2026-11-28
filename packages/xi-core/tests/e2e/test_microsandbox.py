@@ -497,8 +497,8 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 )
             )
 
-    async def credential(*args: str) -> str:
-        assert args[:3] == ("gh", "auth", "token")
+    async def credential(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,) and access in ("read", "push", "pull_request")
         return "host-test-credential"
 
     def upstream_response(request: httpx.Request) -> httpx.Response:
@@ -506,6 +506,22 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         if request.url.host == "api.github.com":
             assert request.headers["Authorization"] == "Bearer host-test-credential"
             if request.url.path == "/graphql":
+                if b"createPullRequest" in request.content:
+                    assert allow_pr
+                    return httpx.Response(
+                        200,
+                        json={
+                            "data": {
+                                "createPullRequest": {
+                                    "pullRequest": {
+                                        "id": "PR",
+                                        "url": f"https://github.com/{slug}/pull/57",
+                                    }
+                                }
+                            }
+                        },
+                    )
+
                 owner, name = slug.split("/")
                 repository: dict[str, object] = {
                     "id": "Repo",
@@ -595,11 +611,11 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         "xi_core.infrastructure.microsandbox._workspaces.httpx.AsyncClient",
         test_client,
     )
-    monkeypatch.setattr("xi_core.infrastructure.github._proxy.host_command", credential)
     runtime = MicrosandboxWorkspaces(
         root,
         author_name="xi",
         author_email="xi@example.test",
+        github_token=credential,
         authorization=Decisions(InMemoryPublicationConfirmationInbox()),
     )
     try:

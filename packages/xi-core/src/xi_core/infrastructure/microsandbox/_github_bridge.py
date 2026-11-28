@@ -83,7 +83,7 @@ async def prepare_github_cli(env: Environment) -> bool:
 
 @asynccontextmanager
 async def github_bridge(
-    sandbox: Sandbox, env: Environment, proxy: GitHubProxy
+    sandbox: Sandbox, env: Environment, proxy: GitHubProxy, repository: str | None
 ) -> AsyncGenerator[None]:
     source = (
         files("xi_core.infrastructure.microsandbox")
@@ -117,7 +117,9 @@ async def github_bridge(
             async for header, body in frames:
                 try:
                     reply = await proxy.handle(
-                        ProxyRequest.model_validate_json(header), body
+                        ProxyRequest.model_validate_json(header),
+                        body,
+                        repository=repository,
                     )
                 except (ValueError, PermissionError, KeyError, RecursionError) as error:
                     # Validation details may contain untrusted input. Return a generic

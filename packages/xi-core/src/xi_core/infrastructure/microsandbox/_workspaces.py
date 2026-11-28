@@ -44,8 +44,10 @@ from ...shell import Shell
 from ...workspace import Workspace
 from ..github import (
     GitHubProxy,
+    InstallationToken,
     PreparedRepository,
     create_seed_bundle,
+    missing_app,
     prepare_origin,
     push_bundle,
 )
@@ -78,6 +80,10 @@ def _guest_network(hosts: tuple[str, ...]) -> Network:
     )
 
 
+def _offline_shell(repository: str | None) -> AbstractAsyncContextManager[None]:
+    return nullcontext()
+
+
 async def _guest(
     env: Environment, argv: Sequence[str], *, cwd: str | None = None
 ) -> str:
@@ -95,7 +101,7 @@ class ActiveWorkspace(OpenWorkspace):
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
-    github: Callable[[], AbstractAsyncContextManager[None]] | None = None
+    github: Callable[[str | None], AbstractAsyncContextManager[None]] | None = None
 
     def repository(self, slug: str) -> PreparedRepository:
         try:
@@ -117,7 +123,11 @@ class ActiveWorkspace(OpenWorkspace):
             if repository is None
             else self.repository(repository).guest_path
         )
-        relay = self.github() if self.github else nullcontext()
+        relay = (
+            self.github(repository.lower() if repository else None)
+            if self.github
+            else nullcontext()
+        )
         async with relay, command_preview(report_output) as on_output:
             shell = Shell(
                 self.environment, Workspace(path), timeout=120, on_output=on_output
@@ -254,7 +264,9 @@ class MicrosandboxWorkspaces:
         author_name: str,
         author_email: str,
         authorization: PublicationAuthorizationService | None = None,
+        github_token: InstallationToken = missing_app,
     ) -> None:
+        self._github_token = github_token
         self._authorization = authorization
         self._root = root
         self._author_name = author_name
@@ -327,11 +339,13 @@ class MicrosandboxWorkspaces:
                     client = await stack.enter_async_context(
                         httpx.AsyncClient(timeout=90)
                     )
-                    proxy = GitHubProxy(repositories, authorize, client)
+                    proxy = GitHubProxy(
+                        repositories, authorize, client, self._github_token
+                    )
                     relay = (
                         partial(github_bridge, sandbox, env, proxy)
                         if await prepare_github_cli(env)
-                        else nullcontext
+                        else _offline_shell
                     )
                     for repo in repositories.values():
                         for key, value in (
@@ -421,7 +435,9 @@ class MicrosandboxWorkspaces:
                     ReadProposal(PublicationTarget(source.slug, ""))
                 ):
                     continue
-            repo = await prepare_origin(source, directory, session.id.value)
+            repo = await prepare_origin(
+                source, directory, session.id.value, self._github_token
+            )
             ready = directory / "ready"
             if ready.exists():
                 await _guest(

@@ -17,8 +17,9 @@ async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
     urls: list[str] = []
     moved = False
 
-    async def token() -> str:
-        return "host-only"
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
 
     async def approve(proposal: PublicationProposal) -> bool:
         nonlocal moved
@@ -29,7 +30,16 @@ async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
 
     def github(req: httpx.Request) -> httpx.Response:
         urls.append(req.url.path)
-        assert req.headers["authorization"] == "Bearer host-only"
+        auth = req.headers["authorization"]
+        if req.url.path == "/graphql" and b"createPullRequest" in req.content:
+            assert auth == "Bearer pull_request"
+            return httpx.Response(
+                200, json={"data": {"createPullRequest": {"pullRequest": {"id": "PR"}}}}
+            )
+        if req.method == "POST" and req.url.path.endswith("/pulls"):
+            assert auth == "Bearer pull_request"
+        else:
+            assert auth == "Bearer read"
         if req.url.path.endswith("/ref/heads/topic"):
             return httpx.Response(
                 200, json={"object": {"sha": "b" * 40 if moved else sha}}
@@ -74,7 +84,15 @@ async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
         )
         with pytest.raises(ValueError, match="changed during approval"):
             await proxy.handle(pr, json.dumps({**inputs, "title": "Stale"}).encode())
-        assert urls.count(f"/repos/{slug}/pulls") == 2
+        assert urls.count(f"/repos/{slug}/pulls") == 1
+        arbitrary = {
+            "query": 'query { repository(owner: "xi", name: "example") { issues(first:1) { nodes { lockReason } } } }'
+        }
+        assert (
+            await proxy.handle(
+                request("POST", "/graphql"), json.dumps(arbitrary).encode()
+            )
+        ).status == 200
         n = len(urls)
         line = f"{'0' * 40} {sha} refs/heads/main\0report-status\n".encode()
         data = f"{len(line) + 4:04x}".encode() + line + b"0000"
@@ -91,9 +109,56 @@ async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
             ),
             (
                 request("POST", "/graphql"),
-                b'{"query":"{ viewer { repositories { totalCount } } }"}',
+                json.dumps(
+                    {"query": '{ repository(owner: "other", name: "repo") { name } }'}
+                ).encode(),
             ),
         ):
             with pytest.raises(ValueError):
                 await proxy.handle(req, body)
         assert len(urls) == n
+
+
+async def test_query_uses_only_the_authorized_repositories_and_selected_operation() -> (
+    None
+):
+    scopes: list[tuple[tuple[str, ...], str]] = []
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        scopes.append((repositories, access))
+        return "limited"
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        return proposal.target.repository == "xi/allowed"
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.headers["Authorization"] == "Bearer limited"
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/allowed", "xi/denied"], approve, client, token)
+        graph = request("POST", "/graphql")
+        named = {
+            "operationName": "Inspect",
+            "query": 'query Inspect($owner:String! = "xi") { ...R } fragment R on Query { repository(owner:$owner,name:"allowed"){ id } } mutation Update { somethingElse }',
+        }
+        assert (await proxy.handle(graph, json.dumps(named).encode())).status == 200
+        with pytest.raises(ValueError, match="pull request creation"):
+            await proxy.handle(
+                graph, json.dumps({**named, "operationName": "Update"}).encode()
+            )
+        with pytest.raises(PermissionError):
+            await proxy.handle(
+                graph,
+                json.dumps(
+                    {
+                        "query": '{ a: repository(owner:"xi",name:"allowed"){name} b: repository(owner:"xi",name:"denied"){name}}'
+                    }
+                ).encode(),
+            )
+        await proxy.handle(
+            graph, b'{"query":"{ viewer { id } }"}', repository="xi/allowed"
+        )
+        with pytest.raises(ValueError, match="Select a workspace"):
+            await proxy.handle(graph, b'{"query":"{ viewer { id } }"}')
+    assert scopes == [(("xi/allowed",), "read"), (("xi/allowed",), "read")]

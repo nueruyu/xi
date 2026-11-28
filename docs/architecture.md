@@ -91,13 +91,24 @@ The active session branch is `xi/session-<id>`.
 
 Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
 framed Microsandbox exec stream connects both to the host during a workspace
-shell command. Closing the command cancels a pending proxy approval. Only the host attaches its GitHub credential. The host selects the
-upstream from registered repository names and permitted routes, strips guest
-authentication, enforces transfer limits and refuses redirects. Git smart HTTP
-validates the ref update before requesting push permission. Repository REST and
-GraphQL reads support inspecting branches and PRs. PR creation is authorized
-against the remote head and base and sent as a dedicated REST request. Unknown
-mutations, multi-ref pushes, branch deletion and cross-repository PRs are rejected.
+shell command. Closing the command cancels a pending proxy approval.
+
+The host signs an App JWT to look up the installation and request a token for
+the selected repositories and operation. It caches tokens under that exact
+scope until shortly before expiry. Checkout, publication tools and the proxy
+all authenticate as the same App. The guest receives repository data and
+command results. The private key and installation tokens stay on the host.
+
+Dulwich decodes Git request packets and validates ref names. xi approves the
+actual branch and new commit before forwarding a single-branch push. For
+GraphQL the host selects the requested operation and reads its repository
+roots. GitHub evaluates the query with a repository-scoped read token,
+including fields added to its schema later. Queries without explicit repository
+roots use the selected workspace repository. Repositories in one query must
+belong to the same installation. Repository GET requests use the same read
+permissions. The host accepts only PR creation for API writes, verifies the
+remote head before and after approval, then forwards the REST or GraphQL
+request using PR write permission.
 
 The environment and session store verbatim TOML. Effective rules resolve each
 operation from the session, its environment snapshot, then the defaults. The

@@ -26,14 +26,26 @@ npm ci
 npm run web:mock
 ```
 
-For the real workbench, configure host HTTPS Git authentication and the OpenAI
-key before starting:
+### GitHub App setup
+
+The operator of the xi server registers one GitHub App under a personal account
+or organization. For a local xi server, a private App on the account that owns
+the repositories is sufficient. To support other accounts, allow them to
+install the App and select their repositories. Keep the App private key on
+the server that issues installation tokens.
+
+1. In GitHub developer settings, create a GitHub App. Set its homepage to the
+   xi project URL and disable webhooks. Grant **Contents** and **Pull requests**
+   read and write access. For PR checks and discussion data, optionally grant
+   read access to **Checks**, **Commit statuses**, **Issues**, and **Actions**.
+2. Install the App and select the repositories xi may access.
+3. Generate a private key and save the PEM file outside your checkouts. Copy the
+   App's **Client ID**. Set `XI_GITHUB_APP_CLIENT_ID` and
+   `XI_GITHUB_APP_PRIVATE_KEY_FILE` in the server's environment or `.env`.
 
 ```sh
-gh auth login --hostname github.com --git-protocol https
-gh auth setup-git --hostname github.com
 cp .env.example .env
-# Set OPENAI_API_KEY in .env, then start the API in one terminal:
+# Set both GitHub App settings and OPENAI_API_KEY in .env.
 uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 8000
 # In a second terminal:
 npm run web
@@ -72,7 +84,7 @@ Using `python3 -m uv` also works when the user install directory is outside `PAT
 
 Set repository access in **Environments → Repository policy (TOML)**. Each session
 inherits the environment text at creation. Open **Session repository policy**
-to override individual entries. Empty entries inherit. Both editors validate
+to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/presentation/repository-policy/repository-policy.toml). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
 repository names, keys and decisions on save.
 
 ```toml
@@ -90,8 +102,8 @@ on GitHub can be proposed directly. Temporary session grants are revocable
 and expire when the server restarts.
 
 Inside a repository, use `git fetch origin`, `git push origin HEAD`,
-`gh pr view 56`, or `gh pr diff 56`. The host authenticates with `gh auth login`
-and Git's HTTPS credential helper (`gh auth setup-git`). Guest images need
+`gh pr view 56`, or `gh pr diff 56`. The host authenticates Git and GitHub API calls with
+short-lived App installation tokens. Guest images need
 Python 3 and Git. Install gh in the image, or use a Linux host with a matching
 architecture and gh available. The proxy travels over the VM control channel,
 including in offline environments. It supports one branch per push and PRs
