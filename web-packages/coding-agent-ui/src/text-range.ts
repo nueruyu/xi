@@ -8,7 +8,8 @@ export function findTextRange(
   })
   const nodes: Text[] = []
   const parts: string[] = []
-  for (let node = walker.nextNode(); node instanceof Text; node = walker.nextNode()) {
+  for (let child = walker.nextNode(); child; child = walker.nextNode()) {
+    const node = child as Text // The tree walker includes only text nodes.
     nodes.push(node)
     parts.push(node.data)
   }

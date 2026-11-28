@@ -294,7 +294,6 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 
 .find-session { width: min(32rem, calc(100% - 24px)); max-width: 32rem; }
 .find-session > input { width: 100%; min-width: 0; }
-::highlight(message-match) { background: #ffe082; color: #201800; }
 .session-matches { min-height: 0; max-height: 46dvh; overflow: auto; overscroll-behavior: contain; }
 .session-matches:empty { display: none; }
 .session-matches > button { display: grid; width: 100%; padding: 6px 9px; border-radius: 6px; text-align: start; }

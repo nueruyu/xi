@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Match, useSessionConversation } from '@/application/session'
 import type { MessageRef } from '@/domain/run'
-import { revealMessageMatch } from './message-match'
+import { revealMarkdownMatch } from 'coding-agent-ui'
 
 export function useConversationViewport(
   history: ReturnType<typeof useSessionConversation>,
@@ -38,7 +38,7 @@ export function useConversationViewport(
   useLayoutEffect(() => {
     if (!searchTarget || !panel.current) return
     const message = document.getElementById(searchTarget.id)
-    if (message) return revealMessageMatch(panel.current, message, searchTarget.query)
+    if (message) return revealMarkdownMatch(panel.current, message, searchTarget.query)
   }, [searchTarget])
 
   useLayoutEffect(() => {

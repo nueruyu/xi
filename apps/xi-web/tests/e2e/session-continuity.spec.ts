@@ -732,9 +732,13 @@ test('finds an unmounted answer and returns to the latest run without losing the
   await expect(page.locator('#event-6 a')).toBeInViewport()
   await expect
     .poll(() =>
-      page.evaluate(() => Array.from(CSS.highlights.get('message-match') ?? [])[0]?.toString()),
+      page.evaluate(() =>
+        [...CSS.highlights.values()].some((highlight) =>
+          [...highlight].some((range) => range.toString() === 'migration decision'),
+        ),
+      ),
     )
-    .toBe('migration decision')
+    .toBe(true)
   await expect(page.locator('#event-6')).toBeFocused()
   await expect(page.getByRole('article')).toHaveCount(50)
   await page.getByRole('button', { name: 'Jump to latest' }).click()
@@ -759,8 +763,10 @@ test('reveals the match inside a scrollable syntax-highlighted code block', asyn
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const range = Array.from(CSS.highlights.get('message-match') ?? [])[0]
-        if (!(range instanceof Range) || range.toString() !== 'needle = 42') return false
+        const range = [...CSS.highlights.values()]
+          .flatMap((highlight) => [...highlight])
+          .find((hit) => hit.toString() === 'needle = 42')
+        if (!(range instanceof Range)) return false
         const pre = range.startContainer.parentElement?.closest('pre')
         if (!pre || !pre.querySelector('.hljs-number')) return false
         const bounds = range.getBoundingClientRect(),
@@ -795,7 +801,7 @@ test('finds a line past the displayed diff and restores the previous reading pos
   await page.getByRole('tab', { name: 'Changes' }).click()
   const pane = page.getByLabel('Diff for demo.js')
   const input = page.getByRole('searchbox', { name: 'Find a line in demo.js' })
-  await expect(pane.locator('.diff-line')).toHaveCount(200)
+  await expect(pane.getByText('+const value = 4499', { exact: true })).toHaveCount(0)
   await pane.evaluate((element) => {
     element.scrollTop = 350
   })
@@ -805,17 +811,17 @@ test('finds a line past the displayed diff and restores the previous reading pos
   await input.press('Enter')
   await expect(page.getByText('2 of 2 · patch line 4503')).toBeVisible()
   await expect(pane.locator('.add[data-selected]')).toHaveText('+const target = 42')
-  await expect(pane.locator('.diff-line')).toHaveCount(200)
+  await expect(pane.getByText('+const value = 4499', { exact: true })).toBeVisible()
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const range = Array.from(CSS.highlights.get('diff-match') ?? [])[0]
+        const range = [...CSS.highlights.values()]
+          .flatMap((highlight) => [...highlight])
+          .find((hit) => hit.toString() === 'target = 42')
         if (!(range instanceof Range)) return false
         const bounds = range.getBoundingClientRect(),
           box = range.startContainer.parentElement!.closest('pre')!.getBoundingClientRect()
-        return (
-          range.toString() === 'target = 42' && bounds.top >= box.top && bounds.bottom <= box.bottom
-        )
+        return bounds.top >= box.top && bounds.bottom <= box.bottom
       }),
     )
     .toBe(true)

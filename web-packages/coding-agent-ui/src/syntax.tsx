@@ -1,6 +1,7 @@
 import { highlightLines, highlightDiff, type SyntaxToken } from './syntax-highlight.js'
 import { findTextRange } from './text-range.js'
 import { literalPattern } from './literal-pattern.js'
+import { highlightRange } from './range-highlight.js'
 import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
 
 function renderTokens(tokens: readonly SyntaxToken[]) {
@@ -61,15 +62,7 @@ export function DiffTokens({
     if (range && (bounds.left < box.left || bounds.right > box.right)) {
       pane.scrollLeft += bounds.left - box.left - Math.max(0, (pane.clientWidth - bounds.width) / 2)
     }
-    if (range && typeof Highlight !== 'undefined' && CSS.highlights) {
-      const highlights = CSS.highlights.get('diff-match') ?? new Highlight()
-      highlights.add(range)
-      CSS.highlights.set('diff-match', highlights)
-      return () => {
-        highlights.delete(range)
-        if (!highlights.size) CSS.highlights.delete('diff-match')
-      }
-    }
+    if (range) return highlightRange('coding-agent-diff-match', range)
   }, [selected, query, lines])
   return lines.map((line, index) => {
     const kind = line.startsWith('@@')

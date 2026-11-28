@@ -29,6 +29,9 @@ Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
 The package also exposes text helpers at `coding-agent-ui/text` and Markdown
 text extraction at `coding-agent-ui/markdown-text`.
+Use `revealMarkdownMatch(scrollPanel, messageElement, query)` to reveal a match
+inside a mounted `MessageMarkdown` view. Call the returned cleanup function
+before revealing the next match or discarding the view.
 
 From the repository root, `npm run build -w coding-agent-ui` emits JavaScript
 and declarations. `npm pack -w coding-agent-ui` builds a tarball for local

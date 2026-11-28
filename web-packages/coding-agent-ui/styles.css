@@ -68,7 +68,8 @@
 .hljs-title, .hljs-name, .hljs-section, .hljs-built_in { color: light-dark(#154ba8, #98bfff); }
 .hljs-type, .hljs-number, .hljs-symbol, .hljs-variable { color: light-dark(#85420d, #ffbe86); }
 .hljs-comment, .hljs-quote { color: var(--muted-foreground, #4c607c); font-style: italic; }
-::highlight(diff-match) { background: #ffe082; color: #201800; }
+::highlight(coding-agent-diff-match),
+::highlight(coding-agent-markdown-match) { background: #ffe082; color: #201800; }
 .copy-action { flex: none; color: var(--muted-foreground, #4c607c); user-select: none; }
 .copy-source { width: 100%; max-height: 42dvh; min-height: 6rem; resize: vertical; white-space: pre; }
 .code-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 3px; padding: 0 3px 0 0; border-radius: 6px; background: var(--secondary, #e6edf9); }
