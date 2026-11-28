@@ -364,10 +364,9 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
         )
         end = await workspace.snapshot(source.slug, run_start=False)
-        assert "+updated" in await workspace.diff(source.slug, start, end)
-        assert await workspace.diff(source.slug, start, end) == await workspace.diff(
-            source.slug, base, end
-        )
+        patch = await workspace.diff(source.slug, start, end)
+        assert isinstance(patch, str) and "+updated" in patch
+        assert patch == await workspace.diff(source.slug, base, end)
         assert await workspace.diff(source.slug, end, end) == ""
         paths = await workspace.list_files(source.slug, "**/*.py", 0, 30)
         assert (

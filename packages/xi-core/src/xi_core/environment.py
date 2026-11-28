@@ -28,6 +28,10 @@ class EnvironmentOperationError(RuntimeError):
     """A guest operation exceeded limits or could not complete reliably."""
 
 
+class CommandOutputLimitExceeded(EnvironmentOperationError):
+    """The combined stdout and stderr exceeded the requested capture budget."""
+
+
 @dataclass(frozen=True, slots=True)
 class CommandResult:
     exit_code: int
@@ -84,7 +88,7 @@ class Environment:
                     if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
                         data = event.data or b""
                         if len(stdout) + len(stderr) + len(data) > max_output_bytes:
-                            raise EnvironmentOperationError(
+                            raise CommandOutputLimitExceeded(
                                 f"command output exceeds {max_output_bytes} byte limit"
                             )
                         target = (

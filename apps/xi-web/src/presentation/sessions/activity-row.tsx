@@ -67,6 +67,8 @@ export function ActivityRow({
       'queued',
       'diff',
       'diff_unavailable',
+      'diff_summary',
+      'run_diff_summary',
       'run_diff',
       'run_diff_unavailable',
       'follow_up_delivered',

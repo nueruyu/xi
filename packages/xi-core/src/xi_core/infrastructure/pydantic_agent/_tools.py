@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
+from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
 from ...application.workspace import (
@@ -141,13 +142,13 @@ class _RunTools:
             raise ModelRetry(str(error)) from error
 
     async def apply_patch(self, repository: str, patch: str) -> str:
-        """Apply a unified diff to the selected repository. Include context. Leaves the index untouched."""
+        """Apply a Git unified diff (--- a/path, +++ b/path, @@ -line,count +line,count @@) to the working tree. Begin Patch envelopes support Update File with bare @@ and unique context."""
         try:
             return await self._tools.apply_patch.execute(
                 self._run_id, repository, patch
             )
         except (ValueError, RuntimeError) as error:
-            raise ModelRetry(str(error)) from error
+            raise ToolFailed(f"Patch was not applied. {error}") from error
 
     async def commit(self, repository: str, message: str) -> str:
         """Commit the selected repository's changes on this session's branch."""

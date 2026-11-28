@@ -20,7 +20,7 @@ from ...application.workspace import (
 from ...environment import Environment
 from ...git import GitRepository, compare_trees, snapshot_worktree
 from ...shell import Shell
-from ...workspace import Workspace
+from ...workspace import DiffStat, Workspace
 from ..runtime import command_preview
 from . import _repository_files
 from ._repositories import (
@@ -216,7 +216,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
             run_start=run_start,
         )
 
-    async def diff(self, repository: str, before: str, after: str) -> str:
+    async def diff(self, repository: str, before: str, after: str) -> str | DiffStat:
         repo = await self.repository(repository)
         return await compare_trees(
             self.environment, GitRepository(Workspace(repo.guest_path)), before, after

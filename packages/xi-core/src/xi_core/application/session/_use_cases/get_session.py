@@ -1,5 +1,6 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
+from ...run import SessionUsage
 from .._dto import GetSessionResponse
 from .._mapping import session_detail_dto
 from .._query_service import SessionQueryService
@@ -35,4 +36,8 @@ class GetSession:
         )
         if detail is None:
             raise NotFoundError("Session not found.")
-        return session_detail_dto(detail)
+        snapshot = session_detail_dto(detail)
+        snapshot.session_usage = SessionUsage.from_runs(
+            (run.status, run.usage) for run in detail.runs
+        )
+        return snapshot

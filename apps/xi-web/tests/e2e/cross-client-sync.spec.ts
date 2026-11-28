@@ -83,8 +83,24 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
     }
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
-    if (url.pathname.endsWith('/runs'))
-      return route.fulfill({ json: { runs: [{ ...run, status: 'interrupted' }] } })
+    if (url.pathname.endsWith('/runs')) {
+      const usage = {
+        requests: 2,
+        tool_calls: 1,
+        input_tokens: 100,
+        output_tokens: 20,
+        cache_read_tokens: 10,
+        cache_write_tokens: 0,
+        reasoning_tokens: 4,
+        cost_usd: '0.00034',
+      }
+      return route.fulfill({
+        json: {
+          runs: [{ ...run, status: 'interrupted', usage }],
+          session_usage: { recorded: usage, missing_runs: 0 },
+        },
+      })
+    }
     if (url.pathname.endsWith('/sessions/s')) {
       detailReads++
       return route.fulfill({
@@ -113,6 +129,8 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
   restarted = true
   await expect(page.getByText('Stopped during restart')).toBeVisible({ timeout: 10000 })
   await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await expect(page.getByText('Session cost · $0.00034', { exact: true })).toBeVisible()
+  await expect(page.getByText('Run cost · $0.00034', { exact: true })).toBeVisible()
   await expect(composer).toHaveValue('Continue')
   expect(cursors.slice(0, 2)).toEqual(['1', '1'])
   expect(detailReads).toBe(1)

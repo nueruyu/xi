@@ -10,6 +10,8 @@ import {
   toActivity,
   toSession,
   toRun,
+  toSessionUsage,
+  type SessionUsageDTO,
   type RunDTO,
   type RunEventDTO,
   type SessionDTO,
@@ -58,11 +60,17 @@ const closedStreamRetryMs = 3000
 
 export class HttpSessionHistoryGateway implements SessionHistoryGateway {
   async getSnapshot(id: string): Promise<SessionSnapshot> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(
+    const data = await request<{
+      session: SessionDTO
+      runs: RunDTO[]
+      session_usage?: SessionUsageDTO
+      events: RunEventDTO[]
+    }>(
       `${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`,
     )
     return {
       session: toSession(data.session),
+      sessionUsage: toSessionUsage(data.session_usage),
       runs: data.runs.map(toRun),
       events: data.events.map(toActivity),
     }

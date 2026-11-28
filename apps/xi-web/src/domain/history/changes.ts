@@ -6,11 +6,11 @@ export function reviewChanges(events: readonly Activity[]) {
   for (const event of events) {
     const repo = event.repository
     if (!repo) continue
-    if (event.kind === 'diff' || event.kind === 'diff_unavailable') {
+    if (['diff', 'diff_summary', 'diff_unavailable'].includes(event.kind)) {
       workspace.set(repo, event)
       continue
     }
-    if (event.kind === 'run_diff' || event.kind === 'run_diff_unavailable') {
+    if (['run_diff', 'run_diff_summary', 'run_diff_unavailable'].includes(event.kind)) {
       const snapshot = runs.get(event.runId) ?? new Map<string, Activity>()
       snapshot.set(repo, resolveRunChange(event, workspace.get(repo)))
       runs.set(event.runId, snapshot)

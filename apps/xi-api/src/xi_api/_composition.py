@@ -1,7 +1,7 @@
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
@@ -28,6 +28,7 @@ from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+    TavilyResearch,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
@@ -57,6 +58,7 @@ class Settings:
     author_email: str = "xi@localhost"
     github_app_client_id: str | None = None
     github_app_private_key: Path | None = None
+    tavily_api_key: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -68,6 +70,7 @@ class Settings:
             os.getenv("XI_GIT_EMAIL", "xi@localhost"),
             os.getenv("XI_GITHUB_APP_CLIENT_ID"),
             Path(key_file).expanduser() if key_file else None,
+            os.getenv("TAVILY_API_KEY") or None,
         )
 
 
@@ -254,6 +257,9 @@ class AppContainer:
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.observe_run,
+            TavilyResearch(self.settings.tavily_api_key).for_hosts
+            if self.settings.tavily_api_key
+            else None,
         )
 
     @cached_property

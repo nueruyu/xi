@@ -10,6 +10,7 @@ import {
 import { usePublicationApprovals } from '@/application/publication'
 import { useInstructionComposer, useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
+import { UsageDetails } from './model-usage'
 import type { Activity } from '@/domain/history'
 import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
@@ -149,6 +150,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             )}
           </div>
         </div>
+        {runs.length > 0 && (
+          <UsageDetails
+            scope="Session"
+            usage={query.data.sessionUsage?.recorded}
+            missing={query.data.sessionUsage?.missingRuns}
+          />
+        )}
         <div className="session-notices">
           {bodies.error && (
             <RetryNotice

@@ -1,4 +1,4 @@
-import type { FollowUp, Run, RunStatus } from '@/domain/run'
+import type { FollowUp, Run, RunStatus, SessionUsage, ModelUsage } from '@/domain/run'
 import type { Activity } from '@/domain/history'
 import type { PublicationProposal } from '@/domain/publication'
 import type { Session, SessionWorkState } from '@/domain/session'
@@ -19,7 +19,48 @@ export interface SessionListItemDTO extends SessionDTO {
   last_event_id?: number
 }
 
+interface ModelUsageDTO {
+  unmeasured_requests?: number
+  requests: number
+  tool_calls: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  reasoning_tokens: number
+  cost_usd: string | null
+}
+
+function toUsage(dto: ModelUsageDTO): ModelUsage {
+  return {
+    requests: dto.requests,
+    unmeasuredRequests: dto.unmeasured_requests ?? 0,
+    toolCalls: dto.tool_calls,
+    inputTokens: dto.input_tokens,
+    outputTokens: dto.output_tokens,
+    cacheReadTokens: dto.cache_read_tokens,
+    cacheWriteTokens: dto.cache_write_tokens,
+    reasoningTokens: dto.reasoning_tokens,
+    costUsd: dto.cost_usd === null ? null : Number(dto.cost_usd),
+  }
+}
+
+export interface SessionUsageDTO {
+  recorded: ModelUsageDTO | null
+  missing_runs: number
+}
+
+export function toSessionUsage(dto?: SessionUsageDTO): SessionUsage | undefined {
+  return (
+    dto && {
+      recorded: dto.recorded ? toUsage(dto.recorded) : undefined,
+      missingRuns: dto.missing_runs,
+    }
+  )
+}
+
 export interface RunDTO {
+  usage?: ModelUsageDTO
   id: string
   prompt: string
   prompt_ref?: string
@@ -64,6 +105,7 @@ export function toRun(dto: RunDTO): Run {
       delivered: f.delivered,
       promptRef: f.prompt_ref,
     })),
+    usage: dto.usage && toUsage(dto.usage),
     status: dto.status,
     createdAt: dto.created_at,
   }

@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ...domain.run import RunId
+from ...workspace import DiffStat
 
 ReportCommandOutput = Callable[[str, str], Awaitable[None]]
 
@@ -71,4 +72,6 @@ class WorkspaceChanges(ABC):
     async def snapshot(self, repository: str, *, run_start: bool) -> str: ...
 
     @abstractmethod
-    async def diff(self, repository: str, before: str, after: str) -> str: ...
+    async def diff(
+        self, repository: str, before: str, after: str
+    ) -> str | DiffStat: ...

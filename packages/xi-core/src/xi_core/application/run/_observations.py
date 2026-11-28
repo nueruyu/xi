@@ -2,6 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ...domain.run import RunId
+from ._usage import ModelUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +69,13 @@ class RunDiff:
 
 
 @dataclass(frozen=True, slots=True)
+class DiffSummary:
+    repository: str
+    stat: str
+    run_only: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class DiffUnavailable:
     repository: str
     reason: str
@@ -85,7 +93,9 @@ ExecutionObservation = (
     | LocalCommit
     | WorkspaceDiff
     | RunDiff
+    | DiffSummary
     | DiffUnavailable
+    | ModelUsage
 )
 Observe = Callable[[ExecutionObservation], Awaitable[None]]
 

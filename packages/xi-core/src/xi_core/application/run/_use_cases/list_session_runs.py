@@ -11,9 +11,11 @@ class ListSessionRuns:
     async def execute(
         self, session_id: str, after: int | None = None
     ) -> ListSessionRunsResponse:
-        runs = await self._queries.runs(SessionId(session_id), after)
-        if runs is None:
+        page = await self._queries.runs(SessionId(session_id), after)
+        if page is None:
             raise NotFoundError("Session not found.")
         return ListSessionRunsResponse(
-            runs=[run_dto(run) for run in runs], partial=after is not None
+            runs=[run_dto(run) for run in page.runs],
+            session_usage=page.session_usage,
+            partial=after is not None,
         )

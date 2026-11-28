@@ -2,6 +2,7 @@ from collections.abc import AsyncIterable, Callable
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
+from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelResponse,
@@ -21,6 +22,7 @@ from ...application.run import (
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
+from ._usage import RunMeter
 
 
 class _LiveFollowUps:
@@ -80,6 +82,8 @@ class PydanticCodingAgent(CodingAgent):
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         observations: RecordRunObservation,
+        research_tools: Callable[[tuple[str, ...]], FunctionToolset[object]]
+        | None = None,
     ) -> None:
         self._history = history
         self._model = model
@@ -87,6 +91,7 @@ class PydanticCodingAgent(CodingAgent):
         self._pending = pending
         self._acknowledge = acknowledge
         self._observations = observations
+        self._research_tools = research_tools
 
     async def infer(self, request: InferenceRequest) -> str:
         history, checkpoint = await self._history.resume(
@@ -105,6 +110,9 @@ class PydanticCodingAgent(CodingAgent):
         async def record_tool_error(
             _ctx: RunContext, *, call: ToolCallPart, error: Exception, **_: object
         ) -> None:
+            if isinstance(error, ToolFailed):
+                # The SDK emits this as a failed tool result on the stream.
+                raise error
             await observe(
                 ToolError(
                     call.tool_name,
@@ -114,27 +122,36 @@ class PydanticCodingAgent(CodingAgent):
             )
             raise error
 
+        meter = RunMeter(observe)
+        toolsets = [self._tools(request.run_id)]
+        if self._research_tools and request.https_hosts:
+            toolsets.append(self._research_tools(request.https_hosts))
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",
-            toolsets=[self._tools(request.run_id)],
+            toolsets=toolsets,
             name="xi_coding",
             capabilities=[
                 checkpoint,
                 live.hooks(),
+                meter.hooks(),
                 Hooks(tool_execute_error=record_tool_error),
             ],
             defer_model_check=True,
             max_concurrency=1,
         )
         repositories = ", ".join(request.repositories)
-        result = await agent.run(
-            request.instruction,
-            conversation_id=request.session_id.value,
-            run_id=request.run_id.value,
-            message_history=history,
-            event_stream_handler=stream_handler,
-            instructions=f"Session repositories: {repositories}.",
-            usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
-        )
-        return result.output
+        try:
+            result = await agent.run(
+                request.instruction,
+                conversation_id=request.session_id.value,
+                run_id=request.run_id.value,
+                message_history=history,
+                event_stream_handler=stream_handler,
+                instructions=f"Session repositories: {repositories}.",
+                usage=meter.usage,
+                usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
+            )
+            return result.output
+        finally:
+            await meter.persist()

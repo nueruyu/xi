@@ -21,5 +21,6 @@ class PerformRun:
                 run.initial_instruction.prompt,
                 tuple(repo.slug for repo in started.session.environment.repositories),
                 tuple(await self._runs.previous(run)),
+                started.session.environment.https_hosts,
             )
         )
