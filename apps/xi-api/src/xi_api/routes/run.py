@@ -1,12 +1,26 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from xi_core.application import run
 
 from .._composition import AppContainer
+from ._event_id import MAX_EVENT_ID
 
 
 def run_routes(container: AppContainer) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["runs"])
+
+    @router.get("/{session_id}/runs")
+    async def list_session_runs(
+        session_id: str,
+        after: Annotated[int | None, Query(ge=0, le=MAX_EVENT_ID)] = None,
+    ) -> run.ListSessionRunsResponse:
+        return await container.list_session_runs.execute(session_id, after)
+
+    @router.get("/{session_id}/runs/{run_id}")
+    async def get_session_run(session_id: str, run_id: str) -> run.RunDTO:
+        return await container.get_session_run.execute(session_id, run_id)
 
     @router.post("/{session_id}/messages", status_code=202)
     async def send_message(

@@ -1,0 +1,19 @@
+import type { MessageTextPart } from '@/application/ports'
+import type { MessageRef } from '@/domain/history'
+
+export const queryKeys = {
+  environments: ['environments'] as const,
+  sessions: ['sessions'] as const,
+  sessionSnapshot: (id: string) => ['session', id] as const,
+  runs: (id: string) => ['session-runs', id] as const,
+  policy: (id: string) => ['repository-policy', id] as const,
+  catchUp: (id: string) => ['session-catch-up', id] as const,
+  tools: (id: string, runId: string, eventId: number) => ['run-tools', id, runId, eventId] as const,
+  messageText: (id: string, refs: readonly MessageRef[], part: MessageTextPart) =>
+    [part === 'characters' ? 'message-characters' : 'message-bodies', id, refs] as const,
+  event: (id: string, eventId: number) => ['session-event', id, eventId] as const,
+  patch: (id: string, eventId: number) => ['session-patch', id, eventId] as const,
+  approvals: (id: string) => ['publication-approvals', id] as const,
+  publicationDiff: (id: string, approvalId: string) =>
+    ['publication-diff', id, approvalId] as const,
+}

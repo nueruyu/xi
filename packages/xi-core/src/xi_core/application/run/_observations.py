@@ -18,12 +18,33 @@ class AgentText:
 class ToolCall:
     name: str
     arguments: str
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ToolOutput:
     name: str
     output: str
+    call_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ToolProgress:
+    name: str
+    call_id: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRequested:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class ToolError:
+    name: str
+    message: str
+    call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,9 +61,17 @@ class WorkspaceDiff:
 
 
 @dataclass(frozen=True, slots=True)
+class RunDiff:
+    repository: str
+    # None reuses the cumulative patch recorded for this repository and run.
+    patch: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class DiffUnavailable:
     repository: str
     reason: str
+    run_only: bool = False
 
 
 ExecutionObservation = (
@@ -50,8 +79,12 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolOutput
+    | ToolProgress
+    | ApprovalRequested
+    | ToolError
     | LocalCommit
     | WorkspaceDiff
+    | RunDiff
     | DiffUnavailable
 )
 Observe = Callable[[ExecutionObservation], Awaitable[None]]

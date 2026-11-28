@@ -26,8 +26,7 @@
   the repository, branch, commit, and any PR inputs. Instruction text grants no
   authority. One-time approval applies to that proposal alone. A session grant
   covers later proposals for the same action, repository and branch until
-  revoked, the session is deleted, or the server restarts. PR permission covers
-  its prerequisite push, not separate push requests. Pending approval can
+  revoked, the session is deleted, or the server restarts. A prerequisite push and PR creation each use their own permission. Pending approval can
   preview the proposed commit against the workspace baseline, independently
   of the worktree snapshot captured at the end of the run.
 
@@ -68,10 +67,14 @@ only a workspace attached to that run. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
 Its confirmation inbox only exchanges requests and responses.
-The session feature owns creation, consolidated views, and deletion. Repositories
-reconstitute aggregates for decisions. The session query service returns only read
-models for session summaries, run views and the timeline. Use cases map read models
-to API DTOs. A transaction scope controls short
+The session feature owns creation, effective settings, workspace reservations
+and deletion. Run lookup and listing belong to the run feature. The history
+feature reads the session timeline, archived message bodies and captured patches.
+The session snapshot and replay envelope combine session, run and timeline read
+models from one SQLite snapshot, so concurrent changes cannot leak across
+projections. A session ID scopes the URLs without making the Session aggregate
+responsible for those reads. Use cases map read models to API DTOs. A transaction
+scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
 under `xi_core.infrastructure`.
@@ -82,23 +85,73 @@ the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
+The frontend contracts in `application/ports` separate session lifecycle and
+policy, run scheduling and instruction delivery, session history, and publication
+approvals. The session history adapter reads the initial session, runs and events
+in one snapshot. The browser simulator shares one store and one execution queue
+across its adapters. `application/session-cache` reconciles snapshots and run
+updates at their event cursors. `history` owns live synchronization, transcript
+and archive loading, message search and change review. `publication` owns
+approval decisions and diff previews.
+`application/queries` defines TanStack Query keys and typed read options.
+Feature hooks choose when to fetch, synchronize local state and run mutations.
+Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
+Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
+The package does not import xi or own workbench state. Its text utilities are
+available separately from the React components.
+
+The composition root supplies the workspace preparation function and guest
+HTTPS client settings to Microsandbox. The VM adapter owns boot, network
+policy, attachment and shutdown. Integrations can use a managed process pipe
+for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
+configuration, relay framing and publication. Run change tracking consumes
+workspace baselines, snapshots and diffs.
+
+The inference loop receives a per-run Pydantic AI toolset. The tool catalog
+defines the names, instructions and compact history formats for its tools.
+Activity associates progress with its invocation, and an approval request
+emits a timeline event when it enters the confirmation inbox.
 
 ### GitHub publication
 
-An authenticated host Git process prepares a bare origin. A bundle seeds the
-VM from the real remote base commit and history. The VM has no GitHub credential and does
-not need Internet access for GitHub. Each repository in a session has a fixed
-`xi/session-…` branch. Only publication tools can write to GitHub, and only for
-an approved operation.
+A host Git process prepares a bare origin after read authorization. A bundle
+seeds the guest with the origin branches. The repository's canonical remote
+and its Git HTTP transport are configured on each run, including resumed VMs.
+The active session branch is `xi/session-<id>`.
 
-The model commits in the guest. To push, the guest exports an incremental
-bundle against the pinned base. The host fetches only the session ref into its
-bare repository, checks the imported commit and its ancestry, and pushes that
-exact SHA using the environment's canonical GitHub URL. No host working
-checkout is created or modified. The PR tool pushes first, then opens or
-reuses the corresponding open PR via host `gh` authentication. Approval comes before
-the push, and a changed branch head cannot substitute for the approved commit. The PR link is
-recorded in the session even if the model's final response fails.
+Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
+framed Microsandbox exec stream connects both to the host during a workspace
+shell command. Closing the command cancels a pending proxy approval.
+
+The host signs an App JWT to look up the installation and request a token for
+the selected repositories and operation. It caches tokens under that exact
+scope until shortly before expiry. Checkout, publication tools and the proxy
+all authenticate as the same App. The guest receives repository data and
+command results. The private key and installation tokens stay on the host.
+
+Dulwich decodes Git request packets and validates ref names. xi approves the
+actual branch and new commit before forwarding a single-branch push. For
+GraphQL the host selects the requested operation and reads its repository
+roots. GitHub evaluates the query with a repository-scoped read token,
+including fields added to its schema later. Queries without explicit repository
+roots use the selected workspace repository. Repositories in one query must
+belong to the same installation. Repository GET requests use the same read
+permissions. PR API responses can also return repository data, so the proxy
+checks read access before the independent PR creation decision. It verifies the
+remote head before and after approval, then forwards the REST or GraphQL
+request using PR write permission.
+
+The environment and session store verbatim TOML. The repository access policy
+resolves each operation from the session, its environment snapshot, then the
+defaults. `toml-policy` handles validation and precedence across named TOML
+rules. xi owns the repository operation schema, the meaning of an owned
+branch, defaults, and permission enforcement. The authorization service reads
+the live session for each operation and manages approval and session grants. Read rules
+govern remote access, including the initial seed. A repository skipped at startup
+can be checked out on first use after read access changes in the same run.
+The API relay uses the registered repositories even before checkout. Previously downloaded files
+remain part of the workspace. The publication tools use the same authorization
+service for the session branch and record completed publication effects.
 
 ## Standalone disposable workspace
 
@@ -122,10 +175,12 @@ from microsandbox import (
     NetworkPolicy,
     Protocol,
     Rule,
+    TlsConfig,
 )
 from xi_core.environment import open_environment
 
 registry_network = Network(
+    tls=TlsConfig(),
     policy=NetworkPolicy(
         default_ingress=Action.DENY,
         rules=(
@@ -136,7 +191,7 @@ registry_network = Network(
                 port=443,
             ),
         ),
-    )
+    ),
 )
 
 
@@ -150,8 +205,10 @@ async def run_task(image: str) -> None:
 ```
 
 NetworkPolicy's default egress is deny. Additional registries, redirects, or
-artifact hosts require explicit policy entries. xi passes the policy to the SDK;
-actual network enforcement still needs real VM validation. The default E2E
+artifact hosts require explicit policy entries. Microsandbox enforces HTTPS hostname
+rules by inspecting the request authority. Workbench VMs with allowed hosts enable
+TLS inspection and configure pip and uv to trust the guest interception CA.
+Microsandbox verifies the upstream certificate. The default E2E
 fixture keeps networking disabled. No host mounts, environment variables,
 credentials, SSH agent, or Docker socket are supplied to the VM. The host runtime
 may need its own registry access to acquire images, independently of guest policy.
@@ -244,7 +301,8 @@ Environment.read also returns bytes, default 1 MiB with maximum 5 MiB.
 
 One deadline covers admission and output (0 < timeout <= 600 seconds).
 Timeout, cancellation, overflow, or incomplete streams request kill and wait for
-exit, discarding pending output with a separate five-second cleanup budget.
+exit with a separate five-second cleanup budget. An in-flight read survives
+cancellation through cleanup, so a terminal event read by the SDK is not lost.
 Failure to confirm exit invalidates the Environment. Admission failure without
 a handle may leave an unidentified guest command; all subsequent operations are
 refused and the caller must exit the SDK context. Late handles are killed and
@@ -255,10 +313,10 @@ host Git metadata, or total process memory. Disk, image downloads, native
 cancellation responsiveness, and total task lifetime are not fully bounded.
 Creation failure/cancellation and orphan recovery are not fully tested.
 
-No VM ran here because `/dev/kvm` is absent. Boot, transfer, image tools, network
-policy enforcement, timeouts/termination, and actual SDK teardown remain
-unverified. Mocked SDK tests and trusted local Git tests do not validate those
-properties. This integration has not been security-audited.
+The opt-in Sandbox E2E workflow exercises boot, edits, network access,
+termination and teardown on Linux/KVM. Mocked SDK tests and local Git tests
+do not validate those properties. This integration has not been
+security-audited.
 
 Destroying a VM loses its disk. No automatic recovery of an in-flight
 tool, full-VM checkpoint, or long-term Memory is implemented.

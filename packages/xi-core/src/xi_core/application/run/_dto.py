@@ -21,12 +21,14 @@ class SendFollowUpRequest(BaseModel):
 
 
 class FollowUpDTO(BaseModel):
+    prompt_ref: str | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     prompt: str
     delivered: bool
 
 
 class RunDTO(BaseModel):
+    prompt_ref: str | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     prompt: str
     status: RunStatus
@@ -42,6 +44,7 @@ def run_dto(run: RunView) -> RunDTO:
     return RunDTO(
         id=run.id.value,
         prompt=run.prompt,
+        prompt_ref=run.prompt_ref.value if run.prompt_ref else None,
         status=run.status,
         created_at=run.created_at,
         follow_ups=[
@@ -49,7 +52,13 @@ def run_dto(run: RunView) -> RunDTO:
                 id=entry.id.value,
                 prompt=entry.prompt,
                 delivered=entry.delivered,
+                prompt_ref=entry.prompt_ref.value if entry.prompt_ref else None,
             )
             for entry in run.follow_ups
         ],
     )
+
+
+class ListSessionRunsResponse(BaseModel):
+    runs: list[RunDTO]
+    partial: bool = Field(default=False, exclude_if=lambda value: not value)

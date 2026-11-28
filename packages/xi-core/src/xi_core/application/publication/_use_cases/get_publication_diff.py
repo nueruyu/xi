@@ -39,6 +39,8 @@ class GetPublicationDiff:
         )
         if confirmation is None:
             raise NotFoundError("This publication request is no longer pending.")
+        if not confirmation.proposal.commit:
+            raise ConflictError("Reading a repository has no proposed commit.")
         try:
             diff = await self._read_diff(confirmation.run_id, confirmation.proposal)
         except (RuntimeError, ValueError) as error:

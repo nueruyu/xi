@@ -1,6 +1,8 @@
 from ...domain.session import Session
-from ._dto import SessionDTO, SessionTimelineEntryDTO
-from ._view import SessionTimelineEntry, SessionView
+from ..history import timeline_entry_dto
+from ..run import run_dto
+from ._dto import GetSessionResponse, SessionDTO
+from ._view import SessionDetail, SessionView
 
 
 def session_view(session: Session) -> SessionView:
@@ -27,12 +29,10 @@ def session_dto(view: SessionView) -> SessionDTO:
     )
 
 
-def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
-    return SessionTimelineEntryDTO(
-        id=entry.cursor,
-        run_id=entry.run_id.value,
-        kind=entry.kind,
-        text=entry.text,
-        detail=entry.detail,
-        repository=entry.repository,
+def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
+    return GetSessionResponse(
+        history_through=detail.history_through,
+        session=session_dto(detail.session),
+        runs=[run_dto(run) for run in detail.runs],
+        events=[timeline_entry_dto(event) for event in detail.timeline],
     )

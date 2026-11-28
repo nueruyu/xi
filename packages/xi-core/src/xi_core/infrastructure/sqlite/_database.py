@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS environments (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     image TEXT NOT NULL,
-    repositories TEXT NOT NULL
+    repositories TEXT NOT NULL,
+    https_hosts TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -45,7 +46,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     title TEXT NOT NULL,
     created_at TEXT NOT NULL,
     deleting INTEGER NOT NULL DEFAULT 0,
-    active_run_id TEXT REFERENCES runs(id)
+    active_run_id TEXT REFERENCES runs(id),
+    https_hosts TEXT NOT NULL DEFAULT '[]'
 );
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
@@ -72,9 +74,13 @@ CREATE TABLE IF NOT EXISTS run_events (
     kind TEXT NOT NULL,
     text TEXT NOT NULL,
     detail TEXT,
-    repository TEXT
+    repository TEXT,
+    tool_call_id TEXT,
+    observed_at TEXT,
+    patch_lines INTEGER
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
+CREATE INDEX IF NOT EXISTS completed_events_by_run ON run_events(run_id, id) WHERE kind = 'completed';
 CREATE TABLE IF NOT EXISTS run_publications (
     id INTEGER PRIMARY KEY,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -157,6 +163,41 @@ class SqliteDatabase:
             if legacy_runs:
                 await connection.executescript(_move_legacy_instructions)
             await connection.executescript(_schema)
+            event_columns = {
+                row["name"]
+                for row in await connection.execute_fetchall(
+                    "PRAGMA table_info(run_events)"
+                )
+            }
+            for name in ("tool_call_id", "observed_at"):
+                if name not in event_columns:
+                    await connection.execute(
+                        f"ALTER TABLE run_events ADD COLUMN {name} TEXT"
+                    )
+            if "patch_lines" not in event_columns:
+                await connection.execute(
+                    "ALTER TABLE run_events ADD COLUMN patch_lines INTEGER"
+                )
+            await connection.execute(
+                "CREATE INDEX IF NOT EXISTS shell_progress_by_call ON run_events(run_id, tool_call_id) "
+                "WHERE kind = 'tool_progress'"
+            )
+            for table in ("environments", "sessions"):
+                columns = await connection.execute_fetchall(
+                    f"PRAGMA table_info({table})"
+                )
+                if not any(column["name"] == "https_hosts" for column in columns):
+                    await connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"
+                    )
+                policy_columns = ["environment_policy"]
+                if table == "sessions":
+                    policy_columns.append("session_policy")
+                for name in policy_columns:
+                    if not any(column["name"] == name for column in columns):
+                        await connection.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
+                        )
             instruction_columns = await connection.execute_fetchall(
                 "PRAGMA table_info(instructions)"
             )

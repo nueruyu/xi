@@ -14,7 +14,15 @@ from xi_core.application.run import (
     RunObservation,
     WorkspaceDiff,
 )
-from xi_core.application.workspace import CommitChanges, ExecuteWorkspaceCommand
+from xi_core.application.workspace import (
+    ApplyWorkspacePatch,
+    CommitChanges,
+    ExecuteWorkspaceCommand,
+    ListWorkspaceFiles,
+    ReadProjectInstructions,
+    ReadWorkspaceFile,
+    SearchWorkspaceFiles,
+)
 from xi_core.domain.environment import (
     Environment,
     EnvironmentId,
@@ -28,16 +36,15 @@ from xi_core.domain.run import (
     RunId,
 )
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import PreparedRepository
-from xi_core.infrastructure.microsandbox import (
-    MicrosandboxRunWorkspace,
-    MicrosandboxWorkspaces,
-)
+from xi_core.infrastructure.github import GitHubWorkspaceSetup, PreparedRepository
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
 )
+from xi_core.infrastructure.python_tools import package_trust_environment
+from xi_core.infrastructure.runtime import ObserveWorkspaceChanges
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -108,11 +115,15 @@ async def test_llm_creates_and_verifies_calculator(
         )
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.microsandbox._workspaces.prepare_origin",
+        "xi_core.infrastructure.github._workspace_setup.prepare_origin",
         use_local_origin,
     )
     runtime = MicrosandboxWorkspaces(
-        tmp_path / "vms", author_name="xi Test", author_email="xi@example.test"
+        tmp_path / "vms",
+        GitHubWorkspaceSetup(
+            author_name="xi Test", author_email="xi@example.test"
+        ).open,
+        https_environment=package_trust_environment,
     )
     database = SqliteDatabase(tmp_path / "xi.sqlite3")
     await database.initialize()
@@ -130,14 +141,19 @@ async def test_llm_creates_and_verifies_calculator(
         events.append(event)
 
     observations = RecordRunObservation(record, transaction)
-    host = MicrosandboxRunWorkspace(runtime, observations)
+    host = ObserveWorkspaceChanges(runtime.attach, observations)
     agent = PydanticCodingAgent(
-        PydanticStepHistory(tmp_path / "history"),
+        PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached),
+            ExecuteWorkspaceCommand(runtime.attached, observations),
             CommitChanges(runtime.attached, record, transaction),
-        ),
+            ReadWorkspaceFile(runtime.attached),
+            SearchWorkspaceFiles(runtime.attached),
+            ApplyWorkspacePatch(runtime.attached),
+            ListWorkspaceFiles(runtime.attached),
+            ReadProjectInstructions(runtime.attached),
+        ).for_run,
         ListPendingInstructions(runs),
         AcknowledgeInstructionDelivery(runs, transaction),
         observations,
@@ -155,7 +171,7 @@ async def test_llm_creates_and_verifies_calculator(
             for event in events
         )
         async with runtime.open(session) as workspace:
-            target = workspace.repository(source.slug)
+            target = await workspace.repository(source.slug)
             checked = await workspace.environment.execute(
                 [
                     "python3",

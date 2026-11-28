@@ -33,6 +33,7 @@ class ListSessions:
                     **session_dto(item.session).model_dump(),
                     work_state=state,
                     queued_runs=item.queued_runs,
+                    last_event_id=item.last_event_id,
                 )
             )
         return ListSessionsResponse(sessions=items)

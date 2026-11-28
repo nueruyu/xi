@@ -3,6 +3,11 @@ from dataclasses import dataclass, replace
 from .._ids import RunId, SessionId
 from ..environment import EnvironmentId, EnvironmentSpec
 from ..exceptions import ConflictError
+from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
+
+
+def session_branch_name(session_id: str) -> str:
+    return f"xi/session-{session_id}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,9 +20,36 @@ class Session:
     deleting: bool = False
     active_run_id: RunId | None = None
 
+    repository_policy: str = ""
+
+    def with_repository_policy(self, text: str) -> "Session":
+        self.require_open()
+        RepositoryPolicy.parse(
+            text, [repo.slug for repo in self.environment.repositories]
+        )
+        return replace(self, repository_policy=text)
+
+    def repository_decision(
+        self, repository: str, action: RepositoryOperation, branch: str
+    ) -> Decision | None:
+        return RepositoryPolicy.resolve(
+            repository,
+            action,
+            session_branch=branch == session_branch_name(self.id.value),
+            repositories=[repo.slug for repo in self.environment.repositories],
+            policies=(self.repository_policy, self.environment.repository_policy),
+        )
+
     def require_open(self) -> None:
         if self.deleting:
             raise ConflictError("The session is deleting.")
+
+    def rename(self, title: str) -> "Session":
+        self.require_open()
+        title = title.strip()
+        if not title or len(title) > 200:
+            raise ValueError("Enter a session title of 1 to 200 characters.")
+        return replace(self, title=title)
 
     def reserve_workspace(self, run_id: RunId) -> "Session":
         self.require_open()

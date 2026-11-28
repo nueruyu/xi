@@ -1,89 +1,183 @@
-import { Boxes, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { useEnvironments, useSaveEnvironment } from '@/application/environment'
-import type { Environment } from '@/domain/environment'
-import { Button } from '@/presentation/ui/button'
-import { useEnvironmentDrafts, type EnvironmentDraft } from './environment-drafts'
-
-function initialDraft(environment?: Environment): EnvironmentDraft {
-  return {
-    name: environment?.name ?? '',
-    image: environment?.image ?? 'python:3.11',
-    repositories: environment?.repositories.join('\n') ?? '',
-  }
-}
+import { environmentNameLimit } from '@/domain/environment'
+import { codePointLimitPattern } from '@/lib/text-length'
+import { Boxes, ChevronRight, Plus } from 'lucide-react'
+import { useRef } from 'react'
+import { useEnvironmentEditor } from '@/application/environment'
+import { RepositoryPolicyInput } from '@/presentation/repository-policy'
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  RetryNotice,
+} from 'coding-agent-ui'
 
 export function EnvironmentPage() {
-  const query = useEnvironments()
-  const save = useSaveEnvironment()
-  const { selection, drafts, select: setSelection, edit: setDraft, discard, saved: markSaved } = useEnvironmentDrafts()
-  const [notice, setNotice] = useState('')
-  const selected = query.data?.find((env) => env.id === selection)
-  const key = selection ?? 'new'
-  const draft = drafts[key] ?? initialDraft(selected)
+  const editor = useEnvironmentEditor()
+  const { query, drafts, key, draft, open, notice, edit, saving } = editor
+  const opener = useRef<HTMLButtonElement>(null)
+  const name = useRef<HTMLInputElement>(null)
 
-  function select(id: string | null) {
-    setSelection(id)
-    setNotice('')
-    save.reset()
+  function show(id: string, trigger: HTMLButtonElement) {
+    opener.current = trigger
+    editor.show(id)
   }
 
-  function edit(field: keyof EnvironmentDraft, value: string) {
-    setDraft(key, { ...draft, [field]: value })
-    setNotice('')
-  }
-
-  return <section className="settings-page">
-    <div className="eyebrow"><Boxes size={15} /> CONFIGURATION</div>
-    <h1>Environments</h1>
-    <p className="quiet">Reuse a VM image and a set of GitHub repositories across sessions.</p>
-    <div className="environments-layout">
-      <div className="env-list">
-        <Button variant="outline" aria-pressed={selection === null} disabled={save.isPending} onClick={() => select(null)}>
-          <Plus size={16} /> New environment{drafts.new && ' · Draft'}
-        </Button>
-        {query.isLoading && <p role="status">Loading environments…</p>}
-        {query.error && <>
-          <p role="alert">{query.error.message}</p>
-          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry loading environments</Button>
-        </>}
-        {query.data?.map((env) => <button key={env.id} type="button"
-          className={env.id === selection ? 'selected' : ''} aria-pressed={env.id === selection}
-          disabled={save.isPending} onClick={() => select(env.id)}>
-          <strong>{env.name}</strong><span>{env.repositories.length} repositories{drafts[env.id] && ' · Unsaved edits'}</span>
-        </button>)}
-      </div>
-      <form className="env-form panel" onSubmit={(event) => {
-        event.preventDefault()
-        if (save.isPending || (selection !== null && !selected)) return
-        void save.mutateAsync({ id: selected?.id, input: {
-          name: draft.name,
-          image: draft.image,
-          repositories: draft.repositories.split(/\r?\n/).map((repo) => repo.trim()).filter(Boolean),
-        } }).then((saved) => {
-          markSaved(key, drafts[key], saved)
-          setNotice(`Saved ${saved.name}.`)
-        }).catch(() => { /* The save error stays visible below. */ })
-      }}>
-        <h2>{selected ? 'Edit environment' : 'New environment'}</h2>
-        <label>Environment name<input name="name" required maxLength={100} value={draft.name}
-          disabled={save.isPending} onChange={(event) => edit('name', event.target.value)} /></label>
-        <label>VM image<input name="image" required value={draft.image} disabled={save.isPending}
-          onChange={(event) => edit('image', event.target.value)} /></label>
-        <label>GitHub repositories<textarea name="repositories" rows={5} required value={draft.repositories}
-          disabled={save.isPending} onChange={(event) => edit('repositories', event.target.value)}
-          placeholder={'owner/repository\nowner/another-repository'} /></label>
-        <p className="quiet">One repository per line. Changes apply to new sessions only.</p>
-        {save.error && <p role="alert">{save.error.message}</p>}
-        {notice && <p role="status">{notice}</p>}
-        <div className="environment-actions">
-          <Button type="submit" disabled={save.isPending || (selection !== null && !selected)}>{save.isPending ? 'Saving…' : 'Save environment'}</Button>
-          {drafts[key] && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => {
-            discard(key)
-            save.reset()
-          }}>Discard edits</Button>}
+  return (
+    <section className="settings-page">
+      <header className="environment-header">
+        <div>
+          <h1>Environments</h1>
+          <p className="quiet">VM images and repositories for your sessions.</p>
         </div>
-      </form>
-    </div>
-  </section>
+        <Button aria-haspopup="dialog" onClick={(event) => show('new', event.currentTarget)}>
+          <Plus /> New environment{drafts.new && ' · Draft'}
+        </Button>
+      </header>
+      {query.isLoading && <p role="status">Loading environments…</p>}
+      {query.error && (
+        <RetryNotice
+          message={query.error.message}
+          label="Retry loading environments"
+          retry={() => void query.refetch()}
+        />
+      )}
+      {query.isSuccess && !query.data.length && <p className="quiet">No environments yet.</p>}
+      <div className="environment-list">
+        {query.data?.map((env) => (
+          <button
+            key={env.id}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(event) => show(env.id, event.currentTarget)}
+          >
+            <Boxes aria-hidden="true" size={19} />
+            <span>
+              <strong>{env.name}</strong>
+              <small>
+                {env.repositories.length}{' '}
+                {env.repositories.length === 1 ? 'repository' : 'repositories'}
+                {drafts[env.id] && ' · Unsaved edits'}
+              </small>
+            </span>
+            <code>{env.image}</code>
+            <ChevronRight aria-hidden="true" size={15} />
+          </button>
+        ))}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      <Dialog open={open} onOpenChange={editor.changeOpen}>
+        <DialogContent
+          className="workbench-dialog environment-dialog"
+          initialFocus={name}
+          finalFocus={opener}
+          showCloseButton={false}
+        >
+          <DialogHeader>
+            <DialogTitle>{key === 'new' ? 'New environment' : 'Edit environment'}</DialogTitle>
+            <DialogDescription>Changes apply to new sessions.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="dialog-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              editor.submit()
+            }}
+          >
+            <label>
+              Environment name
+              <input
+                ref={name}
+                name="name"
+                required
+                pattern={codePointLimitPattern(environmentNameLimit)}
+                title={`Use up to ${environmentNameLimit} characters.`}
+                value={draft.name}
+                disabled={saving}
+                onChange={(event) => edit('name', event.target.value)}
+              />
+            </label>
+            <label>
+              VM image
+              <input
+                name="image"
+                required
+                value={draft.image}
+                disabled={saving}
+                onChange={(event) => edit('image', event.target.value)}
+              />
+            </label>
+            <label>
+              GitHub repositories
+              <textarea
+                name="repositories"
+                rows={3}
+                required
+                value={draft.repositories}
+                disabled={saving}
+                onChange={(event) => edit('repositories', event.target.value)}
+                placeholder={'owner/repository\nowner/another-repository'}
+              />
+            </label>
+            <label>
+              Allowed HTTPS hosts
+              <textarea
+                name="httpsHosts"
+                rows={2}
+                value={draft.httpsHosts ?? ''}
+                disabled={saving}
+                placeholder="One hostname per line"
+                onChange={(event) => edit('httpsHosts', event.target.value)}
+              />
+            </label>
+            <div className="network-setting">
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={editor.addPyPIHosts}
+              >
+                Add PyPI hosts
+              </Button>
+              <p className="quiet">
+                Leave empty for an offline VM. PyPI enables Python package downloads.
+              </p>
+            </div>
+            <RepositoryPolicyInput
+              label="Repository policy (TOML)"
+              repositories={editor.repositories}
+              value={editor.policy}
+              disabled={saving}
+              onChange={(value) => edit('repositoryPolicy', value)}
+            />
+            {editor.saveError && <p role="alert">{editor.saveError}</p>}
+            <DialogFooter>
+              {key && drafts[key] && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="discard-draft"
+                  disabled={saving}
+                  onClick={editor.discardEdits}
+                >
+                  Discard edits
+                </Button>
+              )}
+              <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+                Close
+              </DialogClose>
+              <Button type="submit" disabled={!editor.canSave}>
+                {saving ? 'Saving…' : key === 'new' ? 'Create environment' : 'Save changes'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
 }

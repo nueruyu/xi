@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from microsandbox import (
+    ExecEvent,
     ExecEventType,
     ExecHandle,
     ExecTimeoutError,
     MicrosandboxError,
     Network,
     Sandbox,
+    Stdin,
 )
+
+OutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
 
 _MAX_OUTPUT_BYTES = 1024 * 1024
 
@@ -28,6 +33,12 @@ class CommandResult:
     exit_code: int
     stdout: bytes
     stderr: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class GuestProcess:
+    stdout: AsyncIterator[bytes]
+    write: Callable[[bytes], Awaitable[None]]
 
 
 class Environment:
@@ -44,6 +55,7 @@ class Environment:
         cwd: str | None = None,
         timeout: float = 30.0,
         max_output_bytes: int = _MAX_OUTPUT_BYTES,
+        on_output: OutputChunk | None = None,
     ) -> CommandResult:
         if not argv or not argv[0]:
             raise ValueError("argv must contain an executable")
@@ -54,18 +66,19 @@ class Environment:
             raise ValueError("output limit must be between 1 byte and 5 MiB")
 
         self._require_usable()
-        handle: ExecHandle | None = None
+        stream: _CommandStream | None = None
         stdout, stderr = bytearray(), bytearray()
-        completed = False
         try:
             # One deadline covers admission and output, not just the stream.
             async with asyncio.timeout(timeout) as deadline:
-                handle = await self._sandbox.exec_stream(
-                    argv[0], list(argv[1:]), cwd=cwd
+                stream = _CommandStream(
+                    await self._sandbox.exec_stream(
+                        argv[0], list(argv[1:]), cwd=cwd, timeout=timeout
+                    )
                 )
                 if deadline.expired():
                     raise TimeoutError("admission returned after its deadline")
-                async for event in handle:
+                async for event in stream.events():
                     if deadline.expired():
                         raise TimeoutError("stream returned after its deadline")
                     if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
@@ -80,40 +93,83 @@ class Environment:
                             else stderr
                         )
                         target.extend(data)
+                        if on_output is not None and data:
+                            on_output("stdout" if target is stdout else "stderr", data)
                     elif (
                         event.event_type == ExecEventType.EXITED
                         and event.code is not None
                     ):
-                        completed = True
                         return CommandResult(
                             event.code,
                             bytes(stdout),
                             bytes(stderr),
                         )
                     elif event.event_type == ExecEventType.FAILED:
-                        completed = True
                         raise EnvironmentOperationError("guest command failed to start")
                 raise EnvironmentOperationError(
                     "command stream ended without an exit status"
                 )
         except TimeoutError as exc:
-            if handle is None:
+            if stream is None:
                 raise ExecTimeoutError(
                     "command admission timed out; guest execution state unknown; "
                     "exit the environment context"
                 ) from exc
-            raise ExecTimeoutError(f"guest command exceeded {timeout} seconds") from exc
+            message = f"guest command exceeded {timeout} seconds"
+            for label, output in (("stdout", stdout), ("stderr", stderr)):
+                if output:
+                    message += (
+                        f"\n{label}: {output[-2048:].decode(errors='replace').rstrip()}"
+                    )
+            raise ExecTimeoutError(message) from exc
         finally:
-            if not completed:
-                if handle is None:
-                    # Native admission may have started a command despite cancellation.
-                    self._usable = False
-                else:
-                    try:
-                        await _stop_command(handle)
-                    except BaseException:
-                        self._usable = False
-                        raise
+            if stream is None:
+                # Native admission may have started a command despite cancellation.
+                self._usable = False
+            else:
+                await self._close_stream(stream)
+
+    @asynccontextmanager
+    async def open_process(self, argv: Sequence[str]) -> AsyncGenerator[GuestProcess]:
+        if not argv or not argv[0]:
+            raise ValueError("argv must contain an executable")
+        self._require_usable()
+        try:
+            handle = await self._sandbox.exec_stream(
+                argv[0], list(argv[1:]), stdin=Stdin.pipe()
+            )
+        except BaseException:
+            self._usable = False
+            raise
+        stream = _CommandStream(handle)
+
+        async def stdout() -> AsyncGenerator[bytes]:
+            async for event in stream.events():
+                if event.event_type == ExecEventType.STDOUT and event.data:
+                    yield event.data
+                elif event.event_type == ExecEventType.FAILED:
+                    raise EnvironmentOperationError("guest process failed to start")
+
+        chunks = stdout()
+        try:
+            sink = handle.take_stdin()
+            if sink is None:
+                raise EnvironmentOperationError("The guest process has no input pipe.")
+            try:
+                yield GuestProcess(chunks, sink.write)
+            finally:
+                with suppress(MicrosandboxError):
+                    await sink.close()
+        finally:
+            await chunks.aclose()
+            await self._close_stream(stream)
+
+    async def _close_stream(self, stream: _CommandStream) -> None:
+        try:
+            await stream.stop()
+        except BaseException:
+            self._usable = False
+            raise
 
     def _require_usable(self) -> None:
         if not self._usable:
@@ -160,20 +216,60 @@ class Environment:
                 output.write(chunk)
 
 
-async def _stop_command(handle: ExecHandle) -> None:
-    try:
-        async with asyncio.timeout(5):
+class _CommandStream:
+    """Keep a single owner of the SDK's one-shot terminal event."""
+
+    def __init__(self, handle: ExecHandle) -> None:
+        self._handle = handle
+        self._pending: asyncio.Future[ExecEvent | None] | None = None
+        self._terminal = False
+
+    def _observe(self, event: ExecEvent | None) -> None:
+        self._terminal = event is not None and (
+            event.event_type == ExecEventType.FAILED
+            or (event.event_type == ExecEventType.EXITED and event.code is not None)
+        )
+
+    async def events(self) -> AsyncIterator[ExecEvent]:
+        while not self._terminal:
+            pending = asyncio.ensure_future(self._handle.recv())
+            self._pending = pending
             try:
-                await handle.kill()
-            except MicrosandboxError:
+                # Cancelling a Python wait can discard a status already read by the SDK.
+                event = await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                raise
+            except BaseException:
+                self._pending = None
+                raise
+            self._pending = None
+            if event is None:
+                return
+            self._observe(event)
+            yield event
+
+    async def stop(self) -> None:
+        if self._terminal:
+            return
+        pending, self._pending = self._pending, None
+        try:
+            async with asyncio.timeout(5):
                 # A command may have exited before the kill reached it.
-                pass
-            # SDK wait discards remaining output rather than collecting it.
-            await handle.wait()
-    except Exception as exc:
-        raise EnvironmentOperationError(
-            "could not confirm guest command termination"
-        ) from exc
+                with suppress(MicrosandboxError):
+                    await self._handle.kill()
+                if pending is not None:
+                    self._observe(await pending)
+                if not self._terminal:
+                    # SDK wait discards output and raises its timeout only after exit.
+                    with suppress(ExecTimeoutError):
+                        await self._handle.wait()
+        except Exception as exc:
+            raise EnvironmentOperationError(
+                "could not confirm guest command termination"
+            ) from exc
+        finally:
+            if pending is not None and not pending.cancel() and not pending.cancelled():
+                pending.exception()
 
 
 @asynccontextmanager

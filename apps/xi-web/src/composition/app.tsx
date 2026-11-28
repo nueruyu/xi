@@ -1,22 +1,35 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
-import { EnvironmentProvider } from '@/application/environment'
-import { SessionProvider } from '@/application/session'
+import { GatewayProvider } from '@/application/gateway-context'
 import { HttpEnvironmentGateway, MockEnvironmentGateway } from '@/infrastructure/environments'
-import { HttpSessionGateway, MockSessionGateway } from '@/infrastructure/sessions'
+import {
+  HttpSessionGateway,
+  HttpSessionHistoryGateway,
+  HttpRunGateway,
+  HttpPublicationGateway,
+} from '@/infrastructure/session-api'
+import { createSessionSimulator } from '@/infrastructure/session-simulator'
 import { router } from './router'
 
 const mock = import.meta.env.MODE === 'mock'
 const environmentGateway = mock ? new MockEnvironmentGateway() : new HttpEnvironmentGateway()
-const sessionGateway = mock ? new MockSessionGateway(environmentGateway) : new HttpSessionGateway()
+const sessionGateways = mock
+  ? createSessionSimulator(environmentGateway)
+  : {
+      sessions: new HttpSessionGateway(),
+      runs: new HttpRunGateway(),
+      history: new HttpSessionHistoryGateway(),
+      publications: new HttpPublicationGateway(),
+    }
+const gateways = { environments: environmentGateway, ...sessionGateways }
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function App() {
-  return <QueryClientProvider client={queryClient}>
-    <EnvironmentProvider gateway={environmentGateway}>
-      <SessionProvider gateway={sessionGateway}>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <GatewayProvider value={gateways}>
         <RouterProvider router={router} />
-      </SessionProvider>
-    </EnvironmentProvider>
-  </QueryClientProvider>
+      </GatewayProvider>
+    </QueryClientProvider>
+  )
 }

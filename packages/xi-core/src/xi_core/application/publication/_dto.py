@@ -24,6 +24,7 @@ class PublicationScopeDTO(BaseModel):
 
 
 class PublicationProposalDTO(PublicationScopeDTO):
+    can_grant: bool = True
     id: str
     run_id: str
     commit: str
@@ -54,6 +55,7 @@ def approvals_dto(state: PublicationApprovalState) -> PublicationApprovalsDTO:
         pending=[
             PublicationProposalDTO(
                 id=item.id,
+                can_grant=item.can_grant,
                 run_id=item.run_id.value,
                 action=item.proposal.scope.action,
                 repository=item.proposal.target.repository,

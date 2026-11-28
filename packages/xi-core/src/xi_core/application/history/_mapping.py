@@ -1,0 +1,18 @@
+from ._dto import SessionTimelineEntryDTO
+from ._view import SessionTimelineEntry
+
+
+def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
+    return SessionTimelineEntryDTO(
+        id=entry.cursor,
+        run_id=entry.run_id.value,
+        kind=entry.kind,
+        text=entry.text,
+        diff_lines=entry.diff_lines,
+        detail=entry.detail,
+        repository=entry.repository,
+        tool_call_id=entry.tool_call_id,
+        observed_at=entry.observed_at,
+        detail_deferred=entry.detail_deferred,
+        text_deferred=entry.text_deferred,
+    )

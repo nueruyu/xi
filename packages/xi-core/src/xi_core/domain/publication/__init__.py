@@ -1,10 +1,11 @@
+from ..repository_access import RepositoryOperation as PublicationAction
 from ._proposal import (
-    PublicationAction,
     PublicationProposal,
     PublicationScope,
     PublicationTarget,
     PullRequestProposal,
     PushProposal,
+    ReadProposal,
 )
 from ._published import PublishedCommit, PublishedEffect, PublishedPullRequest
 
@@ -18,4 +19,5 @@ __all__ = [
     "PublishedPullRequest",
     "PullRequestProposal",
     "PushProposal",
+    "ReadProposal",
 ]

@@ -1,0 +1,18 @@
+from dataclasses import dataclass
+
+from ...domain.run import RunId
+
+
+@dataclass(frozen=True, slots=True)
+class SessionTimelineEntry:
+    cursor: int
+    run_id: RunId
+    kind: str
+    text: str
+    detail: str | None
+    repository: str | None
+    tool_call_id: str | None = None
+    observed_at: str | None = None
+    detail_deferred: bool = False
+    text_deferred: bool = False
+    diff_lines: int | None = None

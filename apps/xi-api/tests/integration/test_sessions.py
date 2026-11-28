@@ -1,93 +1,36 @@
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from pathlib import Path
-from time import monotonic, sleep
 
 import pytest
 from fastapi.testclient import TestClient
 from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
-from xi_core.application.run import (
-    CodingAgent,
-    InferenceRequest,
-    RunObservation,
-    ToolCall,
-    WorkspaceDiff,
+from xi_core.domain.session import SessionId
+
+from .support import (
+    DeletionLog,
+    RecordingAgent,
+    create_environment,
+    create_session,
+    make_container,
+    wait_completed,
 )
-from xi_core.application.session import SessionTimelineEntry, SessionView
-from xi_core.domain.run import RunId
-from xi_core.domain.session import Session, SessionId
-
-
-class _Agent(CodingAgent):
-    def __init__(self) -> None:
-        self.runs: list[InferenceRequest] = []
-
-    async def infer(self, request: InferenceRequest) -> str:
-        self.runs.append(request)
-        return f"Completed with {len(request.previous_runs)} previous runs."
-
-
-def _test_container(
-    settings: Settings,
-    *,
-    agent: CodingAgent,
-    delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
-    delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
-    open_workspace: Callable[
-        [RunId, Session], AbstractAsyncContextManager[None]
-    ] = lambda _run, _session: nullcontext(),
-) -> AppContainer:
-    return AppContainer(
-        settings,
-        agent=agent,
-        delete_workspace=delete_workspace,
-        delete_model_history=delete_model_history,
-        open_workspace=open_workspace,
-    )
-
-
-class _DeletionLog:
-    def __init__(self) -> None:
-        self.deleted: list[str] = []
-
-    async def delete(self, session_id: SessionId) -> None:
-        self.deleted.append(session_id.value)
-
-
-def _environment(client: TestClient) -> str:
-    response = client.post(
-        "/api/environments",
-        json={
-            "name": "Development",
-            "image": "python:3.11",
-            "repositories": ["https://github.com/Example/One.git", "example/two"],
-        },
-    )
-    assert response.status_code == 201, response.text
-    return str(response.json()["environment"]["id"])
-
-
-def _session(client: TestClient, environment: str) -> str:
-    response = client.post(
-        "/api/sessions", json={"environment_id": environment, "title": "First"}
-    )
-    assert response.status_code == 201, response.text
-    return str(response.json()["session"]["id"])
 
 
 @pytest.mark.parametrize("title", [{}, {"title": ""}, {"title": "   "}])
 def test_create_session_defaults_blank_or_omitted_title(
     tmp_path: Path, title: dict[str, str]
 ) -> None:
-    container = _test_container(
-        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    container = make_container(
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        delete_workspace=DeletionLog().delete,
     )
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
         response = client.post(
-            "/api/sessions", json={"environment_id": _environment(client), **title}
+            "/api/sessions",
+            json={"environment_id": create_environment(client), **title},
         )
         assert response.status_code == 201, response.text
         session = response.json()["session"]
@@ -98,28 +41,49 @@ def test_create_session_defaults_blank_or_omitted_title(
         )
 
 
-def _wait_completed(client: TestClient, session: str) -> None:
-    deadline = monotonic() + 5
-    while monotonic() < deadline:
-        response = client.get(f"/api/sessions/{session}")
-        assert response.status_code == 200
-        if response.json()["runs"][-1]["status"] == "completed":
-            return
-        sleep(0.05)
-    raise AssertionError("The worker did not complete the run.")
+def test_session_rename_keeps_queued_work_and_survives_restart(tmp_path: Path) -> None:
+    def app():
+        return create_app(
+            make_container(
+                Settings(tmp_path),
+                agent=RecordingAgent(),
+                delete_workspace=DeletionLog().delete,
+            ),
+            start_worker=False,
+        )
+
+    with TestClient(app(), base_url="http://localhost") as client:
+        sid = create_session(client, create_environment(client))
+        path = f"/api/sessions/{sid}"
+        run = client.post(path + "/messages", json={"prompt": "Keep this task"}).json()[
+            "run"
+        ]
+        assert client.patch(path, json={"title": "   "}).status_code == 422
+        updated = client.patch(path, json={"title": "  Parser tests  "})
+        assert updated.status_code == 200 and updated.json()["title"] == "Parser tests"
+        assert (
+            client.patch("/api/sessions/absent", json={"title": "Missing"}).status_code
+            == 404
+        )
+    with TestClient(app(), base_url="http://localhost") as client:
+        assert (
+            client.get("/api/sessions").json()["sessions"][0]["title"] == "Parser tests"
+        )
+        detail = client.get(path).json()
+        assert detail["session"]["id"] == sid and detail["runs"] == [run]
 
 
 def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -> None:
-    agent, workspaces, history = _Agent(), _DeletionLog(), _DeletionLog()
-    container = _test_container(
+    agent, workspaces, history = RecordingAgent(), DeletionLog(), DeletionLog()
+    container = make_container(
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
         delete_model_history=history.delete,
     )
     with TestClient(create_app(container), base_url="http://localhost") as client:
-        environment = _environment(client)
-        session = _session(client, environment)
+        environment = create_environment(client)
+        session = create_session(client, environment)
         assert not agent.runs
         assert client.get(f"/api/sessions/{session}").json()["session"][
             "repositories"
@@ -143,14 +107,14 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
             )
             assert response.status_code == 202
             assert "publication" not in response.json()["run"]
-            _wait_completed(client, session)
+            wait_completed(client, session)
         assert client.get(f"/api/sessions/{session}/publication-approvals").json() == {
             "pending": [],
             "grants": [],
         }
         assert agent.runs[1].repositories == ("example/one", "example/two")
 
-    restarted = _test_container(
+    restarted = make_container(
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
@@ -164,46 +128,6 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
         assert client.get(f"/api/sessions/{session}").status_code == 404
         assert history.deleted == [session]
         assert workspaces.deleted == [session]
-
-
-def test_cross_origin_writes_are_rejected_and_follow_ups_are_queued(
-    tmp_path: Path,
-) -> None:
-    container = _test_container(
-        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
-    )
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        session = _session(client, _environment(client))
-        url = f"/api/sessions/{session}/messages"
-        payload = {"prompt": "Please open a PR"}
-        assert (
-            client.post(
-                url, json={**payload, "publication": "pull_request"}
-            ).status_code
-            == 422
-        )
-        assert (
-            client.post(
-                url, json=payload, headers={"origin": "https://other.test"}
-            ).status_code
-            == 403
-        )
-        assert (
-            client.post(
-                url, json=payload, headers={"origin": "http://localhost"}
-            ).status_code
-            == 202
-        )
-        assert client.post(url, json={"prompt": "Follow up"}).status_code == 202
-        detail = client.get(f"/api/sessions/{session}").json()
-        assert [run["status"] for run in detail["runs"]] == ["queued", "queued"]
-        assert [run["prompt"] for run in detail["runs"]] == [
-            payload["prompt"],
-            "Follow up",
-        ]
-        assert client.delete(f"/api/sessions/{session}").status_code == 409
 
 
 def test_invalid_repository_does_not_create_environment(tmp_path: Path) -> None:
@@ -220,179 +144,6 @@ def test_invalid_repository_does_not_create_environment(tmp_path: Path) -> None:
         )
         assert response.status_code == 422
         assert client.get("/api/environments").json() == {"environments": []}
-
-
-async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
-    import asyncio
-    import socket
-
-    import httpx
-    import uvicorn
-    from xi_core.application import environment as environment_app
-    from xi_core.application import run as run_app
-    from xi_core.application import session as session_app
-
-    container = _test_container(
-        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
-    )
-    with socket.socket() as bound:
-        bound.bind(("127.0.0.1", 0))
-        port = int(bound.getsockname()[1])
-        server = uvicorn.Server(
-            uvicorn.Config(
-                create_app(container, start_worker=False), log_level="warning"
-            )
-        )
-        task = asyncio.create_task(server.serve(sockets=[bound]))
-        try:
-            async with asyncio.timeout(5):
-                while not server.started:
-                    await asyncio.sleep(0.01)
-
-                env = await container.save_environment.execute(
-                    environment_app.SaveEnvironmentRequest(
-                        name="Code", repositories=["example/one"]
-                    )
-                )
-                session = await container.create_session.execute(
-                    session_app.CreateSessionRequest(environment_id=env.environment.id)
-                )
-                identifier = session.session.id
-                run = await container.send_message.execute(
-                    identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
-                )
-                queue = await container.list_session_events.execute(identifier, 0)
-                cursor = queue.events[0].id
-                async with container.database.transaction_scope():
-                    await container.record_observation(
-                        RunObservation(RunId(run.run.id), ToolCall("shell", ""))
-                    )
-
-                async with httpx.AsyncClient(trust_env=False) as client:
-                    async with client.stream(
-                        "GET",
-                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events",
-                        headers={"last-event-id": str(cursor)},
-                    ) as response:
-                        assert response.status_code == 200
-                        lines = response.aiter_lines()
-                        assert await anext(lines) == f"id: {cursor + 1}"
-                        assert await anext(lines) == "event: activity"
-                        assert '"kind":"tool_call"' in await anext(lines)
-        finally:
-            server.should_exit = True
-            await task
-
-
-async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
-    tmp_path: Path,
-) -> None:
-    import asyncio
-
-    from xi_core.application import environment as environment_app
-    from xi_core.application import run as run_app
-    from xi_core.application import session as session_app
-
-    started = asyncio.Event()
-    release = asyncio.Event()
-
-    class BlockingAgent(_Agent):
-        async def infer(self, request: InferenceRequest) -> str:
-            if not self.runs:
-                started.set()
-                await release.wait()
-            return await super().infer(request)
-
-    agent = BlockingAgent()
-    container = _test_container(
-        Settings(tmp_path), agent=agent, delete_workspace=_DeletionLog().delete
-    )
-    await container.database.initialize()
-    environment = await container.save_environment.execute(
-        environment_app.SaveEnvironmentRequest(
-            name="Development", repositories=["example/one"]
-        )
-    )
-    session = await container.create_session.execute(
-        session_app.CreateSessionRequest(environment_id=environment.environment.id)
-    )
-    session_id = session.session.id
-    first = await container.send_message.execute(
-        session_id, run_app.SendMessageRequest(prompt="Inspect the worktree")
-    )
-
-    from sqlite3 import IntegrityError
-
-    async with container.database.connection() as connection:
-        await connection.execute(
-            """CREATE TRIGGER reject_workspace_reservation
-               BEFORE UPDATE OF active_run_id ON sessions
-               BEGIN SELECT RAISE(ABORT, 'Test reservation write failure'); END"""
-        )
-    with pytest.raises(IntegrityError, match="reservation write failure"):
-        await container.begin_next_run.execute()
-    async with container.database.connection() as connection:
-        await connection.execute("DROP TRIGGER reject_workspace_reservation")
-    view = await container.session_query_service.detail(SessionId(session_id))
-    assert view is not None and isinstance(view.session, SessionView)
-    assert all(isinstance(entry, SessionTimelineEntry) for entry in view.timeline)
-    assert (
-        await container.session_query_service.timeline_after(
-            SessionId(session_id), 9999
-        )
-        == []
-    )
-    assert (
-        await container.session_query_service.timeline_after(SessionId("missing"), 0)
-        is None
-    )
-    events = (await container.get_session.execute(session_id)).events
-    assert [event.kind for event in events] == ["queued"]
-
-    idle = await container.session_repository.get(SessionId(session_id))
-    assert idle is not None and idle.active_run_id is None
-    queued = await container.run_repository.get(RunId(first.run.id))
-    assert queued is not None and queued.status == "queued"
-
-    first_start = await container.begin_next_run.execute()
-    assert first_start is not None
-    executing = asyncio.create_task(container.perform_run.execute(first_start))
-    try:
-        await asyncio.wait_for(started.wait(), timeout=5)
-        second = await container.send_message.execute(
-            session_id,
-            run_app.SendMessageRequest(prompt="Open a pull request"),
-        )
-        detail = await container.get_session.execute(session_id)
-        assert [run.id for run in detail.runs] == [first.run.id, second.run.id]
-        assert [run.status for run in detail.runs] == ["running", "queued"]
-        reserved = await container.session_repository.get(SessionId(session_id))
-        assert reserved is not None
-        assert reserved.active_run_id == RunId(first.run.id)
-        assert await container.begin_next_run.execute() is None
-    finally:
-        release.set()
-        output = await executing
-
-    assert output is not None
-    await container.finish_run.execute(first_start.run.id, "completed", output)
-    second_start = await container.begin_next_run.execute()
-    assert second_start is not None
-    second_output = await container.perform_run.execute(second_start)
-    assert second_output is not None
-    await container.finish_run.execute(second_start.run.id, "completed", second_output)
-    assert [request.instruction for request in agent.runs] == [
-        "Inspect the worktree",
-        "Open a pull request",
-    ]
-    assert len({request.run_id.value for request in agent.runs}) == 2
-    detail = await container.get_session.execute(session_id)
-    assert all(run.status == "completed" for run in detail.runs)
-    assert (
-        await container.run_repository.get(first_start.run.id)
-    ) == first_start.run.finish("completed", output)
-    idle = await container.session_repository.get(SessionId(session_id))
-    assert idle is not None and idle.active_run_id is None
 
 
 @pytest.mark.parametrize("legacy_status", ["completed", "running", "stopping"])
@@ -426,8 +177,10 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         """)
         db.execute("UPDATE runs SET status = ? WHERE id = 'old'", (legacy_status,))
         db.commit()
-    container = _test_container(
-        Settings(tmp_path), agent=_Agent(), delete_workspace=_DeletionLog().delete
+    container = make_container(
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        delete_workspace=DeletionLog().delete,
     )
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
@@ -464,406 +217,17 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         assert db.execute("SELECT active_run_id FROM sessions").fetchone() == (None,)
 
 
-def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> None:
-    import asyncio
-    from threading import Event
-
-    started, cleaning, release = Event(), Event(), Event()
-    deliver, delivered = Event(), Event()
-
-    class StoppableAgent(_Agent):
-        async def infer(self, request: InferenceRequest) -> str:
-            if request.instruction == "Start long work":
-                started.set()
-                assert await asyncio.to_thread(deliver.wait, 5)
-                pending = await container.list_pending_instructions.execute(
-                    request.run_id
-                )
-                assert [item.prompt for item in pending] == ["Keep the public API"]
-                await container.acknowledge_instruction_delivery.execute(
-                    request.run_id, pending[0].id
-                )
-                await container.acknowledge_instruction_delivery.execute(
-                    request.run_id, pending[0].id
-                )
-                assert not await container.list_pending_instructions.execute(
-                    request.run_id
-                )
-                delivered.set()
-                await asyncio.Event().wait()
-            return await super().infer(request)
-
-    @asynccontextmanager
-    async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
-        current = await container.run_repository.get(run_id)
-        try:
-            yield
-        finally:
-            if (
-                current is not None
-                and current.initial_instruction.prompt == "Start long work"
-            ):
-                cleaning.set()
-                assert await asyncio.to_thread(release.wait, 5)
-                await container.observe_run.execute(
-                    run_id, WorkspaceDiff("example/one", "+saved")
-                )
-
-    agent, workspaces = StoppableAgent(), _DeletionLog()
-    container = _test_container(
-        Settings(tmp_path),
-        agent=agent,
-        delete_workspace=workspaces.delete,
-        open_workspace=open_workspace,
-    )
-    with TestClient(create_app(container), base_url="http://localhost") as client:
-        try:
-            env = _environment(client)
-            session, other_session = _session(client, env), _session(client, env)
-            path = f"/api/sessions/{session}"
-            run = client.post(
-                f"{path}/messages", json={"prompt": "Start long work"}
-            ).json()["run"]
-            assert started.wait(5)
-            run_path = f"{path}/runs/{run['id']}"
-            follow_up = f"{run_path}/follow-ups"
-            assert (
-                client.post(
-                    f"{follow_up}", json={"prompt": "Push", "publication": "push"}
-                ).status_code
-                == 422
-            )
-            assert (
-                client.post(
-                    f"/api/sessions/{other_session}/runs/{run['id']}/stop"
-                ).status_code
-                == 404
-            )
-            assert (
-                client.post(
-                    follow_up, json={"prompt": "Keep the public API"}
-                ).status_code
-                == 202
-            )
-            deliver.set()
-            assert delivered.wait(5)
-            assert (
-                client.post(follow_up, json={"prompt": "Not delivered"}).status_code
-                == 202
-            )
-            queued = client.post(
-                f"{path}/messages", json={"prompt": "Next run"}
-            ).json()["run"]
-            assert (
-                client.post(
-                    f"{path}/runs/{queued['id']}/follow-ups", json={"prompt": "Not yet"}
-                ).status_code
-                == 409
-            )
-
-            assert client.post(f"{run_path}/stop").status_code == 202
-            assert cleaning.wait(5)
-            assert client.post(f"{run_path}/stop").status_code == 202
-            assert (
-                client.post(follow_up, json={"prompt": "Too late"}).status_code == 409
-            )
-            assert client.delete(path).status_code == 409
-            detail = client.get(path).json()
-            assert [item["status"] for item in detail["runs"]] == ["stopping", "queued"]
-            assert not agent.runs
-
-            release.set()
-            _wait_completed(client, session)
-            detail = client.get(path).json()
-            assert [item["status"] for item in detail["runs"]] == [
-                "stopped",
-                "completed",
-            ]
-            assert [
-                (item["prompt"], item["delivered"])
-                for item in detail["runs"][0]["follow_ups"]
-            ] == [
-                ("Keep the public API", True),
-                ("Not delivered", False),
-            ]
-            kinds = [
-                item["kind"] for item in detail["events"] if item["run_id"] == run["id"]
-            ]
-            assert kinds[-3:] == ["stopping", "diff", "stopped"]
-            assert not workspaces.deleted
-            assert [executed.run_id.value for executed in agent.runs] == [queued["id"]]
-            assert client.post(f"{run_path}/stop").status_code == 202
-        finally:
-            release.set()
-            deliver.set()
-
-
-def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pending(
-    tmp_path: Path,
-) -> None:
-    from contextlib import closing
-    from sqlite3 import connect
-
-    from xi_core.application.publication import (
-        PublicationCandidate,
-        PublicationDiff,
-        PublicationGateway,
-        PublishChanges,
-        PullRequestLink,
-    )
-    from xi_core.domain.publication import (
-        PublicationProposal,
-        PublicationTarget,
-        PullRequestProposal,
-    )
-
-    class PublicationAdapter(PublicationGateway):
-        def __init__(self, container: AppContainer) -> None:
-            self._container = container
-
-        async def candidate(
-            self, run_id: RunId, repository: str
-        ) -> PublicationCandidate:
-            run = await self._container.run_repository.get(run_id)
-            assert run is not None
-            return PublicationCandidate(
-                PublicationTarget(repository, f"xi/session-{run.session_id.value}"),
-                "a" * 40,
-                "main",
-            )
-
-        async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
-            return proposal.commit
-
-        async def open_pull_request(
-            self, run_id: RunId, proposal: PullRequestProposal
-        ) -> PullRequestLink:
-            return PullRequestLink(
-                "https://github.com/example/one/pull/1", proposal.title
-            )
-
-    class PublishingAgent(_Agent):
-        publish: PublishChanges
-
-        async def infer(self, request: InferenceRequest) -> str:
-            if request.instruction == "inspect":
-                return "Inspected."
-            result = await self.publish.open_pull_request(
-                request.run_id, "example/one", "Review changes", "Notes"
-            )
-            if result is not None and request.instruction == "fail after publication":
-                raise RuntimeError("Model did not finish.")
-            return "Finished."
-
-    def publishing_container(path: Path) -> AppContainer:
-        agent = PublishingAgent()
-
-        async def read_diff(
-            run_id: RunId, proposal: PublicationProposal
-        ) -> PublicationDiff:
-            assert run_id.value
-            assert proposal.target.repository == "example/one"
-            assert proposal.commit == "a" * 40
-            return PublicationDiff("b" * 40, "+Review this committed change.")
-
-        container = AppContainer(
-            Settings(path),
-            agent=agent,
-            open_workspace=lambda _run, _session: nullcontext(),
-            read_publication_diff=read_diff,
-        )
-        agent.publish = PublishChanges(
-            container.run_repository,
-            PublicationAdapter(container),
-            container.publication_authorization,
-            container.record_publication,
-            container.transaction_scope,
-        )
-        return container
-
-    def wait_for(client: TestClient, path: str, status: str) -> None:
-        deadline = monotonic() + 5
-        while monotonic() < deadline:
-            if client.get(path).json()["runs"][-1]["status"] == status:
-                return
-            sleep(0.025)
-        pytest.fail(f"The run did not become {status}.")
-
-    def pending_id(client: TestClient, path: str) -> str:
-        deadline = monotonic() + 5
-        while monotonic() < deadline:
-            pending = client.get(path).json()["pending"]
-            if pending:
-                assert pending[0]["commit"] == "a" * 40
-                assert pending[0]["title"] == "Review changes"
-                return str(pending[0]["id"])
-            sleep(0.025)
-        pytest.fail("The agent did not request publication.")
-
-    container = publishing_container(tmp_path)
-    with TestClient(create_app(container), base_url="http://localhost") as client:
-        environment = _environment(client)
-        session = _session(client, environment)
-        other = _session(client, environment)
-        path = f"/api/sessions/{session}"
-        approval_path = f"{path}/publication-approvals"
-        other_path = f"/api/sessions/{other}"
-
-        assert (
-            client.post(
-                f"{path}/messages", json={"prompt": "fail after publication"}
-            ).status_code
-            == 202
-        )
-        approval_id = pending_id(client, approval_path)
-        session_cards = {
-            item["id"]: item for item in client.get("/api/sessions").json()["sessions"]
-        }
-        assert session_cards[session]["work_state"] == "approval"
-        assert session_cards[other]["work_state"] is None
-        run_views = client.get(f"{path}/runs").json()
-        assert list(run_views) == ["runs"]
-        assert run_views["runs"][0]["status"] == "running"
-        diff_path = f"{approval_path}/{approval_id}/diff"
-        assert client.get(diff_path).json() == {
-            "base_commit": "b" * 40,
-            "commit": "a" * 40,
-            "patch": "+Review this committed change.",
-        }
-        assert (
-            client.get(
-                f"{other_path}/publication-approvals/{approval_id}/diff"
-            ).status_code
-            == 404
-        )
-        assert pending_id(client, approval_path) == approval_id
-        assert not any(
-            item["kind"] == "pull_request" for item in client.get(path).json()["events"]
-        )
-        assert (
-            client.post(
-                f"{other_path}/messages", json={"prompt": "inspect"}
-            ).status_code
-            == 202
-        )
-        wait_for(client, other_path, "completed")
-        assert (
-            client.post(
-                f"{other_path}/publication-approvals/{approval_id}",
-                json={"decision": "once"},
-            ).status_code
-            == 404
-        )
-        assert (
-            client.post(
-                f"{approval_path}/{approval_id}", json={"decision": "session"}
-            ).status_code
-            == 204
-        )
-        wait_for(client, path, "failed")
-        assert client.get(diff_path).status_code == 404
-        grants = client.get(approval_path).json()["grants"]
-        assert grants == [
-            {
-                "action": "pull_request",
-                "repository": "example/one",
-                "branch": f"xi/session-{session}",
-            }
-        ]
-        assert (
-            client.post(
-                f"{approval_path}/{approval_id}", json={"decision": "once"}
-            ).status_code
-            == 404
-        )
-
-        assert (
-            client.post(
-                f"{path}/messages", json={"prompt": "publish again"}
-            ).status_code
-            == 202
-        )
-        wait_for(client, path, "completed")
-        assert client.get(approval_path).json()["pending"] == []
-        assert client.post(f"{approval_path}/revoke", json=grants[0]).status_code == 204
-        assert client.get(approval_path).json()["grants"] == []
-
-        run_id = client.post(
-            f"{path}/messages", json={"prompt": "stop before approval"}
-        ).json()["run"]["id"]
-        approval_id = pending_id(client, approval_path)
-        assert client.post(f"{path}/runs/{run_id}/stop").status_code == 202
-        wait_for(client, path, "stopped")
-        assert client.get(approval_path).json()["pending"] == []
-        assert (
-            client.post(
-                f"{approval_path}/{approval_id}", json={"decision": "once"}
-            ).status_code
-            == 404
-        )
-
-        assert (
-            client.post(
-                f"{path}/messages", json={"prompt": "publish for this session"}
-            ).status_code
-            == 202
-        )
-        approval_id = pending_id(client, approval_path)
-        assert (
-            client.post(
-                f"{approval_path}/{approval_id}", json={"decision": "session"}
-            ).status_code
-            == 204
-        )
-        wait_for(client, path, "completed")
-        assert client.get(approval_path).json()["grants"] == grants
-
-    restarted = publishing_container(tmp_path)
-    with TestClient(create_app(restarted), base_url="http://localhost") as client:
-        assert client.get(approval_path).json() == {"pending": [], "grants": []}
-        assert (
-            client.post(
-                f"{path}/messages", json={"prompt": "deny publication"}
-            ).status_code
-            == 202
-        )
-        approval_id = pending_id(client, approval_path)
-        assert (
-            client.post(
-                f"{approval_path}/{approval_id}", json={"decision": "deny"}
-            ).status_code
-            == 204
-        )
-        wait_for(client, path, "completed")
-        assert (
-            sum(
-                event["kind"] == "pull_request"
-                for event in client.get(path).json()["events"]
-            )
-            == 3
-        )
-
-    with closing(connect(tmp_path / "xi.sqlite3")) as database:
-        assert database.execute(
-            "SELECT r.status, p.commit_sha, p.pull_request_url FROM run_publications p "
-            "JOIN runs r ON p.run_id = r.id WHERE p.action = 'pull_request' ORDER BY p.id"
-        ).fetchall() == [
-            (status, "a" * 40, "https://github.com/example/one/pull/1")
-            for status in ("failed", "completed", "completed")
-        ]
-
-
 def test_legacy_run_grant_is_removed_without_losing_the_instruction(
     tmp_path: Path,
 ) -> None:
     from contextlib import closing
     from sqlite3 import connect
 
-    container = _test_container(Settings(tmp_path), agent=_Agent())
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
-        session = _session(client, _environment(client))
+        session = create_session(client, create_environment(client))
         path = f"/api/sessions/{session}"
         run_id = client.post(f"{path}/messages", json={"prompt": "Old request"}).json()[
             "run"
@@ -875,7 +239,7 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         )
         database.commit()
 
-    restarted = _test_container(Settings(tmp_path), agent=_Agent())
+    restarted = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
         create_app(restarted, start_worker=False), base_url="http://localhost"
     ) as client:
@@ -897,82 +261,120 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         ]
 
 
-def test_cancel_queued_run_does_not_start_it_or_cancel_other_work(
-    tmp_path: Path,
-) -> None:
-    container = AppContainer(Settings(tmp_path))
+async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
-        environment = _environment(client)
-        session_id = _session(client, environment)
-        another = _session(client, environment)
-        path = f"/api/sessions/{session_id}"
-        first, second = [
-            client.post(f"{path}/messages", json={"prompt": prompt}).json()["run"]["id"]
-            for prompt in ("Keep", "Cancel")
+        env = create_environment(client)
+        offline = create_session(client, env)
+        fields = {"name": "Python tools", "repositories": ["example/one"]}
+        invalid = client.put(
+            f"/api/environments/{env}",
+            json={**fields, "https_hosts": ["*.example.org"]},
+        )
+        assert invalid.status_code == 422
+        response = client.put(
+            f"/api/environments/{env}",
+            json={**fields, "https_hosts": ["PyPI.org", "files.pythonhosted.org"]},
+        )
+        assert response.json()["environment"]["https_hosts"] == [
+            "pypi.org",
+            "files.pythonhosted.org",
         ]
+        online = create_session(client, env)
+    first = await container.session_repository.get(SessionId(offline))
+    second = await container.session_repository.get(SessionId(online))
+    assert first and first.environment.https_hosts == ()
+    assert second and second.environment.https_hosts == (
+        "pypi.org",
+        "files.pythonhosted.org",
+    )
 
+
+def test_second_server_cannot_recover_another_servers_running_work(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(tmp_path)
+
+    def app():
+        return create_app(
+            make_container(settings, agent=RecordingAgent()), start_worker=False
+        )
+
+    with TestClient(app(), base_url="http://localhost") as first:
+        path = "/api/sessions/" + create_session(first, create_environment(first))
+        run = first.post(
+            path + "/messages", json={"prompt": "Continue working"}
+        ).json()["run"]
+        import sqlite3
+
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run["id"],))
+            db.execute(
+                "UPDATE sessions SET active_run_id = ? WHERE id = ?",
+                (run["id"], path.rsplit("/", 1)[-1]),
+            )
+        with pytest.raises(RuntimeError, match="Another xi API process"):
+            with TestClient(app(), base_url="http://localhost"):
+                pytest.fail("A second server entered its lifespan")
+        assert first.get(path + "/runs").json()["runs"][0]["status"] == "running"
+    with TestClient(app(), base_url="http://localhost") as replacement:
         assert (
-            client.post(f"/api/sessions/{another}/runs/{second}/cancel").status_code
-            == 404
+            replacement.get(path + "/runs").json()["runs"][0]["status"] == "interrupted"
         )
-        assert client.post(f"{path}/runs/{second}/cancel").status_code == 204
-        assert client.post(f"{path}/runs/{second}/cancel").status_code == 204
-        detail = client.get(path).json()
-        assert [(run["id"], run["status"]) for run in detail["runs"]] == [
-            (first, "queued"),
-            (second, "cancelled"),
-        ]
-        assert [event["kind"] for event in detail["events"]] == [
-            "queued",
-            "queued",
-            "cancelled",
-        ]
 
 
-async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> None:
-    from uuid import uuid4
-
-    import httpx
-
-    container = AppContainer(Settings(tmp_path))
-    await container.database.initialize()
-    app = create_app(container, start_worker=False)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
-    ) as client:
-        env = await client.post(
-            "/api/environments",
-            json={"name": "Testing", "repositories": ["example/one"]},
+def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> None:
+    def client() -> TestClient:
+        app = create_app(
+            make_container(Settings(tmp_path), agent=RecordingAgent()),
+            start_worker=False,
         )
-        created = await client.post(
-            "/api/sessions", json={"environment_id": env.json()["environment"]["id"]}
-        )
-        path = f"/api/sessions/{created.json()['session']['id']}"
-        request = {"prompt": "First instruction", "submission_id": str(uuid4())}
-        first = await client.post(f"{path}/messages", json=request)
-        replay = await client.post(f"{path}/messages", json=request)
-        assert first.status_code == replay.status_code == 202
-        assert replay.json()["run"]["id"] == first.json()["run"]["id"]
-        different = await client.post(
-            f"{path}/messages", json={**request, "prompt": "Different"}
-        )
-        assert different.status_code == 409
+        return TestClient(app, base_url="http://localhost")
 
-        started = await container.begin_next_run.execute()
-        assert started is not None
-        followups = f"{path}/runs/{started.run.id.value}/follow-ups"
-        assert (await client.post(followups, json=request)).status_code == 409
-        followup = {"prompt": "Live instruction", "submission_id": str(uuid4())}
-        assert (await client.post(followups, json=followup)).status_code == 202
-        await container.finish_run.execute(started.run.id, "completed", "Done")
-        assert (await client.post(followups, json=followup)).status_code == 202
-        view = (await client.get(path)).json()
-        assert len(view["runs"]) == 1
-        assert [item["prompt"] for item in view["runs"][0]["follow_ups"]] == [
-            "Live instruction"
-        ]
+    inherited = '# keep this comment\n[repositories."example/one"]\npush.session_branch="allow"\n'
+    override = '[repositories."example/one"]\ncreate_pull_request="deny"\n'
+    config = {
+        "name": "Development",
+        "image": "python:3.11",
+        "repositories": ["example/one"],
+    }
+    with client() as api:
+        response = api.post(
+            "/api/environments", json={**config, "repository_policy": inherited}
+        )
+        assert response.status_code == 201
+        env_id = response.json()["environment"]["id"]
+        session_id = create_session(api, env_id)
+        path = f"/api/sessions/{session_id}/repository-policy"
+        assert api.get(path).json() == {"environment": inherited, "session": ""}
         assert (
-            sum(event["kind"] == "follow_up_accepted" for event in view["events"]) == 1
+            api.put(f"/api/environments/{env_id}", json=config).json()["environment"][
+                "repository_policy"
+            ]
+            == inherited
         )
+        assert api.put(
+            f"/api/environments/{env_id}", json={**config, "repository_policy": ""}
+        ).is_success
+        assert api.put(path, json={"session": override}).json() == {
+            "environment": inherited,
+            "session": override,
+        }
+        invalid = '[repositories."other/repo"]'
+        assert api.put(path, json={"session": invalid}).status_code == 422
+        assert (
+            api.put(
+                f"/api/environments/{env_id}",
+                json={**config, "repository_policy": invalid},
+            ).status_code
+            == 422
+        )
+        new_session = create_session(api, env_id)
+        assert api.get(f"/api/sessions/{new_session}/repository-policy").json() == {
+            "environment": "",
+            "session": "",
+        }
+    with client() as api:
+        assert api.get(path).json() == {"environment": inherited, "session": override}

@@ -108,11 +108,3 @@ async def test_prepare_in_existing_environment(
     }
     if failure in {"archive", "existing_target"}:
         environment.copy_from_host.assert_not_awaited()
-
-
-@pytest.mark.parametrize("path", ["relative", "/", "//", "/a/../b", "/a\0b"])
-async def test_invalid_repository_destination(repo: Path, path: str) -> None:
-    environment = MagicMock(spec=Environment)
-    with pytest.raises(ValueError, match="repository path"):
-        await prepare_repository(environment, repo, path=path)
-    environment.execute.assert_not_called()

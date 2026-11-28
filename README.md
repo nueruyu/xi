@@ -10,7 +10,9 @@ Microsandbox VM and keeps its edited files between turns.
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
 - `packages/xi-core` — application operations, sandbox, and coding agent.
-- `apps/xi-cli` — the original help/version CLI.
+- `apps/xi-cli` — terminal client for the local workbench.
+- `packages/coding-agent-ui` — independent React controls and coding-agent content views.
+- `packages/toml-policy` — independent scoped TOML policy validation and precedence.
 
 ## Setup
 
@@ -26,14 +28,30 @@ npm ci
 npm run web:mock
 ```
 
-For the real workbench, configure host HTTPS Git authentication and the OpenAI
-key before starting:
+### GitHub App setup
+
+The operator of the xi server registers one GitHub App under a personal account
+or organization. For a local xi server, a private App on the account that owns
+the repositories is sufficient. To support other accounts, allow them to
+install the App and select their repositories. Keep the App private key on
+the server that issues installation tokens.
+
+1. In GitHub developer settings, create a GitHub App. Set its homepage to the
+   xi project URL and disable webhooks. Grant **Contents** and **Pull requests**
+   read and write access for ordinary pushes and PR creation. For read-only
+   use, set both to read-only. Keep **Metadata** read-only. CI details can use
+   read access to **Checks**, **Commit statuses**, and **Actions**. Issue data
+   can use **Issues** read-only. Leave organization and account permissions
+   unset. The push token does not request **Workflows** write access.
+2. Install the App with **Only select repositories** and choose the repositories
+   xi may access.
+3. Generate a private key and save the PEM file outside your checkouts. Copy the
+   App's **Client ID**. Set `XI_GITHUB_APP_CLIENT_ID` and
+   `XI_GITHUB_APP_PRIVATE_KEY_FILE` in the server's environment or `.env`.
 
 ```sh
-gh auth login --hostname github.com --git-protocol https
-gh auth setup-git --hostname github.com
 cp .env.example .env
-# Set OPENAI_API_KEY in .env, then start the API in one terminal:
+# Set both GitHub App settings and OPENAI_API_KEY in .env.
 uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 8000
 # In a second terminal:
 npm run web
@@ -41,7 +59,9 @@ npm run web
 
 Open [http://localhost:5173](http://localhost:5173). The VS Code launch
 configurations offer the same two modes. The service is for one user on
-loopback, not for deployment on a public interface.
+loopback, not for deployment on a public interface. Run one API process per data directory.
+After an unexpected shutdown, restart the API with the same data directory and reopen the session.
+A new instruction starts a fresh run against the saved worktree.
 
 Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
 Existing sessions keep the VM image and repository list they were created with.
@@ -49,20 +69,79 @@ All listed repositories are cloned on the first instruction, not when you
 navigate to the session. During a run, use **Add to current run** to deliver an instruction at the
 next model call, or **Queue next run** to start a separate run. **Stop run** ends the current run while keeping the workspace and
 history. Already queued runs are not cancelled. The **Changes** tab displays the latest saved diff for
-each repository. Deleting a session removes local data and the VM, not branches
+each repository. Choose an individual run to compare its starting and final file contents, including uncommitted changes. **View run changes** opens that comparison directly from the conversation. Older runs retain their original workspace snapshots. Deleting a session removes local data and the VM, not branches
 or pull requests already pushed to GitHub.
 
-When the agent is about to push or open a pull request, xi shows the target
-repository, branch and commit before writing to GitHub. For a pull request,
-the approval also covers the push required to open it. Choose **Allow once**,
-**Allow for this session**, or **Deny**. A session grant is limited to the same
-action, repository and branch. Revoke it under **Session publishing permissions**.
-Grants expire when the server restarts. Denying a request keeps local edits
-and does not write to GitHub.
+The agent can list paths by glob, read the root and nested `AGENTS.md` guidance for a directory, search the working tree (including non-ignored new files), read numbered line ranges, and apply contextual unified diffs inside a selected repository. These tools work without a guest Python installation. Shell remains available for builds and tests. Expand a running shell command to see the latest stdout and stderr while it runs. Output previews are refreshed at most once per second and keep the last 2 KiB of each stream. Commands that produce no output still show elapsed time.
 
-Commit, push and PR results are shown in the session. The server uses the host's
-GitHub authentication and pushes only the session branch, without passing
-credentials into the VM.
+Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
+
+To install Python tools inside the VM, open **Environments**, edit the environment, choose **Add PyPI hosts**, save, and create a **new session**. The session keeps its own copy of the network settings. Existing VMs keep their boot configuration. An empty host list creates an offline VM.
+
+For a project with a committed `uv.lock` and pytest in its dev dependencies, run these commands in the guest repository with the default Python image:
+
+```sh
+python3 -m pip install --user uv
+python3 -m uv sync --dev --locked
+python3 -m uv run --locked python -m pytest
+```
+
+Using `python3 -m uv` also works when the user install directory is outside `PATH`. PyPI needs `pypi.org` and `files.pythonhosted.org` on port 443. Other indexes and dependencies with external URLs need their own allowed hosts. Choose an image with a Python version supported by the project.
+
+Set repository access in **Environments → Repository policy (TOML)**. Each session
+inherits the environment text at creation. Open **Session repository policy**
+to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/presentation/repository-policy/repository-policy.toml). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
+repository names, keys and decisions on save.
+
+```toml
+[repositories."example/project"]
+read = "allow"
+push.session_branch = "allow"
+push.other_branches = "deny"
+create_pull_request = "ask"
+```
+
+With an empty policy, reads are allowed, other-branch pushes are denied, and
+session-branch pushes and PR creation each prompt. An explicit `ask` requires a
+fresh decision. A one-time PR approval covers creation only. A commit already
+on GitHub can be proposed directly. Temporary session grants are revocable
+and expire when the server restarts.
+
+Inside a repository, use `git fetch origin`, `git push origin HEAD`,
+`gh pr view 56`, or `gh pr diff 56`. The host authenticates Git and GitHub API calls with
+short-lived App installation tokens. Guest images need
+Python 3 and Git. Install gh in the image, or use a Linux host with a matching
+architecture and gh available. The proxy travels over the VM control channel,
+including in offline environments. It supports one branch per push and PRs
+within the same repository.
+
+Use **Find session** (Ctrl+K or Cmd+K outside input fields) to search session titles, environments and repository names. Use the session’s options menu or `xi rename SESSION_ID TITLE` to change its title.
+
+## Terminal workbench
+
+With the API running locally, use the same sessions from a terminal:
+
+```sh
+uv run xi environments
+uv run xi new ENVIRONMENT_ID --title "Review parser"
+uv run xi send SESSION_ID "Find the parser and run its tests" --wait
+uv run xi show SESSION_ID
+uv run xi watch SESSION_ID RUN_ID
+```
+
+`xi sessions` lists session IDs and their work state. `xi show` lists run IDs. Use `xi show SESSION_ID RUN_ID` to read the original instruction and see which follow-ups reached that run. In the browser, **Use in draft** puts an undelivered follow-up back in the composer. **Append to draft** preserves text already there. `xi watch` replays the run, follows activity, and returns zero when it completes successfully. Ctrl+C exits the watcher and prints a command to resume after the last event. Use `xi watch SESSION_ID RUN_ID --after EVENT_ID` to skip previously read history. Use `xi stop SESSION_ID RUN_ID` to stop a running task or `xi cancel SESSION_ID RUN_ID` to remove a queued one. Pass `--follow-up RUN_ID` to `xi send` to deliver an instruction to a running task. Use `-` for a prompt from stdin. If delivery cannot be confirmed, repeat the same `xi send` command with the printed `--submission-id` and the original input to recover the accepted run or follow-up.
+
+When a run asks to publish, use the workbench or a second terminal to inspect the exact commit and choose a decision:
+
+```sh
+xi approvals list SESSION_ID
+xi approvals review SESSION_ID REQUEST_ID
+xi approvals decide SESSION_ID REQUEST_ID
+```
+
+The interactive prompt accepts `once`, `session` or `deny`. Enter leaves the request pending. Pass the decision as the final argument in scripts. A session grant is scoped to the action, repository and branch. Use `xi approvals revoke SESSION_ID ACTION REPOSITORY BRANCH` to revoke it.
+
+Place `--json` before the subcommand for machine-readable output. Watch mode emits one JSON event per line. The default API is `http://127.0.0.1:8000/api`; use `XI_API_URL` or `--api-url` for another local instance.
 
 ## Quality checks
 

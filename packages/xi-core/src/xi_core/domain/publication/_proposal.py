@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from typing import Literal
 
-PublicationAction = Literal["push", "pull_request"]
+from ..repository_access import RepositoryOperation as PublicationAction
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,4 +38,14 @@ class PullRequestProposal:
         return PublicationScope("pull_request", self.target)
 
 
-PublicationProposal = PushProposal | PullRequestProposal
+@dataclass(frozen=True, slots=True)
+class ReadProposal:
+    target: PublicationTarget
+    commit: str = ""
+
+    @property
+    def scope(self) -> PublicationScope:
+        return PublicationScope("read", self.target)
+
+
+PublicationProposal = ReadProposal | PushProposal | PullRequestProposal

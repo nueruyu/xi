@@ -1,25 +1,33 @@
+import json
+from collections.abc import Mapping
+from heapq import merge
+from operator import attrgetter
 from typing import Literal, cast
 
-from aiosqlite import Connection, Row
+from aiosqlite import Row
 
-from ...application.run import InstructionDeliveryView, RunView
+from ...application.history import SessionTimelineEntry
 from ...application.session import (
     SessionDetail,
     SessionListItem,
     SessionQueryService,
-    SessionTimelineEntry,
     SessionView,
 )
 from ...domain.environment import EnvironmentId
-from ...domain.run import InstructionId, RunId, RunStatus
+from ...domain.run import RunId
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import repository_names
+from ._run_query_service import read_run_views
+from ._timeline_projection import (
+    OLD_TOOLS,
+    VISIBLE_MESSAGES,
+    summarized_timeline_sql,
+    timeline_entry,
+    timeline_sql,
+)
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
-_timeline = (
-    "SELECT run_events.* FROM run_events JOIN runs ON runs.id = run_events.run_id"
-)
 
 
 def _session_view(row: Row) -> SessionView:
@@ -34,52 +42,14 @@ def _session_view(row: Row) -> SessionView:
     )
 
 
-def _timeline_entry(row: Row) -> SessionTimelineEntry:
-    return SessionTimelineEntry(
-        row["id"],
-        RunId(row["run_id"]),
-        row["kind"],
-        row["text"],
-        row["detail"],
-        row["repository"],
-    )
-
-
-async def _run_views(connection: Connection, params: tuple[str]) -> tuple[RunView, ...]:
-    runs = await connection.execute_fetchall(
-        """SELECT r.id, i.prompt, r.status, r.created_at
-           FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-           WHERE r.session_id = ? ORDER BY r.rowid""",
-        params,
-    )
-    inputs = await connection.execute_fetchall(
-        """SELECT f.run_id, i.id, i.prompt, f.delivered
-           FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-           WHERE i.session_id = ? ORDER BY f.rowid""",
-        params,
-    )
-    by_run: dict[RunId, list[InstructionDeliveryView]] = {}
-    for row in inputs:
-        by_run.setdefault(RunId(row["run_id"]), []).append(
-            InstructionDeliveryView(
-                InstructionId(row["id"]), row["prompt"], bool(row["delivered"])
-            )
-        )
-    return tuple(
-        RunView(
-            RunId(row["id"]),
-            row["prompt"],
-            cast(RunStatus, row["status"]),
-            row["created_at"],
-            tuple(by_run.get(RunId(row["id"]), [])),
-        )
-        for row in runs
-    )
-
-
 class SqliteSessionQueryService(SessionQueryService):
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        detail_formats: Mapping[str, Literal["patch", "process"]] | None = None,
+    ) -> None:
         self._db = db
+        self._formats = json.dumps(dict(detail_formats or {}))
 
     async def list_sessions(self) -> list[SessionListItem]:
         async with self._db.connection() as connection:
@@ -87,7 +57,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
                           active.status AS active_state,
                           (SELECT count(*) FROM runs
-                           WHERE session_id = s.id AND status = 'queued') AS queued_runs
+                           WHERE session_id = s.id AND status = 'queued') AS queued_runs,
+                          (SELECT max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id))
+                           FROM runs r WHERE r.session_id = s.id) AS last_event_id
                    FROM sessions AS s
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
                    ORDER BY s.created_at DESC, s.id DESC"""
@@ -97,22 +69,81 @@ class SqliteSessionQueryService(SessionQueryService):
                     _session_view(row),
                     cast(Literal["running", "stopping"] | None, row["active_state"]),
                     row["queued_runs"],
+                    row["last_event_id"] or 0,
                 )
                 for row in rows
             ]
 
-    async def runs(self, session_id: SessionId) -> tuple[RunView, ...] | None:
+    async def run_history(
+        self,
+        session_id: SessionId,
+        run_id: RunId | None,
+        cursor: int = 0,
+        page_size: int | None = None,
+        *,
+        summarize_patches: bool = False,
+    ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
-            exists = await connection.execute_fetchall(
-                "SELECT 1 FROM sessions WHERE id = ?", params
+            sessions = await connection.execute_fetchall(
+                _session_columns + " WHERE id = ?", params
             )
-            if next(iter(exists), None) is None:
+            session = next(iter(sessions), None)
+            if session is None:
                 return None
-            return await _run_views(connection, params)
+            if run_id is None:
+                latest = await connection.execute_fetchall(
+                    "SELECT id FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1",
+                    params,
+                )
+                latest_row = next(iter(latest), None)
+                if latest_row is None:
+                    return SessionDetail(_session_view(session), (), ())
+                run_id = RunId(latest_row["id"])
+            runs = await read_run_views(
+                connection, params, run_id.value, previews=page_size is not None
+            )
+            if not runs:
+                return SessionDetail(_session_view(session), (), ())
+            values: tuple[str | int, ...] = (run_id.value, cursor)
+            if page_size is not None:
+                values += (page_size,)
+            select = (
+                await summarized_timeline_sql(connection)
+                if summarize_patches
+                else timeline_sql(False)
+            )
+            rows = await connection.execute_fetchall(
+                select
+                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id"
+                + (" LIMIT ?" if page_size is not None else ""),
+                values,
+            )
+            timeline = tuple(timeline_entry(row) for row in rows)
+            through = None
+            if page_size is not None and len(timeline) == page_size:
+                last = await connection.execute_fetchall(
+                    "SELECT max(id) FROM run_events WHERE run_id = ?", (run_id.value,)
+                )
+                last_id = int(next(iter(last))[0])
+                if last_id > timeline[-1].cursor:
+                    through = last_id
+            return SessionDetail(_session_view(session), runs, timeline, through)
 
-    async def detail(self, session_id: SessionId) -> SessionDetail | None:
+    async def detail(
+        self,
+        session_id: SessionId,
+        *,
+        defer_patches: bool = False,
+        compact: bool = False,
+        defer_patch_inputs: bool = False,
+        include_events: bool = True,
+        run_previews: bool = False,
+        defer_old_tools: bool = False,
+        defer_old_instructions: bool = False,
+        message_window: int | None = None,
+    ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -122,31 +153,55 @@ class SqliteSessionQueryService(SessionQueryService):
             session_row = next(iter(sessions), None)
             if session_row is None:
                 return None
-            runs = await _run_views(connection, params)
+            runs = await read_run_views(
+                connection,
+                params,
+                previews=run_previews,
+                instruction_window=message_window
+                if compact and defer_old_instructions and not run_previews
+                else None,
+            )
+            if run_previews or not include_events:
+                return SessionDetail(_session_view(session_row), runs, ())
+            windowed = (
+                compact
+                and message_window is not None
+                and 0 < message_window < len(runs)
+            )
+            bindings = {"session": session_id.value, "formats": self._formats}
+            if windowed and message_window is not None:
+                bindings["first_recent"] = runs[-message_window].id.value
+            collapse_tools = windowed and defer_old_tools
             events = await connection.execute_fetchall(
-                _timeline + " WHERE runs.session_id = ? ORDER BY run_events.id", params
+                timeline_sql(
+                    defer_patches, compact, defer_patch_inputs, windowed=windowed
+                )
+                + " WHERE runs.session_id = :session"
+                + (f" AND NOT ({OLD_TOOLS})" if collapse_tools else "")
+                + (VISIBLE_MESSAGES if compact else "")
+                + " ORDER BY e.id",
+                bindings,
             )
-            return SessionDetail(
-                _session_view(session_row),
-                runs,
-                tuple(_timeline_entry(row) for row in events),
-            )
-
-    async def timeline_after(
-        self, session_id: SessionId, cursor: int
-    ) -> list[SessionTimelineEntry] | None:
-        async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
-            exists = await connection.execute_fetchall(
-                "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
-            )
-            if next(iter(exists), None) is None:
-                return None
-            rows = await connection.execute_fetchall(
-                _timeline
-                + """
-                WHERE runs.session_id = ? AND run_events.id > ?
-                ORDER BY run_events.id LIMIT 100""",
-                (session_id.value, cursor),
-            )
-            return [_timeline_entry(row) for row in rows]
+            timeline = (timeline_entry(row) for row in events)
+            if collapse_tools:
+                summaries = await connection.execute_fetchall(
+                    f"""SELECT e.run_id, max(e.id) AS cursor, count(*) AS count
+                        FROM run_events e JOIN runs ON runs.id=e.run_id
+                        WHERE runs.session_id=:session AND {OLD_TOOLS}
+                        GROUP BY e.run_id ORDER BY cursor""",
+                    bindings,
+                )
+                # Reuse the final tool event ID so the stream cursor remains monotonic.
+                markers = (
+                    SessionTimelineEntry(
+                        row["cursor"],
+                        RunId(row["run_id"]),
+                        "tool_history",
+                        str(row["count"]),
+                        None,
+                        None,
+                    )
+                    for row in summaries
+                )
+                timeline = merge(timeline, markers, key=attrgetter("cursor"))
+            return SessionDetail(_session_view(session_row), runs, tuple(timeline))

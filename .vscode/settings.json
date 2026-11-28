@@ -3,7 +3,7 @@
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
-  "python.testing.pytestArgs": ["apps/xi-cli/tests", "apps/xi-api/tests", "packages/xi-core/tests"],
+  "python.testing.pytestArgs": ["apps/xi-cli/tests", "apps/xi-api/tests", "packages/xi-core/tests", "packages/toml-policy/tests"],
   "python.analysis.diagnosticMode": "workspace",
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
@@ -11,6 +11,12 @@
       "source.fixAll.ruff": "explicit",
       "source.organizeImports.ruff": "explicit"
     }
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
   "files.exclude": {
     "**/__pycache__": true,

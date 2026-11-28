@@ -7,5 +7,7 @@ def environment_dto(environment: Environment) -> EnvironmentDTO:
         id=environment.id.value,
         name=environment.spec.name,
         image=environment.spec.image,
+        repository_policy=environment.spec.repository_policy,
+        https_hosts=list(environment.spec.https_hosts),
         repositories=[repo.slug for repo in environment.spec.repositories],
     )

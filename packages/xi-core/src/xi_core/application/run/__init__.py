@@ -1,5 +1,6 @@
 from ._agent import CodingAgent, InferenceRequest
 from ._dto import (
+    ListSessionRunsResponse,
     RunDTO,
     SendFollowUpRequest,
     SendMessageRequest,
@@ -9,22 +10,29 @@ from ._dto import (
 from ._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from ._observations import (
     AgentText,
+    ApprovalRequested,
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
     Observe,
     RecordObservation,
+    RunDiff,
     RunObservation,
     ToolCall,
+    ToolError,
     ToolOutput,
+    ToolProgress,
     WorkspaceDiff,
     WorkspacePreparation,
 )
+from ._query_service import RunQueryService
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
 from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.finish_run import FinishRun
+from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
+from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.perform_run import PerformRun
 from ._use_cases.record_run_observation import RecordRunObservation
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
@@ -34,6 +42,10 @@ from ._use_cases.stop_run import StopRun
 from ._view import InstructionDeliveryView, RunView
 
 __all__ = [
+    "GetSessionRun",
+    "ListSessionRuns",
+    "ListSessionRunsResponse",
+    "RunQueryService",
     "AcknowledgeInstructionDelivery",
     "InferenceRequest",
     "ListPendingInstructions",
@@ -54,7 +66,10 @@ __all__ = [
     "RecordObservation",
     "RecoverInterruptedRuns",
     "RunDTO",
+    "RunDiff",
     "RunObservation",
+    "ToolProgress",
+    "ApprovalRequested",
     "RunView",
     "SendFollowUp",
     "SendFollowUpRequest",
@@ -64,6 +79,7 @@ __all__ = [
     "StartedRun",
     "StopRun",
     "ToolCall",
+    "ToolError",
     "ToolOutput",
     "WorkspaceDiff",
     "WorkspacePreparation",

@@ -1,0 +1,235 @@
+import json
+
+import httpx
+import pytest
+from xi_core.domain.publication import PublicationProposal, PullRequestProposal
+from xi_core.infrastructure.github import GitHubProxy
+from xi_core.infrastructure.github._proxy_protocol import ProxyRequest
+
+
+def request(method: str, path: str, service: str = "api") -> ProxyRequest:
+    return ProxyRequest(service=service, method=method, path=path)
+
+
+async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
+    slug, sha = "xi/example", "a" * 40
+    actions: list[PublicationProposal] = []
+    urls: list[str] = []
+    moved = False
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        nonlocal moved
+        actions.append(proposal)
+        if isinstance(proposal, PullRequestProposal) and proposal.title == "Stale":
+            moved = True
+        return proposal.target.branch != "main"
+
+    def github(req: httpx.Request) -> httpx.Response:
+        urls.append(req.url.path)
+        auth = req.headers["authorization"]
+        if req.url.path == "/graphql" and b"createPullRequest" in req.content:
+            assert auth == "Bearer pull_request"
+            return httpx.Response(
+                200, json={"data": {"createPullRequest": {"pullRequest": {"id": "PR"}}}}
+            )
+        if req.method == "POST" and req.url.path.endswith("/pulls"):
+            assert auth == "Bearer pull_request"
+        else:
+            assert auth == "Bearer read"
+        if req.url.path.endswith("/ref/heads/topic"):
+            return httpx.Response(
+                200, json={"object": {"sha": "b" * 40 if moved else sha}}
+            )
+        if req.url.path.endswith("/pulls"):
+            return httpx.Response(
+                201,
+                json={
+                    "html_url": "https://github.com/xi/example/pull/1",
+                    "node_id": "PR",
+                },
+            )
+        if req.url.path == "/repos/xi/example":
+            return httpx.Response(200, json={"node_id": "Repo"})
+        return httpx.Response(200, json={"data": {}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token)
+        inputs = {"head": "topic", "base": "main", "title": "Stack"}
+        pr = request("POST", f"/repos/{slug}/pulls")
+        assert (await proxy.handle(pr, json.dumps(inputs).encode())).status == 201
+        assert [(item.scope.action, item.commit) for item in actions] == [
+            ("read", ""),
+            ("pull_request", sha),
+        ]
+        graph = {
+            "query": "mutation ($input: CreatePullRequestInput!) { createPullRequest(input:$input){ pullRequest{id url} } }",
+            "variables": {
+                "input": {
+                    "repositoryId": "Repo",
+                    "headRefName": "topic",
+                    "baseRefName": "main",
+                    "title": "Stack",
+                }
+            },
+        }
+        result = await proxy.handle(
+            request("POST", "/graphql"), json.dumps(graph).encode()
+        )
+        assert (
+            json.loads(result.data)["data"]["createPullRequest"]["pullRequest"]["id"]
+            == "PR"
+        )
+        with pytest.raises(ValueError, match="changed during approval"):
+            await proxy.handle(pr, json.dumps({**inputs, "title": "Stale"}).encode())
+        assert urls.count(f"/repos/{slug}/pulls") == 1
+        arbitrary = {
+            "query": 'query { repository(owner: "xi", name: "example") { issues(first:1) { nodes { lockReason } } } }'
+        }
+        assert (
+            await proxy.handle(
+                request("POST", "/graphql"), json.dumps(arbitrary).encode()
+            )
+        ).status == 200
+        n = len(urls)
+        line = f"{'0' * 40} {sha} refs/heads/main\0report-status\n".encode()
+        data = f"{len(line) + 4:04x}".encode() + line + b"0000"
+        with pytest.raises(PermissionError):
+            await proxy.handle(
+                request("POST", f"/{slug}.git/git-receive-pack", "git"), data
+            )
+        for req, body in (
+            (request("GET", "/repos/xi/unregistered/pulls"), b""),
+            (request("PATCH", f"/repos/{slug}/pulls/1"), b"{}"),
+            (
+                request("POST", "/graphql"),
+                b'{"query":"mutation { closePullRequest(input:{}) { clientMutationId } }"}',
+            ),
+            (
+                request("POST", "/graphql"),
+                json.dumps(
+                    {"query": '{ repository(owner: "other", name: "repo") { name } }'}
+                ).encode(),
+            ),
+        ):
+            with pytest.raises(ValueError):
+                await proxy.handle(req, body)
+        assert len(urls) == n
+
+
+async def test_query_uses_only_the_authorized_repositories_and_selected_operation() -> (
+    None
+):
+    scopes: list[tuple[tuple[str, ...], str]] = []
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        scopes.append((repositories, access))
+        return "limited"
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        return proposal.target.repository == "xi/allowed"
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.headers["Authorization"] == "Bearer limited"
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/allowed", "xi/denied"], approve, client, token)
+        graph = request("POST", "/graphql")
+        named = {
+            "operationName": "Inspect",
+            "query": 'query Inspect($owner:String! = "xi") { ...R } fragment R on Query { repository(owner:$owner,name:"allowed"){ id } } mutation Update { somethingElse }',
+        }
+        assert (await proxy.handle(graph, json.dumps(named).encode())).status == 200
+        with pytest.raises(ValueError, match="pull request creation"):
+            await proxy.handle(
+                graph, json.dumps({**named, "operationName": "Update"}).encode()
+            )
+        with pytest.raises(PermissionError):
+            await proxy.handle(
+                graph,
+                json.dumps(
+                    {
+                        "query": '{ a: repository(owner:"xi",name:"allowed"){name} b: repository(owner:"xi",name:"denied"){name}}'
+                    }
+                ).encode(),
+            )
+        await proxy.handle(
+            graph, b'{"query":"{ viewer { id } }"}', repository="xi/allowed"
+        )
+        with pytest.raises(ValueError, match="Select a workspace"):
+            await proxy.handle(graph, b'{"query":"{ viewer { id } }"}')
+    assert scopes == [(("xi/allowed",), "read"), (("xi/allowed",), "read")]
+
+
+async def test_api_root_uses_the_selected_repository_read_policy() -> None:
+    allowed = False
+    calls: list[str] = []
+
+    async def token(repos: tuple[str, ...], access: str) -> str:
+        assert allowed and repos == ("xi/one",) and access == "read"
+        return "scoped"
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        assert (
+            proposal.scope.action == "read" and proposal.target.repository == "xi/one"
+        )
+        return allowed
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.headers["Authorization"] == "Bearer scoped"
+        calls.append(str(req.url))
+        return httpx.Response(
+            200, json={"current_user_url": "https://api.github.com/user"}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/one", "xi/two"], approve, client, token)
+        root = request("GET", "/")
+        with pytest.raises(ValueError, match="Select a workspace"):
+            await proxy.handle(root, b"")
+        with pytest.raises(PermissionError):
+            await proxy.handle(root, b"", repository="xi/one")
+        allowed = True
+        assert (await proxy.handle(root, b"", repository="xi/one")).status == 200
+        for method, path in [("POST", "/"), ("GET", "/user")]:
+            with pytest.raises(ValueError):
+                await proxy.handle(request(method, path), b"", repository="xi/one")
+    assert calls == ["https://api.github.com/"]
+
+
+async def test_a_creation_cannot_return_repository_data_without_read_permission() -> (
+    None
+):
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        pytest.fail("A denied repository must not request a token.")
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        return proposal.scope.action == "pull_request"
+
+    def github(req: httpx.Request) -> httpx.Response:
+        pytest.fail("A denied repository must not make an upstream request.")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/one"], approve, client, token)
+        query = {
+            "query": "mutation($input:CreatePullRequestInput!) { createPullRequest(input:$input) { pullRequest { repository { description } } } }",
+            "variables": {
+                "input": {
+                    "repositoryId": "Repo",
+                    "headRefName": "topic",
+                    "baseRefName": "main",
+                    "title": "Change",
+                }
+            },
+        }
+        with pytest.raises(PermissionError):
+            await proxy.handle(request("POST", "/graphql"), json.dumps(query).encode())
+        with pytest.raises(PermissionError):
+            await proxy.handle(
+                request("POST", "/repos/xi/one/pulls"),
+                b'{"head":"topic","base":"main","title":"Change"}',
+            )

@@ -4,6 +4,10 @@ Requires Python 3.11+ and uv. Run commands from the repository root; there is on
 virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 
+Reusable packages live under `packages/`. List Python packages in
+`tool.uv.workspace.members` in `pyproject.toml` and web packages in
+`workspaces` in `package.json`.
+
 ```sh
 uv sync --all-packages --dev --locked
 uv run --package xi-cli xi --help
@@ -16,12 +20,27 @@ uv run --locked pytest --cov=xi_cli --cov=xi_core --cov-branch --cov-report=term
 uv build --package xi-core
 uv build --package xi-cli
 uv build --package xi-api
+uv build --package toml-policy
 ```
 
 For dependency changes, update the appropriate manifest, run `uv lock`, sync,
 and commit the root lockfile. The independent concept evaluation and provider smoke test use the released
 Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
+
+## Formatting
+
+VS Code formats Python with Ruff and TypeScript/TSX with Prettier on save
+when the recommended extensions are installed. Run the same formatters
+from the repo root after installing the Python and npm dependencies.
+
+```sh
+uv run --locked ruff format .
+npm run web:format
+```
+
+CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
+The npm formatting, build and test commands include the UI workspace package.
 
 ## Test layout
 
@@ -53,19 +72,20 @@ uv sync --all-packages --dev --locked
 uv run --locked pytest -m sandbox_e2e -vv
 ```
 
-This marker boots real VMs and never uses an LLM or provider key. It is excluded
-from ordinary pytest/CI and from `-m e2e`, which selects the existing **paid LLM**
-test only. Explicit sandbox selection fails on missing virtualization rather
-than skipping. This cloud machine has no `/dev/kvm`: sandbox E2E has not reached
-VM execution here. Use a supported host to verify image tools, actual isolation,
-timeouts, and SDK cleanup; mocked unit results do not establish these properties.
+The `sandbox_e2e` marker boots real VMs and runs without a provider key.
+The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
+on Linux/KVM when a pull request changes `xi-core`, `toml-policy`, the root
+Python dependency configuration or lockfile, or the workflow itself. This
+covers changes to transitive code as well as to the VM adapter. It exercises guest editing, GitHub
+operations, host checkout isolation, package downloads, command timeouts,
+cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
+The default pytest run excludes these tests.
 
-`open_environment(image=...)` requires an explicit caller-selected OCI image.
-The Python E2E fixture alone selects `python:3.11` (not yet VM-verified or
-digest-pinned). Repository preparation/collection needs `git`, `tar`, `sh`,
-`mkdir`, `rm`, `mktemp`, and `cp`; the core does not invoke guest Python. Select
-an image with the project's toolchain and those utilities. The Python E2E fixture
-additionally requires `python3` and runs stdlib unittest without pip.
+`open_environment(image=...)` requires a caller-selected OCI image. The Python
+E2E fixture uses the `python:3.11` tag. Choose a guest image with the project's
+toolchain, Git and standard Unix utilities including `sh`, `awk`, `tar`, `mkdir`,
+`rm`, `mktemp` and `cp`. The Python fixture also uses `python3` to run its sample
+tests.
 
 The host runtime may download the image on first use and needs its own registry
 access and writable runtime storage (`MSB_HOME`, normally `~/.microsandbox`).

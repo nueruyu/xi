@@ -2,12 +2,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ..history import SessionTimelineEntryDTO
 from ..run import RunDTO
 
 
 class CreateSessionRequest(BaseModel):
     environment_id: str
     title: str = Field(default="New session", max_length=200)
+
+
+class RenameSessionRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
 
 
 class SessionDTO(BaseModel):
@@ -27,30 +32,25 @@ class CreateSessionResponse(BaseModel):
 class SessionListItemDTO(SessionDTO):
     work_state: Literal["approval", "running", "stopping", "queued"] | None
     queued_runs: int
+    last_event_id: int = 0
 
 
 class ListSessionsResponse(BaseModel):
     sessions: list[SessionListItemDTO]
 
 
-class ListSessionRunsResponse(BaseModel):
-    runs: list[RunDTO]
-
-
-class SessionTimelineEntryDTO(BaseModel):
-    id: int
-    run_id: str
-    kind: str
-    text: str
-    detail: str | None
-    repository: str | None
-
-
 class GetSessionResponse(BaseModel):
+    history_through: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     session: SessionDTO
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]
 
 
-class ListSessionEventsResponse(BaseModel):
-    events: list[SessionTimelineEntryDTO]
+class SaveSessionPolicyRequest(BaseModel):
+    session: str
+
+
+class SessionPolicyDTO(SaveSessionPolicyRequest):
+    environment: str

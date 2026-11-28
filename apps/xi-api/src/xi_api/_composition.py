@@ -5,27 +5,41 @@ from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environment, publication, run, session, workspace
+from xi_core.application import (
+    environment,
+    history,
+    publication,
+    run,
+    session,
+    workspace,
+)
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import GitHubPullRequests
-from xi_core.infrastructure.microsandbox import (
-    MicrosandboxPublicationGateway,
-    MicrosandboxRunWorkspace,
-    MicrosandboxWorkspaces,
+from xi_core.infrastructure.github import (
+    GitHubApp,
+    GitHubPublicationGateway,
+    GitHubPullRequests,
+    GitHubWorkspaceSetup,
+    GitWorkspace,
+    parse_repository,
 )
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
 )
+from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    ObserveWorkspaceChanges,
 )
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunQueryService,
     SqliteRuns,
     SqliteSessionQueryService,
     SqliteSessions,
@@ -41,14 +55,19 @@ class Settings:
     model: str = "openai:gpt-5.4"
     author_name: str = "xi"
     author_email: str = "xi@localhost"
+    github_app_client_id: str | None = None
+    github_app_private_key: Path | None = None
 
     @classmethod
     def from_environment(cls) -> "Settings":
+        key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
         return cls(
             Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
             os.getenv("XI_MODEL", "openai:gpt-5.4"),
             os.getenv("XI_GIT_NAME", "xi"),
             os.getenv("XI_GIT_EMAIL", "xi@localhost"),
+            os.getenv("XI_GITHUB_APP_CLIENT_ID"),
+            Path(key_file).expanduser() if key_file else None,
         )
 
 
@@ -101,19 +120,35 @@ class AppContainer:
 
     @cached_property
     def session_query_service(self) -> SqliteSessionQueryService:
-        return SqliteSessionQueryService(self.database)
+        return SqliteSessionQueryService(self.database, CodingTools.detail_formats)
 
     @cached_property
-    def workspaces(self) -> MicrosandboxWorkspaces:
+    def history_query_service(self) -> SqliteHistoryQueryService:
+        return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
+
+    @cached_property
+    def run_query_service(self) -> SqliteRunQueryService:
+        return SqliteRunQueryService(self.database)
+
+    @cached_property
+    def workspaces(self) -> MicrosandboxWorkspaces[GitWorkspace]:
         return MicrosandboxWorkspaces(
             self.settings.data / "workspaces",
-            author_name=self.settings.author_name,
-            author_email=self.settings.author_email,
+            GitHubWorkspaceSetup(
+                author_name=self.settings.author_name,
+                author_email=self.settings.author_email,
+                authorization=self.publication_authorization,
+                github_token=GitHubApp(
+                    self.settings.github_app_client_id,
+                    self.settings.github_app_private_key,
+                ).token,
+            ).open,
+            https_environment=package_trust_environment,
         )
 
     @cached_property
     def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history")
+        return PydanticStepHistory(self.settings.data / "history", self.run_repository)
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:
@@ -121,8 +156,11 @@ class AppContainer:
 
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
+        async def on_pending(run_id: RunId) -> None:
+            await self.observe_run.execute(run_id, run.ApprovalRequested())
+
         return publication.PublicationAuthorizationService(
-            InMemoryPublicationConfirmationInbox()
+            InMemoryPublicationConfirmationInbox(on_pending), self.session_repository
         )
 
     @cached_property
@@ -147,7 +185,7 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return MicrosandboxRunWorkspace(self.workspaces, self.observe_run).open
+        return ObserveWorkspaceChanges(self.workspaces.attach, self.observe_run).open
 
     @cached_property
     def observe_run(self) -> run.RecordRunObservation:
@@ -165,7 +203,9 @@ class AppContainer:
 
     @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
-        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
+        return workspace.ExecuteWorkspaceCommand(
+            self.workspaces.attached, self.observe_run
+        )
 
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
@@ -174,8 +214,8 @@ class AppContainer:
         )
 
     @cached_property
-    def publication_gateway(self) -> MicrosandboxPublicationGateway:
-        return MicrosandboxPublicationGateway(self.workspaces, GitHubPullRequests())
+    def publication_gateway(self) -> GitHubPublicationGateway:
+        return GitHubPublicationGateway(self.workspaces.attached, GitHubPullRequests())
 
     @cached_property
     def get_publication_diff(self) -> publication.GetPublicationDiff:
@@ -204,8 +244,13 @@ class AppContainer:
             CodingTools(
                 self.execute_workspace_command,
                 self.commit_changes,
+                workspace.ReadWorkspaceFile(self.workspaces.attached),
+                workspace.SearchWorkspaceFiles(self.workspaces.attached),
+                workspace.ApplyWorkspacePatch(self.workspaces.attached),
+                workspace.ListWorkspaceFiles(self.workspaces.attached),
+                workspace.ReadProjectInstructions(self.workspaces.attached),
                 self.publish_changes,
-            ),
+            ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.observe_run,
@@ -214,12 +259,26 @@ class AppContainer:
     @cached_property
     def save_environment(self) -> environment.SaveEnvironment:
         return environment.SaveEnvironment(
-            self.environment_repository, self.transaction_scope
+            self.environment_repository, self.transaction_scope, parse_repository
         )
 
     @cached_property
     def list_environments(self) -> environment.ListEnvironments:
         return environment.ListEnvironments(self.environment_repository)
+
+    @cached_property
+    def get_repository_policy(self) -> session.GetRepositoryPolicy:
+        return session.GetRepositoryPolicy(self.session_repository)
+
+    @cached_property
+    def save_repository_policy(self) -> session.SaveRepositoryPolicy:
+        return session.SaveRepositoryPolicy(
+            self.session_repository, self.transaction_scope
+        )
+
+    @cached_property
+    def rename_session(self) -> session.RenameSession:
+        return session.RenameSession(self.session_repository, self.transaction_scope)
 
     @cached_property
     def create_session(self) -> session.CreateSession:
@@ -236,16 +295,44 @@ class AppContainer:
         )
 
     @cached_property
+    def get_session_run(self) -> run.GetSessionRun:
+        return run.GetSessionRun(self.run_query_service)
+
+    @cached_property
+    def get_run_history(self) -> session.GetRunHistory:
+        return session.GetRunHistory(self.session_query_service)
+
+    @cached_property
     def get_session(self) -> session.GetSession:
         return session.GetSession(self.session_query_service)
 
     @cached_property
-    def list_session_runs(self) -> session.ListSessionRuns:
-        return session.ListSessionRuns(self.session_query_service)
+    def get_instruction_text(self) -> history.GetInstructionText:
+        return history.GetInstructionText(self.history_query_service)
 
     @cached_property
-    def list_session_events(self) -> session.ListSessionEvents:
-        return session.ListSessionEvents(self.session_query_service)
+    def get_message_characters(self) -> history.GetMessageCharacters:
+        return history.GetMessageCharacters(self.history_query_service)
+
+    @cached_property
+    def get_message_bodies(self) -> history.GetMessageBodies:
+        return history.GetMessageBodies(self.history_query_service)
+
+    @cached_property
+    def get_session_event(self) -> history.GetSessionEvent:
+        return history.GetSessionEvent(self.history_query_service)
+
+    @cached_property
+    def get_session_patch(self) -> history.GetSessionPatch:
+        return history.GetSessionPatch(self.history_query_service)
+
+    @cached_property
+    def list_session_runs(self) -> run.ListSessionRuns:
+        return run.ListSessionRuns(self.run_query_service)
+
+    @cached_property
+    def list_session_events(self) -> history.ListSessionEvents:
+        return history.ListSessionEvents(self.history_query_service)
 
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:

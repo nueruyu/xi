@@ -14,5 +14,5 @@ async def test_shell_uses_existing_environment(command: str) -> None:
     shell = Shell(environment, Workspace("/task/work"), timeout=2)
     assert await shell.execute(command) == ShellResult(7, "out�", "err")
     environment.execute.assert_awaited_once_with(
-        ["sh", "-c", command], cwd="/task/work", timeout=2
+        ["sh", "-c", command], cwd="/task/work", timeout=2, on_output=None
     )
