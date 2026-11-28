@@ -160,7 +160,8 @@ async def search_files(
 async def apply_patch(env: Environment, root: str, patch: str) -> str:
     if not patch.strip() or "\x00" in patch or len(patch.encode()) > 96 * 1024:
         raise ValueError("Provide a unified text diff of up to 96 KiB.")
-    await _run(env, root, _APPLY, patch)
+    # Git requires the patch record terminator even when the file itself has no final newline.
+    await _run(env, root, _APPLY, patch if patch.endswith("\n") else patch + "\n")
     return "Applied patch to the working tree."
 
 

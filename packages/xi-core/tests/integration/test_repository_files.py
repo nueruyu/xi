@@ -121,6 +121,19 @@ async def test_applies_context_patch_without_staging_or_partially_applying(
     assert (repo / ".git/index").read_bytes() == index
 
 
+@pytest.mark.parametrize(
+    "marker, expected",
+    [("", b"updated\n"), ("\n\\ No newline at end of file", b"updated")],
+)
+async def test_patch_string_may_end_at_its_last_record(
+    workspace: ActiveWorkspace, repo: Path, marker: str, expected: bytes
+) -> None:
+    index = (repo / ".git/index").read_bytes()
+    await workspace.apply_patch(_SLUG, _PATCH.rstrip("\n") + marker)
+    assert (repo / "tracked.txt").read_bytes() == expected
+    assert (repo / ".git/index").read_bytes() == index
+
+
 async def test_lists_paths_with_stable_pages_and_git_globs(
     workspace: ActiveWorkspace, repo: Path
 ) -> None:
