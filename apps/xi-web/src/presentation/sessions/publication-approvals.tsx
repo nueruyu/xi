@@ -3,7 +3,7 @@ import { Button } from '@/presentation/ui/button'
 import { PublicationReview } from './publication-review'
 
 function actionLabel(action: PublicationScope['action']) {
-  return action === 'pull_request' ? 'Push and open a pull request' : 'Push commit'
+  return { read: 'Read repository', pull_request: 'Open a pull request', push: 'Push commit' }[action]
 }
 
 export function PublicationApprovals({
@@ -27,20 +27,19 @@ export function PublicationApprovals({
         <summary>Branch, commit and permission scope</summary>
         <div className="publication-metadata">
           <dl>
-            <dt>Branch</dt><dd><code>{proposal.branch}</code></dd>
+            {proposal.branch && <><dt>Branch</dt><dd><code>{proposal.branch}</code></dd></>}
             {proposal.baseBranch !== null && <><dt>PR base</dt><dd><code>{proposal.baseBranch}</code></dd></>}
-            <dt>Commit</dt><dd><code>{proposal.commit}</code></dd>
+            {proposal.commit && <><dt>Commit</dt><dd><code>{proposal.commit}</code></dd></>}
             {proposal.title !== null && <><dt>PR title</dt><dd>{proposal.title}</dd></>}
           </dl>
           {proposal.body !== null && <details><summary>Proposed PR description</summary><p>{proposal.body}</p></details>}
-          {proposal.action === 'pull_request' && <p>If this branch has an open pull request, xi reuses it.</p>}
-          <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>
+          {proposal.canGrant !== false && <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>}
         </div>
       </details>
       <div className="publication-actions">
-        <PublicationReview sessionId={sessionId} proposal={proposal} />
+        {proposal.commit && <PublicationReview sessionId={sessionId} proposal={proposal} />}
         <Button type="button" size="sm" disabled={busy} onClick={() => onDecide(proposal.id, 'once')}>Allow once</Button>
-        <Button type="button" size="sm" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'session')}>Allow for this session</Button>
+        {proposal.canGrant !== false && <Button type="button" size="sm" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'session')}>Allow for this session</Button>}
         <Button type="button" size="sm" disabled={busy} variant="outline" onClick={() => onDecide(proposal.id, 'deny')}>Deny</Button>
       </div>
     </article>)}

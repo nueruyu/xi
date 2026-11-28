@@ -86,7 +86,7 @@ export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, 
         entries.push(call)
       } else if (event.toolCallId && event.kind === 'tool_progress') {
         const call = calls.get(event.toolCallId)
-        if (call?.text === 'shell') call.progress = event
+        if (call?.text === event.text) call.progress = event
       } else if (event.toolCallId && (event.kind === 'tool_result' || event.kind === 'tool_error')) {
         const call = calls.get(event.toolCallId)
         if (call?.text === event.text) call.result = event

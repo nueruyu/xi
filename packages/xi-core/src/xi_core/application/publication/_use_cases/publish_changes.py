@@ -62,10 +62,14 @@ class PublishChanges:
         proposal = PullRequestProposal(
             candidate.target, candidate.commit, candidate.base_branch, title, body
         )
+        if not candidate.already_pushed:
+            push = PushProposal(candidate.target, candidate.commit)
+            if not await self._approve(run, push):
+                return None
+            await _finish_external_write(self._push(run.id, push))
         if not await self._approve(run, proposal):
             return None
-        commit = await _finish_external_write(self._push(run.id, proposal))
-        await self._running(run.id)
+        commit = candidate.commit
         return await _finish_external_write(
             self._open_pull_request(run.id, proposal, commit)
         )

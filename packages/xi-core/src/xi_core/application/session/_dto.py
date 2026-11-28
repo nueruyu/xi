@@ -76,3 +76,11 @@ class GetSessionResponse(BaseModel):
 
 class ListSessionEventsResponse(BaseModel):
     events: list[SessionTimelineEntryDTO]
+
+
+class SaveSessionPolicyRequest(BaseModel):
+    session: str
+
+
+class SessionPolicyDTO(SaveSessionPolicyRequest):
+    environment: str

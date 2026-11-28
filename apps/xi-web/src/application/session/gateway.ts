@@ -4,6 +4,7 @@ import type { Session, SessionListItem } from '@/domain/session'
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
 export interface SessionDetail {
+  policy?: SessionPolicy
   session: Session
   runs: readonly Run[]
   events: readonly Activity[]
@@ -15,7 +16,14 @@ export class UnconfirmedDelivery extends Error {
   }
 }
 
+export interface SessionPolicy {
+  environment: string
+  session: string
+}
+
 export interface SessionGateway {
+  getRepositoryPolicy(id: string): Promise<SessionPolicy>
+  saveRepositoryPolicy(id: string, text: string): Promise<SessionPolicy>
   listSessions(): Promise<readonly SessionListItem[]>
   getSession(id: string): Promise<SessionDetail>
   getActivityPage(id: string, after: number): Promise<readonly Activity[] | null>

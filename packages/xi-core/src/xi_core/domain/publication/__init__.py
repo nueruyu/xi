@@ -5,6 +5,7 @@ from ._proposal import (
     PublicationTarget,
     PullRequestProposal,
     PushProposal,
+    ReadProposal,
 )
 from ._published import PublishedCommit, PublishedEffect, PublishedPullRequest
 
@@ -18,4 +19,5 @@ __all__ = [
     "PublishedPullRequest",
     "PullRequestProposal",
     "PushProposal",
+    "ReadProposal",
 ]

@@ -1,7 +1,13 @@
 from dataclasses import dataclass, replace
 
 from .._ids import RunId, SessionId
-from ..environment import EnvironmentId, EnvironmentSpec
+from ..environment import (
+    Decision,
+    EnvironmentId,
+    EnvironmentSpec,
+    Operation,
+    RepositoryPolicy,
+)
 from ..exceptions import ConflictError
 
 
@@ -14,6 +20,27 @@ class Session:
     created_at: str
     deleting: bool = False
     active_run_id: RunId | None = None
+
+    repository_policy: str = ""
+
+    def with_repository_policy(self, text: str) -> "Session":
+        self.require_open()
+        RepositoryPolicy.parse(
+            text, [repo.slug for repo in self.environment.repositories]
+        )
+        return replace(self, repository_policy=text)
+
+    def repository_decision(
+        self, repository: str, action: Operation, branch: str
+    ) -> Decision | None:
+        return RepositoryPolicy.resolve(
+            repository,
+            action,
+            branch,
+            session_id=self.id.value,
+            repositories=[repo.slug for repo in self.environment.repositories],
+            policies=(self.repository_policy, self.environment.repository_policy),
+        )
 
     def require_open(self) -> None:
         if self.deleting:

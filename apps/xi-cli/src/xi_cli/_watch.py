@@ -38,7 +38,7 @@ def _frames(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
             data.clear()
 
 
-def _shell_detail(event: SessionTimelineEntryDTO) -> str:
+def _tool_detail(event: SessionTimelineEntryDTO) -> str:
     detail = event.detail or ""
     try:
         value: object = json.loads(detail)
@@ -58,8 +58,15 @@ def _shell_detail(event: SessionTimelineEntryDTO) -> str:
             stream = data.get(name)
             if isinstance(stream, str) and stream.rstrip():
                 lines.append(f"{name}: {stream.rstrip().splitlines()[-1]}")
-        return "\n".join(lines)
-    if event.kind == "tool_result" and isinstance(data.get("exit_code"), int):
+        return "\n".join(lines) if lines else detail
+    if (
+        event.kind == "tool_result"
+        and isinstance(data.get("exit_code"), int)
+        and (
+            event.detail_deferred
+            or all(isinstance(data.get(key), str) for key in ("stdout", "stderr"))
+        )
+    ):
         parts = [f"exit {data['exit_code']}"]
         for name in ("stdout", "stderr"):
             stream = data.get(name)
@@ -89,8 +96,8 @@ def _print_event(
         "tool_error",
         "tool_progress",
     }:
-        text += "\n" + (_shell_detail(event) if event.text == "shell" else event.detail)
-    if event.kind == "tool_call" and event.text in {"push", "create_pull_request"}:
+        text += "\n" + _tool_detail(event)
+    if event.kind == "approval_requested":
         command = shlex.join(["xi", "approvals", "list", session_id])
         text += (
             f"\nCheck pending publication requests with {command} in another terminal."

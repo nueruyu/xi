@@ -419,3 +419,32 @@ async def test_open_environment_passes_trusted_resource_and_network_policy(
         "network": policy,
     }
     sdk.__aexit__.assert_awaited_once()
+
+
+async def test_managed_process_exchanges_bytes_and_stops_on_cancellation() -> None:
+    sandbox = MagicMock(spec=Sandbox)
+    handle = command_handle(b"response", b"diagnostic")
+    sink = AsyncMock()
+    handle.take_stdin.return_value = sink
+    sandbox.exec_stream = AsyncMock(return_value=handle)
+    received = asyncio.Event()
+
+    async def run() -> None:
+        async with Environment(sandbox).open_process(
+            ["echo-service", "--stdio"]
+        ) as process:
+            await process.write(b"request")
+            assert await anext(process.stdout) == b"response"
+            received.set()
+            await asyncio.Future()
+
+    task = asyncio.create_task(run())
+    async with asyncio.timeout(5):
+        await received.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    sink.write.assert_awaited_once_with(b"request")
+    sink.close.assert_awaited_once()
+    handle.kill.assert_awaited_once()
+    handle.wait.assert_awaited_once()

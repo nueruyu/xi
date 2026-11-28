@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from xi_core.infrastructure.microsandbox import _command_preview as module
+from xi_core.infrastructure.runtime import _command_preview as module
 
 
 async def test_preview_coalesces_bursts_and_preserves_the_last_output(

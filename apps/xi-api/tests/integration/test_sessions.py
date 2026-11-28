@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from pathlib import Path
@@ -12,9 +13,9 @@ from xi_core.application.run import (
     InferenceRequest,
     RunDiff,
     RunObservation,
-    ShellProgress,
     ToolCall,
     ToolOutput,
+    ToolProgress,
     WorkspaceDiff,
 )
 from xi_core.application.session import SessionTimelineEntry, SessionView
@@ -323,7 +324,11 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         for tail in ("first line", "latest line"):
                             await container.observe_run.execute(
                                 RunId(run.run.id),
-                                ShellProgress("call-one", tail, "waiting"),
+                                ToolProgress(
+                                    "shell",
+                                    "call-one",
+                                    json.dumps({"stdout": tail, "stderr": "waiting"}),
+                                ),
                             )
                             remaining = await container.list_session_events.execute(
                                 identifier, cursor + 1
@@ -698,6 +703,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
                 PublicationTarget(repository, f"xi/session-{run.session_id.value}"),
                 "a" * 40,
                 "main",
+                already_pushed=True,
             )
 
         async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
@@ -805,6 +811,10 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 404
         )
         assert pending_id(client, approval_path) == approval_id
+        assert any(
+            item["kind"] == "approval_requested"
+            for item in client.get(path).json()["events"]
+        )
         assert not any(
             item["kind"] == "pull_request" for item in client.get(path).json()["events"]
         )
@@ -1924,3 +1934,62 @@ def test_reads_one_runs_instructions_across_a_terminal_transition(
         }
         assert client.get(other + "/runs/" + rid).status_code == 404
         assert client.get(path + "/runs/missing").status_code == 404
+
+
+def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> None:
+    def client() -> TestClient:
+        app = create_app(
+            _test_container(Settings(tmp_path), agent=_Agent()), start_worker=False
+        )
+        return TestClient(app, base_url="http://localhost")
+
+    inherited = '# keep this comment\n[repositories."example/one"]\npush.session_branch="allow"\n'
+    override = '[repositories."example/one"]\ncreate_pull_request="deny"\n'
+    config = {
+        "name": "Development",
+        "image": "python:3.11",
+        "repositories": ["example/one"],
+    }
+    with client() as api:
+        response = api.post(
+            "/api/environments", json={**config, "repository_policy": inherited}
+        )
+        assert response.status_code == 201
+        env_id = response.json()["environment"]["id"]
+        session_id = _session(api, env_id)
+        path = f"/api/sessions/{session_id}/repository-policy"
+        assert api.get(path).json() == {"environment": inherited, "session": ""}
+        assert (
+            api.put(f"/api/environments/{env_id}", json=config).json()["environment"][
+                "repository_policy"
+            ]
+            == inherited
+        )
+        assert api.put(
+            f"/api/environments/{env_id}", json={**config, "repository_policy": ""}
+        ).is_success
+        assert api.put(path, json={"session": override}).json() == {
+            "environment": inherited,
+            "session": override,
+        }
+        for invalid in (
+            "[",
+            '[repositories."other/repo"]',
+            "unknown=1",
+            '[repositories."example/one"]\npush.other_branches="maybe"',
+        ):
+            assert api.put(path, json={"session": invalid}).status_code == 422
+            assert (
+                api.put(
+                    f"/api/environments/{env_id}",
+                    json={**config, "repository_policy": invalid},
+                ).status_code
+                == 422
+            )
+        new_session = _session(api, env_id)
+        assert api.get(f"/api/sessions/{new_session}/repository-policy").json() == {
+            "environment": "",
+            "session": "",
+        }
+    with client() as api:
+        assert api.get(path).json() == {"environment": inherited, "session": override}

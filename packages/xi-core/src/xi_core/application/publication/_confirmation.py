@@ -15,6 +15,7 @@ class PublicationConfirmation:
     session_id: SessionId
     run_id: RunId
     proposal: PublicationProposal
+    can_grant: bool = True
 
 
 class PublicationConfirmationInbox(ABC):

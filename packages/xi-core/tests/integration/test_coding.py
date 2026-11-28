@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 from microsandbox import ExecTimeoutError
+from pydantic_ai import FunctionToolset
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -31,11 +32,11 @@ from xi_core.application.run import (
     RunObservation,
     SendFollowUp,
     SendFollowUpRequest,
-    ShellProgress,
     StopRun,
     ToolCall,
     ToolError,
     ToolOutput,
+    ToolProgress,
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
@@ -58,27 +59,30 @@ from xi_core.domain.publication import (
     PublishedEffect,
     PublishedPullRequest,
     PullRequestProposal,
+    PushProposal,
 )
 from xi_core.domain.run import Instruction, InstructionId, Run, RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import (
+    GitHubPublicationGateway,
     GitHubPullRequest,
     GitHubPullRequests,
+    GitHubWorkspaceSetup,
+    GitWorkspace,
     PreparedRepository,
 )
-from xi_core.infrastructure.microsandbox import (
-    ActiveWorkspace,
-    MicrosandboxPublicationGateway,
-    MicrosandboxRunWorkspace,
-    MicrosandboxWorkspaces,
-)
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
 )
-from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+from xi_core.infrastructure.python_tools import package_trust_environment
+from xi_core.infrastructure.runtime import (
+    InMemoryPublicationConfirmationInbox,
+    ObserveWorkspaceChanges,
+)
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -95,13 +99,15 @@ class _Workbench:
         self.transaction = SqliteTransactionScope(self.db)
         self.runs = SqliteRuns(self.db)
         self.workspace = MicrosandboxWorkspaces(
-            path / "vms", author_name="xi", author_email="xi@example.test"
+            path / "vms",
+            GitHubWorkspaceSetup(author_name="xi", author_email="xi@example.test").open,
+            https_environment=package_trust_environment,
         )
         self.history = PydanticStepHistory(path / "history", self.runs)
         self.events: list[RunObservation] = []
         self.observations = RecordRunObservation(self.record, self.transaction)
-        self.workspace_host = MicrosandboxRunWorkspace(
-            self.workspace, self.observations
+        self.workspace_host = ObserveWorkspaceChanges(
+            self.workspace.attach, self.observations
         )
         self.source = RepositorySource("example/one")
         self.session = Session(
@@ -154,7 +160,7 @@ class _Workbench:
                 ListWorkspaceFiles(self.workspace.attached),
                 ReadProjectInstructions(self.workspace.attached),
                 publication,
-            ),
+            ).for_run,
             ListPendingInstructions(self.runs),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations,
@@ -220,23 +226,23 @@ async def test_model_calls_the_publication_use_case(
         "xi/session-session",
         "/workspace/example/one",
     )
-    workspace = ActiveWorkspace(
-        cast(Environment, object()), {workbench.source.slug: repo}
-    )
+    workspace = GitWorkspace(cast(Environment, object()), {workbench.source.slug: repo})
     pull_requests = GitHubPullRequests()
     steps: list[str] = []
     pushing, complete_push = asyncio.Event(), asyncio.Event()
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[GitWorkspace]:
         yield workspace
 
-    async def head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+    async def head(_: GitWorkspace, selected: PreparedRepository) -> str:
         assert selected == repo
         return "b" * 40
 
     async def push(
-        _: ActiveWorkspace, selected: PreparedRepository, *, expected_commit: str
+        _: GitWorkspace, selected: PreparedRepository, *, expected_commit: str
     ) -> str:
         assert selected == repo and expected_commit == "b" * 40
         assert steps == ["confirmed"]
@@ -246,32 +252,36 @@ async def test_model_calls_the_publication_use_case(
             await complete_push.wait()
         return expected_commit
 
-    async def snapshot(
-        _: ActiveWorkspace, selected: PreparedRepository, *, run_start: bool
-    ) -> str:
+    async def snapshot(_: GitWorkspace, selected: str, *, run_start: bool) -> str:
         return "a" * 40 if run_start else "b" * 40
 
-    async def diff(
-        _: ActiveWorkspace, selected: PreparedRepository, before: str, after: str
-    ) -> str:
-        assert selected == repo
+    async def diff(_: GitWorkspace, selected: str, before: str, after: str) -> str:
+        assert selected == repo.source.slug
         return "+code"
 
     async def create(
         selected: PreparedRepository, title: str, body: str
     ) -> GitHubPullRequest:
         assert selected == repo and title == "Change" and body == "Tested"
-        assert steps == ["confirmed", "push"]
+        assert steps == ["confirmed", "push", "confirmed PR"]
         steps.append("pr")
         return GitHubPullRequest(
             "https://github.com/example/one/pull/1", "Existing PR title"
         )
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
-    monkeypatch.setattr(ActiveWorkspace, "publishable_commit", head)
-    monkeypatch.setattr(ActiveWorkspace, "push", push)
-    monkeypatch.setattr(ActiveWorkspace, "snapshot", snapshot)
-    monkeypatch.setattr(ActiveWorkspace, "diff", diff)
+    monkeypatch.setattr(GitWorkspace, "publishable_commit", head)
+    monkeypatch.setattr(GitWorkspace, "push", push)
+    monkeypatch.setattr(GitWorkspace, "snapshot", snapshot)
+    monkeypatch.setattr(GitWorkspace, "diff", diff)
+
+    async def remote_head(_: PreparedRepository) -> str | None:
+        return "b" * 40 if "push" in steps else None
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.github._publication_gateway.remote_head",
+        remote_head,
+    )
     monkeypatch.setattr(pull_requests, "create", create)
 
     async def stream(
@@ -312,7 +322,7 @@ async def test_model_calls_the_publication_use_case(
 
     publication = PublishChanges(
         workbench.runs,
-        MicrosandboxPublicationGateway(workbench.workspace, pull_requests),
+        GitHubPublicationGateway(workbench.workspace.attached, pull_requests),
         authorization,
         record,
         workbench.transaction,
@@ -330,9 +340,7 @@ async def test_model_calls_the_publication_use_case(
             [confirmation] = pending
             target = PublicationTarget(repo.source.slug, repo.branch)
             assert confirmation.run_id == request.run_id
-            assert confirmation.proposal == PullRequestProposal(
-                target, "b" * 40, repo.base_branch, "Change", "Tested"
-            )
+            assert confirmation.proposal == PushProposal(target, "b" * 40)
             steps.append("confirmed")
             assert authorization.decide(
                 workbench.session.id,
@@ -350,6 +358,18 @@ async def test_model_calls_the_publication_use_case(
                 with pytest.raises(asyncio.CancelledError):
                     await task
             else:
+                if decision == "allow":
+                    async with asyncio.timeout(5):
+                        while not (
+                            pending := authorization.state(workbench.session.id).pending
+                        ):
+                            await asyncio.sleep(0.005)
+                    [pr] = pending
+                    assert pr.proposal == PullRequestProposal(
+                        target, "b" * 40, repo.base_branch, "Change", "Tested"
+                    )
+                    steps.append("confirmed PR")
+                    assert authorization.decide(workbench.session.id, pr.id, "once")
                 assert await task == (
                     "Publication denied."
                     if decision == "deny"
@@ -367,7 +387,7 @@ async def test_model_calls_the_publication_use_case(
         for event in workbench.events
     )
     if decision == "allow":
-        assert steps == ["confirmed", "push", "pr"]
+        assert steps == ["confirmed", "push", "confirmed PR", "pr"]
         assert confirmed == [
             PublishedCommit(request.run_id, target, "b" * 40),
             PublishedPullRequest(
@@ -386,7 +406,7 @@ async def test_model_calls_the_publication_use_case(
         assert confirmed == [PublishedCommit(request.run_id, target, "b" * 40)]
 
     if decision != "stop_during_push":
-        expected_output = "Nothing was pushed" if decision == "deny" else "/pull/1"
+        expected_output = "PR was not opened" if decision == "deny" else "/pull/1"
         assert any(
             isinstance(event.observed, ToolOutput)
             and expected_output in event.observed.output
@@ -473,9 +493,11 @@ async def test_cancelling_inference_releases_the_workspace(
     waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[GitWorkspace]:
         try:
-            yield ActiveWorkspace(cast(Environment, object()), {})
+            yield GitWorkspace(cast(Environment, object()), {})
         finally:
             workspace_closed.set()
 
@@ -513,15 +535,17 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("tools", "Change the repository")
-    active = ActiveWorkspace(cast(Environment, object()), {})
+    active = GitWorkspace(cast(Environment, object()), {})
     calls: list[tuple[str, str | None]] = []
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[GitWorkspace]:
         yield active
 
     async def execute(
-        self: ActiveWorkspace,
+        self: GitWorkspace,
         command: str,
         repository: str | None,
         *,
@@ -534,15 +558,15 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         return CommandOutput(0, "ok", "")
 
     async def commit(
-        self: ActiveWorkspace, repository: str, message: str
+        self: GitWorkspace, repository: str, message: str
     ) -> WorkspaceCommit:
         assert self is active
         calls.append((message, repository))
         return WorkspaceCommit(repository, "a" * 40)
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
-    monkeypatch.setattr(ActiveWorkspace, "execute_command", execute)
-    monkeypatch.setattr(ActiveWorkspace, "commit_changes", commit)
+    monkeypatch.setattr(GitWorkspace, "execute_command", execute)
+    monkeypatch.setattr(GitWorkspace, "commit_changes", commit)
     model = AgentTestModel(call_tools=["shell", "commit"], custom_output_text="Done")
     agent = workbench.agent(model)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
@@ -560,7 +584,12 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         if isinstance(event, ToolOutput) and event.name == "shell"
     )
     assert call.call_id and output.call_id == call.call_id
-    assert ShellProgress(call.call_id, "in progress", "") in observed
+    assert (
+        ToolProgress(
+            "shell", call.call_id, json.dumps({"stdout": "in progress", "stderr": ""})
+        )
+        in observed
+    )
     assert isinstance(json.loads(call.arguments), dict)
     assert json.loads(output.output) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
     with pytest.raises(RuntimeError, match="no active workspace"):
@@ -575,11 +604,13 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("stalled", "Install uv")
-    active = ActiveWorkspace(cast(Environment, object()), {})
+    active = GitWorkspace(cast(Environment, object()), {})
     cleanup, release = asyncio.Event(), asyncio.Event()
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[GitWorkspace]:
         try:
             yield active
         finally:
@@ -587,7 +618,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
             await release.wait()
 
     async def timeout(
-        self: ActiveWorkspace,
+        self: GitWorkspace,
         command: str,
         repository: str | None,
         *,
@@ -596,7 +627,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         raise ExecTimeoutError("guest command exceeded 120 seconds")
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
-    monkeypatch.setattr(ActiveWorkspace, "execute_command", timeout)
+    monkeypatch.setattr(GitWorkspace, "execute_command", timeout)
     agent = workbench.agent(AgentTestModel(call_tools=["shell"]))
 
     async def run() -> None:
@@ -644,29 +675,27 @@ async def test_partial_diff_failure_does_not_discard_an_independent_comparison(
     )
 
     @asynccontextmanager
-    async def opened(_: Session) -> AsyncGenerator[ActiveWorkspace]:
-        yield ActiveWorkspace(cast(Environment, object()), {slug: repo})
+    async def opened(_: Session, *, run_id: RunId) -> AsyncGenerator[GitWorkspace]:
+        yield GitWorkspace(cast(Environment, object()), {slug: repo})
 
-    async def snapshot(
-        _: ActiveWorkspace, selected: PreparedRepository, *, run_start: bool
-    ) -> str:
+    async def snapshot(_: GitWorkspace, selected: str, *, run_start: bool) -> str:
         if fails == ("start" if run_start else "end"):
             raise ExecTimeoutError(fails)
         return "b" * 40 if run_start else "c" * 40
 
-    async def diff(
-        _: ActiveWorkspace, selected: PreparedRepository, before: str, after: str
-    ) -> str:
+    async def diff(_: GitWorkspace, selected: str, before: str, after: str) -> str:
         scope = "session" if before == repo.base else "run"
         if scope == fails:
             raise ValueError(fails)
         return scope
 
     monkeypatch.setattr(workbench.workspace, "open", opened)
-    monkeypatch.setattr(ActiveWorkspace, "snapshot", snapshot)
-    monkeypatch.setattr(ActiveWorkspace, "diff", diff)
+    monkeypatch.setattr(GitWorkspace, "snapshot", snapshot)
+    monkeypatch.setattr(GitWorkspace, "diff", diff)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
-        assert workbench.workspace.attached(request.run_id).repository(slug) == repo
+        assert (
+            await workbench.workspace.attached(request.run_id).repository(slug) == repo
+        )
     results = [e.observed for e in workbench.events]
     assert (
         WorkspaceDiff(slug, "session")
@@ -773,3 +802,32 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
         < messages.index("Delivered follow-up")
     )
     assert "Withdrawn task" not in messages
+
+
+async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("run", "Check the fixture")
+    called: list[RunId] = []
+
+    def for_run(run_id: RunId) -> FunctionToolset[object]:
+        def inspect_fixture() -> str:
+            called.append(run_id)
+            return "ready"
+
+        return FunctionToolset([inspect_fixture], instructions="Use inspect_fixture.")
+
+    agent = PydanticCodingAgent(
+        workbench.history,
+        AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
+        for_run,
+        ListPendingInstructions(workbench.runs),
+        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
+        workbench.observations,
+    )
+    assert await agent.infer(request) == "Done"
+    assert called == [request.run_id]
+    assert any(
+        isinstance(e.observed, ToolOutput) and e.observed.name == "inspect_fixture"
+        for e in workbench.events
+    )

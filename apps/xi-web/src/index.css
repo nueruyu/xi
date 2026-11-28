@@ -291,6 +291,9 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .diff-line.remove { background: color-mix(in srgb, var(--removed) 10%, var(--background)); color: var(--removed); }
 .diff-line.hunk { color: var(--violet); background: var(--muted); }
 .diff-line.meta { color: var(--muted-foreground); }
+.repository-policy-input { display: grid; gap: 6px; min-width: 0; }
+.repository-policy-input details { max-width: 100%; }
+.repository-policy-input pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .network-setting { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 680px) {
   .session-view-bar { margin-top: 0; }

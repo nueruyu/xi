@@ -7,8 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from xi_core.domain.environment import RepositorySource
 from xi_core.environment import CommandResult, Environment
-from xi_core.infrastructure.github import PreparedRepository
-from xi_core.infrastructure.microsandbox import ActiveWorkspace
+from xi_core.infrastructure.github import GitWorkspace, PreparedRepository
 
 _SLUG = "example/one"
 _PATCH = """--- a/tracked.txt
@@ -20,7 +19,7 @@ _PATCH = """--- a/tracked.txt
 
 
 @pytest.fixture
-def workspace(repo: Path) -> ActiveWorkspace:
+def workspace(repo: Path) -> GitWorkspace:
     async def execute(argv: Sequence[str], *, cwd: str) -> CommandResult:
         assert cwd == str(repo)
         process = await asyncio.create_subprocess_exec(
@@ -37,11 +36,11 @@ def workspace(repo: Path) -> ActiveWorkspace:
     env.execute.side_effect = execute
     source = RepositorySource(_SLUG)
     prepared = PreparedRepository(source, repo, "a" * 40, "main", "xi/test", str(repo))
-    return ActiveWorkspace(env, {_SLUG: prepared})
+    return GitWorkspace(env, {_SLUG: prepared})
 
 
 async def test_numbered_read_handles_unusual_paths_and_paginates(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     path = "a=b somewhere [1].txt"
     (repo / path).write_text("first\n\nthird\nlast")
@@ -58,9 +57,7 @@ async def test_numbered_read_handles_unusual_paths_and_paginates(
         await workspace.read_file(_SLUG, path, 1, 1)
 
 
-async def test_file_selection_and_limits(
-    workspace: ActiveWorkspace, repo: Path
-) -> None:
+async def test_file_selection_and_limits(workspace: GitWorkspace, repo: Path) -> None:
     for path in ("/tmp/test", "../other/test", ".git/config", "", "."):
         with pytest.raises(ValueError, match="relative"):
             await workspace.read_file(_SLUG, path, 1, 10)
@@ -76,7 +73,7 @@ async def test_file_selection_and_limits(
 
 
 async def test_searches_working_tree_with_an_explicit_result_limit(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     (repo / "tracked.txt").write_text("a.b\naxb\n")
     (repo / "extra").mkdir()
@@ -100,7 +97,7 @@ async def test_searches_working_tree_with_an_explicit_result_limit(
 
 
 async def test_search_excerpt_keeps_the_first_match_and_utf8_boundaries(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     path = "\u8cc7\u6599:2:3.md"
     word = "\u6c7a\u5b9a"
@@ -123,7 +120,7 @@ async def test_search_excerpt_keeps_the_first_match_and_utf8_boundaries(
 
 
 async def test_applies_context_patch_without_staging_or_partially_applying(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     index = (repo / ".git/index").read_bytes()
     assert (
@@ -149,7 +146,7 @@ async def test_applies_context_patch_without_staging_or_partially_applying(
     [("", b"updated\n"), ("\n\\ No newline at end of file", b"updated")],
 )
 async def test_patch_string_may_end_at_its_last_record(
-    workspace: ActiveWorkspace, repo: Path, marker: str, expected: bytes
+    workspace: GitWorkspace, repo: Path, marker: str, expected: bytes
 ) -> None:
     index = (repo / ".git/index").read_bytes()
     await workspace.apply_patch(_SLUG, _PATCH.rstrip("\n") + marker)
@@ -158,7 +155,7 @@ async def test_patch_string_may_end_at_its_last_record(
 
 
 async def test_lists_paths_with_stable_pages_and_git_globs(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     (repo / "pkg").mkdir()
     (repo / "root.py").write_text("")
@@ -188,7 +185,7 @@ async def test_lists_paths_with_stable_pages_and_git_globs(
 
 
 async def test_reads_only_applicable_guidance_for_existing_and_new_directories(
-    workspace: ActiveWorkspace, repo: Path
+    workspace: GitWorkspace, repo: Path
 ) -> None:
     assert (
         await workspace.project_instructions(_SLUG, ".")

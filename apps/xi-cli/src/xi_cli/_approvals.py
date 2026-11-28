@@ -34,9 +34,9 @@ def approvals_parser(parser: argparse.ArgumentParser) -> None:
         "revoke", help="revoke one grant for a repository and branch"
     )
     revoke.add_argument("session")
-    revoke.add_argument("action", choices=("push", "pull_request"))
+    revoke.add_argument("action", choices=("read", "push", "pull_request"))
     revoke.add_argument("repository")
-    revoke.add_argument("branch")
+    revoke.add_argument("branch", nargs="?", default="")
 
 
 def approvals(
@@ -59,7 +59,8 @@ def approvals(
     )
     if args.approval_action == "list":
         lines = [
-            f"Pending {item.id}  {item.action} on {item.repository} ({item.branch})  commit {item.commit}"
+            f"Pending {item.id}  {item.action} on {item.repository}"
+            + (f" ({item.branch})  commit {item.commit}" if item.commit else "")
             for item in state.pending
         ]
         lines.extend(
@@ -77,7 +78,7 @@ def approvals(
     summary = [
         f"Request {proposal.id}  run {proposal.run_id}",
         f"{proposal.action} on {proposal.repository} ({proposal.branch})",
-        f"Commit: {proposal.commit}",
+        *([f"Commit: {proposal.commit}"] if proposal.commit else []),
     ]
     if proposal.base_branch is not None:
         summary.append(f"PR base: {proposal.base_branch}")
@@ -87,6 +88,8 @@ def approvals(
         summary.append("PR body:\n" + indent(proposal.body, "  "))
 
     if args.approval_action == "review":
+        if not proposal.commit:
+            return {"proposal": proposal.model_dump()}, summary
         diff = PublicationDiffDTO.model_validate_json(
             client.get(f"{request_path}/diff").raise_for_status().content
         )
@@ -104,14 +107,18 @@ def approvals(
             )
         for line in summary:
             print(terminal_text(line), file=sys.stderr)
-        review_command = shlex.join(
-            ["xi", "approvals", "review", args.session, proposal.id]
-        )
+        if proposal.commit:
+            review_command = shlex.join(
+                ["xi", "approvals", "review", args.session, proposal.id]
+            )
+            print(
+                terminal_text(f"Inspect the patch with {review_command}."),
+                file=sys.stderr,
+            )
         print(
-            terminal_text(f"Inspect the patch with {review_command}."), file=sys.stderr
-        )
-        print(
-            "Type once to allow this request, session to allow this action on this branch for the session, or deny. Enter leaves it pending: ",
+            "Type once to allow this request, session to allow this action on this branch for the session, or deny. Enter leaves it pending: "
+            if proposal.can_grant
+            else "Type once or deny. Enter leaves it pending: ",
             end="",
             flush=True,
             file=sys.stderr,
@@ -121,6 +128,8 @@ def approvals(
             return {"submitted": False}, ["No decision submitted."]
         if decision not in {"once", "session", "deny"}:
             raise ValueError("Unknown decision. The request was left pending.")
+    if decision == "session" and not proposal.can_grant:
+        raise ValueError("This policy requires a decision for each operation.")
     client.post(request_path, json={"decision": decision}).raise_for_status()
     return {"request_id": proposal.id, "decision": decision}, [
         f"Recorded {decision} for request {proposal.id}."

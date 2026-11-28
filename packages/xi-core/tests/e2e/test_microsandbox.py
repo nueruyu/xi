@@ -14,8 +14,13 @@ from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, Repositor
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
-from xi_core.infrastructure.github import PreparedRepository
-from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
+from xi_core.infrastructure.github import (
+    GitHubWorkspaceSetup,
+    GitWorkspace,
+    PreparedRepository,
+)
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.shell import Shell
 from xi_core.workspace import Workspace
 
@@ -273,7 +278,11 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
     origin.parent.mkdir(parents=True)
     git(repo, "clone", "--bare", str(repo), str(origin))
     workspaces = MicrosandboxWorkspaces(
-        root, author_name="xi Test", author_email="xi@example.test"
+        root,
+        GitHubWorkspaceSetup(
+            author_name="xi Test", author_email="xi@example.test"
+        ).open,
+        https_environment=package_trust_environment,
     )
     try:
         async with workspaces.open(session) as workspace:
@@ -309,7 +318,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         prepared = PreparedRepository(
             source, repo, base, "main", "xi/test", git_repo.workspace.path
         )
-        workspace = ActiveWorkspace(env, {source.slug: prepared})
+        workspace = GitWorkspace(env, {source.slug: prepared})
         assert "calculator.py:" in await workspace.search_files(
             source.slug, "def add", ".", False, 10
         )
@@ -336,7 +345,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             await env.write(release_file, b"done")
             output = await asyncio.wait_for(command, timeout=15)
         assert output.exit_code == 0 and output.stdout == "started\nfinished\n"
-        start = await workspace.snapshot(prepared, run_start=True)
+        start = await workspace.snapshot(source.slug, run_start=True)
         await workspace.apply_patch(
             source.slug,
             "--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated",
@@ -344,12 +353,12 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         assert (
             await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
         )
-        end = await workspace.snapshot(prepared, run_start=False)
-        assert "+updated" in await workspace.diff(prepared, start, end)
-        assert await workspace.diff(prepared, start, end) == await workspace.diff(
-            prepared, base, end
+        end = await workspace.snapshot(source.slug, run_start=False)
+        assert "+updated" in await workspace.diff(source.slug, start, end)
+        assert await workspace.diff(source.slug, start, end) == await workspace.diff(
+            source.slug, base, end
         )
-        assert await workspace.diff(prepared, end, end) == ""
+        assert await workspace.diff(source.slug, end, end) == ""
         paths = await workspace.list_files(source.slug, "**/*.py", 0, 30)
         assert (
             "calculator.py" in paths.splitlines()
@@ -394,10 +403,12 @@ def _recovery_session(identifier: str) -> Session:
 async def _exit_with_running_guest(root: Path, identifier: str) -> None:
     session = _recovery_session(identifier)
     runtime = MicrosandboxWorkspaces(
-        root, author_name="xi", author_email="xi@test.invalid"
+        root,
+        GitHubWorkspaceSetup(author_name="xi", author_email="xi@test.invalid").open,
+        https_environment=package_trust_environment,
     )
     async with runtime.open(session) as workspace:
-        target = workspace.repository("example/recovery")
+        target = await workspace.repository("example/recovery")
         await workspace.environment.write(
             f"{target.guest_path}/calculator.py", _FIXED.encode()
         )
@@ -418,7 +429,9 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
     origin.parent.mkdir(parents=True)
     git(repo, "clone", "--bare", str(repo), str(origin))
     runtime = MicrosandboxWorkspaces(
-        root, author_name="xi", author_email="xi@test.invalid"
+        root,
+        GitHubWorkspaceSetup(author_name="xi", author_email="xi@test.invalid").open,
+        https_environment=package_trust_environment,
     )
     try:
         await asyncio.to_thread(
@@ -439,7 +452,7 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
             timeout=180,
         )
         async with runtime.open(session) as resumed:
-            target = resumed.repository(source.slug)
+            target = await resumed.repository(source.slug)
             assert (
                 await resumed.environment.read(f"{target.guest_path}/calculator.py")
                 == _FIXED.encode()
@@ -455,5 +468,297 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
             )
             assert tests.exit_code == 0, tests.stderr
         assert (repo / "calculator.py").read_text() == _BROKEN
+    finally:
+        await runtime.delete(session.id)
+
+
+async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import base64
+    import json
+
+    import httpx
+    from xi_core.application.publication import PublicationAuthorizationService
+    from xi_core.application.session import (
+        SaveRepositoryPolicy,
+        SaveSessionPolicyRequest,
+    )
+    from xi_core.domain.environment import Environment as SavedEnvironment
+    from xi_core.domain.run import RunId
+    from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+    from xi_core.infrastructure.sqlite import (
+        SqliteDatabase,
+        SqliteEnvironments,
+        SqliteSessions,
+        SqliteTransactionScope,
+    )
+
+    session = _recovery_session(uuid4().hex)
+    slug = session.environment.repositories[0].slug
+    root = tmp_path / "sessions"
+    origin = root / session.id.value / "repositories" / slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    upstream = tmp_path / "upstream" / (slug + ".git")
+    upstream.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(upstream))
+    git(upstream, "branch", "integration/stack")
+    git(upstream, "config", "http.receivepack", "true")
+    branch = f"xi/session-{session.id.value}"
+    actions: list[str] = []
+    allow_pr = False
+
+    db = SqliteDatabase(tmp_path / "settings.db")
+    await db.initialize()
+    sessions = SqliteSessions(db)
+    transaction = SqliteTransactionScope(db)
+    async with transaction():
+        await SqliteEnvironments(db).save(
+            SavedEnvironment(session.environment_id, session.environment)
+        )
+        await sessions.add(session)
+    save = SaveRepositoryPolicy(sessions, transaction)
+
+    async def policy(read_line: str, pr: str = "deny") -> None:
+        text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'
+        await save.execute(session.id.value, SaveSessionPolicyRequest(session=text))
+
+    await policy('read="deny"')
+
+    async def credential(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,) and access in ("read", "push", "pull_request")
+        actions.append(access)
+        return "host-test-credential-" + access
+
+    def upstream_response(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"]
+        if request.url.host == "api.github.com":
+            creates_pr = request.method == "POST" and (
+                b"createPullRequest" in request.content
+                or request.url.path.endswith("/pulls")
+            )
+            expected_access = "pull_request" if creates_pr else "read"
+            assert (
+                request.headers["Authorization"]
+                == "Bearer host-test-credential-" + expected_access
+            )
+            if request.url.path == "/" and request.method == "GET":
+                return httpx.Response(200, json={})
+            if request.url.path == "/graphql":
+                if b"createPullRequest" in request.content:
+                    assert allow_pr
+                    return httpx.Response(
+                        200,
+                        json={
+                            "data": {
+                                "createPullRequest": {
+                                    "pullRequest": {
+                                        "id": "PR",
+                                        "url": f"https://github.com/{slug}/pull/57",
+                                    }
+                                }
+                            }
+                        },
+                    )
+
+                owner, name = slug.split("/")
+                query = json.loads(request.content)["query"]
+                if "viewer" in query and "repository(" not in query:
+                    return httpx.Response(
+                        200, json={"data": {"viewer": {"login": owner}}}
+                    )
+                repository: dict[str, object] = {
+                    "id": "Repo",
+                    "databaseId": 1,
+                    "name": name,
+                    "owner": {"login": owner},
+                    "defaultBranchRef": {"name": "main"},
+                    "viewerPermission": "WRITE",
+                    "pullRequest": {
+                        "number": 56,
+                        "title": "Stack",
+                        "url": f"https://github.com/{slug}/pull/56",
+                        "state": "OPEN",
+                        "baseRefName": "main",
+                        "headRefName": branch,
+                        "headRefOid": "a" * 40,
+                        "author": {"login": owner},
+                        "commits": {"nodes": [], "totalCount": 0},
+                    },
+                    "pullRequests": {
+                        "nodes": [],
+                        "totalCount": 0,
+                        "pageInfo": {"hasNextPage": False},
+                    },
+                }
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {
+                            "repository": repository,
+                            "repo_000": repository,
+                            "viewer": {"login": owner},
+                        }
+                    },
+                )
+            if request.url.path == f"/repos/{slug}/pulls/56":
+                return httpx.Response(200, text="diff --git a/example b/example\n")
+            if request.url.path == f"/repos/{slug}":
+                return httpx.Response(200, json={"node_id": "Repo"})
+            if request.url.path == f"/repos/{slug}/pulls":
+                assert request.method == "POST" and allow_pr
+                return httpx.Response(
+                    201,
+                    json={
+                        "node_id": "PR",
+                        "html_url": f"https://github.com/{slug}/pull/57",
+                    },
+                )
+            if request.url.path == f"/repos/{slug}/git/ref/heads/{branch}":
+                return httpx.Response(
+                    200,
+                    json={
+                        "object": {
+                            "sha": git(upstream, "rev-parse", branch).decode().strip()
+                        }
+                    },
+                )
+            pytest.fail("Unexpected API request: " + str(request.url))
+        assert request.url.host == "github.com"
+        receives_push = (
+            request.url.path.endswith("/git-receive-pack")
+            or request.url.params.get("service") == "git-receive-pack"
+        )
+        expected_token = "host-test-credential-" + ("push" if receives_push else "read")
+        assert (
+            base64.b64decode(
+                request.headers["Authorization"].removeprefix("Basic ")
+            ).decode()
+            == "x-access-token:" + expected_token
+        )
+        env = dict(
+            os.environ,
+            GIT_PROJECT_ROOT=str(tmp_path / "upstream"),
+            GIT_HTTP_EXPORT_ALL="1",
+            REQUEST_METHOD=request.method,
+            PATH_INFO=request.url.path,
+            QUERY_STRING=request.url.query.decode(),
+            CONTENT_TYPE=request.headers.get("content-type", ""),
+            CONTENT_LENGTH=str(len(request.content)),
+            HTTP_GIT_PROTOCOL=request.headers.get("git-protocol", ""),
+            REMOTE_USER="xi",
+        )
+        result = subprocess.run(
+            ["git", "http-backend"],
+            input=request.content,
+            env=env,
+            capture_output=True,
+            check=True,
+        )
+        header, body = result.stdout.split(b"\r\n\r\n", 1)
+        headers = dict(line.decode().split(": ", 1) for line in header.split(b"\r\n"))
+        return httpx.Response(
+            int(headers.get("Status", "200 OK").split()[0]),
+            headers=headers,
+            content=body,
+        )
+
+    client_type = httpx.AsyncClient
+
+    def test_client(**_: object) -> httpx.AsyncClient:
+        return client_type(transport=httpx.MockTransport(upstream_response))
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.github._workspace_setup.httpx.AsyncClient",
+        test_client,
+    )
+    runtime = MicrosandboxWorkspaces(
+        root,
+        GitHubWorkspaceSetup(
+            author_name="xi",
+            author_email="xi@example.test",
+            github_token=credential,
+            authorization=PublicationAuthorizationService(
+                InMemoryPublicationConfirmationInbox(), sessions
+            ),
+        ).open,
+        https_environment=package_trust_environment,
+    )
+    try:
+        async with runtime.attach(RunId("native"), session) as workspace:
+
+            async def shell(command: str) -> str:
+                result = await workspace.execute_command(command, slug)
+                assert result.exit_code == 0, (command, result.stderr)
+                return result.stdout.strip()
+
+            assert not workspace.baselines
+            with pytest.raises(ValueError, match="Read access was denied"):
+                await workspace.execute_command("gh pr view 56 --json title", slug)
+            named = f"gh pr view 56 -R {slug} --json title --jq .title"
+            assert (await workspace.execute_command(named, None)).exit_code != 0
+            assert actions == []
+            await policy('# read="deny"')
+            remote_view = await workspace.execute_command(named, None)
+            assert (remote_view.exit_code, remote_view.stdout.strip()) == (0, "Stack")
+            assert not workspace.baselines
+            await workspace.execute_command(
+                f"mkdir -p /workspace/{slug} && echo keep > /workspace/{slug}/notes",
+                None,
+            )
+            with pytest.raises(RuntimeError):
+                await workspace.execute_command("git status", slug)
+            preserved = await workspace.execute_command(
+                f"cat /workspace/{slug}/notes", None
+            )
+            assert preserved.stdout.strip() == "keep"
+            await workspace.execute_command(f"rm /workspace/{slug}/notes", None)
+            chained_view = (
+                "gh auth status && echo '---' && gh pr view 56 "
+                "--json number,title,state,baseRefName,headRefName,headRefOid,author,url,commits "
+                "--jq .title"
+            )
+            assert (await shell(chained_view)).endswith("---\nStack")
+            assert slug in workspace.baselines
+
+            assert (
+                await shell("git remote get-url origin")
+                == f"https://github.com/{slug}.git"
+            )
+            await shell("git fetch origin")
+            assert "origin/integration/stack" in await shell("git branch -r")
+            assert await shell("gh pr view 56 --json title --jq .title") == "Stack"
+            assert "diff --git" in await shell("gh pr diff 56")
+            assert "host-test-credential" not in await shell("env")
+            await shell("git commit --allow-empty -m test && git push origin HEAD")
+            assert git(upstream, "rev-parse", branch).decode().strip() == await shell(
+                "git rev-parse HEAD"
+            )
+            result = await workspace.execute_command(
+                f"gh api repos/{slug}/pulls -f head={branch} -f base=main -f title=Stack",
+                slug,
+            )
+            assert result.exit_code != 0 and "pull_request" not in actions
+            assert "push" in actions
+            allow_pr = True
+            await policy('# read="deny"', "allow")
+            pushes = actions.count("push")
+            assert (
+                await shell(
+                    f"gh pr create -R {slug} --head {branch} --base main --title Stack --body Tested"
+                )
+                == f"https://github.com/{slug}/pull/57"
+            )
+            assert actions.count("push") == pushes
+            await policy('read="deny"')
+            denied = await workspace.execute_command(named, slug)
+            assert denied.exit_code != 0
+        await policy('# read="deny"')
+        async with runtime.attach(RunId("next"), session) as reopened:
+            viewed = await reopened.execute_command(
+                "gh pr view 56 --json title --jq .title", slug
+            )
+            assert (viewed.exit_code, viewed.stdout.strip()) == (0, "Stack")
     finally:
         await runtime.delete(session.id)

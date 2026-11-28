@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+
+from ._repository_policy import RepositoryPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,28 +21,7 @@ class RepositorySource:
             or part.startswith("-")
             for part in parts
         ):
-            raise ValueError("Enter a GitHub repository as owner/name or an HTTPS URL.")
-
-    @classmethod
-    def parse(cls, value: str) -> "RepositorySource":
-        value = value.strip()
-        if "://" in value:
-            url = urlsplit(value)
-            if (
-                url.scheme != "https"
-                or url.netloc.lower() != "github.com"
-                or url.query
-                or url.fragment
-            ):
-                raise ValueError(
-                    "Only credential-free HTTPS github.com URLs are accepted."
-                )
-            value = url.path.strip("/")
-        return cls(value.removesuffix(".git").lower())
-
-    @property
-    def url(self) -> str:
-        return f"https://github.com/{self.slug}.git"
+            raise ValueError("Enter a repository identifier as owner/name.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,8 +30,12 @@ class EnvironmentSpec:
     image: str
     repositories: tuple[RepositorySource, ...]
     https_hosts: tuple[str, ...] = ()
+    repository_policy: str = ""
 
     def __post_init__(self) -> None:
+        RepositoryPolicy.parse(
+            self.repository_policy, [repo.slug for repo in self.repositories]
+        )
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
         for host in self.https_hosts:

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -15,6 +15,7 @@ from microsandbox import (
     MicrosandboxError,
     Network,
     Sandbox,
+    Stdin,
 )
 
 OutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
@@ -31,6 +32,12 @@ class CommandResult:
     exit_code: int
     stdout: bytes
     stderr: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class GuestProcess:
+    stdout: AsyncIterator[bytes]
+    write: Callable[[bytes], Awaitable[None]]
 
 
 class Environment:
@@ -126,6 +133,42 @@ class Environment:
                     except BaseException:
                         self._usable = False
                         raise
+
+    @asynccontextmanager
+    async def open_process(self, argv: Sequence[str]) -> AsyncGenerator[GuestProcess]:
+        if not argv or not argv[0]:
+            raise ValueError("argv must contain an executable")
+        self._require_usable()
+        try:
+            handle = await self._sandbox.exec_stream(
+                argv[0], list(argv[1:]), stdin=Stdin.pipe()
+            )
+        except BaseException:
+            self._usable = False
+            raise
+
+        async def stdout() -> AsyncGenerator[bytes]:
+            async for event in handle:
+                if event.event_type == ExecEventType.STDOUT and event.data:
+                    yield event.data
+
+        chunks = stdout()
+        try:
+            sink = handle.take_stdin()
+            if sink is None:
+                raise EnvironmentOperationError("The guest process has no input pipe.")
+            try:
+                yield GuestProcess(chunks, sink.write)
+            finally:
+                with suppress(MicrosandboxError):
+                    await sink.close()
+        finally:
+            await chunks.aclose()
+            try:
+                await _stop_command(handle)
+            except BaseException:
+                self._usable = False
+                raise
 
     def _require_usable(self) -> None:
         if not self._usable:

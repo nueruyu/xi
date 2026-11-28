@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from ...application.publication import (
     PublicationCandidate,
     PublicationDiff,
@@ -10,31 +12,35 @@ from ...domain.publication import (
     PullRequestProposal,
 )
 from ...domain.run import RunId
-from ..github import GitHubPullRequests, PreparedRepository
-from ._workspaces import ActiveWorkspace, MicrosandboxWorkspaces
+from ._repositories import GitHubPullRequests, PreparedRepository, remote_head
+from ._workspace import GitWorkspace
 
 
-class MicrosandboxPublicationGateway(PublicationGateway):
+class GitHubPublicationGateway(PublicationGateway):
     def __init__(
-        self, workspaces: MicrosandboxWorkspaces, pull_requests: GitHubPullRequests
+        self,
+        workspace: Callable[[RunId], GitWorkspace],
+        pull_requests: GitHubPullRequests,
     ) -> None:
-        self._workspaces = workspaces
+        self._workspace = workspace
         self._pull_requests = pull_requests
 
     async def candidate(self, run_id: RunId, repository: str) -> PublicationCandidate:
-        workspace = self._workspaces.attached(run_id)
-        repo = workspace.repository(repository)
+        workspace = self._workspace(run_id)
+        repo = await workspace.repository(repository)
+        commit = await workspace.publishable_commit(repo)
         return PublicationCandidate(
             PublicationTarget(repo.source.slug, repo.branch),
-            await workspace.publishable_commit(repo),
+            commit,
             repo.base_branch,
+            await remote_head(repo) == commit,
         )
 
-    def _resolve(
+    async def _resolve(
         self, run_id: RunId, proposal: PublicationProposal
-    ) -> tuple[ActiveWorkspace, PreparedRepository]:
-        workspace = self._workspaces.attached(run_id)
-        repo = workspace.repository(proposal.target.repository)
+    ) -> tuple[GitWorkspace, PreparedRepository]:
+        workspace = self._workspace(run_id)
+        repo = await workspace.repository(proposal.target.repository)
         if repo.branch != proposal.target.branch or (
             isinstance(proposal, PullRequestProposal)
             and repo.base_branch != proposal.base_branch
@@ -45,7 +51,8 @@ class MicrosandboxPublicationGateway(PublicationGateway):
     async def review_diff(
         self, run_id: RunId, proposal: PublicationProposal
     ) -> PublicationDiff:
-        workspace, repo = self._resolve(run_id, proposal)
+        workspace = self._workspace(run_id)
+        repo = await workspace.repository(proposal.target.repository)
         result = await workspace.environment.execute(
             (
                 "git",
@@ -68,12 +75,14 @@ class MicrosandboxPublicationGateway(PublicationGateway):
         )
 
     async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
-        workspace, repo = self._resolve(run_id, proposal)
+        workspace, repo = await self._resolve(run_id, proposal)
         return await workspace.push(repo, expected_commit=proposal.commit)
 
     async def open_pull_request(
         self, run_id: RunId, proposal: PullRequestProposal
     ) -> PullRequestLink:
-        _, repo = self._resolve(run_id, proposal)
+        _, repo = await self._resolve(run_id, proposal)
+        if await remote_head(repo) != proposal.commit:
+            raise ValueError("The remote branch changed after the PR was proposed.")
         result = await self._pull_requests.create(repo, proposal.title, proposal.body)
         return PullRequestLink(result.url, result.title)

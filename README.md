@@ -26,14 +26,30 @@ npm ci
 npm run web:mock
 ```
 
-For the real workbench, configure host HTTPS Git authentication and the OpenAI
-key before starting:
+### GitHub App setup
+
+The operator of the xi server registers one GitHub App under a personal account
+or organization. For a local xi server, a private App on the account that owns
+the repositories is sufficient. To support other accounts, allow them to
+install the App and select their repositories. Keep the App private key on
+the server that issues installation tokens.
+
+1. In GitHub developer settings, create a GitHub App. Set its homepage to the
+   xi project URL and disable webhooks. Grant **Contents** and **Pull requests**
+   read and write access for ordinary pushes and PR creation. For read-only
+   use, set both to read-only. Keep **Metadata** read-only. CI details can use
+   read access to **Checks**, **Commit statuses**, and **Actions**. Issue data
+   can use **Issues** read-only. Leave organization and account permissions
+   unset. The push token does not request **Workflows** write access.
+2. Install the App with **Only select repositories** and choose the repositories
+   xi may access.
+3. Generate a private key and save the PEM file outside your checkouts. Copy the
+   App's **Client ID**. Set `XI_GITHUB_APP_CLIENT_ID` and
+   `XI_GITHUB_APP_PRIVATE_KEY_FILE` in the server's environment or `.env`.
 
 ```sh
-gh auth login --hostname github.com --git-protocol https
-gh auth setup-git --hostname github.com
 cp .env.example .env
-# Set OPENAI_API_KEY in .env, then start the API in one terminal:
+# Set both GitHub App settings and OPENAI_API_KEY in .env.
 uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 8000
 # In a second terminal:
 npm run web
@@ -70,17 +86,32 @@ python3 -m uv run --locked python -m pytest
 
 Using `python3 -m uv` also works when the user install directory is outside `PATH`. PyPI needs `pypi.org` and `files.pythonhosted.org` on port 443. Other indexes and dependencies with external URLs need their own allowed hosts. Choose an image with a Python version supported by the project.
 
-When the agent is about to push or open a pull request, xi shows the target
-repository, branch and commit before writing to GitHub. For a pull request,
-the approval also covers the push required to open it. Choose **Allow once**,
-**Allow for this session**, or **Deny**. A session grant is limited to the same
-action, repository and branch. Revoke it under **Session publishing permissions**.
-Grants expire when the server restarts. Denying a request keeps local edits
-and does not write to GitHub.
+Set repository access in **Environments → Repository policy (TOML)**. Each session
+inherits the environment text at creation. Open **Session repository policy**
+to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/presentation/repository-policy/repository-policy.toml). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
+repository names, keys and decisions on save.
 
-Commit, push and PR results are shown in the session. The server uses the host's
-GitHub authentication and pushes only the session branch, without passing
-credentials into the VM.
+```toml
+[repositories."example/project"]
+read = "allow"
+push.session_branch = "allow"
+push.other_branches = "deny"
+create_pull_request = "ask"
+```
+
+With an empty policy, reads are allowed, other-branch pushes are denied, and
+session-branch pushes and PR creation each prompt. An explicit `ask` requires a
+fresh decision. A one-time PR approval covers creation only. A commit already
+on GitHub can be proposed directly. Temporary session grants are revocable
+and expire when the server restarts.
+
+Inside a repository, use `git fetch origin`, `git push origin HEAD`,
+`gh pr view 56`, or `gh pr diff 56`. The host authenticates Git and GitHub API calls with
+short-lived App installation tokens. Guest images need
+Python 3 and Git. Install gh in the image, or use a Linux host with a matching
+architecture and gh available. The proxy travels over the VM control channel,
+including in offline environments. It supports one branch per push and PRs
+within the same repository.
 
 Use **Find session** (Ctrl+K or Cmd+K outside input fields) to search session titles, environments and repository names. Use the session’s options menu or `xi rename SESSION_ID TITLE` to change its title.
 

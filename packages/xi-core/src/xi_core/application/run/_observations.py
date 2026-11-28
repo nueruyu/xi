@@ -29,10 +29,15 @@ class ToolOutput:
 
 
 @dataclass(frozen=True, slots=True)
-class ShellProgress:
+class ToolProgress:
+    name: str
     call_id: str
-    stdout: str
-    stderr: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRequested:
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +79,8 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolOutput
-    | ShellProgress
+    | ToolProgress
+    | ApprovalRequested
     | ToolError
     | LocalCommit
     | WorkspaceDiff

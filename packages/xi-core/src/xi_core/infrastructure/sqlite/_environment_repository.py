@@ -35,14 +35,15 @@ class SqliteEnvironments(EnvironmentRepository):
         spec = environment.spec
         async with self._db.write_connection() as connection:
             await connection.execute(
-                """INSERT INTO environments (id, name, image, repositories, https_hosts) VALUES (?, ?, ?, ?, ?)
+                """INSERT INTO environments (id, name, image, repositories, https_hosts, environment_policy) VALUES (?, ?, ?, ?, ?, ?)
                    ON CONFLICT(id) DO UPDATE SET name=excluded.name,
-                   image=excluded.image, repositories=excluded.repositories, https_hosts=excluded.https_hosts""",
+                   image=excluded.image, repositories=excluded.repositories, https_hosts=excluded.https_hosts, environment_policy=excluded.environment_policy""",
                 (
                     environment.id.value,
                     spec.name,
                     spec.image,
                     repository_slugs(spec),
                     json.dumps(spec.https_hosts),
+                    spec.repository_policy,
                 ),
             )
