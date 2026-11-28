@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  optimizeDeps: { include: ['unified', 'remark-parse', 'remark-gfm'] },
+  optimizeDeps: { include: ['coding-agent-ui/markdown-text'] },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
