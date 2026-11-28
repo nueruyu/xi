@@ -33,6 +33,8 @@ class SessionTimelineEntry:
     text: str
     detail: str | None
     repository: str | None
+    tool_call_id: str | None = None
+    observed_at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

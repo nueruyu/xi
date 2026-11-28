@@ -339,3 +339,30 @@ test('shows a shell timeout while the run is still cleaning up', async ({ page }
   const error = page.locator('.run').getByRole('status').filter({ hasText: 'Tool failed · shell' })
   await expect(error).toContainText('guest command exceeded 120 seconds')
 })
+
+test('shows a command, its exit status and its streams in the same disclosure after reload', async ({ page }) => {
+  const seed = history().at(-1)!
+  const run = { ...seed.runs[0], status: 'interrupted' }
+  const event = { ...seed.events[0], text: 'shell', toolCallId: 'first' }
+  const detail = JSON.stringify({ command: 'python -m pytest', repository: 'example/xi' })
+  const start = '2026-01-01T00:00:00Z'
+  const events = [
+    { ...event, kind: 'tool_call', observedAt: start, detail },
+    { ...event, id: 2, kind: 'tool_result', observedAt: '2026-01-01T00:01:09Z', detail: JSON.stringify({ exit_code: 1, stdout: 'test_one FAILED', stderr: 'missing fixture' }) },
+    { ...event, id: 3, kind: 'tool_call', toolCallId: 'second', observedAt: start, detail: JSON.stringify({ command: 'git status' }) },
+  ]
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs: [run], events })
+  await page.goto('/sessions/long')
+  await page.reload()
+  const steps = page.locator('.tool-step')
+  await expect(steps).toHaveCount(2)
+  const shell = steps.first()
+  await expect(shell.locator('summary')).toContainText('python -m pytest')
+  await expect(shell.locator('summary')).toContainText('Exit 1')
+  await expect(shell.locator('summary')).toContainText('1m 9s')
+  await expect(steps.last()).toContainText('Interrupted')
+  await expect(shell.locator('pre')).toHaveCount(0)
+  await shell.locator('summary').press('Enter')
+  await expect(shell.locator('pre')).toHaveText(['python -m pytest', 'test_one FAILED', 'missing fixture'])
+  await expect(shell.locator('.tool-repository')).toHaveText('example/xi')
+})

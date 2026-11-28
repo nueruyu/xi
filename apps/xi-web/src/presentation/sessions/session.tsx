@@ -1,14 +1,16 @@
 import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
-import { Run, type Activity } from '@/domain/run'
+import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun, type TranscriptEntry } from '@/application/session'
+import { Run, type RunStatus } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
 import { MessageMarkdown } from './message-markdown'
 import { FileDiffs } from './file-diffs'
+import { ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
-function ActivityRow({ event }: { event: Activity }) {
+function ActivityRow({ event, status }: { event: TranscriptEntry; status: RunStatus }) {
+  if (event.kind === 'tool_call' && event.toolCallId) return <ToolStep call={event} result={event.result} runStatus={status} />
   if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
     return <MessageMarkdown text={event.text} />
@@ -30,7 +32,7 @@ function ActivityRow({ event }: { event: Activity }) {
     if (!event.detail) return <div className="activity-row"><Terminal size={14} />{label}</div>
     return <details className="activity-row">
       <summary><ChevronRight size={14} className="activity-chevron" /><Terminal size={14} />{label}</summary>
-      <pre tabIndex={0}>{event.detail}</pre>
+      <pre tabIndex={0}>{formatToolDetail(event.detail)}</pre>
     </details>
   }
   return <div className="activity-row"><CircleDot size={14} /><span>{event.kind === 'commit' || event.kind === 'pushed'
@@ -173,7 +175,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               onClick={() => cancel.mutate(run.id)}>Cancel queued run</Button>}
           </div>
           {byRun.get(run.id)?.map((event) => {
-              if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} />
+              if (event.kind !== 'follow_up_accepted') return <ActivityRow key={event.id} event={event} status={run.status} />
               const instruction = run.followUps.find((item) => item.id === event.detail)
               if (!instruction) return null
               return <div key={event.id} className="user-message follow-up">

@@ -31,6 +31,8 @@ interface RunEventDTO {
   run_id: string
   kind: string
   text: string
+  tool_call_id?: string | null
+  observed_at?: string | null
   detail: string | null
   repository: string | null
 }
@@ -47,7 +49,7 @@ function toRun(dto: RunDTO): Run {
 }
 
 function toActivity(dto: RunEventDTO): Activity {
-  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, detail: dto.detail, repository: dto.repository }
+  return { id: dto.id, runId: dto.run_id, kind: dto.kind, text: dto.text, toolCallId: dto.tool_call_id, observedAt: dto.observed_at, detail: dto.detail, repository: dto.repository }
 }
 
 function sessionPath(id: string) {

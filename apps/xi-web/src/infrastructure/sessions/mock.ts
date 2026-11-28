@@ -35,9 +35,9 @@ export class MockSessionGateway implements SessionGateway {
     return detail
   }
 
-  private event(id: string, runId: string, kind: string, text: string, repository: string | null = null, detail: string | null = null) {
+  private event(id: string, runId: string, kind: string, text: string, repository: string | null = null, detail: string | null = null, toolCallId?: string) {
     const state = this.detail(id)
-    const event = { id: (state.events.at(-1)?.id ?? 0) + 1, runId, kind, text, detail, repository }
+    const event = { id: (state.events.at(-1)?.id ?? 0) + 1, runId, kind, text, detail, repository, toolCallId, observedAt: new Date().toISOString() }
     this.details.set(id, { ...state, events: [...state.events, event] })
     this.save()
     for (const listener of this.listeners.get(id) ?? []) listener(event)
@@ -164,7 +164,8 @@ export class MockSessionGateway implements SessionGateway {
       runs: state.runs.map((item) => item.id === run.id ? { ...item, status: 'running' } : item),
     })
     this.event(id, run.id, 'started', 'Run started.')
-    this.event(id, run.id, 'tool_call', 'shell', repository, 'git status --short')
+    const shellCallId = crypto.randomUUID()
+    this.event(id, run.id, 'tool_call', 'shell', repository, JSON.stringify({ command: 'git status --short', repository }), shellCallId)
     window.setTimeout(() => {
       const current = this.details.get(id)
       if (!current?.runs.some((item) => item.id === run.id && item.status === 'running')) return
@@ -176,7 +177,7 @@ export class MockSessionGateway implements SessionGateway {
         }))
         this.event(id, run.id, 'follow_up_delivered', '', null, instruction.id)
       }
-      this.event(id, run.id, 'tool_result', 'shell', repository, 'exit code 0')
+      this.event(id, run.id, 'tool_result', 'shell', repository, JSON.stringify({ exit_code: 0, stdout: '', stderr: '' }), shellCallId)
       this.event(id, run.id, 'diff', 'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -0,0 +1 @@\n+ Sample workspace change\n', repository)
       // Simulate an agent proposing an action. This never grants permission.
       const action = /\bpull request\b|\bopen a pr\b/i.test(run.prompt) ? 'pull_request'

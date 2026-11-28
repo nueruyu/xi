@@ -101,6 +101,7 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await page.clock.runFor(25)
 
+  await expect(page.locator('.tool-step .tool-state')).toHaveText('Running')
   const options = page.getByRole('button', { name: 'Options for Live control' })
   const dialog = page.getByRole('alertdialog', { name: 'Delete Live control?' })
   await options.press('ArrowDown')
@@ -120,6 +121,7 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.clock.runFor(25)
   await expect(page.getByText('Awaiting delivery', { exact: false })).toBeVisible()
   await page.clock.runFor(600)
+  await expect(page.locator('.tool-step .tool-state').first()).toHaveText('Exit 0')
   await expect(page.getByText('YOU · Delivered', { exact: true })).toBeVisible()
   await expect(page.getByText('completed', { exact: true })).toHaveCount(1)
 

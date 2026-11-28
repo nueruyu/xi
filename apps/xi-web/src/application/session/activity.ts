@@ -24,8 +24,12 @@ export function latestDiffs(events: readonly Activity[]): ReadonlyMap<string, Ac
   return diffs
 }
 
-export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, readonly Activity[]> {
-  const groups = new Map<string, Activity[]>()
+export interface TranscriptEntry extends Activity {
+  result?: Activity
+}
+
+export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, readonly TranscriptEntry[]> {
+  const groups = new Map<string, TranscriptEntry[]>()
   for (const event of events) {
     const group = groups.get(event.runId)
     if (group) group.push(event)
@@ -33,9 +37,21 @@ export function activityByRun(events: readonly Activity[]): ReadonlyMap<string, 
   }
   for (const [id, group] of groups) {
     const finalText = new Set(group.filter(event => event.kind === 'completed').map(event => event.text))
-    if (finalText.size) {
-      groups.set(id, group.filter(event => event.kind !== 'text' || !finalText.has(event.text)))
+    const calls = new Map<string, TranscriptEntry>()
+    const entries: TranscriptEntry[] = []
+    for (const event of group) {
+      if (event.kind === 'text' && finalText.has(event.text)) continue
+      if (event.toolCallId && event.kind === 'tool_call') {
+        const call = { ...event }
+        calls.set(event.toolCallId, call)
+        entries.push(call)
+      } else if (event.toolCallId && (event.kind === 'tool_result' || event.kind === 'tool_error')) {
+        const call = calls.get(event.toolCallId)
+        if (call?.text === event.text) call.result = event
+        else entries.push(event)
+      } else entries.push(event)
     }
+    groups.set(id, entries)
   }
   return groups
 }

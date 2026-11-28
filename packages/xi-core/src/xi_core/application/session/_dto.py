@@ -44,6 +44,8 @@ class SessionTimelineEntryDTO(BaseModel):
     text: str
     detail: str | None
     repository: str | None
+    tool_call_id: str | None = None
+    observed_at: str | None = None
 
 
 class GetSessionResponse(BaseModel):

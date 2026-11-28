@@ -329,3 +329,21 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
   .composer:focus-within { border: 1px solid Highlight; }
   .session-view-bar [role="tab"][aria-selected="true"], .settings-link[aria-current="page"] { text-decoration: underline; text-underline-offset: 3px; }
 }
+
+.tool-activity { min-width: 0; }
+.tool-failure { padding: 2px 8px; font-size: .82rem; }
+.tool-step { min-width: 0; border: 1px solid var(--border); border-radius: 7px; }
+.tool-step > summary { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px; list-style: none; font-size: .84rem; }
+.tool-step > summary::-webkit-details-marker { display: none; }
+.tool-step > summary:hover { background: var(--muted); border-radius: inherit; }
+.tool-step > summary svg, .tool-name, .tool-state, .tool-time { flex: none; }
+.tool-step > summary svg, .tool-state, .tool-time, .tool-repository, .tool-output > span { color: var(--muted-foreground); }
+.tool-step[open] .tool-chevron { transform: rotate(90deg); }
+.tool-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+.tool-state { margin-inline-start: auto; }
+.tool-state[data-failed] { color: var(--destructive); }
+.tool-time { font-variant-numeric: tabular-nums; }
+.tool-details { display: grid; min-width: 0; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border); }
+.tool-output { min-width: 0; }
+.tool-output > span, .tool-repository { font-size: .78rem; }
+.tool-output pre { margin: 2px 0 0; padding: 7px 9px; border-radius: 5px; background: var(--secondary); }
