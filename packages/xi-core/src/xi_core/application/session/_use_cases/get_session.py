@@ -14,11 +14,13 @@ class GetSession:
         session_id: str,
         *,
         defer_patches: bool = False,
+        compact: bool = False,
         include_events: bool = True,
     ) -> GetSessionResponse:
         detail = await self._queries.detail(
             SessionId(session_id),
             defer_patches=defer_patches,
+            compact=compact,
             include_events=include_events,
         )
         if detail is None:

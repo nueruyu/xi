@@ -14,6 +14,7 @@ from ._use_cases.create_session import CreateSession
 from ._use_cases.delete_session import DeleteSession
 from ._use_cases.get_run_history import GetRunHistory
 from ._use_cases.get_session import GetSession
+from ._use_cases.get_session_event import GetSessionEvent
 from ._use_cases.get_session_patch import GetSessionPatch
 from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.list_session_runs import ListSessionRuns
@@ -28,6 +29,7 @@ __all__ = [
     "DeleteSession",
     "GetRunHistory",
     "GetSession",
+    "GetSessionEvent",
     "GetSessionPatch",
     "GetSessionResponse",
     "ListSessionEvents",

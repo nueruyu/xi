@@ -19,14 +19,32 @@ from ._rows import repository_names
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
 
 
-def _timeline(defer_patches: bool) -> str:
-    columns = "e.*"
-    if defer_patches:
-        columns = """e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
-            CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' ELSE e.text END AS text,
-            CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL
-                 THEN 'deferred' ELSE e.detail END AS detail"""
-    return f"SELECT {columns} FROM run_events e JOIN runs ON runs.id = e.run_id"
+# Leave malformed and legacy shell payloads inline so the existing renderer can
+# interpret them. Only normal shell results can be reduced to a known exit code.
+_compact_events = """(SELECT *, CASE
+    WHEN kind != 'tool_result' OR length(CAST(detail AS BLOB)) <= 4096 OR detail IS NULL THEN 0
+    WHEN text != 'shell' THEN 1
+    WHEN json_valid(detail) THEN json_type(detail, '$.exit_code') IN ('integer', 'real')
+        AND json_type(detail, '$.stdout') = 'text' AND json_type(detail, '$.stderr') = 'text'
+    ELSE 0 END AS detail_deferred FROM run_events)"""
+
+
+def _timeline(defer_patches: bool, compact: bool = False) -> str:
+    if not (defer_patches or compact):
+        return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
+    source = _compact_events if compact else "run_events"
+    result_detail = (
+        """WHEN e.detail_deferred THEN CASE WHEN e.text = 'shell' THEN
+        json_object('exit_code', json_extract(e.detail, '$.exit_code')) END"""
+        if compact
+        else ""
+    )
+    flag = ", e.detail_deferred" if compact else ""
+    return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
+        CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' ELSE e.text END AS text,
+        CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
+             {result_detail} ELSE e.detail END AS detail{flag}
+        FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
 def _session_view(row: Row) -> SessionView:
@@ -51,6 +69,7 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
         row["repository"],
         row["tool_call_id"],
         row["observed_at"],
+        "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
     )
 
 
@@ -165,6 +184,16 @@ class SqliteSessionQueryService(SessionQueryService):
                 tuple(_timeline_entry(row) for row in rows),
             )
 
+    async def event(
+        self, session_id: SessionId, event_id: int
+    ) -> SessionTimelineEntry | None:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                _timeline(False) + " WHERE runs.session_id = ? AND e.id = ?",
+                (session_id.value, event_id),
+            )
+            return next((_timeline_entry(row) for row in rows), None)
+
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
@@ -180,6 +209,7 @@ class SqliteSessionQueryService(SessionQueryService):
         session_id: SessionId,
         *,
         defer_patches: bool = False,
+        compact: bool = False,
         include_events: bool = True,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -195,7 +225,8 @@ class SqliteSessionQueryService(SessionQueryService):
             if not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
             events = await connection.execute_fetchall(
-                _timeline(defer_patches) + " WHERE runs.session_id = ? ORDER BY e.id",
+                _timeline(defer_patches, compact)
+                + " WHERE runs.session_id = ? ORDER BY e.id",
                 params,
             )
             return SessionDetail(
@@ -210,6 +241,7 @@ class SqliteSessionQueryService(SessionQueryService):
         cursor: int,
         *,
         defer_patches: bool = False,
+        compact: bool = False,
         run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
@@ -221,7 +253,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             values = (session_id.value, cursor)
             rows = await connection.execute_fetchall(
-                _timeline(defer_patches)
+                _timeline(defer_patches, compact)
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")

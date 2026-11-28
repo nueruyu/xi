@@ -194,6 +194,15 @@ export function useStopRun(id: string) {
 }
 
 
+export function useSessionEvent(id: string, eventId: number) {
+  const gateway = useGateway()
+  return useQuery({
+    queryKey: ['session-event', id, eventId],
+    queryFn: () => gateway.getEvent(id, eventId),
+    staleTime: Infinity,
+  })
+}
+
 export function useSessionPatch(id: string, eventId: number) {
   const gateway = useGateway()
   return useQuery({
