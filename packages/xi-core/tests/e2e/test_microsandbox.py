@@ -408,7 +408,7 @@ async def _exit_with_running_guest(root: Path, identifier: str) -> None:
         https_environment=package_trust_environment,
     )
     async with runtime.open(session) as workspace:
-        target = workspace.repository("example/recovery")
+        target = await workspace.repository("example/recovery")
         await workspace.environment.write(
             f"{target.guest_path}/calculator.py", _FIXED.encode()
         )
@@ -452,7 +452,7 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
             timeout=180,
         )
         async with runtime.open(session) as resumed:
-            target = resumed.repository(source.slug)
+            target = await resumed.repository(source.slug)
             assert (
                 await resumed.environment.read(f"{target.guest_path}/calculator.py")
                 == _FIXED.encode()
@@ -479,9 +479,19 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
 
     import httpx
     from xi_core.application.publication import PublicationAuthorizationService
-    from xi_core.domain.publication import PublicationProposal
+    from xi_core.application.session import (
+        SaveRepositoryPolicy,
+        SaveSessionPolicyRequest,
+    )
+    from xi_core.domain.environment import Environment as SavedEnvironment
     from xi_core.domain.run import RunId
     from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+    from xi_core.infrastructure.sqlite import (
+        SqliteDatabase,
+        SqliteEnvironments,
+        SqliteSessions,
+        SqliteTransactionScope,
+    )
 
     session = _recovery_session(uuid4().hex)
     slug = session.environment.repositories[0].slug
@@ -498,22 +508,26 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     actions: list[str] = []
     allow_pr = False
 
-    class Decisions(PublicationAuthorizationService):
-        async def authorize(
-            self, session_id: SessionId, run_id: RunId, proposal: PublicationProposal
-        ) -> bool:
-            assert session_id == session.id
-            actions.append(proposal.scope.action)
-            return (
-                (proposal.scope.action == "pull_request" and allow_pr)
-                or proposal.scope.action == "read"
-                or (
-                    proposal.scope.action == "push" and proposal.target.branch == branch
-                )
-            )
+    db = SqliteDatabase(tmp_path / "settings.db")
+    await db.initialize()
+    sessions = SqliteSessions(db)
+    transaction = SqliteTransactionScope(db)
+    async with transaction():
+        await SqliteEnvironments(db).save(
+            SavedEnvironment(session.environment_id, session.environment)
+        )
+        await sessions.add(session)
+    save = SaveRepositoryPolicy(sessions, transaction)
+
+    async def policy(read_line: str, pr: str = "deny") -> None:
+        text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'
+        await save.execute(session.id.value, SaveSessionPolicyRequest(session=text))
+
+    await policy('read="deny"')
 
     async def credential(repositories: tuple[str, ...], access: str) -> str:
         assert repositories == (slug,) and access in ("read", "push", "pull_request")
+        actions.append(access)
         return "host-test-credential-" + access
 
     def upstream_response(request: httpx.Request) -> httpx.Response:
@@ -528,6 +542,8 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 request.headers["Authorization"]
                 == "Bearer host-test-credential-" + expected_access
             )
+            if request.url.path == "/" and request.method == "GET":
+                return httpx.Response(200, json={})
             if request.url.path == "/graphql":
                 if b"createPullRequest" in request.content:
                     assert allow_pr
@@ -557,6 +573,12 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                         "number": 56,
                         "title": "Stack",
                         "url": f"https://github.com/{slug}/pull/56",
+                        "state": "OPEN",
+                        "baseRefName": "main",
+                        "headRefName": branch,
+                        "headRefOid": "a" * 40,
+                        "author": {"login": owner},
+                        "commits": {"nodes": [], "totalCount": 0},
                     },
                     "pullRequests": {
                         "nodes": [],
@@ -636,10 +658,10 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             content=body,
         )
 
-    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream_response))
+    client_type = httpx.AsyncClient
 
     def test_client(**_: object) -> httpx.AsyncClient:
-        return client
+        return client_type(transport=httpx.MockTransport(upstream_response))
 
     monkeypatch.setattr(
         "xi_core.infrastructure.github._workspace_setup.httpx.AsyncClient",
@@ -651,7 +673,9 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             author_name="xi",
             author_email="xi@example.test",
             github_token=credential,
-            authorization=Decisions(InMemoryPublicationConfirmationInbox()),
+            authorization=PublicationAuthorizationService(
+                InMemoryPublicationConfirmationInbox(), sessions
+            ),
         ).open,
         https_environment=package_trust_environment,
     )
@@ -662,6 +686,35 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 result = await workspace.execute_command(command, slug)
                 assert result.exit_code == 0, (command, result.stderr)
                 return result.stdout.strip()
+
+            assert not workspace.baselines
+            with pytest.raises(ValueError, match="Read access was denied"):
+                await workspace.execute_command("gh pr view 56 --json title", slug)
+            named = f"gh pr view 56 -R {slug} --json title --jq .title"
+            assert (await workspace.execute_command(named, None)).exit_code != 0
+            assert actions == []
+            await policy('# read="deny"')
+            remote_view = await workspace.execute_command(named, None)
+            assert (remote_view.exit_code, remote_view.stdout.strip()) == (0, "Stack")
+            assert not workspace.baselines
+            await workspace.execute_command(
+                f"mkdir -p /workspace/{slug} && echo keep > /workspace/{slug}/notes",
+                None,
+            )
+            with pytest.raises(RuntimeError):
+                await workspace.execute_command("git status", slug)
+            preserved = await workspace.execute_command(
+                f"cat /workspace/{slug}/notes", None
+            )
+            assert preserved.stdout.strip() == "keep"
+            await workspace.execute_command(f"rm /workspace/{slug}/notes", None)
+            chained_view = (
+                "gh auth status && echo '---' && gh pr view 56 "
+                "--json number,title,state,baseRefName,headRefName,headRefOid,author,url,commits "
+                "--jq .title"
+            )
+            assert (await shell(chained_view)).endswith("---\nStack")
+            assert slug in workspace.baselines
 
             assert (
                 await shell("git remote get-url origin")
@@ -680,9 +733,10 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 f"gh api repos/{slug}/pulls -f head={branch} -f base=main -f title=Stack",
                 slug,
             )
-            assert result.exit_code != 0 and actions[-1] == "pull_request"
+            assert result.exit_code != 0 and "pull_request" not in actions
             assert "push" in actions
             allow_pr = True
+            await policy('# read="deny"', "allow")
             pushes = actions.count("push")
             assert (
                 await shell(
@@ -691,5 +745,14 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 == f"https://github.com/{slug}/pull/57"
             )
             assert actions.count("push") == pushes
+            await policy('read="deny"')
+            denied = await workspace.execute_command(named, slug)
+            assert denied.exit_code != 0
+        await policy('# read="deny"')
+        async with runtime.attach(RunId("next"), session) as reopened:
+            viewed = await reopened.execute_command(
+                "gh pr view 56 --json title --jq .title", slug
+            )
+            assert (viewed.exit_code, viewed.stdout.strip()) == (0, "Stack")
     finally:
         await runtime.delete(session.id)

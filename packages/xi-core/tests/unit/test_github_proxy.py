@@ -165,19 +165,53 @@ async def test_query_uses_only_the_authorized_repositories_and_selected_operatio
     assert scopes == [(("xi/allowed",), "read"), (("xi/allowed",), "read")]
 
 
+async def test_api_root_uses_the_selected_repository_read_policy() -> None:
+    allowed = False
+    calls: list[str] = []
+
+    async def token(repos: tuple[str, ...], access: str) -> str:
+        assert allowed and repos == ("xi/one",) and access == "read"
+        return "scoped"
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        assert (
+            proposal.scope.action == "read" and proposal.target.repository == "xi/one"
+        )
+        return allowed
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.headers["Authorization"] == "Bearer scoped"
+        calls.append(str(req.url))
+        return httpx.Response(
+            200, json={"current_user_url": "https://api.github.com/user"}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/one", "xi/two"], approve, client, token)
+        root = request("GET", "/")
+        with pytest.raises(ValueError, match="Select a workspace"):
+            await proxy.handle(root, b"")
+        with pytest.raises(PermissionError):
+            await proxy.handle(root, b"", repository="xi/one")
+        allowed = True
+        assert (await proxy.handle(root, b"", repository="xi/one")).status == 200
+        for method, path in [("POST", "/"), ("GET", "/user")]:
+            with pytest.raises(ValueError):
+                await proxy.handle(request(method, path), b"", repository="xi/one")
+    assert calls == ["https://api.github.com/"]
+
+
 async def test_a_creation_cannot_return_repository_data_without_read_permission() -> (
     None
 ):
     async def token(repositories: tuple[str, ...], access: str) -> str:
-        assert access == "read"
-        return "scoped-read"
+        pytest.fail("A denied repository must not request a token.")
 
     async def approve(proposal: PublicationProposal) -> bool:
         return proposal.scope.action == "pull_request"
 
     def github(req: httpx.Request) -> httpx.Response:
-        assert req.method == "GET" and req.url.path == "/repos/xi/one"
-        return httpx.Response(200, json={"node_id": "Repo"})
+        pytest.fail("A denied repository must not make an upstream request.")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
         proxy = GitHubProxy(["xi/one"], approve, client, token)

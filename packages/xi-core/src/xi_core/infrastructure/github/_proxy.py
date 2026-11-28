@@ -110,6 +110,13 @@ class GitHubProxy:
             raise ValueError("Repository is not registered for this session.")
         return slug.lower()
 
+    def _selected_repository(self, repository: str | None) -> str:
+        if repository is not None:
+            return self._registered(repository)
+        if len(self._repos) == 1:
+            return next(iter(self._repos))
+        raise ValueError("Select a workspace repository for this request.")
+
     async def _approve(self, proposal: PublicationProposal) -> None:
         if not await self._authorize(proposal):
             raise PermissionError(
@@ -224,6 +231,10 @@ class GitHubProxy:
             )
         if req.service != "api":
             raise ValueError("Unknown proxy service.")
+        if req.method == "GET" and req.path == "/" and not data:
+            slug = self._selected_repository(repository)
+            await self._read(slug)
+            return await self._send((slug,), "read", "GET", _API + "/", {})
         if req.method == "POST" and req.path == "/graphql":
             if len(data) > 256 * 1024:
                 raise ValueError("GitHub query exceeds the limit.")
@@ -251,7 +262,15 @@ class GitHubProxy:
                 if not isinstance(args.get("repositoryId"), str):
                     raise ValueError("Select a repository for the pull request.")
                 # Resolve the opaque node ID only within the registered repositories.
-                for slug in sorted(self._repos):
+                for slug in sorted(
+                    self._repos, key=lambda item: (item != repository, item)
+                ):
+                    try:
+                        await self._read(slug)
+                    except PermissionError:
+                        if len(self._repos) == 1:
+                            raise
+                        continue
                     response = await self._send(
                         (slug,), "read", "GET", f"{_API}/repos/{slug}", {}
                     )
@@ -265,8 +284,6 @@ class GitHubProxy:
                         _OBJECT.validate_json(response.data).get("node_id")
                         == args["repositoryId"]
                     ):
-                        # A mutation can select repository data in its response.
-                        await self._read(slug)
                         await self._approve_pr(
                             slug,
                             {
@@ -289,11 +306,7 @@ class GitHubProxy:
             else:
                 targets = graph.repositories
                 if not targets:
-                    if repository is None and len(self._repos) != 1:
-                        raise ValueError(
-                            "Select a workspace repository for this query."
-                        )
-                    targets = (repository or next(iter(self._repos)),)
+                    targets = (self._selected_repository(repository),)
                 for slug in targets:
                     await self._read(slug)
                 api_access = "read"

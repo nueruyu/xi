@@ -126,7 +126,9 @@ request using PR write permission.
 The environment and session store verbatim TOML. Effective rules resolve each
 operation from the session, its environment snapshot, then the defaults. The
 authorization service reads the live session for each operation. Read rules
-govern remote access, including the initial seed. Previously downloaded files
+govern remote access, including the initial seed. A repository skipped at startup
+can be checked out on first use after read access changes in the same run.
+The API relay uses the registered repositories even before checkout. Previously downloaded files
 remain part of the workspace. The publication tools use the same authorization
 service for the session branch and record completed publication effects.
 

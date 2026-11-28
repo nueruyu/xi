@@ -41,10 +41,10 @@ class ObserveWorkspaceChanges:
             try:
                 yield
             finally:
-                for slug, base in baselines.items():
-                    await self._record_changes(
-                        run_id, workspace, slug, base, starts.get(slug)
-                    )
+                for slug, base in workspace.baselines.items():
+                    # A checkout created during this run started at its seed commit.
+                    start = starts.get(slug) if slug in baselines else base
+                    await self._record_changes(run_id, workspace, slug, base, start)
 
     async def _record_changes(
         self,

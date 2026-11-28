@@ -693,7 +693,9 @@ async def test_partial_diff_failure_does_not_discard_an_independent_comparison(
     monkeypatch.setattr(GitWorkspace, "snapshot", snapshot)
     monkeypatch.setattr(GitWorkspace, "diff", diff)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
-        assert workbench.workspace.attached(request.run_id).repository(slug) == repo
+        assert (
+            await workbench.workspace.attached(request.run_id).repository(slug) == repo
+        )
     results = [e.observed for e in workbench.events]
     assert (
         WorkspaceDiff(slug, "session")

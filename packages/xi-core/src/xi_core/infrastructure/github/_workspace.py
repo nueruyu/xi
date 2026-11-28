@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
     nullcontext,
@@ -56,13 +56,20 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
 
     shell_command: PrepareCommand = plain_command
 
-    def repository(self, slug: str) -> PreparedRepository:
-        try:
-            return self.repositories[slug.lower()]
-        except KeyError as exc:
-            raise ValueError(
-                "Select a repository registered for this session."
-            ) from exc
+    prepare_repository: Callable[[str], Awaitable[PreparedRepository | None]] | None = (
+        None
+    )
+
+    async def repository(self, slug: str) -> PreparedRepository:
+        slug = slug.lower()
+        if slug in self.repositories:
+            return self.repositories[slug]
+        if self.prepare_repository is None:
+            raise ValueError("Select a repository registered for this session.")
+        repo = await self.prepare_repository(slug)
+        if repo is None:
+            raise ValueError("Read access was denied for this repository.")
+        return repo
 
     async def execute_command(
         self,
@@ -74,7 +81,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         path = (
             "/workspace"
             if repository is None
-            else self.repository(repository).guest_path
+            else (await self.repository(repository)).guest_path
         )
         slug = repository.lower() if repository else None
         async with (
@@ -92,7 +99,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
     ) -> str:
         return await _repository_files.list_files(
             self.environment,
-            self.repository(repository).guest_path,
+            (await self.repository(repository)).guest_path,
             pattern,
             offset,
             limit,
@@ -100,13 +107,13 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
 
     async def project_instructions(self, repository: str, directory: str) -> str:
         return await _repository_files.project_instructions(
-            self.environment, self.repository(repository).guest_path, directory
+            self.environment, (await self.repository(repository)).guest_path, directory
         )
 
     async def read_file(
         self, repository: str, path: str, start_line: int, line_count: int
     ) -> str:
-        root = self.repository(repository).guest_path
+        root = (await self.repository(repository)).guest_path
         return await _repository_files.read_file(
             self.environment, root, path, start_line, line_count
         )
@@ -114,17 +121,17 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
     async def search_files(
         self, repository: str, query: str, path: str, regex: bool, max_matches: int
     ) -> str:
-        root = self.repository(repository).guest_path
+        root = (await self.repository(repository)).guest_path
         return await _repository_files.search_files(
             self.environment, root, query, path, regex, max_matches
         )
 
     async def apply_patch(self, repository: str, patch: str) -> str:
-        root = self.repository(repository).guest_path
+        root = (await self.repository(repository)).guest_path
         return await _repository_files.apply_patch(self.environment, root, patch)
 
     async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
-        repo = self.repository(repository)
+        repo = await self.repository(repository)
         return WorkspaceCommit(repo.source.slug, await self._commit(repo, message))
 
     async def _commit(self, repo: PreparedRepository, message: str) -> str:
@@ -202,7 +209,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         return {slug: repo.base for slug, repo in self.repositories.items()}
 
     async def snapshot(self, repository: str, *, run_start: bool) -> str:
-        repo = self.repository(repository)
+        repo = await self.repository(repository)
         return await snapshot_worktree(
             self.environment,
             GitRepository(Workspace(repo.guest_path)),
@@ -210,7 +217,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         )
 
     async def diff(self, repository: str, before: str, after: str) -> str:
-        repo = self.repository(repository)
+        repo = await self.repository(repository)
         return await compare_trees(
             self.environment, GitRepository(Workspace(repo.guest_path)), before, after
         )

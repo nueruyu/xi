@@ -27,7 +27,7 @@ class GitHubPublicationGateway(PublicationGateway):
 
     async def candidate(self, run_id: RunId, repository: str) -> PublicationCandidate:
         workspace = self._workspace(run_id)
-        repo = workspace.repository(repository)
+        repo = await workspace.repository(repository)
         commit = await workspace.publishable_commit(repo)
         return PublicationCandidate(
             PublicationTarget(repo.source.slug, repo.branch),
@@ -36,11 +36,11 @@ class GitHubPublicationGateway(PublicationGateway):
             await remote_head(repo) == commit,
         )
 
-    def _resolve(
+    async def _resolve(
         self, run_id: RunId, proposal: PublicationProposal
     ) -> tuple[GitWorkspace, PreparedRepository]:
         workspace = self._workspace(run_id)
-        repo = workspace.repository(proposal.target.repository)
+        repo = await workspace.repository(proposal.target.repository)
         if repo.branch != proposal.target.branch or (
             isinstance(proposal, PullRequestProposal)
             and repo.base_branch != proposal.base_branch
@@ -52,7 +52,7 @@ class GitHubPublicationGateway(PublicationGateway):
         self, run_id: RunId, proposal: PublicationProposal
     ) -> PublicationDiff:
         workspace = self._workspace(run_id)
-        repo = workspace.repository(proposal.target.repository)
+        repo = await workspace.repository(proposal.target.repository)
         result = await workspace.environment.execute(
             (
                 "git",
@@ -75,13 +75,13 @@ class GitHubPublicationGateway(PublicationGateway):
         )
 
     async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
-        workspace, repo = self._resolve(run_id, proposal)
+        workspace, repo = await self._resolve(run_id, proposal)
         return await workspace.push(repo, expected_commit=proposal.commit)
 
     async def open_pull_request(
         self, run_id: RunId, proposal: PullRequestProposal
     ) -> PullRequestLink:
-        _, repo = self._resolve(run_id, proposal)
+        _, repo = await self._resolve(run_id, proposal)
         if await remote_head(repo) != proposal.commit:
             raise ValueError("The remote branch changed after the PR was proposed.")
         result = await self._pull_requests.create(repo, proposal.title, proposal.body)

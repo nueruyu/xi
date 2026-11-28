@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import (
     AsyncExitStack,
@@ -12,6 +13,7 @@ from uuid import uuid4
 import httpx
 
 from ...application.publication import PublicationAuthorizationService
+from ...domain.environment import RepositorySource
 from ...domain.publication import PublicationProposal, PublicationTarget, ReadProposal
 from ...domain.run import RunId
 from ...domain.session import Session
@@ -50,76 +52,108 @@ class GitHubWorkspaceSetup:
             authorize = None
             if self._authorization is not None and run_id is not None:
                 authorize = partial(self._authorization.authorize, session.id, run_id)
-            repositories = await self._prepare(session, path, env, authorize)
+            sources = {
+                source.slug: source for source in session.environment.repositories
+            }
+            repositories: dict[str, PreparedRepository] = {}
             shell_command: PrepareCommand = plain_command
-            if authorize is not None and repositories:
+            if authorize is not None and sources:
+                await run_guest_command(env, ("mkdir", "-p", "/workspace"))
                 client = await stack.enter_async_context(httpx.AsyncClient(timeout=90))
-                proxy = GitHubProxy(repositories, authorize, client, self._github_token)
+                proxy = GitHubProxy(sources, authorize, client, self._github_token)
                 shell_command = (
                     partial(github_bridge, env, proxy)
                     if await prepare_github_cli(env)
                     else offline_command
                 )
-                for repo in repositories.values():
-                    for key, value in (
-                        ("remote.origin.url", remote_url(repo.source)),
-                        (
-                            "remote.origin.fetch",
-                            "+refs/heads/*:refs/remotes/origin/*",
-                        ),
-                        ("remote.origin.vcs", "xi"),
-                        ("push.autoSetupRemote", "true"),
-                    ):
-                        await run_guest_command(
-                            env,
-                            ("git", "config", "--replace-all", key, value),
-                            cwd=repo.guest_path,
-                        )
-            yield GitWorkspace(env, repositories, shell_command)
+
+            lock = asyncio.Lock()
+
+            async def prepare(slug: str) -> PreparedRepository | None:
+                source = sources.get(slug)
+                if source is None:
+                    raise ValueError("Select a repository registered for this session.")
+                async with lock:
+                    if slug in repositories:
+                        return repositories[slug]
+                    directory = path / "repositories" / slug
+                    repo = await self._prepare(
+                        env,
+                        source,
+                        session.id.value,
+                        directory,
+                        authorize,
+                    )
+                    if repo is not None:
+                        repositories[slug] = repo
+                    return repo
+
+            for slug in sources:
+                await prepare(slug)
+            yield GitWorkspace(env, repositories, shell_command, prepare)
 
     async def _prepare(
         self,
-        session: Session,
-        path: Path,
         env: Environment,
-        authorize: Callable[[PublicationProposal], Awaitable[bool]] | None = None,
-    ) -> dict[str, PreparedRepository]:
-        repos: dict[str, PreparedRepository] = {}
-        for source in session.environment.repositories:
-            directory = path / "repositories" / source.slug
-            if authorize is not None and (
-                not (directory / "ready").exists()
-                or not (directory / "origin.git").exists()
-            ):
-                if not await authorize(
-                    ReadProposal(PublicationTarget(source.slug, ""))
-                ):
-                    continue
-            repo = await prepare_origin(
-                source, directory, session.id.value, self._github_token
+        source: RepositorySource,
+        session_id: str,
+        directory: Path,
+        authorize: Callable[[PublicationProposal], Awaitable[bool]] | None,
+    ) -> PreparedRepository | None:
+        ready = directory / "ready"
+        if authorize is not None and (
+            not ready.exists() or not (directory / "origin.git").exists()
+        ):
+            if not await authorize(ReadProposal(PublicationTarget(source.slug, ""))):
+                return None
+        repo = await prepare_origin(source, directory, session_id, self._github_token)
+        if ready.exists():
+            await run_guest_command(
+                env,
+                ("git", "cat-file", "-e", f"{repo.base}^{{commit}}"),
+                cwd=repo.guest_path,
             )
-            ready = directory / "ready"
-            if ready.exists():
+        else:
+            await self._clone(env, repo, directory)
+            ready.touch()
+        if authorize is not None:
+            for key, value in (
+                ("remote.origin.url", remote_url(repo.source)),
+                ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+                ("remote.origin.vcs", "xi"),
+                ("push.autoSetupRemote", "true"),
+            ):
                 await run_guest_command(
                     env,
-                    ("git", "cat-file", "-e", f"{repo.base}^{{commit}}"),
+                    ("git", "config", "--replace-all", key, value),
                     cwd=repo.guest_path,
                 )
-            else:
-                await self._clone(env, repo)
-                ready.touch()
-            repos[source.slug] = repo
-        return repos
+        return repo
 
-    async def _clone(self, env: Environment, repo: PreparedRepository) -> None:
-        guest_bundle = f"/tmp/xi-seed-{uuid4().hex}.bundle"
-        guest_parent = repo.guest_path.rsplit("/", 1)[0]
-        # No agent has used an unfinished checkout. Retry a partial preparation in place.
-        await run_guest_command(env, ("rm", "-rf", "--", repo.guest_path))
-        await run_guest_command(env, ("mkdir", "-p", "--", guest_parent))
+    async def _clone(
+        self, env: Environment, repo: PreparedRepository, directory: Path
+    ) -> None:
+        # A run may already have created files under the intended checkout path.
+        # Build beside it and publish only the completed directory.
+        receipt = directory / "seed-id"
+        if receipt.exists():
+            seed = receipt.read_text(encoding="ascii")
+            installed = await env.execute(
+                ("git", "-C", repo.guest_path, "config", "--local", "--get", "xi.seed")
+            )
+            if installed.exit_code == 0 and installed.stdout.strip() == seed.encode():
+                return
+        else:
+            seed = uuid4().hex
+            receipt.write_text(seed, encoding="ascii")
+        parent = repo.guest_path.rsplit("/", 1)[0]
+        staging = f"{parent}/.xi-seed-{seed}"
+        guest_bundle = f"/tmp/xi-seed-{seed}.bundle"
+        await run_guest_command(env, ("mkdir", "-p", "--", parent))
+        await run_guest_command(env, ("rm", "-rf", "--", staging))
         try:
-            with TemporaryDirectory(prefix="xi-seed-") as directory:
-                bundle = Path(directory) / "seed.bundle"
+            with TemporaryDirectory(prefix="xi-seed-") as scratch:
+                bundle = Path(scratch) / "seed.bundle"
                 await create_seed_bundle(repo, bundle)
                 await env.copy_from_host(bundle, guest_bundle)
             await run_guest_command(
@@ -133,27 +167,33 @@ class GitHubWorkspaceSetup:
                     repo.base_branch,
                     "--",
                     guest_bundle,
-                    repo.guest_path,
+                    staging,
                 ),
             )
             await run_guest_command(
                 env,
                 ("git", "remote", "set-url", "origin", remote_url(repo.source)),
-                cwd=repo.guest_path,
+                cwd=staging,
             )
             await run_guest_command(
-                env, ("git", "switch", "-c", repo.branch), cwd=repo.guest_path
+                env, ("git", "switch", "-c", repo.branch), cwd=staging
             )
             await run_guest_command(
                 env,
                 ("git", "config", "user.name", self._author_name),
-                cwd=repo.guest_path,
+                cwd=staging,
             )
             await run_guest_command(
                 env,
                 ("git", "config", "user.email", self._author_email),
-                cwd=repo.guest_path,
+                cwd=staging,
             )
+            await run_guest_command(
+                env, ("git", "config", "xi.seed", seed), cwd=staging
+            )
+            await run_guest_command(env, ("mv", "-T", "--", staging, repo.guest_path))
         finally:
+            with suppress(Exception):
+                await run_guest_command(env, ("rm", "-rf", "--", staging))
             with suppress(Exception):
                 await run_guest_command(env, ("rm", "-f", "--", guest_bundle))

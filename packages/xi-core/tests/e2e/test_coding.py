@@ -171,7 +171,7 @@ async def test_llm_creates_and_verifies_calculator(
             for event in events
         )
         async with runtime.open(session) as workspace:
-            target = workspace.repository(source.slug)
+            target = await workspace.repository(source.slug)
             checked = await workspace.environment.execute(
                 [
                     "python3",
