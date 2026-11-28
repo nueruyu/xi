@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from pydantic_ai import ModelRetry
+from pydantic_ai import ModelRetry, RunContext
 
 from ...application.publication import PublishChanges
 from ...application.workspace import (
@@ -36,12 +36,12 @@ class _RunTools:
         return self._tools.publication is not None
 
     async def shell(
-        self, command: str, repository: str | None = None
+        self, ctx: RunContext, command: str, repository: str | None = None
     ) -> dict[str, str | int]:
         """Execute a shell command only inside the session's VM."""
         try:
             output = await self._tools.workspace_command.execute(
-                self._run_id, command, repository
+                self._run_id, command, repository, invocation_id=ctx.tool_call_id
             )
         except (ValueError, RuntimeError) as error:
             raise ModelRetry(str(error)) from error

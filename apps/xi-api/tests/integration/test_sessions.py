@@ -11,7 +11,9 @@ from xi_core.application.run import (
     CodingAgent,
     InferenceRequest,
     RunObservation,
+    ShellProgress,
     ToolCall,
+    ToolOutput,
     WorkspaceDiff,
 )
 from xi_core.application.session import SessionTimelineEntry, SessionView
@@ -316,6 +318,34 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         assert '"kind":"tool_call"' in activity
                         assert '"tool_call_id":"call-one"' in activity
                         assert '"observed_at":"' in activity
+                        assert await anext(lines) == ""
+                        for tail in ("first line", "latest line"):
+                            await container.observe_run.execute(
+                                RunId(run.run.id),
+                                ShellProgress("call-one", tail, "waiting"),
+                            )
+                            remaining = await container.list_session_events.execute(
+                                identifier, cursor + 1
+                            )
+                            assert len(remaining.events) == 1
+                            progress = remaining.events[0]
+                            assert progress.kind == "tool_progress" and tail in (
+                                progress.detail or ""
+                            )
+                            assert await anext(lines) == f"id: {progress.id}"
+                            assert await anext(lines) == "event: activity"
+                            assert '"kind":"tool_progress"' in await anext(lines)
+                            assert await anext(lines) == ""
+                        await container.observe_run.execute(
+                            RunId(run.run.id), ToolOutput("shell", "done", "call-one")
+                        )
+                        finished = await container.list_session_events.execute(
+                            identifier, cursor
+                        )
+                        assert [event.kind for event in finished.events] == [
+                            "tool_call",
+                            "tool_result",
+                        ]
         finally:
             server.should_exit = True
             await task

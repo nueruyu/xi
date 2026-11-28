@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .environment import Environment
+from .environment import Environment, OutputChunk
 from .workspace import Workspace
 
 
@@ -13,16 +13,25 @@ class ShellResult:
 
 class Shell:
     def __init__(
-        self, environment: Environment, workspace: Workspace, *, timeout: float = 30.0
+        self,
+        environment: Environment,
+        workspace: Workspace,
+        *,
+        timeout: float = 30.0,
+        on_output: OutputChunk | None = None,
     ) -> None:
         self._environment = environment
         self._workspace = workspace
         self._timeout = timeout
+        self._on_output = on_output
 
     async def execute(self, command: str) -> ShellResult:
         """Run a shell command in the task workspace and return output and exit code."""
         result = await self._environment.execute(
-            ["sh", "-c", command], cwd=self._workspace.path, timeout=self._timeout
+            ["sh", "-c", command],
+            cwd=self._workspace.path,
+            timeout=self._timeout,
+            on_output=self._on_output,
         )
         return ShellResult(
             result.exit_code,

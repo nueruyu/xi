@@ -8,6 +8,8 @@ on:
       - packages/xi-core/src/xi_core/infrastructure/microsandbox/_repository_files.py
       - packages/xi-core/src/xi_core/git.py
       - packages/xi-core/src/xi_core/infrastructure/microsandbox/_run_workspace.py
+      - packages/xi-core/src/xi_core/infrastructure/microsandbox/_command_preview.py
+      - packages/xi-core/src/xi_core/shell.py
       - packages/xi-core/src/xi_core/environment.py
       - packages/xi-core/tests/e2e/test_microsandbox.py
       - packages/xi-core/pyproject.toml

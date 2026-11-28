@@ -141,7 +141,7 @@ async def test_llm_creates_and_verifies_calculator(
         PydanticStepHistory(tmp_path / "history"),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached),
+            ExecuteWorkspaceCommand(runtime.attached, observations),
             CommitChanges(runtime.attached, record, transaction),
             ReadWorkspaceFile(runtime.attached),
             SearchWorkspaceFiles(runtime.attached),

@@ -55,7 +55,7 @@ export function useSession(id: string) {
       const cursor = snapshot.events.at(-1)?.id ?? 0
       return {
         ...snapshot,
-        events: [...snapshot.events, ...pending.filter((event) => event.id > cursor)],
+        events: pending.filter(event => event.id > cursor).reduce(appendActivity, snapshot.events),
       }
     },
   })

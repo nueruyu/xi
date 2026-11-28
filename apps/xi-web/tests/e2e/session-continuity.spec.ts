@@ -350,6 +350,7 @@ test('shows a command, its exit status and its streams in the same disclosure af
     { ...event, kind: 'tool_call', observedAt: start, detail },
     { ...event, id: 2, kind: 'tool_result', observedAt: '2026-01-01T00:01:09Z', detail: JSON.stringify({ exit_code: 1, stdout: 'test_one FAILED', stderr: 'missing fixture' }) },
     { ...event, id: 3, kind: 'tool_call', toolCallId: 'second', observedAt: start, detail: JSON.stringify({ command: 'git status' }) },
+    { ...event, id: 4, kind: 'tool_progress', toolCallId: 'second', detail: JSON.stringify({ stdout: 'checking files', stderr: 'waiting for response' }) },
   ]
   await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs: [run], events })
   await page.goto('/sessions/long')
@@ -361,6 +362,9 @@ test('shows a command, its exit status and its streams in the same disclosure af
   await expect(shell.locator('summary')).toContainText('Exit 1')
   await expect(shell.locator('summary')).toContainText('1m 9s')
   await expect(steps.last()).toContainText('Interrupted')
+  await steps.last().locator('summary').click()
+  await expect(steps.last().getByText('checking files')).toBeVisible()
+  await expect(steps.last().getByText('waiting for response')).toBeVisible()
   await expect(shell.locator('pre')).toHaveCount(0)
   await shell.locator('summary').press('Enter')
   await expect(shell.locator('pre')).toHaveText(['python -m pytest', 'test_one FAILED', 'missing fixture'])

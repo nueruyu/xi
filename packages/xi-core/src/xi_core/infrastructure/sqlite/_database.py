@@ -172,6 +172,10 @@ class SqliteDatabase:
                     await connection.execute(
                         f"ALTER TABLE run_events ADD COLUMN {name} TEXT"
                     )
+            await connection.execute(
+                "CREATE INDEX IF NOT EXISTS shell_progress_by_call ON run_events(run_id, tool_call_id) "
+                "WHERE kind = 'tool_progress'"
+            )
             for table in ("environments", "sessions"):
                 columns = await connection.execute_fetchall(
                     f"PRAGMA table_info({table})"

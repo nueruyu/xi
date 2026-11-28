@@ -315,6 +315,26 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         assert (
             await workspace.read_file(source.slug, "calculator.py", 1, 1)
         ).startswith("1\tdef add(")
+        preview, release_file = asyncio.Event(), "/tmp/xi-release-output"
+
+        async def report(stdout: str, stderr: str) -> None:
+            if "started" in stdout and "waiting" in stderr:
+                preview.set()
+
+        command = asyncio.create_task(
+            workspace.execute_command(
+                f"echo started; echo waiting >&2; while [ ! -f {release_file} ]; do sleep 0.1; done; echo finished",
+                source.slug,
+                report_output=report,
+            )
+        )
+        try:
+            await asyncio.wait_for(preview.wait(), timeout=15)
+            assert not command.done()
+        finally:
+            await env.write(release_file, b"done")
+            output = await asyncio.wait_for(command, timeout=15)
+        assert output.exit_code == 0 and output.stdout == "started\nfinished\n"
         start = await workspace.snapshot(prepared, run_start=True)
         await workspace.apply_patch(
             source.slug,

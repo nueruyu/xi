@@ -29,6 +29,13 @@ class ToolOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class ShellProgress:
+    call_id: str
+    stdout: str
+    stderr: str
+
+
+@dataclass(frozen=True, slots=True)
 class ToolError:
     name: str
     message: str
@@ -67,6 +74,7 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolOutput
+    | ShellProgress
     | ToolError
     | LocalCommit
     | WorkspaceDiff

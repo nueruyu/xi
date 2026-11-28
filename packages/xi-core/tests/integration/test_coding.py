@@ -31,6 +31,7 @@ from xi_core.application.run import (
     RunObservation,
     SendFollowUp,
     SendFollowUpRequest,
+    ShellProgress,
     StopRun,
     ToolCall,
     ToolError,
@@ -43,6 +44,7 @@ from xi_core.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ReadWorkspaceFile,
+    ReportCommandOutput,
     SearchWorkspaceFiles,
     WorkspaceCommit,
 )
@@ -142,7 +144,7 @@ class _Workbench:
             self.history,
             model,
             CodingTools(
-                ExecuteWorkspaceCommand(self.workspace.attached),
+                ExecuteWorkspaceCommand(self.workspace.attached, self.observations),
                 CommitChanges(self.workspace.attached, self.record, self.transaction),
                 ReadWorkspaceFile(self.workspace.attached),
                 SearchWorkspaceFiles(self.workspace.attached),
@@ -513,10 +515,16 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         yield active
 
     async def execute(
-        self: ActiveWorkspace, command: str, repository: str | None
+        self: ActiveWorkspace,
+        command: str,
+        repository: str | None,
+        *,
+        report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput:
         assert self is active
         calls.append((command, repository))
+        assert report_output is not None
+        await report_output("in progress", "")
         return CommandOutput(0, "ok", "")
 
     async def commit(
@@ -546,6 +554,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         if isinstance(event, ToolOutput) and event.name == "shell"
     )
     assert call.call_id and output.call_id == call.call_id
+    assert ShellProgress(call.call_id, "in progress", "") in observed
     assert isinstance(json.loads(call.arguments), dict)
     assert json.loads(output.output) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
     with pytest.raises(RuntimeError, match="no active workspace"):
@@ -572,7 +581,11 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
             await release.wait()
 
     async def timeout(
-        self: ActiveWorkspace, command: str, repository: str | None
+        self: ActiveWorkspace,
+        command: str,
+        repository: str | None,
+        *,
+        report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput:
         raise ExecTimeoutError("guest command exceeded 120 seconds")
 

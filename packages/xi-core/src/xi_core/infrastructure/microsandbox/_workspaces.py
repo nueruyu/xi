@@ -19,7 +19,12 @@ from microsandbox import (
     TlsConfig,
 )
 
-from ...application.workspace import CommandOutput, OpenWorkspace, WorkspaceCommit
+from ...application.workspace import (
+    CommandOutput,
+    OpenWorkspace,
+    ReportCommandOutput,
+    WorkspaceCommit,
+)
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId
 from ...environment import Environment
@@ -28,6 +33,7 @@ from ...shell import Shell
 from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
 from . import _repository_files
+from ._command_preview import command_preview
 
 
 def _sandbox_name(session_id: SessionId) -> str:
@@ -80,16 +86,22 @@ class ActiveWorkspace(OpenWorkspace):
             ) from exc
 
     async def execute_command(
-        self, command: str, repository: str | None
+        self,
+        command: str,
+        repository: str | None,
+        *,
+        report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput:
         path = (
             "/workspace"
             if repository is None
             else self.repository(repository).guest_path
         )
-        result = await Shell(self.environment, Workspace(path), timeout=120).execute(
-            command
-        )
+        async with command_preview(report_output) as on_output:
+            shell = Shell(
+                self.environment, Workspace(path), timeout=120, on_output=on_output
+            )
+            result = await shell.execute(command)
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
 
     async def read_file(
