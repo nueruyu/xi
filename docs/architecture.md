@@ -106,7 +106,8 @@ roots. GitHub evaluates the query with a repository-scoped read token,
 including fields added to its schema later. Queries without explicit repository
 roots use the selected workspace repository. Repositories in one query must
 belong to the same installation. Repository GET requests use the same read
-permissions. The host accepts only PR creation for API writes, verifies the
+permissions. PR API responses can also return repository data, so the proxy
+checks read access before the independent PR creation decision. It verifies the
 remote head before and after approval, then forwards the REST or GraphQL
 request using PR write permission.
 

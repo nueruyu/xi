@@ -462,6 +462,8 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
 async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import base64
+
     import httpx
     from xi_core.application.publication import PublicationAuthorizationService
     from xi_core.domain.publication import PublicationProposal
@@ -499,12 +501,20 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
 
     async def credential(repositories: tuple[str, ...], access: str) -> str:
         assert repositories == (slug,) and access in ("read", "push", "pull_request")
-        return "host-test-credential"
+        return "host-test-credential-" + access
 
     def upstream_response(request: httpx.Request) -> httpx.Response:
         assert request.headers["Authorization"]
         if request.url.host == "api.github.com":
-            assert request.headers["Authorization"] == "Bearer host-test-credential"
+            creates_pr = request.method == "POST" and (
+                b"createPullRequest" in request.content
+                or request.url.path.endswith("/pulls")
+            )
+            expected_access = "pull_request" if creates_pr else "read"
+            assert (
+                request.headers["Authorization"]
+                == "Bearer host-test-credential-" + expected_access
+            )
             if request.url.path == "/graphql":
                 if b"createPullRequest" in request.content:
                     assert allow_pr
@@ -575,6 +585,17 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                 )
             pytest.fail("Unexpected API request: " + str(request.url))
         assert request.url.host == "github.com"
+        receives_push = (
+            request.url.path.endswith("/git-receive-pack")
+            or request.url.params.get("service") == "git-receive-pack"
+        )
+        expected_token = "host-test-credential-" + ("push" if receives_push else "read")
+        assert (
+            base64.b64decode(
+                request.headers["Authorization"].removeprefix("Basic ")
+            ).decode()
+            == "x-access-token:" + expected_token
+        )
         env = dict(
             os.environ,
             GIT_PROJECT_ROOT=str(tmp_path / "upstream"),

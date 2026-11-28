@@ -265,6 +265,8 @@ class GitHubProxy:
                         _OBJECT.validate_json(response.data).get("node_id")
                         == args["repositoryId"]
                     ):
+                        # A mutation can select repository data in its response.
+                        await self._read(slug)
                         await self._approve_pr(
                             slug,
                             {
@@ -316,6 +318,8 @@ class GitHubProxy:
         path = match[2] or ""
         if req.method == "POST" and path == "/pulls" and not url.query:
             args = _OBJECT.validate_json(data)
+            # The REST creation response includes both repository representations.
+            await self._read(slug)
             head = await self._approve_pr(slug, args)
             result = await self._send(
                 (slug,),

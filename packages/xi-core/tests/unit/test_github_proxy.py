@@ -62,7 +62,8 @@ async def test_proxy_binds_approvals_and_rechecks_pr_head() -> None:
         pr = request("POST", f"/repos/{slug}/pulls")
         assert (await proxy.handle(pr, json.dumps(inputs).encode())).status == 201
         assert [(item.scope.action, item.commit) for item in actions] == [
-            ("pull_request", sha)
+            ("read", ""),
+            ("pull_request", sha),
         ]
         graph = {
             "query": "mutation ($input: CreatePullRequestInput!) { createPullRequest(input:$input){ pullRequest{id url} } }",
@@ -162,3 +163,39 @@ async def test_query_uses_only_the_authorized_repositories_and_selected_operatio
         with pytest.raises(ValueError, match="Select a workspace"):
             await proxy.handle(graph, b'{"query":"{ viewer { id } }"}')
     assert scopes == [(("xi/allowed",), "read"), (("xi/allowed",), "read")]
+
+
+async def test_a_creation_cannot_return_repository_data_without_read_permission() -> (
+    None
+):
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert access == "read"
+        return "scoped-read"
+
+    async def approve(proposal: PublicationProposal) -> bool:
+        return proposal.scope.action == "pull_request"
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.method == "GET" and req.url.path == "/repos/xi/one"
+        return httpx.Response(200, json={"node_id": "Repo"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy(["xi/one"], approve, client, token)
+        query = {
+            "query": "mutation($input:CreatePullRequestInput!) { createPullRequest(input:$input) { pullRequest { repository { description } } } }",
+            "variables": {
+                "input": {
+                    "repositoryId": "Repo",
+                    "headRefName": "topic",
+                    "baseRefName": "main",
+                    "title": "Change",
+                }
+            },
+        }
+        with pytest.raises(PermissionError):
+            await proxy.handle(request("POST", "/graphql"), json.dumps(query).encode())
+        with pytest.raises(PermissionError):
+            await proxy.handle(
+                request("POST", "/repos/xi/one/pulls"),
+                b'{"head":"topic","base":"main","title":"Change"}',
+            )
