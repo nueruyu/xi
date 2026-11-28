@@ -113,7 +113,7 @@ class AppContainer:
 
     @cached_property
     def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history")
+        return PydanticStepHistory(self.settings.data / "history", self.run_repository)
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:

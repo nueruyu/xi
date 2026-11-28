@@ -16,6 +16,7 @@ interface SessionDTO {
 interface SessionListItemDTO extends SessionDTO {
   work_state: SessionWorkState | null
   queued_runs: number
+  last_event_id?: number
 }
 
 interface RunDTO {
@@ -65,7 +66,7 @@ export class HttpSessionGateway implements SessionGateway {
   async listSessions(): Promise<readonly SessionListItem[]> {
     const data = await request<{ sessions: SessionListItemDTO[] }>('/sessions')
     return data.sessions.map((item) => ({
-      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0,
+      ...toSession(item), workState: item.work_state ?? null, queuedRuns: item.queued_runs ?? 0, lastEventId: item.last_event_id ?? 0,
     }))
   }
 

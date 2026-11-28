@@ -31,6 +31,7 @@ class CreateSessionResponse(BaseModel):
 class SessionListItemDTO(SessionDTO):
     work_state: Literal["approval", "running", "stopping", "queued"] | None
     queued_runs: int
+    last_event_id: int = 0
 
 
 class ListSessionsResponse(BaseModel):
