@@ -14,6 +14,7 @@ export interface SessionGateway {
   getSession(id: string): Promise<SessionDetail>
   getSessionRuns(id: string): Promise<readonly Run[]>
   createSession(environmentId: string, title: string): Promise<Session>
+  renameSession(id: string, title: string): Promise<Session>
   deleteSession(id: string): Promise<void>
   sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run>
   sendFollowUp(id: string, runId: string, prompt: string, submissionId?: string): Promise<void>

@@ -43,8 +43,9 @@ class SqliteSessions(SessionRepository):
     async def save(self, session: Session) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
-                "UPDATE sessions SET deleting = ?, active_run_id = ? WHERE id = ?",
+                "UPDATE sessions SET title = ?, deleting = ?, active_run_id = ? WHERE id = ?",
                 (
+                    session.title,
                     session.deleting,
                     None
                     if session.active_run_id is None

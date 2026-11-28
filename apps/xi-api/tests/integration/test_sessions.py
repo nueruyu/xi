@@ -98,6 +98,38 @@ def test_create_session_defaults_blank_or_omitted_title(
         )
 
 
+def test_session_rename_keeps_queued_work_and_survives_restart(tmp_path: Path) -> None:
+    def app():
+        return create_app(
+            _test_container(
+                Settings(tmp_path),
+                agent=_Agent(),
+                delete_workspace=_DeletionLog().delete,
+            ),
+            start_worker=False,
+        )
+
+    with TestClient(app(), base_url="http://localhost") as client:
+        sid = _session(client, _environment(client))
+        path = f"/api/sessions/{sid}"
+        run = client.post(path + "/messages", json={"prompt": "Keep this task"}).json()[
+            "run"
+        ]
+        assert client.patch(path, json={"title": "   "}).status_code == 422
+        updated = client.patch(path, json={"title": "  Parser tests  "})
+        assert updated.status_code == 200 and updated.json()["title"] == "Parser tests"
+        assert (
+            client.patch("/api/sessions/absent", json={"title": "Missing"}).status_code
+            == 404
+        )
+    with TestClient(app(), base_url="http://localhost") as client:
+        assert (
+            client.get("/api/sessions").json()["sessions"][0]["title"] == "Parser tests"
+        )
+        detail = client.get(path).json()
+        assert detail["session"]["id"] == sid and detail["runs"] == [run]
+
+
 def _wait_completed(client: TestClient, session: str) -> None:
     deadline = monotonic() + 5
     while monotonic() < deadline:

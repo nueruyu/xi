@@ -10,6 +10,10 @@ class CreateSessionRequest(BaseModel):
     title: str = Field(default="New session", max_length=200)
 
 
+class RenameSessionRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
 class SessionDTO(BaseModel):
     id: str
     environment_id: str

@@ -14,6 +14,7 @@ from xi_core.application.session import (
     CreateSessionResponse,
     GetSessionResponse,
     ListSessionsResponse,
+    SessionDTO,
 )
 
 from ._watch import terminal_text, watch
@@ -40,6 +41,9 @@ def _parser() -> argparse.ArgumentParser:
     new = commands.add_parser("new", help="open a session in an environment")
     new.add_argument("environment")
     new.add_argument("--title", default="New session")
+    rename = commands.add_parser("rename", help="rename a session")
+    rename.add_argument("session")
+    rename.add_argument("title")
     show = commands.add_parser("show", help="show a session and its run IDs")
     show.add_argument("session")
     send = commands.add_parser(
@@ -121,6 +125,11 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
         return 0
 
     path = "sessions/" + quote(args.session, safe="")
+    if args.command == "rename":
+        response = client.patch(path, json={"title": args.title}).raise_for_status()
+        session = SessionDTO.model_validate_json(response.content)
+        _print(args.json, session.model_dump(), [session.title])
+        return 0
     if args.command == "show":
         detail = GetSessionResponse.model_validate_json(
             client.get(path).raise_for_status().content

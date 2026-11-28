@@ -74,6 +74,10 @@ export class HttpSessionGateway implements SessionGateway {
     return toSession(data.session)
   }
 
+  async renameSession(id: string, title: string): Promise<Session> {
+    return toSession(await request<SessionDTO>(sessionPath(id), 'PATCH', { title }))
+  }
+
   async getSession(id: string): Promise<SessionDetail> {
     const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(sessionPath(id))
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
