@@ -9,9 +9,13 @@ from uuid import uuid4
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import environment as module
+from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.shell import Shell
+from xi_core.workspace import Workspace
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"
@@ -228,3 +232,69 @@ async def test_vm_cleanup_after_body_exception(
     with pytest.raises(SandboxNotFoundError):
         await Sandbox.get(f"xi-{token.hex}")
     assert_host_unchanged(repo, index, head)
+
+
+@pytest.mark.parametrize(
+    "install_commands",
+    [
+        ("python3 -m pip install --disable-pip-version-check --user uv",),
+        ("python3 -m pip install pip==24.0", "python3 -m pip install uv"),
+    ],
+    ids=["user-install", "pip-24.0"],
+)
+async def test_guest_installs_uv_and_runs_pytest_from_pypi(
+    repo: Path, tmp_path: Path, install_commands: tuple[str, ...]
+) -> None:
+    source = RepositorySource("example/python-tools")
+    session = Session(
+        SessionId(uuid4().hex),
+        EnvironmentId("python-tools"),
+        EnvironmentSpec(
+            "Python tools",
+            "python:3.11",
+            (source,),
+            ("pypi.org", "files.pythonhosted.org"),
+        ),
+        "Install Python tools",
+        "2026-01-01T00:00:00Z",
+    )
+    (repo / "calculator.py").write_text(_FIXED)
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "calculator"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
+        '[dependency-groups]\ndev = ["pytest"]\n'
+    )
+    git(repo, "add", "calculator.py", "pyproject.toml")
+    git(repo, "commit", "-m", "Prepare Python test project")
+
+    root = tmp_path / "sessions"
+    origin = root / session.id.value / "repositories" / source.slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    workspaces = MicrosandboxWorkspaces(
+        root, author_name="xi Test", author_email="xi@example.test"
+    )
+    try:
+        async with workspaces.open(session) as workspace:
+            for command in (
+                *install_commands,
+                "python3 -m uv lock",
+                "python3 -m uv sync --dev --locked",
+            ):
+                result = await workspace.execute_command(command, source.slug)
+                assert result.exit_code == 0, (command, result.stdout, result.stderr)
+            tests = await workspace.execute_command(
+                "python3 -m uv run --locked python -m pytest -q", source.slug
+            )
+            assert tests.exit_code == 0, (tests.stdout, tests.stderr)
+            assert "1 passed" in tests.stdout
+    finally:
+        await workspaces.delete(session.id)
+
+
+async def test_stalled_shell_reports_its_last_output() -> None:
+    async with open_environment(image="python:3.11") as environment:
+        shell = Shell(environment, Workspace("/tmp"), timeout=2)
+        async with asyncio.timeout(12):
+            with pytest.raises(ExecTimeoutError, match="stderr: waiting for response"):
+                await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
+            assert (await shell.execute("echo ready")).stdout.strip() == "ready"

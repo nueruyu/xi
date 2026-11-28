@@ -4,6 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from microsandbox import (
+    Action,
+    Destination,
+    Network,
+    NetworkPolicy,
+    Protocol,
+    Rule,
+    TlsConfig,
+)
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
@@ -16,10 +25,13 @@ async def test_named_workspace_awaits_native_stop_future(
     workspaces = MicrosandboxWorkspaces(
         tmp_path, author_name="xi", author_email="xi@example.test"
     )
+    hosts = ("pypi.org", "files.pythonhosted.org") if phase == "normal" else ()
     session = Session(
         SessionId("session"),
         EnvironmentId("env"),
-        EnvironmentSpec("Testing", "python:3.11", (RepositorySource("example/one"),)),
+        EnvironmentSpec(
+            "Testing", "python:3.11", (RepositorySource("example/one"),), hosts
+        ),
         "Workspace",
         "2026-01-01T00:00:00Z",
     )
@@ -30,6 +42,34 @@ async def test_named_workspace_awaits_native_stop_future(
     prepared = AsyncMock(return_value={})
 
     async def boot(*args: object, **kwargs: object) -> SimpleNamespace:
+        expected = (
+            Network(
+                tls=TlsConfig(),
+                policy=NetworkPolicy(
+                    default_ingress=Action.DENY,
+                    default_egress=Action.DENY,
+                    rules=(
+                        *Rule.allow_dns(),
+                        *(
+                            Rule.allow(
+                                destination=Destination.domain(host),
+                                protocol=Protocol.TCP,
+                                port=443,
+                            )
+                            for host in hosts
+                        ),
+                    ),
+                ),
+            )
+            if hosts
+            else Network.none()
+        )
+        assert kwargs["network"] == expected
+        assert kwargs["env"] == (
+            {"PIP_CERT": "/.msb/tls/ca.pem", "UV_SYSTEM_CERTS": "true"}
+            if hosts
+            else None
+        )
         if phase == "boot":
             entered.set()
             await release.wait()

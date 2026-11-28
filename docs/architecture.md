@@ -122,10 +122,12 @@ from microsandbox import (
     NetworkPolicy,
     Protocol,
     Rule,
+    TlsConfig,
 )
 from xi_core.environment import open_environment
 
 registry_network = Network(
+    tls=TlsConfig(),
     policy=NetworkPolicy(
         default_ingress=Action.DENY,
         rules=(
@@ -136,7 +138,7 @@ registry_network = Network(
                 port=443,
             ),
         ),
-    )
+    ),
 )
 
 
@@ -150,8 +152,10 @@ async def run_task(image: str) -> None:
 ```
 
 NetworkPolicy's default egress is deny. Additional registries, redirects, or
-artifact hosts require explicit policy entries. xi passes the policy to the SDK;
-actual network enforcement still needs real VM validation. The default E2E
+artifact hosts require explicit policy entries. Microsandbox enforces HTTPS hostname
+rules by inspecting the request authority. Workbench VMs with allowed hosts enable
+TLS inspection and configure pip and uv to trust the guest interception CA.
+Microsandbox verifies the upstream certificate. The default E2E
 fixture keeps networking disabled. No host mounts, environment variables,
 credentials, SSH agent, or Docker socket are supplied to the VM. The host runtime
 may need its own registry access to acquire images, independently of guest policy.

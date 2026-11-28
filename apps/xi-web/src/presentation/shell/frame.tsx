@@ -1,9 +1,10 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { Boxes, Command, GitPullRequest, PanelLeft, Plus, Settings, X } from 'lucide-react'
+import { Boxes, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useEnvironments } from '@/application/environment'
-import { useCreateSession, useSessions } from '@/application/session'
+import { useSessions } from '@/application/session'
 import { Button } from '@/presentation/ui/button'
+import { NewSession } from './new-session'
+import { ThemeSelect } from './theme'
 import { SessionMenu } from './session-menu'
 import { useMobileSidebar } from './mobile-sidebar'
 import { useSidebar } from './sidebar-state'
@@ -25,18 +26,15 @@ export function Frame() {
   const close = useRef<HTMLButtonElement>(null)
   const list = useSessions()
   const waitingForApproval = list.data?.filter((session) => session.workState === 'approval') ?? []
-  const environments = useEnvironments()
-  const create = useCreateSession()
   const matchRoute = useMatchRoute()
   const newSession = useRef<HTMLButtonElement>(null)
-  const [creating, setCreating] = useState(false)
 
   useEffect(() => {
     if (!mobile || !mobileOpen) return
     close.current?.focus()
     const dismiss = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== 'Escape' ||
-          (event.target instanceof Element && event.target.closest('[role="alertdialog"], [role="menu"]'))) return
+          (event.target instanceof Element && event.target.closest('[role="alertdialog"], [role="dialog"], [role="menu"], [role="listbox"]'))) return
       setMobileOpen(false)
       requestAnimationFrame(() => toggle.current?.focus())
     }
@@ -56,38 +54,15 @@ export function Frame() {
         aria-label="Dismiss sessions sidebar" onClick={closeSidebar} />}
       <aside className="sidebar" id="sessions-sidebar" aria-label="Sessions sidebar">
         <div className="brand">
-          <span className="brand-mark"><Command size={18} /></span>
+          <span className="brand-mark"><Orbit size={20} /></span>
           <div><strong>xi</strong><span>WORKBENCH</span></div>
           {mobile && <Button ref={close} className="sidebar-dismiss" variant="ghost" size="icon"
             onClick={closeSidebar} aria-label="Close sessions sidebar"><X size={18} /></Button>}
         </div>
-        <Button ref={newSession} className="new-session" onClick={() => setCreating((value) => !value)}>
-          <Plus size={16} /> New session
-        </Button>
-        {creating && (
-          <form className="new-form" onSubmit={(event) => {
-            event.preventDefault()
-            const form = new FormData(event.currentTarget)
-            const environmentId = String(form.get('environment') ?? '')
-            if (!environmentId) return
-            create.mutate({ environmentId, title: String(form.get('title') ?? '') }, {
-              onSuccess: (session) => {
-                setCreating(false)
-                closeSidebar()
-                void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
-              },
-            })
-          }}>
-            <label>Environment<select name="environment" required>
-              <option value="">Choose an environment</option>
-              {environments.data?.map((env) => <option key={env.id} value={env.id}>{env.name}</option>)}
-            </select></label>
-            <label>Session name<input name="title" maxLength={200} placeholder="New session" /></label>
-            <Button size="sm" type="submit" disabled={!environments.data?.length || create.isPending}>Create</Button>
-            {!environments.data?.length && <Link to="/environments" onClick={closeSidebar}>Set up an environment first</Link>}
-            {create.error && <p role="alert">{create.error.message}</p>}
-          </form>
-        )}
+        <NewSession trigger={newSession} onSetup={closeSidebar} onCreated={id => {
+          closeSidebar()
+          void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
+        }} />
         <div className="sidebar-section">SESSIONS</div>
         <nav aria-label="Sessions" className="session-list">
           {list.isError && <p role="alert">{list.error.message}</p>}
@@ -113,7 +88,7 @@ export function Frame() {
             </div>
           ))}
         </nav>
-        <Link className="settings-link" to="/environments" onClick={closeSidebar}><Settings size={16} /> Environments</Link>
+        <Link className="settings-link" activeProps={{ className: 'active', 'aria-current': 'page' }} to="/environments" onClick={closeSidebar}><Settings size={16} /> Environments</Link>
       </aside>
       <main className="main" inert={mobile && open}>
         <div className="topbar">
@@ -122,11 +97,12 @@ export function Frame() {
             aria-label="Toggle sessions sidebar">
             <PanelLeft size={17} />
           </Button>
-          <span>Workspace</span>
+          <span className="workspace-label">Workspace</span>
           {waitingForApproval[0] && <Link className="approval-shortcut" to="/sessions/$sessionId"
             params={{ sessionId: waitingForApproval[0].id }} aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}>
             <GitPullRequest size={14} /> {waitingForApproval.length} awaiting approval
           </Link>}
+          <ThemeSelect />
           {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
         </div>
         <Outlet />

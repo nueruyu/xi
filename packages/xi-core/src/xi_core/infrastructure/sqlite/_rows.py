@@ -21,6 +21,7 @@ def environment_spec(row: Row) -> EnvironmentSpec:
         row["name"],
         row["image"],
         tuple(RepositorySource(slug) for slug in repositories),
+        tuple(cast(list[str], json.loads(row["https_hosts"]))),
     )
 
 

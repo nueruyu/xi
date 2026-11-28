@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 const preview = {
   id: 'preview', name: 'Example workspace', repositories: ['example/xi', 'example/tools'],
@@ -42,6 +42,34 @@ test('keeps session controls on screen and preserves the reader’s scroll posit
   await page.getByRole('textbox', { name: 'Instruction' }).fill('A new instruction')
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await expect(panel.getByText('A new instruction', { exact: true })).toBeInViewport()
+})
+
+test('scrolls the conversation from both outer margins and keeps the reading column aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.addInitScript((items) => localStorage.setItem('xi.mock.sessions', JSON.stringify(items)), history())
+  await page.goto('/sessions/long')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel.getByText('Instruction 39', { exact: true })).toBeInViewport()
+  const main = await page.getByRole('main').boundingBox()
+  const header = await page.locator('.session-header').boundingBox()
+  const row = await panel.locator('article').last().boundingBox()
+  const feed = await panel.boundingBox()
+  if (!main || !header || !row || !feed) throw new Error('Session layout is missing')
+  expect(header.width).toBe(1000)
+  expect(row.x).toBe(header.x)
+  const scrollbarWidth = feed.width - await panel.evaluate((node) => node.clientWidth)
+  expect(row.width).toBe(header.width - scrollbarWidth)
+
+  const scrollTop = () => panel.evaluate((node) => node.scrollTop)
+  const y = feed.y + feed.height / 2
+  const start = await scrollTop()
+  await page.mouse.move(main.x + 20, y)
+  await page.mouse.wheel(0, -300)
+  await expect.poll(scrollTop).toBeLessThan(start)
+  const afterLeftWheel = await scrollTop()
+  await page.mouse.move(main.x + main.width - 20, y)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(scrollTop).toBeGreaterThan(afterLeftWheel)
 })
 
 test('opens sessions on a narrow screen without scrolling past the sidebar', async ({ page }) => {
@@ -133,24 +161,28 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   const name = page.getByLabel('Environment name')
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await name.fill('Unsaved name')
+  await page.getByRole('button', { name: 'Add PyPI hosts' }).click()
+  await name.press('Escape')
   await page.getByRole('button', { name: 'New environment', exact: true }).click()
   await name.fill('Separate draft')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await expect(name).toHaveValue('Unsaved name')
-  await page.getByRole('button', { name: 'Save environment' }).click()
+  await expect(page.getByLabel('Allowed HTTPS hosts')).toHaveValue('pypi.org\nfiles.pythonhosted.org')
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toContainText('Saved Unsaved name.')
-  await expect(name).toHaveValue('Unsaved name')
+  await expect(page.getByRole('dialog')).toBeHidden()
   await page.getByRole('button', { name: 'New environment · Draft', exact: true }).click()
   await expect(name).toHaveValue('Separate draft')
   await page.goto('/')
   await page.getByRole('link', { name: 'Environments' }).click()
-  await expect(name).toHaveValue('Separate draft')
   await page.reload()
+  await page.getByRole('button', { name: 'New environment · Draft', exact: true }).click()
   await expect(name).toHaveValue('Separate draft')
   await page.getByRole('button', { name: 'Discard edits' }).click()
   await expect(name).toHaveValue('')
-  await page.reload()
-  await expect(name).toHaveValue('')
+  await name.press('Escape')
+  await expect(page.getByRole('button', { name: 'New environment', exact: true })).toBeFocused()
 })
 
 test('formats model reports, keeping code and HTML-like text literal', async ({ page }) => {
@@ -166,8 +198,144 @@ test('formats model reports, keeping code and HTML-like text literal', async ({ 
   await expect(run.getByRole('listitem')).toHaveText(['Kept api()', 'Tests passed', 'Run it', 'Verify it'])
   await expect(run.locator('ol')).toHaveAttribute('start', '2')
   await expect(run.locator('pre code')).toHaveText('x = 1')
+  await expect(run.locator('pre .hljs-number')).toHaveText('1')
   await expect(run.getByText('<section>Literal</section>', { exact: true })).toBeVisible()
   await expect(run.getByText('git status', { exact: true })).toBeHidden()
   await run.getByText('Tool call · shell', { exact: true }).click()
   await expect(run.getByText('git status', { exact: true })).toBeVisible()
+})
+
+test('selects conversation content and file paths independently of workbench controls', async ({ page }) => {
+  const seed = history().at(-1)!
+  const run = seed.runs[0]
+  const event = seed.events[0]
+  const patch = 'diff --git a/main.py b/main.py\n--- a/main.py\n+++ b/main.py\n@@ -1 +1 @@\n-old\n+updated'
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), {
+    ...seed, runs: [run], events: [
+      { ...event, kind: 'tool_result', text: 'shell', detail: 'all tests passed' },
+      { ...event, id: 2, text: 'Updated **the parser**.' },
+      { ...event, id: 3, kind: 'diff', text: patch, repository: 'example/xi' },
+    ],
+  })
+  await page.goto('/sessions/long')
+
+  async function dragText(locator: Locator) {
+    await locator.scrollIntoViewIfNeeded()
+    const { left, right, y } = await locator.evaluate((node) => {
+      window.getSelection()?.removeAllRanges()
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rect = range.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, y: rect.y + rect.height / 2 }
+    })
+    await page.mouse.move(left + 1, y)
+    await page.mouse.down()
+    await page.mouse.move(right - 1, y, { steps: 8 })
+    await page.mouse.up()
+    return page.evaluate(() => window.getSelection()?.toString())
+  }
+
+  await expect(page.getByText('Updated the parser.')).toBeVisible()
+  expect(await dragText(page.locator('.user-message > span'))).toBe('')
+  expect(await dragText(page.locator('.agent-message .message-markdown p'))).toBe('Updated the parser.')
+  await page.getByText('Tool result · shell').click()
+  expect(await dragText(page.getByText('all tests passed'))).toBe('all tests passed')
+
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const file = page.locator('.file-diff')
+  expect(await dragText(file.locator('summary code'))).toBe('main.py')
+  await expect(file.locator('pre')).toBeVisible()
+  await file.locator('summary code').click()
+  await expect(file.locator('pre')).toHaveCount(0)
+  await file.locator('summary').press('Enter')
+  expect(await dragText(file.locator('.add'))).toContain('+updated')
+  expect(await dragText(file.locator('.diff-count'))).toBe('')
+
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('Draft')
+  await input.press('Home')
+  await input.press('Shift+End')
+  await page.keyboard.insertText('Replacement')
+  await expect(input).toHaveValue('Replacement')
+})
+
+test('keeps system theme live, persists explicit themes, and submits Markdown with Ctrl+Enter', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.addInitScript((item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), history()[0])
+  await page.goto('/sessions/session-0')
+  const root = page.locator('html')
+  const theme = page.getByRole('button', { name: /^Color theme:/ })
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(root).toHaveAttribute('data-theme', 'light')
+  await theme.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Color theme: System')
+  await theme.click()
+  await expect(page.getByRole('menuitemradio', { name: 'System' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: 'Light' }).click()
+  const menu = page.getByRole('menu', { name: 'Color theme' })
+  await expect(menu).toBeHidden()
+  await expect(theme).toHaveAccessibleName('Color theme: Light')
+  await theme.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'Light' })).toBeChecked()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await expect(menu).toBeHidden()
+  await page.reload()
+  await expect(theme).toHaveAccessibleName('Color theme: Dark')
+  await expect(root).toHaveAttribute('data-theme', 'dark')
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('**Read this**')
+  await input.press('Enter')
+  await expect(input).toHaveValue('**Read this**\n')
+  await input.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true })
+  await expect(page.locator('.run')).toHaveCount(0)
+  await input.press('Control+Enter')
+  await expect(page.locator('.user-message strong')).toHaveText('Read this')
+  await expect(input).toHaveValue('')
+  await expect(page.locator('.run .status')).toHaveText('completed')
+  await input.fill('Open a pull request')
+  await input.press('Control+Enter')
+  await expect(page.getByRole('heading', { name: 'Approval required' })).toBeVisible()
+  await input.fill('Keep the tests intact')
+  await input.press('Control+Enter')
+  await expect(page.locator('.follow-up')).toContainText('Keep the tests intact')
+  await expect(page.locator('.user-message.follow-up')).toHaveCount(1)
+
+})
+
+test('groups changes by file path, including renames, and expands files independently', async ({ page }) => {
+  const item = history()[0]
+  const patch = [
+    'diff --git a/old file.py b/new file.py', 'similarity index 100%', 'rename from old file.py', 'rename to new file.py',
+    'diff --git a/src/main.py b/src/main.py', '--- a/src/main.py', '+++ b/src/main.py',
+    '@@ -1 +1 @@', '-return 1', '+return 2',
+  ].join('\n')
+  await page.addInitScript((value) => localStorage.setItem('xi.mock.sessions', JSON.stringify([value])), {
+    ...item, events: [{ id: 1, runId: 'r', kind: 'diff', text: patch, repository: 'example/xi', detail: null }],
+  })
+  await page.goto('/sessions/session-0')
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  const rename = page.locator('.file-diff').filter({ hasText: 'new file.py' })
+  const source = page.locator('.file-diff').filter({ hasText: 'src/main.py' })
+  await expect(rename.locator('summary')).toContainText('new file.py')
+  await expect(source.locator('pre')).toHaveCount(0)
+  await source.locator('summary').click()
+  await expect(source.locator('.diff-line.add')).toHaveText('+return 2')
+  await expect(source.locator('.diff-line.remove')).toHaveText('-return 1')
+  await expect(source.locator('.diff-line.add .hljs-keyword')).toHaveText('return')
+  await expect(source.locator('.diff-line.remove .hljs-number')).toHaveText('1')
+  await expect(rename.locator('pre')).toHaveCount(0)
+})
+
+test('shows a shell timeout while the run is still cleaning up', async ({ page }) => {
+  const seed = history().at(-1)!
+  const run = { ...seed.runs[0], status: 'running' }
+  const fixture = { ...seed, runs: [run], events: [
+    { ...seed.events[0], kind: 'tool_call', text: 'shell', detail: 'python3 -m pip install uv' },
+    { ...seed.events[0], id: 2, kind: 'tool_error', text: 'shell', detail: 'guest command exceeded 120 seconds' },
+  ] }
+  await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), fixture)
+  await page.goto('/sessions/long')
+  const error = page.locator('.run').getByRole('status').filter({ hasText: 'Tool failed · shell' })
+  await expect(error).toContainText('guest command exceeded 120 seconds')
 })

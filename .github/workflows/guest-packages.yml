@@ -1,0 +1,39 @@
+name: VM package downloads
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/guest-packages.yml
+      - packages/xi-core/src/xi_core/infrastructure/microsandbox/_workspaces.py
+      - packages/xi-core/src/xi_core/environment.py
+      - packages/xi-core/tests/e2e/test_microsandbox.py
+      - packages/xi-core/pyproject.toml
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          version: "0.12.23"
+      - name: Install dependencies
+        run: uv sync --all-packages --dev --locked --python 3.11
+      - name: Enable KVM for the runner
+        run: |
+          test -c /dev/kvm
+          echo "KERNEL==\"kvm\", OWNER:=\"$(id -un)\", MODE:=\"0660\"" | sudo tee /etc/udev/rules.d/99-xi-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm --settle
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Check package downloads and shell timeouts in real VMs
+        run: >-
+          uv run --locked --no-sync pytest -q -m sandbox_e2e
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_guest_installs_uv_and_runs_pytest_from_pypi
+          packages/xi-core/tests/e2e/test_microsandbox.py::test_stalled_shell_reports_its_last_output

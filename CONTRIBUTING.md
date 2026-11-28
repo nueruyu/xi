@@ -54,8 +54,8 @@ uv run --locked pytest -m sandbox_e2e -vv
 ```
 
 This marker boots real VMs and never uses an LLM or provider key. It is excluded
-from ordinary pytest/CI and from `-m e2e`, which selects the existing **paid LLM**
-test only. Explicit sandbox selection fails on missing virtualization rather
+from ordinary pytest and from `-m e2e`, which selects the existing **paid LLM**
+test only. Pull requests that change the VM networking code run the Python package download test on a Linux/KVM runner. Explicit sandbox selection fails on missing virtualization rather
 than skipping. This cloud machine has no `/dev/kvm`: sandbox E2E has not reached
 VM execution here. Use a supported host to verify image tools, actual isolation,
 timeouts, and SDK cleanup; mocked unit results do not establish these properties.

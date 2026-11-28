@@ -7,7 +7,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from microsandbox import Network, Sandbox, SandboxNotFoundError
+from microsandbox import (
+    Action,
+    Destination,
+    Network,
+    NetworkPolicy,
+    Protocol,
+    Rule,
+    Sandbox,
+    SandboxNotFoundError,
+    TlsConfig,
+)
 
 from ...application.workspace import CommandOutput, OpenWorkspace, WorkspaceCommit
 from ...domain.run import RunId
@@ -21,6 +31,26 @@ from ..github import PreparedRepository, create_seed_bundle, prepare_origin, pus
 
 def _sandbox_name(session_id: SessionId) -> str:
     return f"xi-session-{session_id.value}"
+
+
+def _guest_network(hosts: tuple[str, ...]) -> Network:
+    if not hosts:
+        return Network.none()
+    rules = tuple(
+        Rule.allow(
+            destination=Destination.domain(host), protocol=Protocol.TCP, port=443
+        )
+        for host in hosts
+    )
+    return Network(
+        # Strict hostname rules need the HTTPS request authority.
+        tls=TlsConfig(),
+        policy=NetworkPolicy(
+            default_ingress=Action.DENY,
+            default_egress=Action.DENY,
+            rules=(*Rule.allow_dns(), *rules),
+        ),
+    )
 
 
 async def _guest(
@@ -222,7 +252,12 @@ class MicrosandboxWorkspaces:
             image=session.environment.image,
             memory=1024,
             cpus=2,
-            network=Network.none(),
+            network=_guest_network(session.environment.https_hosts),
+            env=(
+                {"PIP_CERT": "/.msb/tls/ca.pem", "UV_SYSTEM_CERTS": "true"}
+                if session.environment.https_hosts
+                else None
+            ),
             detached=True,
         )
         try:

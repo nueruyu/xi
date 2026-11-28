@@ -1,16 +1,17 @@
-import { Anchor, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
+import { Layers2, ChevronRight, CircleDot, CodeXml, GitPullRequest, MessageSquare, Square, Terminal } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { activityByRun, latestDiffs, useCancelQueuedRun, useSessionDraft, usePublicationApprovals, useSendFollowUp, useSendMessage, useSession, useStopRun } from '@/application/session'
 import { Run, type Activity } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
-import { AgentAnswer } from './agent-answer'
+import { MessageMarkdown } from './message-markdown'
+import { FileDiffs } from './file-diffs'
 import { PublicationApprovals } from './publication-approvals'
 
 function ActivityRow({ event }: { event: Activity }) {
   if (['queued', 'diff', 'diff_unavailable', 'follow_up_delivered'].includes(event.kind)) return null
   if (event.kind === 'completed' || event.kind === 'text') {
-    return <AgentAnswer text={event.text} />
+    return <MessageMarkdown text={event.text} />
   }
   if (event.kind === 'pull_request') {
     return <a className="result-link" href={event.text.startsWith('https://github.com/') ? event.text : undefined}
@@ -20,6 +21,9 @@ function ActivityRow({ event }: { event: Activity }) {
   }
   if (event.kind === 'failed' || event.kind === 'interrupted') {
     return <p className="run-error" role="status">{event.text}</p>
+  }
+  if (event.kind === 'tool_error') {
+    return <div className="run-error" role="status"><strong>Tool failed · {event.text}</strong><pre>{event.detail}</pre></div>
   }
   if (event.kind === 'tool_call' || event.kind === 'tool_result') {
     const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
@@ -91,14 +95,33 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const pending = approvals.query.data?.pending.filter((proposal) => !stopping && proposal.runId === current?.id) ?? []
   const decisionExpired = Boolean(approvals.decide.error && approvals.query.data &&
     !approvals.query.data.pending.some(proposal => proposal.id === approvals.decide.variables?.approvalId))
+  function submit(toCurrent: boolean) {
+    if (!draft || !text.trim() || overLimit || sending || session.deleting) return
+    const onSuccess = () => {
+      clear(draft.submissionId)
+      jumpToLatest()
+      setTab('conversation')
+    }
+    if (toCurrent && current && !stopping) {
+      send.reset()
+      followUp.mutate({ runId: current.id, draft }, { onSuccess })
+    } else {
+      followUp.reset()
+      send.mutate(draft, { onSuccess })
+    }
+  }
   const { byRun, diffs } = activity
   return <Tabs render={<section />} className="session-page" value={tab} onValueChange={(view) => {
     if (view === 'conversation' || view === 'changes') setTab(view)
   }}>
     <header className="session-header">
-      <span className="eyebrow"><Anchor size={14} /> {session.environmentName}</span>
-      <h1>{session.title}</h1>
-      <div className="repos">{session.repositories.map((repo) => <code key={repo}>{repo}</code>)}</div>
+      <div className="session-title-row">
+        <h1 title={session.title}>{session.title}</h1>
+        <details className="session-context">
+          <summary><Layers2 size={14} /> {session.repositories.length} {session.repositories.length === 1 ? 'repo' : 'repos'}</summary>
+          <div><strong>{session.environmentName}</strong>{session.repositories.map((repo) => <code key={repo}>{repo}</code>)}</div>
+        </details>
+      </div>
       <div className="session-view-bar">
         <TabsList variant="line" activateOnFocus aria-label="Session views">
           <TabsTrigger value="conversation"><MessageSquare size={15} /> Conversation</TabsTrigger>
@@ -127,7 +150,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <h2>{repository}</h2>
         {event.kind === 'diff_unavailable'
           ? <p role="alert">{event.text}</p>
-          : event.text ? <pre>{event.text}</pre> : <p className="quiet">No changes.</p>}
+          : event.text ? <FileDiffs patch={event.text} /> : <p className="quiet">No changes.</p>}
       </section>)}
     </TabsContent>
     <TabsContent value="conversation" className="feed" keepMounted ref={conversation} onScroll={(event) => {
@@ -141,7 +164,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <p className="quiet">The first instruction opens the VM and prepares every repository in this environment.</p>
       </div>}
       {runs.map((run) => <article key={run.id} className="run">
-        <div className="user-message"><span>YOU</span><p>{run.prompt}</p></div>
+        <div className="user-message"><span>YOU</span><MessageMarkdown text={run.prompt} /></div>
         <div className="agent-message">
           <div className="run-heading">
             <strong>xi</strong><span className={`status status-${run.status}`}>{run.status}</span>
@@ -155,7 +178,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               if (!instruction) return null
               return <div key={event.id} className="user-message follow-up">
                 <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
-                <p>{instruction.prompt}</p>
+                <MessageMarkdown text={instruction.prompt} />
               </div>
             })}
         </div>
@@ -172,32 +195,25 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         onRevoke={(scope) => approvals.revoke.mutate(scope)} />
       <form className="composer" onSubmit={(event) => {
         event.preventDefault()
-        if (!draft || !text.trim() || sending || overLimit) return
-        followUp.reset()
-        send.mutate(draft, { onSuccess: () => {
-          clear(draft.submissionId)
-          jumpToLatest()
-          setTab('conversation')
-        } })
+        submit(false)
       }}>
         <textarea aria-label="Instruction" placeholder="Give xi an instruction…" aria-describedby="composer-hint" aria-invalid={overLimit || undefined} rows={3} value={text}
-          onChange={(event) => setText(event.target.value)} disabled={session.deleting} />
+          onChange={(event) => setText(event.target.value)} disabled={session.deleting}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||
+              event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            event.preventDefault()
+            if (!event.repeat) submit(Boolean(current && !stopping))
+          }} />
         <div className="composer-tools">
+          <span className="send-shortcut"><kbd>Ctrl ↵</kbd> {current && !stopping ? 'Add to current run' : active ? 'Queue' : 'Send'}</span>
           <div className="composer-actions">
             <Button size="sm" variant={current && !stopping ? 'outline' : 'default'} type="submit"
               disabled={!text.trim() || sending || overLimit || session.deleting}>
               {active ? 'Queue next run' : 'Send instruction'}
             </Button>
             {current && !stopping && <Button size="sm" type="button"
-              disabled={!text.trim() || sending || overLimit || session.deleting} onClick={() => {
-                if (!draft) return
-                send.reset()
-                followUp.mutate({ runId: current.id, draft }, { onSuccess: () => {
-                  clear(draft.submissionId)
-                  jumpToLatest()
-                  setTab('conversation')
-                } })
-              }}>Add to current run</Button>}
+              disabled={!text.trim() || sending || overLimit || session.deleting} onClick={() => submit(true)}>Add to current run</Button>}
           </div>
         </div>
         {overLimit && <p role="alert">Instructions can contain up to 100,000 characters. Your text has been kept.</p>}

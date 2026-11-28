@@ -46,7 +46,7 @@ async def test_run_forwards_arguments_and_nonzero_exit() -> None:
         ["printf", "a; echo unsafe"], cwd="/other/cwd", timeout=1.5
     )
     sdk.exec_stream.assert_awaited_once_with(
-        "printf", ["a; echo unsafe"], cwd="/other/cwd"
+        "printf", ["a; echo unsafe"], cwd="/other/cwd", timeout=1.5
     )
     handle.kill.assert_not_awaited()
     assert result == CommandResult(7, b"out", b"err")
@@ -140,6 +140,9 @@ async def test_stream_failure_and_cleanup(mode: str) -> None:
     started = asyncio.Event()
 
     async def pending() -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(
+            event_type=ExecEventType.STDERR, data=b"waiting for index"
+        )
         started.set()
         await asyncio.sleep(30)
         yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
@@ -158,7 +161,8 @@ async def test_stream_failure_and_cleanup(mode: str) -> None:
         handle.wait.side_effect = MicrosandboxError("transport failed")
     environment = Environment(sdk)
     if mode == "timeout":
-        with pytest.raises(ExecTimeoutError):
+        handle.wait.side_effect = ExecTimeoutError("native deadline")
+        with pytest.raises(ExecTimeoutError, match="stderr: waiting for index"):
             await environment.execute(["sleep"], timeout=0.01)
     elif mode == "cancel":
         task = asyncio.create_task(environment.execute(["sleep"]))

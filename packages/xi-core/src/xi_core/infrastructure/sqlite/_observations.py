@@ -7,6 +7,7 @@ from ...application.run import (
     LocalCommit,
     RunObservation,
     ToolCall,
+    ToolError,
     ToolOutput,
     WorkspaceDiff,
     WorkspacePreparation,
@@ -29,6 +30,8 @@ def _activity_columns(
             return "tool_call", name, arguments, None
         case ToolOutput(name, output):
             return "tool_result", name, output, None
+        case ToolError(name, message):
+            return "tool_error", name, message, None
         case LocalCommit(repository, commit, message):
             return "commit", commit, message, repository
         case WorkspaceDiff(repository, patch):
