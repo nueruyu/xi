@@ -172,8 +172,10 @@ test('adds live instructions and stops only the current run', async ({ page }) =
 
   await page.clock.runFor(600)
   await expect(page.getByText('completed', { exact: true })).toHaveCount(2)
+  // Run timing is no longer under test after completion. The route and queries
+  // can finish booting after reload without a frozen browser clock.
+  await page.clock.resume()
   await page.reload()
-  await page.clock.runFor(25)
   await expect(page.getByText('YOU · Delivered', { exact: true })).toBeVisible()
   await expect(page.getByText('YOU · Not delivered', { exact: true })).toBeVisible()
 })
