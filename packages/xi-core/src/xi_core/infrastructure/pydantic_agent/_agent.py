@@ -25,7 +25,8 @@ from ._tools import CodingTools
 
 _instructions = """
 You are xi's coding agent. Work in the session's isolated VM.
-Use shell to inspect and edit files and verify the requested changes.
+Use search_files to find relevant code, read_file to inspect numbered lines,
+and apply_patch for focused edits. Use shell for builds, tests and other commands.
 Repositories are at /workspace/<owner>/<name>. Use the repository input
 when a command concerns a specific repository. Work may span repositories.
 
@@ -138,6 +139,9 @@ class PydanticCodingAgent(CodingAgent):
             defer_model_check=True,
             max_concurrency=1,
         )
+        agent.tool_plain(name="read_file", sequential=True)(tools.read_file)
+        agent.tool_plain(name="search_files", sequential=True)(tools.search_files)
+        agent.tool_plain(name="apply_patch", sequential=True)(tools.apply_patch)
         agent.tool_plain(name="shell", sequential=True)(tools.shell)
         agent.tool_plain(name="commit", sequential=True)(tools.commit)
         if tools.can_request_publication:

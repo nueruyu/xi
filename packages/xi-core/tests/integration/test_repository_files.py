@@ -1,0 +1,120 @@
+import asyncio
+from collections.abc import Sequence
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from xi_core.domain.environment import RepositorySource
+from xi_core.environment import CommandResult, Environment
+from xi_core.infrastructure.github import PreparedRepository
+from xi_core.infrastructure.microsandbox import ActiveWorkspace
+
+_SLUG = "example/one"
+_PATCH = """--- a/tracked.txt
++++ b/tracked.txt
+@@ -1 +1 @@
+-original
++updated
+"""
+
+
+@pytest.fixture
+def workspace(repo: Path) -> ActiveWorkspace:
+    async def execute(argv: Sequence[str], *, cwd: str) -> CommandResult:
+        assert cwd == str(repo)
+        process = await asyncio.create_subprocess_exec(
+            *argv,
+            cwd=cwd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await process.communicate()
+        assert process.returncode is not None
+        return CommandResult(process.returncode, stdout, stderr)
+
+    env = MagicMock(spec=Environment)
+    env.execute.side_effect = execute
+    source = RepositorySource(_SLUG)
+    prepared = PreparedRepository(source, repo, "a" * 40, "main", "xi/test", str(repo))
+    return ActiveWorkspace(env, {_SLUG: prepared})
+
+
+async def test_numbered_read_handles_unusual_paths_and_paginates(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    path = "a=b somewhere [1].txt"
+    (repo / path).write_text("first\n\nthird\nlast")
+    assert (
+        await workspace.read_file(_SLUG, path, 2, 2)
+        == "2\t\n3\tthird\n[Continue at line 4]"
+    )
+    assert await workspace.read_file(_SLUG, path, 4, 2) == "4\tlast"
+    assert await workspace.read_file(_SLUG, path, 5, 2) == "[End of file: 4 lines]"
+    (repo / path).write_text("x" * 9999)
+    assert (await workspace.read_file(_SLUG, path, 1, 1)).endswith(" [line truncated]")
+    (repo / path).write_bytes(b"binary\x00data")
+    with pytest.raises(ValueError, match="Binary"):
+        await workspace.read_file(_SLUG, path, 1, 1)
+
+
+async def test_file_selection_and_limits(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    for path in ("/tmp/test", "../other/test", ".git/config", "", "."):
+        with pytest.raises(ValueError, match="relative"):
+            await workspace.read_file(_SLUG, path, 1, 10)
+    (repo / "linked").symlink_to(repo, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        await workspace.read_file(_SLUG, "linked/tracked.txt", 1, 10)
+    with pytest.raises(ValueError, match="not found"):
+        await workspace.read_file(_SLUG, "absent", 1, 10)
+    with pytest.raises(ValueError, match="start line"):
+        await workspace.read_file(_SLUG, "tracked.txt", 0, 10)
+    with pytest.raises(ValueError, match="registered"):
+        await workspace.apply_patch("example/other", _PATCH)
+
+
+async def test_searches_working_tree_with_an_explicit_result_limit(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    (repo / "tracked.txt").write_text("a.b\naxb\n")
+    (repo / "extra").mkdir()
+    (repo / "extra" / "new [1]").write_text("a.b\n" * 4)
+    (repo / ".gitignore").write_text("ignored\n")
+    (repo / "ignored").write_text("a.b")
+    (repo / "binary").write_bytes(b"a.b\x00")
+    literal = await workspace.search_files(_SLUG, "a.b", ".", False, 20)
+    assert len(literal.splitlines()) == 5
+    assert "tracked.txt:1:a.b" in literal and "extra/new [1]:4:a.b" in literal
+    assert await workspace.search_files(_SLUG, "^a.b$", "tracked.txt", True, 2) == (
+        "tracked.txt:1:a.b\ntracked.txt:2:axb"
+    )
+    limited = await workspace.search_files(_SLUG, "a.b", "extra/new [1]", False, 1)
+    assert limited == "extra/new [1]:1:a.b\n[More matches: narrow the query or path.]"
+    assert (
+        await workspace.search_files(_SLUG, "missing", ".", False, 5) == "[No matches]"
+    )
+    with pytest.raises(ValueError):
+        await workspace.search_files(_SLUG, "[", ".", True, 5)
+
+
+async def test_applies_context_patch_without_staging_or_partially_applying(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    index = (repo / ".git/index").read_bytes()
+    assert (
+        await workspace.apply_patch(_SLUG, _PATCH)
+        == "Applied patch to the working tree."
+    )
+    original = (repo / "tracked.txt").read_bytes()
+    assert original == b"updated\n"
+    with pytest.raises(ValueError, match="patch"):
+        await workspace.apply_patch(_SLUG, _PATCH)
+    with pytest.raises(ValueError):
+        await workspace.apply_patch(
+            _SLUG,
+            _PATCH.replace("-original", "-updated").replace("+updated", "+changed")
+            + _PATCH.replace("tracked.txt", "missing"),
+        )
+    assert (repo / "tracked.txt").read_bytes() == original
+    assert (repo / ".git/index").read_bytes() == index

@@ -204,6 +204,9 @@ class AppContainer:
             CodingTools(
                 self.execute_workspace_command,
                 self.commit_changes,
+                workspace.ReadWorkspaceFile(self.workspaces.attached),
+                workspace.SearchWorkspaceFiles(self.workspaces.attached),
+                workspace.ApplyWorkspacePatch(self.workspaces.attached),
                 self.publish_changes,
             ),
             self.list_pending_instructions,

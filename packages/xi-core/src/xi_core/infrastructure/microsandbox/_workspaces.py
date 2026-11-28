@@ -27,6 +27,7 @@ from ...git import GitRepository, collect_diff
 from ...shell import Shell
 from ...workspace import Workspace
 from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
+from . import _repository_files
 
 
 def _sandbox_name(session_id: SessionId) -> str:
@@ -90,6 +91,26 @@ class ActiveWorkspace(OpenWorkspace):
             command
         )
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
+
+    async def read_file(
+        self, repository: str, path: str, start_line: int, line_count: int
+    ) -> str:
+        root = self.repository(repository).guest_path
+        return await _repository_files.read_file(
+            self.environment, root, path, start_line, line_count
+        )
+
+    async def search_files(
+        self, repository: str, query: str, path: str, regex: bool, max_matches: int
+    ) -> str:
+        root = self.repository(repository).guest_path
+        return await _repository_files.search_files(
+            self.environment, root, query, path, regex, max_matches
+        )
+
+    async def apply_patch(self, repository: str, patch: str) -> str:
+        root = self.repository(repository).guest_path
+        return await _repository_files.apply_patch(self.environment, root, patch)
 
     async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
         repo = self.repository(repository)

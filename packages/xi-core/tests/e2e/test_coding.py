@@ -14,7 +14,13 @@ from xi_core.application.run import (
     RunObservation,
     WorkspaceDiff,
 )
-from xi_core.application.workspace import CommitChanges, ExecuteWorkspaceCommand
+from xi_core.application.workspace import (
+    ApplyWorkspacePatch,
+    CommitChanges,
+    ExecuteWorkspaceCommand,
+    ReadWorkspaceFile,
+    SearchWorkspaceFiles,
+)
 from xi_core.domain.environment import (
     Environment,
     EnvironmentId,
@@ -137,6 +143,9 @@ async def test_llm_creates_and_verifies_calculator(
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached),
             CommitChanges(runtime.attached, record, transaction),
+            ReadWorkspaceFile(runtime.attached),
+            SearchWorkspaceFiles(runtime.attached),
+            ApplyWorkspacePatch(runtime.attached),
         ),
         ListPendingInstructions(runs),
         AcknowledgeInstructionDelivery(runs, transaction),

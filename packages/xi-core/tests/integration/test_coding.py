@@ -35,9 +35,12 @@ from xi_core.application.run import (
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
+    ApplyWorkspacePatch,
     CommandOutput,
     CommitChanges,
     ExecuteWorkspaceCommand,
+    ReadWorkspaceFile,
+    SearchWorkspaceFiles,
     WorkspaceCommit,
 )
 from xi_core.domain.environment import Environment as EnvironmentConfig
@@ -138,6 +141,9 @@ class _Workbench:
             CodingTools(
                 ExecuteWorkspaceCommand(self.workspace.attached),
                 CommitChanges(self.workspace.attached, self.record, self.transaction),
+                ReadWorkspaceFile(self.workspace.attached),
+                SearchWorkspaceFiles(self.workspace.attached),
+                ApplyWorkspacePatch(self.workspace.attached),
                 publication,
             ),
             ListPendingInstructions(self.runs),
@@ -160,7 +166,13 @@ async def test_inference_keeps_history_without_opening_a_workspace(
     assert {
         tool.name: set(tool.parameters_json_schema["properties"])
         for tool in requests.function_tools
-    } == {"shell": {"command", "repository"}, "commit": {"repository", "message"}}
+    } == {
+        "shell": {"command", "repository"},
+        "commit": {"repository", "message"},
+        "read_file": {"repository", "path", "start_line", "line_count"},
+        "search_files": {"repository", "query", "path", "regex", "max_matches"},
+        "apply_patch": {"repository", "patch"},
+    }
 
     store = SqliteStepStore(
         database=tmp_path / "history" / workbench.session.id.value / "steps.sqlite3"

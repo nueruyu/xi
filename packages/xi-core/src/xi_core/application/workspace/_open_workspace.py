@@ -25,6 +25,19 @@ class OpenWorkspace(ABC):
     ) -> CommandOutput: ...
 
     @abstractmethod
+    async def read_file(
+        self, repository: str, path: str, start_line: int, line_count: int
+    ) -> str: ...
+
+    @abstractmethod
+    async def search_files(
+        self, repository: str, query: str, path: str, regex: bool, max_matches: int
+    ) -> str: ...
+
+    @abstractmethod
+    async def apply_patch(self, repository: str, patch: str) -> str: ...
+
+    @abstractmethod
     async def commit_changes(
         self, repository: str, message: str
     ) -> WorkspaceCommit: ...
