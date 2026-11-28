@@ -47,6 +47,14 @@ def _timeline(defer_patches: bool, compact: bool = False) -> str:
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
+# A completed answer can repeat text streamed earlier in the same run. Its
+# later event ID stays in the compact timeline so consumers can resume there.
+_visible_messages = """ AND (e.kind != 'text' OR NOT EXISTS (
+    SELECT 1 FROM run_events answer WHERE answer.run_id = e.run_id
+    AND answer.kind = 'completed' AND answer.id > e.id AND answer.text = e.text
+))"""
+
+
 def _session_view(row: Row) -> SessionView:
     return SessionView(
         SessionId(row["id"]),
@@ -226,7 +234,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 return SessionDetail(_session_view(session_row), runs, ())
             events = await connection.execute_fetchall(
                 _timeline(defer_patches, compact)
-                + " WHERE runs.session_id = ? ORDER BY e.id",
+                + " WHERE runs.session_id = ?"
+                + (_visible_messages if compact else "")
+                + " ORDER BY e.id",
                 params,
             )
             return SessionDetail(
@@ -257,6 +267,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")
+                + (_visible_messages if compact else "")
                 + " ORDER BY e.id LIMIT 100",
                 (*values, run_id.value) if run_id is not None else values,
             )

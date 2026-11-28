@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS run_events (
     observed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
+CREATE INDEX IF NOT EXISTS completed_events_by_run ON run_events(run_id, id) WHERE kind = 'completed';
 CREATE TABLE IF NOT EXISTS run_publications (
     id INTEGER PRIMARY KEY,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
