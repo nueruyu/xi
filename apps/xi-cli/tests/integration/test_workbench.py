@@ -1,0 +1,165 @@
+import io
+import json
+import sys
+from collections.abc import Callable
+from uuid import UUID
+
+import httpx
+import pytest
+from xi_cli.cli import main
+
+_SESSION = {
+    "id": "s",
+    "environment_id": "e",
+    "environment_name": "Lab",
+    "repositories": ["owner/repo"],
+    "title": "Example",
+    "created_at": "today",
+    "deleting": False,
+}
+_RUN: dict[str, object] = {
+    "id": "r",
+    "status": "running",
+    "created_at": "today",
+    "prompt": "Investigate",
+    "follow_ups": [],
+}
+
+
+def event(
+    identifier: int, kind: str, text: str, run_id: str = "r"
+) -> dict[str, object]:
+    return {
+        "id": identifier,
+        "kind": kind,
+        "text": text,
+        "run_id": run_id,
+        "repository": None,
+        "detail": None,
+    }
+
+
+def serve(
+    monkeypatch: pytest.MonkeyPatch, handle: Callable[[httpx.Request], httpx.Response]
+) -> None:
+    client_type = httpx.Client
+
+    def client(*, base_url: str, timeout: float, trust_env: bool) -> httpx.Client:
+        return client_type(
+            base_url=base_url,
+            timeout=timeout,
+            trust_env=trust_env,
+            transport=httpx.MockTransport(handle),
+        )
+
+    monkeypatch.setattr(httpx, "Client", client)
+
+
+def test_send_from_stdin_and_resume_event_stream(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cursors: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            assert request.url.path == "/api/sessions/s/messages"
+            body = json.loads(request.content)
+            assert body["prompt"] == "first\nsecond\n"
+            assert UUID(body["submission_id"]).version == 4
+            return httpx.Response(202, json={"run": _RUN})
+        if request.url.path.endswith("/events"):
+            cursor = request.url.params["cursor"]
+            cursors.append(cursor)
+            entries = (
+                [event(3, "text", "working")]
+                if cursor == "2"
+                else [
+                    event(3, "text", "duplicate"),
+                    event(4, "text", "other", "another"),
+                    event(5, "completed", "done"),
+                ]
+            )
+            return httpx.Response(
+                200,
+                text=": keepalive\n\n"
+                + "".join(
+                    "event: activity\ndata: " + json.dumps(item) + "\n\n"
+                    for item in entries
+                ),
+            )
+        assert request.url.path == "/api/sessions/s"
+        return httpx.Response(
+            200,
+            json={
+                "session": _SESSION,
+                "runs": [_RUN],
+                "events": [
+                    event(1, "started", "run started"),
+                    event(2, "text", "other", "another"),
+                ],
+            },
+        )
+
+    serve(monkeypatch, handle)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("first\nsecond\n"))
+    assert main(["--json", "send", "s", "-", "--wait"]) == 0
+    assert cursors == ["2", "3"]
+    assert [
+        json.loads(line)["id"] for line in capsys.readouterr().out.splitlines()
+    ] == [1, 3, 5]
+
+
+def test_reports_terminal_failure_and_prints_shell_streams(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = event(1, "tool_result", "shell")
+    output["detail"] = json.dumps(
+        {"exit_code": 1, "stdout": "first\nsecond\n", "stderr": "bad\x1b[0m"}
+    )
+    serve(
+        monkeypatch,
+        lambda _: httpx.Response(
+            200,
+            json={
+                "session": _SESSION,
+                "runs": [{**_RUN, "status": "failed"}],
+                "events": [output, event(2, "failed", "task failed")],
+            },
+        ),
+    )
+    assert main(["watch", "s"]) == 1
+    assert (
+        "exit 1\nstdout:\nfirst\nsecond\nstderr:\nbad\\u001b[0m"
+        in capsys.readouterr().out
+    )
+
+
+def test_uncertain_submission_can_be_retried_with_the_same_id(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    identifier = "ba9ca3fd-97d7-47f1-9a42-18b534d662bb"
+    attempts: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/sessions/s/runs/r/follow-ups"
+        attempts.append(json.loads(request.content)["submission_id"])
+        raise httpx.ReadTimeout("read timeout")
+
+    serve(monkeypatch, handle)
+    assert (
+        main(["send", "s", "hello", "--follow-up", "r", "--submission-id", identifier])
+        == 1
+    )
+    assert attempts == [identifier]
+    assert identifier in capsys.readouterr().err
+
+
+def test_http_error_is_actionable(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve(
+        monkeypatch,
+        lambda _: httpx.Response(409, json={"detail": "This run is not running."}),
+    )
+    assert main(["stop", "s", "r"]) == 1
+    assert "409: This run is not running." in capsys.readouterr().err

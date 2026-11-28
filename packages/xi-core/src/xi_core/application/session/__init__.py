@@ -5,6 +5,7 @@ from ._dto import (
     ListSessionEventsResponse,
     ListSessionRunsResponse,
     ListSessionsResponse,
+    SessionTimelineEntryDTO,
 )
 from ._query_service import SessionQueryService
 from ._use_cases.create_session import CreateSession
@@ -32,5 +33,6 @@ __all__ = [
     "SessionListItem",
     "SessionQueryService",
     "SessionTimelineEntry",
+    "SessionTimelineEntryDTO",
     "SessionView",
 ]
