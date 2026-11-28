@@ -21,20 +21,35 @@ _session_columns = "SELECT id, environment_id, name, repositories, title, create
 
 # Leave malformed and legacy shell payloads inline so the existing renderer can
 # interpret them. Only normal shell results can be reduced to a known exit code.
-_compact_events = """(SELECT *, CASE
-    WHEN kind != 'tool_result' OR length(CAST(detail AS BLOB)) <= 4096 OR detail IS NULL THEN 0
-    WHEN text != 'shell' THEN 1
-    WHEN json_valid(detail) THEN json_type(detail, '$.exit_code') IN ('integer', 'real')
-        AND json_type(detail, '$.stdout') = 'text' AND json_type(detail, '$.stderr') = 'text'
-    ELSE 0 END AS detail_deferred FROM run_events)"""
+def _compact_events(defer_patch_inputs: bool) -> str:
+    # Preserve the legacy parser for double-encoded argument objects.
+    patch_input = (
+        """WHEN kind = 'tool_call' AND text = 'apply_patch' THEN
+        CASE WHEN json_valid(detail) THEN json_type(detail) = 'object' ELSE 1 END"""
+        if defer_patch_inputs
+        else ""
+    )
+    return f"""(SELECT *, CASE
+        WHEN detail IS NULL OR kind NOT IN ('tool_call', 'tool_result') OR length(CAST(detail AS BLOB)) <= 4096 THEN 0
+        {patch_input}
+        WHEN kind != 'tool_result' THEN 0
+        WHEN text != 'shell' THEN 1
+        WHEN json_valid(detail) THEN json_type(detail, '$.exit_code') IN ('integer', 'real')
+            AND json_type(detail, '$.stdout') = 'text' AND json_type(detail, '$.stderr') = 'text'
+        ELSE 0 END AS detail_deferred FROM run_events)"""
 
 
-def _timeline(defer_patches: bool, compact: bool = False) -> str:
+def _timeline(
+    defer_patches: bool, compact: bool = False, defer_patch_inputs: bool = False
+) -> str:
     if not (defer_patches or compact):
         return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
-    source = _compact_events if compact else "run_events"
+    source = _compact_events(defer_patch_inputs) if compact else "run_events"
     result_detail = (
-        """WHEN e.detail_deferred THEN CASE WHEN e.text = 'shell' THEN
+        """WHEN e.detail_deferred THEN CASE
+        WHEN e.kind = 'tool_call' AND json_valid(e.detail) THEN
+        json_object('repository', json_extract(e.detail, '$.repository'))
+        WHEN e.text = 'shell' THEN
         json_object('exit_code', json_extract(e.detail, '$.exit_code')) END"""
         if compact
         else ""
@@ -218,6 +233,7 @@ class SqliteSessionQueryService(SessionQueryService):
         *,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         include_events: bool = True,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -233,7 +249,7 @@ class SqliteSessionQueryService(SessionQueryService):
             if not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
             events = await connection.execute_fetchall(
-                _timeline(defer_patches, compact)
+                _timeline(defer_patches, compact, defer_patch_inputs)
                 + " WHERE runs.session_id = ?"
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id",
@@ -252,6 +268,7 @@ class SqliteSessionQueryService(SessionQueryService):
         *,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
@@ -263,7 +280,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             values = (session_id.value, cursor)
             rows = await connection.execute_fetchall(
-                _timeline(defer_patches, compact)
+                _timeline(defer_patches, compact, defer_patch_inputs)
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")

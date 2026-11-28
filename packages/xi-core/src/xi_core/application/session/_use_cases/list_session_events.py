@@ -17,6 +17,7 @@ class ListSessionEvents:
         *,
         defer_patches: bool = False,
         compact: bool = False,
+        defer_patch_inputs: bool = False,
         run_id: str | None = None,
     ) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
@@ -25,6 +26,7 @@ class ListSessionEvents:
             cursor,
             defer_patches=defer_patches,
             compact=compact,
+            defer_patch_inputs=defer_patch_inputs,
             run_id=RunId(run_id) if run_id is not None else None,
         )
         if events is None:

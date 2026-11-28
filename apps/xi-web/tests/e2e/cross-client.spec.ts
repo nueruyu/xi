@@ -103,28 +103,36 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
   expect(detailReads).toBe(1)
 })
 
-test('loads large tool output on expansion and preserves its collapsed exit status', async ({ page }) => {
+test('loads large tool inputs and outputs on expansion and keeps their summaries', async ({ page }) => {
   const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [],
     title: 'Shell results', created_at: '2026-01-01T00:00:00Z', deleting: false }
   const run = { id: 'r', prompt: 'Run tests', status: 'completed', follow_ups: [], created_at: session.created_at }
   const call = { id: 1, run_id: 'r', kind: 'tool_call', text: 'shell', tool_call_id: 'c',
     detail: JSON.stringify({ command: 'pytest' }), repository: null }
   const result = { ...call, id: 2, kind: 'tool_result', detail: '{"exit_code":9}', detail_deferred: true }
+  const patch = { ...call, id: 3, text: 'apply_patch', tool_call_id: 'p', detail_deferred: true,
+    detail: JSON.stringify({ repository: 'example/demo' }) }
+  let inputs = 0
   let reads = 0
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/events')) return
+    if (path.endsWith('/events/3')) {
+      inputs++
+      return route.fulfill({ json: { ...patch, detail_deferred: false,
+        detail: JSON.stringify({ repository: 'example/demo', patch: '+edited line' }) } })
+    }
     if (path.endsWith('/events/2')) {
       reads++
       return route.fulfill({ json: { ...result, detail_deferred: false,
         detail: JSON.stringify({ exit_code: 9, stdout: 'Before the failure', stderr: 'Test failed' }) } })
     }
-    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs: [run], events: [call, result] } })
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs: [run], events: [call, result, patch] } })
     if (path.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
   await page.goto('http://localhost:5174/sessions/s')
-  const summary = page.locator('.tool-step summary')
+  const summary = page.locator('.tool-step summary').filter({ hasText: 'shell' })
   await expect(summary).toContainText('Exit 9')
   expect(reads).toBe(0)
   for (let i = 0; i < 2; i++) {
@@ -134,6 +142,15 @@ test('loads large tool output on expansion and preserves its collapsed exit stat
     await summary.click()
   }
   expect(reads).toBe(1)
+  const input = page.locator('.tool-step summary').filter({ hasText: 'apply_patch' })
+  await expect(input).toContainText('example/demo')
+  expect(inputs).toBe(0)
+  for (let i = 0; i < 2; i++) {
+    await input.click()
+    await expect(page.getByText(/edited line/)).toBeVisible()
+    await input.click()
+  }
+  expect(inputs).toBe(1)
 })
 
 test('catches up from the last cursor while streaming is unavailable', async ({ page }) => {

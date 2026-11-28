@@ -10,7 +10,7 @@ import { revealMessageMatch } from './message-match'
 import { MessageMarkdown } from './message-markdown'
 import { FindMessage } from './find-message'
 import { FileDiffs } from './file-diffs'
-import { DeferredToolResult, ToolStep, formatToolDetail } from './tool-step'
+import { DeferredToolDetail, ToolStep, formatToolDetail } from './tool-step'
 import { PublicationApprovals } from './publication-approvals'
 
 const historyPageSize = 50
@@ -29,7 +29,7 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
   if (!event.detail && !event.detailDeferred) return <div className="activity-row"><Terminal size={14} />{label}</div>
   return <details className="activity-row" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary><ChevronRight size={14} className="activity-chevron" /><Terminal size={14} />{label}</summary>
-    {open && (event.detailDeferred ? <DeferredToolResult sessionId={sessionId} eventId={event.id} />
+    {open && (event.detailDeferred ? <DeferredToolDetail sessionId={sessionId} eventId={event.id} input={event.kind === 'tool_call'} />
       : <pre tabIndex={0}>{event.detail && formatToolDetail(event.detail)}</pre>)}
   </details>
 }

@@ -55,11 +55,12 @@ function ResultOutput({ result, output }: { result: Activity; output: ReturnType
   </>
 }
 
-export function DeferredToolResult({ sessionId, eventId }: { sessionId: string; eventId: number }) {
+export function DeferredToolDetail({ sessionId, eventId, input = false }: { sessionId: string; eventId: number; input?: boolean }) {
   const query = useSessionEvent(sessionId, eventId)
   if (query.isError) return <div><p role="alert">{query.error.message}</p>
-    <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Retry output</Button></div>
-  if (!query.data) return <p role="status">Loading output…</p>
+    <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>Retry {input ? 'arguments' : 'output'}</Button></div>
+  if (!query.data) return <p role="status">Loading {input ? 'arguments' : 'output'}…</p>
+  if (input) return query.data.detail && <Output label="Arguments" text={formatToolDetail(query.data.detail)} />
   return <ResultOutput result={query.data} output={shellResult(query.data)} />
 }
 
@@ -92,11 +93,11 @@ export function ToolStep({ sessionId, call, result, progress, runStatus }: { ses
     </summary>
     {open && <div className="tool-details">
       {command && typeof args?.repository === 'string' && <code className="tool-repository">{args.repository}</code>}
-      {call.detail && <Output label={command ? 'Command' : 'Arguments'} text={command ?? formatToolDetail(call.detail)} />}
+      {call.detailDeferred ? <DeferredToolDetail sessionId={sessionId} eventId={call.id} input /> : call.detail && <Output label={command ? 'Command' : 'Arguments'} text={command ?? formatToolDetail(call.detail)} />}
       {typeof preview?.stdout === 'string' && preview.stdout && <Output label="Latest stdout" text={preview.stdout} />}
       {typeof preview?.stderr === 'string' && preview.stderr && <Output label="Latest stderr" text={preview.stderr} />}
       {result && (result.detailDeferred
-        ? <DeferredToolResult sessionId={sessionId} eventId={result.id} />
+        ? <DeferredToolDetail sessionId={sessionId} eventId={result.id} />
         : <ResultOutput result={result} output={shellOutput} />)}
     </div>}
   </details>

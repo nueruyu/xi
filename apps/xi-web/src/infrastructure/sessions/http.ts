@@ -81,13 +81,13 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true`)
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
   }
 
   async getActivityPage(id: string, after: number) {
     try {
-      const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?cursor=${after}`)
+      const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?cursor=${after}&defer_patch_inputs=true`)
       return data.events.map(toActivity)
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) return null
@@ -154,7 +154,7 @@ export class HttpSessionGateway implements SessionGateway {
     let retry: number | undefined
     let cursor = after
     function connect() {
-      source = new EventSource(`/api${sessionPath(id)}/events?cursor=${cursor}&compact=true`)
+      source = new EventSource(`/api${sessionPath(id)}/events?cursor=${cursor}&compact=true&defer_patch_inputs=true`)
       source.onopen = () => onConnection?.('live')
       source.onerror = () => {
         onConnection?.('disconnected')
