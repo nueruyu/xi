@@ -11,6 +11,8 @@ Microsandbox VM and keeps its edited files between turns.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
 - `packages/xi-core` — application operations, sandbox, and coding agent.
 - `apps/xi-cli` — terminal client for the local workbench.
+- `web-packages/coding-agent-ui` — independent React controls and coding-agent content views.
+- `packages/toml-policy` — independent scoped TOML policy validation and precedence.
 
 ## Setup
 

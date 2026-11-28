@@ -87,8 +87,9 @@ hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
 Application hooks own instruction delivery, search and history loading.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
-Shared controls are exposed from `presentation/ui`. Domain-independent text,
-Markdown and Git patch utilities are in `lib` and do not import workbench code.
+Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
+The package does not import xi or own workbench state. Its text utilities are
+available separately from the React components.
 
 The composition root supplies the workspace preparation function and guest
 HTTPS client settings to Microsandbox. The VM adapter owns boot, network
@@ -133,9 +134,10 @@ request using PR write permission.
 
 The environment and session store verbatim TOML. The repository access policy
 resolves each operation from the session, its environment snapshot, then the
-defaults. The session determines whether a branch is its own. The authorization
-service reads the live session for each operation and manages approval and
-session grants separately from policy evaluation. Read rules
+defaults. `toml-policy` handles validation and precedence across named TOML
+rules. xi owns the repository operation schema, the meaning of an owned
+branch, defaults, and permission enforcement. The authorization service reads
+the live session for each operation and manages approval and session grants. Read rules
 govern remote access, including the initial seed. A repository skipped at startup
 can be checked out on first use after read access changes in the same run.
 The API relay uses the registered repositories even before checkout. Previously downloaded files
@@ -302,10 +304,10 @@ host Git metadata, or total process memory. Disk, image downloads, native
 cancellation responsiveness, and total task lifetime are not fully bounded.
 Creation failure/cancellation and orphan recovery are not fully tested.
 
-No VM ran here because `/dev/kvm` is absent. Boot, transfer, image tools, network
-policy enforcement, timeouts/termination, and actual SDK teardown remain
-unverified. Mocked SDK tests and trusted local Git tests do not validate those
-properties. This integration has not been security-audited.
+The opt-in Sandbox E2E workflow exercises boot, edits, network access,
+termination and teardown on Linux/KVM. Mocked SDK tests and local Git tests
+do not validate those properties. This integration has not been
+security-audited.
 
 Destroying a VM loses its disk. No automatic recovery of an in-flight
 tool, full-VM checkpoint, or long-term Memory is implemented.
