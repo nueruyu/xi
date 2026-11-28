@@ -476,6 +476,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import base64
+    import json
 
     import httpx
     from xi_core.application.publication import PublicationAuthorizationService
@@ -562,6 +563,11 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
                     )
 
                 owner, name = slug.split("/")
+                query = json.loads(request.content)["query"]
+                if "viewer" in query and "repository(" not in query:
+                    return httpx.Response(
+                        200, json={"data": {"viewer": {"login": owner}}}
+                    )
                 repository: dict[str, object] = {
                     "id": "Repo",
                     "databaseId": 1,
