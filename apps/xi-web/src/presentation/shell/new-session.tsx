@@ -37,7 +37,7 @@ export function NewSession({ trigger, onCreated, onSetup }: {
           onCreated(session.id)
         } })
       }}>
-        <label>Session name<input ref={name} name="title" maxLength={200} placeholder="New session" disabled={create.isPending} /></label>
+        <label>Session name<input ref={name} name="title" pattern="[\s\S]{0,200}" title="Use up to 200 characters." placeholder="New session" disabled={create.isPending} /></label>
         <div className="dialog-field"><label id="session-environment-label">Environment</label>
           <Select items={items} value={id} onValueChange={setSelection} disabled={!items.length || create.isPending}>
             <SelectTrigger aria-labelledby="session-environment-label"><SelectValue placeholder="Choose an environment" /></SelectTrigger>
