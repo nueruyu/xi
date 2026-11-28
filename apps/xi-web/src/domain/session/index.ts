@@ -15,3 +15,5 @@ export interface SessionListItem extends Session {
   readonly queuedRuns: number
   readonly lastEventId?: number
 }
+
+export const sessionTitleLimit = 200

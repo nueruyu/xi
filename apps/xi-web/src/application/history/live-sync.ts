@@ -6,7 +6,7 @@ import {
   type SessionDetail,
   type WorkbenchGateway,
 } from '@/application/workbench'
-import { appendActivity, retainLoadedTools } from './activity'
+import { appendActivity, isAssistantMessage, retainLoadedTools } from '@/domain/history'
 import { retainInstructionText } from './message-text'
 
 export const runTransitions = new Set([
@@ -29,9 +29,7 @@ export function reconcileSnapshot(snapshot: SessionDetail, current?: CachedSessi
     const loaded = new Map(
       current.events
         .filter(
-          (e) =>
-            (!e.textDeferred || e.searchCharacters !== undefined) &&
-            (e.kind === 'text' || e.kind === 'completed'),
+          (e) => (!e.textDeferred || e.searchCharacters !== undefined) && isAssistantMessage(e),
         )
         .map((e) => [e.id, e]),
     )

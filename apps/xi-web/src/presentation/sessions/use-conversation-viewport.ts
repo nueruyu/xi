@@ -3,6 +3,10 @@ import type { Match, useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/run'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 
+const preloadMargin = '180px 0px'
+const followLatestDistancePx = 64
+const loadEarlierDistancePx = 32
+
 export function useConversationViewport(
   history: ReturnType<typeof useSessionConversation>,
   visible: boolean,
@@ -62,7 +66,7 @@ export function useConversationViewport(
         }
         setNearby(new Set(near))
       },
-      { root: viewport, rootMargin: '180px 0px' },
+      { root: viewport, rootMargin: preloadMargin },
     )
     for (const node of viewport.querySelectorAll(
       '[data-deferred-message], [data-deferred-instruction]',
@@ -101,10 +105,14 @@ export function useConversationViewport(
     const viewport = panel.current
     if (!visible || !viewport) return
     followLatest.current =
-      historyEnd === null && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 64
+      historyEnd === null &&
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < followLatestDistancePx
     setAwayFromLatest(!followLatest.current)
     if (!followLatest.current && history.firstVisible > 0) {
-      if (viewport.scrollTop < 32 && document.activeElement !== earlierButton.current)
+      if (
+        viewport.scrollTop < loadEarlierDistancePx &&
+        document.activeElement !== earlierButton.current
+      )
         showEarlier(false)
       else history.pinWindow()
     }

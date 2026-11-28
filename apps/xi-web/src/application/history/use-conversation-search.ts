@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MessageRef, Run } from '@/domain/run'
-import type { TranscriptEntry } from './activity'
+import type { Run } from '@/domain/run'
+import type { TranscriptEntry } from '@/domain/history'
+import { archiveSearchFilter } from './search-characters'
+import { searchSource } from './search-source'
+import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
 import { useMessageBodies, useMessageCharacters } from './transcript-queries'
 
@@ -21,92 +24,29 @@ export function useConversationSearch(
     matches: Match[]
   } | null>(null)
   const [failed, setFailed] = useState(false)
-  const { messages, deferred } = useMemo(() => {
-    const items: SearchMessage[] = []
-    const deferred: { id: MessageRef; runIndex: number; characters?: string | null }[] = []
-    if (!open) return { messages: items, deferred }
-    for (let i = runs.length - 1; i >= 0; i--) {
-      const run = runs[i]
-      if (run.promptRef)
-        deferred.push({ id: run.promptRef, runIndex: i, characters: run.searchCharacters })
-      else items.push({ text: run.prompt, target: 'prompt-' + run.id, runIndex: i, speaker: 'You' })
-      for (const entry of byRun.get(run.id) ?? []) {
-        if (entry.kind === 'text' || entry.kind === 'completed') {
-          if (entry.textDeferred) {
-            deferred.push({ id: entry.id, runIndex: i, characters: entry.searchCharacters })
-            continue
-          }
-          items.push({ text: entry.text, target: 'event-' + entry.id, runIndex: i, speaker: 'xi' })
-        } else if (entry.kind === 'follow_up_accepted') {
-          const follow = run.followUps.find((f) => f.id === entry.detail)
-          if (follow?.promptRef)
-            deferred.push({
-              id: follow.promptRef,
-              runIndex: i,
-              characters: follow.searchCharacters,
-            })
-          else if (follow)
-            items.push({
-              text: follow.prompt,
-              target: 'event-' + entry.id,
-              runIndex: i,
-              speaker: 'You',
-            })
-        }
-      }
-    }
-    return { messages: items, deferred }
-  }, [open, runs, byRun])
+  const { messages, deferred } = useMemo(
+    () => searchSource(open ? runs : [], byRun),
+    [open, runs, byRun],
+  )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the worker to fill the new page
   // before deciding that archived messages are needed.
   const current = sameQuery && result.limit === limit
-  // These characters have stable case-insensitive equivalents in the API inventory.
-  // Other characters are still matched against the original Markdown by the worker.
-  const required = useMemo(
-    () => [
-      ...new Set(
-        term.toLowerCase().match(/[a-z0-9\u3041-\u3096\u30a1-\u30fa\u3400-\u4dbf\u4e00-\u9fff]/g),
-      ),
-    ],
-    [term],
+  const filter = useMemo(() => archiveSearchFilter(term), [term])
+  const candidates = useMemo(
+    () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
+    [deferred, filter],
   )
-  const candidates = useMemo(() => {
-    // A marked summary encodes code-point buckets. The worker verifies every retained candidate.
-    const mask = required.reduce((bits, c) => bits | (1n << BigInt(c.codePointAt(0)! % 960)), 0n)
-    return deferred.filter(({ characters }) => {
-      if (characters == null || !required.length) return true
-      if (!characters.startsWith('~')) return required.every((char) => characters.includes(char))
-      if (!/^~[0-9a-f]{1,240}$/.test(characters)) return true
-      return (BigInt('0x' + characters.slice(1)) & mask) === mask
-    })
-  }, [deferred, required])
-  const newestDeferredRun = candidates[0]?.runIndex ?? -1
-  const needsHistory =
-    newestDeferredRun >= 0 &&
-    (matches.length <= limit || matches[limit].runIndex <= newestDeferredRun)
-  const canChooseFirst = matches.length > 0 && matches[0].runIndex > newestDeferredRun
-  const searching = open && term && current && needsHistory
-  const screen = required.length > 0 && candidates[0]?.characters === undefined
-  const characters = useMessageCharacters(
-    sessionId,
-    searching && screen
-      ? candidates
-          .filter((entry) => entry.characters === undefined)
-          .slice(0, 256)
-          .map((entry) => entry.id)
-      : [],
-  )
-  const bodies = useMessageBodies(
-    sessionId,
-    searching && !screen
-      ? candidates
-          .filter((entry) => !required.length || entry.characters !== undefined)
-          .slice(0, 32)
-          .map((entry) => entry.id)
-      : [],
-  )
+  const { needsHistory, canChooseFirst, characterIds, bodyIds } = archiveRead({
+    candidates,
+    matches,
+    limit,
+    canScreen: filter.canScreen,
+    ready: Boolean(open && term && current),
+  })
+  const characters = useMessageCharacters(sessionId, characterIds)
+  const bodies = useMessageBodies(sessionId, bodyIds)
   const historyError = characters.error?.message ?? bodies.error?.message
   const retryHistory = () => void (characters.error ? characters.refetch() : bodies.refetch())
   useEffect(() => {

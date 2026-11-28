@@ -8,3 +8,7 @@ export interface Environment {
 }
 
 export { repositorySlug } from './repository-slug'
+export { normalizeHttpsHosts } from './https-hosts'
+
+export const environmentNameLimit = 100
+export const defaultEnvironmentImage = 'python:3.11'

@@ -1,13 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
-export interface EnvironmentDraft {
-  name: string
-  repositoryPolicy?: string
-  httpsHosts: string
-  image: string
-  repositories: string
-}
+import type { EnvironmentDraft } from './environment-form'
 
 interface EnvironmentDrafts {
   drafts: Record<string, EnvironmentDraft>

@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
-import { instructionLimit, type useInstructionComposer } from '@/application/session'
+import { instructionLimit } from '@/domain/run'
+import type { useInstructionComposer } from '@/application/session'
 import { isComposing } from 'coding-agent-ui/text'
 import { Button } from 'coding-agent-ui'
 

@@ -1,3 +1,4 @@
+import { shortCommit } from './format'
 import {
   Button,
   Dialog,
@@ -49,8 +50,8 @@ export function PublicationReview({
           {diff.data && (
             <>
               <p className="review-revision">
-                <code>{diff.data.baseCommit.slice(0, 12)}</code> →{' '}
-                <code>{diff.data.commit.slice(0, 12)}</code>
+                <code>{shortCommit(diff.data.baseCommit)}</code> →{' '}
+                <code>{shortCommit(diff.data.commit)}</code>
               </p>
               {diff.data.patch ? (
                 <div aria-label="Proposed changes">

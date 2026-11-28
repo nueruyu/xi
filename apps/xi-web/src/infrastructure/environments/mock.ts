@@ -1,5 +1,10 @@
 import type { EnvironmentGateway, EnvironmentInput } from '@/application/environment'
-import { repositorySlug, type Environment } from '@/domain/environment'
+import {
+  defaultEnvironmentImage,
+  normalizeHttpsHosts,
+  repositorySlug,
+  type Environment,
+} from '@/domain/environment'
 
 import { parsePolicy } from './mock-policy'
 
@@ -8,7 +13,7 @@ const sample: Environment = {
   httpsHosts: [],
   id: 'preview',
   name: 'Example workspace',
-  image: 'python:3.11',
+  image: defaultEnvironmentImage,
   repositories: ['example/xi', 'example/tools'],
 }
 
@@ -35,21 +40,7 @@ export class MockEnvironmentGateway implements EnvironmentGateway {
       throw new Error('Enter a name, image and unique GitHub repositories.')
     }
     const repositories = parsed.filter((repo) => repo !== null)
-    const httpsHosts = [...new Set(input.httpsHosts.map((host) => host.trim().toLowerCase()))]
-    const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-    if (
-      httpsHosts.length > 64 ||
-      httpsHosts.some((host) => {
-        const parts = host.split('.')
-        return (
-          host.length > 253 ||
-          parts.length < 2 ||
-          /^\d+$/.test(parts.at(-1)!) ||
-          parts.some((value) => !label.test(value))
-        )
-      })
-    )
-      throw new Error('Enter exact HTTPS hostnames such as pypi.org, without URLs or wildcards.')
+    const httpsHosts = normalizeHttpsHosts(input.httpsHosts)
     const existing = await this.listEnvironments()
     const repositoryPolicy =
       input.repositoryPolicy ?? existing.find((env) => env.id === id)?.repositoryPolicy ?? ''

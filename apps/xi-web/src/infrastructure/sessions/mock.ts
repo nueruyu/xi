@@ -3,12 +3,14 @@ import type { SessionConnection, SessionDetail, WorkbenchGateway } from '@/appli
 import {
   type MessageRef,
   Run,
+  runQueue,
   type Activity,
   type ApprovalDecision,
   type PublicationProposal,
   type PublicationScope,
 } from '@/domain/run'
-import type { Session, SessionListItem } from '@/domain/session'
+import { exceedsCodePoints } from '@/lib/text-length'
+import { sessionTitleLimit, type Session, type SessionListItem } from '@/domain/session'
 
 import { parsePolicy } from '@/infrastructure/environments'
 import { MockRepositoryAccess, type MockRepositoryContext } from './mock-repository-access'
@@ -32,7 +34,7 @@ export class MockSessionGateway implements WorkbenchGateway {
     if (saved) {
       for (const detail of JSON.parse(saved) as StoredSessionDetail[]) {
         const runs = detail.runs.map((run): Run =>
-          run.status === 'running' || run.status === 'stopping'
+          Run.isInProgress(run)
             ? { ...run, followUps: run.followUps ?? [], status: 'interrupted' }
             : { ...run, followUps: run.followUps ?? [] },
         )
@@ -81,10 +83,7 @@ export class MockSessionGateway implements WorkbenchGateway {
   async listSessions(): Promise<readonly SessionListItem[]> {
     return [...this.details.values()]
       .map((detail): SessionListItem => {
-        const active = detail.runs.find(
-          (run) => run.status === 'running' || run.status === 'stopping',
-        )
-        const queuedRuns = detail.runs.filter((run) => run.status === 'queued').length
+        const { current: active, queuedCount: queuedRuns } = runQueue(detail.runs)
         return {
           ...detail.session,
           queuedRuns,
@@ -208,8 +207,8 @@ export class MockSessionGateway implements WorkbenchGateway {
     const detail = this.detail(id)
     if (detail.session.deleting) throw new Error('The session is deleting.')
     title = title.trim()
-    if (!title || Array.from(title).length > 200)
-      throw new Error('Enter a session title of 1 to 200 characters.')
+    if (!title || exceedsCodePoints(title, sessionTitleLimit))
+      throw new Error(`Enter a session title of 1 to ${sessionTitleLimit} characters.`)
     const session = { ...detail.session, title }
     this.details.set(id, { ...detail, session })
     this.save()
@@ -307,7 +306,7 @@ export class MockSessionGateway implements WorkbenchGateway {
 
   private startNext(id: string) {
     const state = this.detail(id)
-    if (state.runs.some((run) => run.status === 'running' || run.status === 'stopping')) return
+    if (state.runs.some(Run.isInProgress)) return
     const run = state.runs.find((item) => item.status === 'queued')
     if (!run) return
 

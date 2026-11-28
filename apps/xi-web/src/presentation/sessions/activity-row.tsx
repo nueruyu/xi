@@ -1,6 +1,8 @@
+import { isAssistantMessage } from '@/domain/history'
+import { shortCommit } from './format'
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { formatToolDetail, type TranscriptEntry } from '@/application/history'
+import { messageTarget, formatToolDetail, type TranscriptEntry } from '@/application/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'
@@ -71,11 +73,11 @@ export function ActivityRow({
     ].includes(event.kind)
   )
     return null
-  if (event.kind === 'completed' || event.kind === 'text') {
+  if (isAssistantMessage(event)) {
     return (
       <div
         tabIndex={-1}
-        id={'event-' + event.id}
+        id={messageTarget.event(event.id)}
         data-deferred-message={event.textDeferred ? event.id : undefined}
       >
         {event.textDeferred ? (
@@ -127,7 +129,7 @@ export function ActivityRow({
       <CircleDot size={14} />
       <span>
         {event.kind === 'commit' || event.kind === 'pushed'
-          ? `${event.kind === 'commit' ? 'Commit' : 'Pushed'} ${event.text.slice(0, 12)}`
+          ? `${event.kind === 'commit' ? 'Commit' : 'Pushed'} ${shortCommit(event.text)}`
           : event.text}
       </span>
       {event.repository && <code>{event.repository}</code>}

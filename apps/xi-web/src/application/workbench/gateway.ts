@@ -9,6 +9,12 @@ import type {
 } from '@/domain/run'
 import type { Session, SessionListItem } from '@/domain/session'
 
+// A compact snapshot includes full messages for the initial conversation page.
+export const recentRunWindowSize = 50
+// Maximum references accepted by each archive read.
+export const messageBodyBatchSize = 32
+export const characterSummaryBatchSize = 256
+
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
 export interface SessionDetail {

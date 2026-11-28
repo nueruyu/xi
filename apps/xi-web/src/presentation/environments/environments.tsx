@@ -1,3 +1,5 @@
+import { environmentNameLimit } from '@/domain/environment'
+import { codePointLimitPattern } from '@/lib/text-length'
 import { Boxes, ChevronRight, Plus } from 'lucide-react'
 import { useRef } from 'react'
 import { useEnvironmentEditor } from '@/application/environment'
@@ -92,8 +94,8 @@ export function EnvironmentPage() {
                 ref={name}
                 name="name"
                 required
-                pattern="[\s\S]{0,100}"
-                title="Use up to 100 characters."
+                pattern={codePointLimitPattern(environmentNameLimit)}
+                title={`Use up to ${environmentNameLimit} characters.`}
                 value={draft.name}
                 disabled={saving}
                 onChange={(event) => edit('name', event.target.value)}

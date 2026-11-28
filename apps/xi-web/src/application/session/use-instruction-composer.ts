@@ -1,10 +1,9 @@
 import { useMemo } from 'react'
-import type { Run } from '@/domain/run'
+import { instructionLimit, type Run } from '@/domain/run'
 import { exceedsCodePoints } from '@/lib/text-length'
+import { deliveryTarget } from './instruction-draft'
 import { useSessionDraft } from './draft'
 import { useInstructionDelivery } from './use-instruction-delivery'
-
-export const instructionLimit = 100_000
 
 export function useInstructionComposer(
   sessionId: string,
@@ -21,18 +20,17 @@ export function useInstructionComposer(
   const canSend = Boolean(text.trim()) && !sending && !overLimit && !deleting
   const currentRunId = stopping ? undefined : current?.id
 
+  const canReuseInstruction = !sending && !retrying && !deleting
+
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
-    const runId =
-      draft.attemptedRun !== undefined
-        ? draft.attemptedRun
-        : ((toCurrent ? currentRunId : undefined) ?? null)
+    const runId = deliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
     rememberDelivery(draft.submissionId, runId)
     send({ draft, runId }, { onSuccess: onSent })
   }
 
   function append(prompt: string) {
-    if (!sending && !retrying && !deleting) setText(text ? text + '\n\n' + prompt : prompt)
+    if (canReuseInstruction) setText(text ? text + '\n\n' + prompt : prompt)
   }
 
   return {
@@ -46,7 +44,7 @@ export function useInstructionComposer(
     overLimit,
     deleting,
     canAddToCurrent: !sending && !retrying && currentRunId !== undefined,
-    canReuseInstruction: !sending && !retrying && !deleting,
+    canReuseInstruction,
     retryIsFollowUp: typeof draft?.attemptedRun === 'string',
     error,
   }

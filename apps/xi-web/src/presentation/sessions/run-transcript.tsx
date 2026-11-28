@@ -1,5 +1,10 @@
+import { acceptedFollowUp } from '@/domain/history'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
-import type { TranscriptEntry, useConversationBodies } from '@/application/history'
+import {
+  messageTarget,
+  type TranscriptEntry,
+  type useConversationBodies,
+} from '@/application/history'
 import { Run, type Activity, type InstructionText, type MessageRef } from '@/domain/run'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
@@ -59,7 +64,7 @@ export function RunTranscript({
   return (
     <article className="run" tabIndex={-1} aria-label={`Run ${number}`}>
       <div
-        id={'prompt-' + run.id}
+        id={messageTarget.prompt(run.id)}
         tabIndex={-1}
         className="user-message copy-group"
         data-deferred-instruction={run.promptRef}
@@ -109,12 +114,12 @@ export function RunTranscript({
                 requestMessage={bodies.request}
               />
             )
-          const instruction = run.followUps.find((item) => item.id === event.detail)
+          const instruction = acceptedFollowUp(run, event)
           if (!instruction) return null
           return (
             <div
               key={event.id}
-              id={'event-' + event.id}
+              id={messageTarget.event(event.id)}
               tabIndex={-1}
               className="user-message follow-up copy-group"
               data-deferred-instruction={instruction.promptRef}

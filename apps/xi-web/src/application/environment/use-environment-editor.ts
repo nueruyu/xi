@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { useEnvironmentDrafts, type EnvironmentDraft } from './draft'
+import { useEnvironmentDrafts } from './draft'
+import {
+  environmentDraft,
+  environmentInput,
+  withPyPIHosts,
+  type EnvironmentDraft,
+} from './environment-form'
 import { useEnvironments, useSaveEnvironment } from './hooks'
 
 export function useEnvironmentEditor() {
@@ -10,18 +16,8 @@ export function useEnvironmentEditor() {
   const [key, setKey] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const selected = query.data?.find((env) => env.id === key)
-  const draft = (key && drafts[key]) || {
-    repositoryPolicy: selected?.repositoryPolicy ?? '',
-    name: selected?.name ?? '',
-    image: selected?.image ?? 'python:3.11',
-    repositories: selected?.repositories.join('\n') ?? '',
-    httpsHosts: selected?.httpsHosts.join('\n') ?? '',
-  }
-  const repositories = draft.repositories
-    .split(/\r?\n/)
-    .map((repo) => repo.trim())
-    .filter(Boolean)
-  const policy = draft.repositoryPolicy ?? selected?.repositoryPolicy ?? ''
+  const draft = (key && drafts[key]) || environmentDraft(selected)
+  const input = environmentInput(draft, selected)
   const canSave = Boolean(key && !save.isPending && (key === 'new' || selected))
 
   function show(id: string) {
@@ -37,16 +33,7 @@ export function useEnvironmentEditor() {
     if (key) setDraft(key, { ...draft, [field]: value })
   }
   function addPyPIHosts() {
-    edit(
-      'httpsHosts',
-      [
-        ...new Set([
-          ...(draft.httpsHosts ?? '').split(/\s+/).filter(Boolean),
-          'pypi.org',
-          'files.pythonhosted.org',
-        ]),
-      ].join('\n'),
-    )
+    edit('httpsHosts', withPyPIHosts(draft.httpsHosts))
   }
   function discardEdits() {
     if (!key) return
@@ -58,13 +45,7 @@ export function useEnvironmentEditor() {
     void save
       .mutateAsync({
         id: selected?.id,
-        input: {
-          repositoryPolicy: policy,
-          name: draft.name,
-          image: draft.image,
-          repositories,
-          httpsHosts: (draft.httpsHosts ?? '').split(/\s+/).filter(Boolean),
-        },
+        input,
       })
       .then((saved) => {
         markSaved(key, drafts[key])
@@ -80,8 +61,8 @@ export function useEnvironmentEditor() {
     drafts,
     key,
     draft,
-    repositories,
-    policy,
+    repositories: input.repositories,
+    policy: input.repositoryPolicy,
     open,
     notice,
     show,

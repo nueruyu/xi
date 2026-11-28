@@ -1,4 +1,5 @@
 import {
+  recentRunWindowSize,
   type SessionPolicy,
   type SessionConnection,
   type SessionDetail,
@@ -113,7 +114,7 @@ export class HttpSessionGateway implements WorkbenchGateway {
 
   async getSession(id: string): Promise<SessionDetail> {
     const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(
-      `${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50&defer_old_tools=true&defer_old_instructions=true`,
+      `${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`,
     )
     return {
       session: toSession(data.session),
