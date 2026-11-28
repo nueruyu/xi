@@ -18,6 +18,7 @@ from ...domain.environment import EnvironmentId
 from ...domain.run import InstructionId, RunId, RunStatus
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
+from ._observations import patch_line_count
 from ._rows import repository_names
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
@@ -75,6 +76,18 @@ def _timeline(
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag}
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
+
+
+async def _summarized_timeline(connection: Connection) -> str:
+    # Count older patches individually on SQLite's worker thread, without a history backfill.
+    await connection.create_function(  # pyright: ignore[reportUnknownMemberType]
+        "xi_patch_lines", 1, patch_line_count, deterministic=True
+    )
+    patch = "e.kind IN ('diff', 'run_diff') AND e.detail IS NULL"
+    return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
+        CASE WHEN {patch} THEN '' ELSE e.text END AS text,
+        CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines
+        FROM run_events e JOIN runs ON runs.id = e.run_id"""
 
 
 # A completed answer can repeat text streamed earlier in the same run. Its
@@ -137,6 +150,7 @@ def _timeline_entry(row: Row) -> SessionTimelineEntry:
         row["observed_at"],
         "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
         "text_deferred" in row.keys() and bool(row["text_deferred"]),
+        row["summary_lines"] if "summary_lines" in row.keys() else None,
     )
 
 
@@ -265,6 +279,8 @@ class SqliteSessionQueryService(SessionQueryService):
         run_id: RunId | None,
         cursor: int = 0,
         page_size: int | None = None,
+        *,
+        summarize_patches: bool = False,
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -292,8 +308,14 @@ class SqliteSessionQueryService(SessionQueryService):
             values: tuple[str | int, ...] = (run_id.value, cursor)
             if page_size is not None:
                 values += (page_size,)
+            select = (
+                await _summarized_timeline(connection)
+                if summarize_patches
+                else _timeline(False)
+            )
             rows = await connection.execute_fetchall(
-                "SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id"
+                select
+                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id"
                 + (" LIMIT ?" if page_size is not None else ""),
                 values,
             )
@@ -453,6 +475,7 @@ class SqliteSessionQueryService(SessionQueryService):
         run_id: RunId | None = None,
         through: int | None = None,
         tools_only: bool = False,
+        summarize_patches: bool = False,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -466,8 +489,13 @@ class SqliteSessionQueryService(SessionQueryService):
                 values += (run_id.value,)
             if through is not None:
                 values += (through,)
+            select = (
+                await _summarized_timeline(connection)
+                if summarize_patches and not (compact or defer_patches)
+                else _timeline(defer_patches, compact, defer_patch_inputs)
+            )
             rows = await connection.execute_fetchall(
-                _timeline(defer_patches, compact, defer_patch_inputs)
+                select
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")

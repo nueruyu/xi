@@ -61,11 +61,20 @@ def _activity_columns(
             assert_never(observed)
 
 
+def patch_line_count(patch: str) -> int:
+    return len(patch.splitlines())
+
+
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
     call_id = (
         observed.call_id
         if isinstance(observed, (ToolCall, ToolOutput, ToolError, ShellProgress))
+        else None
+    )
+    lines = (
+        patch_line_count(observed.patch)
+        if isinstance(observed, (WorkspaceDiff, RunDiff)) and observed.patch is not None
         else None
     )
     async with db.write_connection() as connection:
@@ -76,7 +85,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 (observation.run_id.value, call_id),
             )
         await connection.execute(
-            """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
-            (observation.run_id.value, *_activity_columns(observed), call_id),
+            """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, patch_lines, observed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
+            (observation.run_id.value, *_activity_columns(observed), call_id, lines),
         )

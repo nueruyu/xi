@@ -35,6 +35,8 @@ class SessionQueryService(ABC):
         run_id: RunId | None,
         cursor: int = 0,
         page_size: int | None = None,
+        *,
+        summarize_patches: bool = False,
     ) -> SessionDetail | None: ...
 
     @abstractmethod
@@ -77,5 +79,6 @@ class SessionQueryService(ABC):
         run_id: RunId | None = None,
         through: int | None = None,
         tools_only: bool = False,
+        summarize_patches: bool = False,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""

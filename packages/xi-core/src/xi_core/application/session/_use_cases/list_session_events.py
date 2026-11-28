@@ -32,13 +32,11 @@ class ListSessionEvents:
             defer_patch_inputs=defer_patch_inputs,
             through=through,
             tools_only=tools_only,
+            summarize_patches=summarize_patches,
             run_id=RunId(run_id) if run_id is not None else None,
         )
         if events is None:
             raise NotFoundError("Session not found.")
         return ListSessionEventsResponse(
-            events=[
-                timeline_entry_dto(event, summarize_patches=summarize_patches)
-                for event in events
-            ]
+            events=[timeline_entry_dto(event) for event in events]
         )

@@ -28,22 +28,13 @@ def session_dto(view: SessionView) -> SessionDTO:
     )
 
 
-def timeline_entry_dto(
-    entry: SessionTimelineEntry, *, summarize_patches: bool = False
-) -> SessionTimelineEntryDTO:
-    diff_lines = (
-        len(entry.text.splitlines())
-        if summarize_patches
-        and entry.kind in {"diff", "run_diff"}
-        and entry.detail is None
-        else None
-    )
+def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
     return SessionTimelineEntryDTO(
         id=entry.cursor,
         run_id=entry.run_id.value,
         kind=entry.kind,
-        text=entry.text if diff_lines is None else "",
-        diff_lines=diff_lines,
+        text=entry.text,
+        diff_lines=entry.diff_lines,
         detail=entry.detail,
         repository=entry.repository,
         tool_call_id=entry.tool_call_id,
@@ -53,15 +44,10 @@ def timeline_entry_dto(
     )
 
 
-def session_detail_dto(
-    detail: SessionDetail, *, summarize_patches: bool = False
-) -> GetSessionResponse:
+def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
     return GetSessionResponse(
         history_through=detail.history_through,
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
-        events=[
-            timeline_entry_dto(event, summarize_patches=summarize_patches)
-            for event in detail.timeline
-        ],
+        events=[timeline_entry_dto(event) for event in detail.timeline],
     )
