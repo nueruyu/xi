@@ -1,19 +1,19 @@
-import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { useState } from 'react'
-import { usePublicationDiff } from '@/application/session'
-import type { PublicationProposal } from '@/domain/run'
-import { FileDiffs } from './file-diffs'
 import {
   Button,
   Dialog,
   DialogClose,
   DialogDescription,
   DialogOverlay,
+  DialogPopup,
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  FileDiffs,
   RetryNotice,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
+import { useState } from 'react'
+import { usePublicationDiff } from '@/application/session'
+import type { PublicationProposal } from '@/domain/run'
 
 export function PublicationReview({
   sessionId,
@@ -29,7 +29,7 @@ export function PublicationReview({
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review commit</DialogTrigger>
       <DialogPortal>
         <DialogOverlay />
-        <DialogPrimitive.Popup className="review-popup">
+        <DialogPopup className="review-popup">
           <header>
             <DialogTitle>Review commit</DialogTitle>
             <DialogClose render={<Button size="sm" variant="outline" />}>Close</DialogClose>
@@ -61,7 +61,7 @@ export function PublicationReview({
               )}
             </>
           )}
-        </DialogPrimitive.Popup>
+        </DialogPopup>
       </DialogPortal>
     </Dialog>
   )

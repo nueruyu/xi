@@ -1,0 +1,35 @@
+# coding-agent-ui
+
+React controls and content views for coding workbenches. The package renders
+the data it receives. It does not know about sessions, runs, repositories,
+permissions, or API transport.
+
+```tsx
+import { CopyProvider, FileDiffs, MessageMarkdown } from 'coding-agent-ui'
+
+export function Result({ answer, patch }: { answer: string; patch: string }) {
+  return (
+    <CopyProvider>
+      <MessageMarkdown text={answer} />
+      <FileDiffs patch={patch} />
+    </CopyProvider>
+  )
+}
+```
+
+The controls are built on Base UI and require React 19. The stylesheet is for
+Tailwind CSS 4. Import it from the application's CSS entry after Tailwind.
+
+```css
+@import 'tailwindcss';
+@import 'coding-agent-ui/styles.css';
+```
+
+Colors have defaults. Hosts can override the theme through CSS variables such
+as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
+The package also exposes text helpers at `coding-agent-ui/text` and Markdown
+text extraction at `coding-agent-ui/markdown-text`.
+
+From the repository root, `npm run build -w coding-agent-ui` emits JavaScript
+and declarations. `npm pack -w coding-agent-ui` builds a tarball for local
+consumption. The package is not published to a registry.

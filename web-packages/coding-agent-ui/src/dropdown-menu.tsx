@@ -1,6 +1,6 @@
 import { CheckIcon } from 'lucide-react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
-import { cn } from '@/lib/cn'
+import { cn } from './cn.js'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />

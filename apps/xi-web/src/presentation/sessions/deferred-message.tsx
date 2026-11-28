@@ -1,4 +1,4 @@
-import { Button } from '@/presentation/ui'
+import { Button } from 'coding-agent-ui'
 
 export function DeferredMessage({
   label,

@@ -1,10 +1,10 @@
 import { lazy, memo, Suspense } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { CopyButton } from '@/presentation/ui'
+import { CopyButton } from './copy-button.js'
 
 const CodeTokens = lazy(() =>
-  import('./syntax').then(({ CodeTokens }) => ({ default: CodeTokens })),
+  import('./syntax.js').then(({ CodeTokens }) => ({ default: CodeTokens })),
 )
 
 const plugins = [remarkGfm]

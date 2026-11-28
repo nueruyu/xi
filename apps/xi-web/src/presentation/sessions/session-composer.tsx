@@ -1,7 +1,7 @@
 import type { RefObject } from 'react'
 import { instructionLimit, type useInstructionComposer } from '@/application/session'
-import { isComposing } from '@/lib/keyboard'
-import { Button } from '@/presentation/ui'
+import { isComposing } from 'coding-agent-ui/text'
+import { Button } from 'coding-agent-ui'
 
 export function SessionComposer({
   composer,

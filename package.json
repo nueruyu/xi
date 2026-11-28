@@ -1,14 +1,17 @@
 {
   "name": "xi-workspace",
   "private": true,
-  "workspaces": ["apps/xi-web"],
+  "workspaces": [
+    "apps/xi-web",
+    "web-packages/*"
+  ],
   "scripts": {
     "web": "npm run dev -w xi-web",
     "web:mock": "npm run dev -w xi-web -- --mode mock",
-    "web:format": "npm run format -w xi-web",
-    "web:format:check": "npm run format:check -w xi-web",
-    "web:build": "npm run build -w xi-web",
-    "web:test": "npm run test -w xi-web",
+    "web:format": "npm run format --workspaces --if-present",
+    "web:format:check": "npm run format:check --workspaces --if-present",
+    "web:build": "npm run build -w coding-agent-ui && npm run build -w xi-web",
+    "web:test": "npm run test --workspaces --if-present",
     "web:e2e": "npm run e2e -w xi-web"
   }
 }

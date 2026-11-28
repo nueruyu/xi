@@ -1,6 +1,6 @@
 import { useLoadRunTools } from '@/application/session'
 import type { Activity } from '@/domain/run'
-import { Button } from '@/presentation/ui'
+import { Button } from 'coding-agent-ui'
 
 export function ToolHistoryButton({
   sessionId,

@@ -6,7 +6,7 @@ import {
   toolActivity,
   useSessionEvent,
 } from '@/application/session'
-import { CopyButton, RetryNotice } from '@/presentation/ui'
+import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { Activity, RunStatus } from '@/domain/run'
 
 function Elapsed({

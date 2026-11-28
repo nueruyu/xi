@@ -19,7 +19,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 export function NewSession({
   trigger,

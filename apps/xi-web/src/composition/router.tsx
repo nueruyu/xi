@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, useParams } from '@tanstack/react-router'
 import { EnvironmentPage } from '@/presentation/environments'
 import { HomePage, SessionPage } from '@/presentation/sessions'
-import { CopyProvider } from '@/presentation/ui'
+import { CopyProvider } from 'coding-agent-ui'
 import { Frame } from '@/presentation/shell'
 
 const root = createRootRoute({ component: Frame })

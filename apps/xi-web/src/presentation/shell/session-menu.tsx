@@ -22,7 +22,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 export function SessionMenu({
   session,

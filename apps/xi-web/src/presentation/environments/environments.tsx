@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
   RetryNotice,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 export function EnvironmentPage() {
   const editor = useEnvironmentEditor()

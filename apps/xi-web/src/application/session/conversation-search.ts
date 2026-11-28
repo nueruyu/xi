@@ -1,5 +1,5 @@
-import { literalPattern } from '@/lib/literal-pattern'
-import { markdownText } from '@/lib/markdown-text'
+import { literalPattern } from 'coding-agent-ui/text'
+import { markdownText } from 'coding-agent-ui/markdown-text'
 
 export interface SearchMessage {
   target: string

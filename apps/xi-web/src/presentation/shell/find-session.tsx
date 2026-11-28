@@ -1,4 +1,4 @@
-import { isComposing } from '@/lib/keyboard'
+import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { matchingSessions, type useSessions } from '@/application/session'
@@ -12,7 +12,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 export function FindSession({
   sessions,

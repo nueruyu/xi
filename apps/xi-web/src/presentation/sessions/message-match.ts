@@ -1,5 +1,4 @@
-import { literalPattern } from '@/lib/literal-pattern'
-import { findTextRange } from '@/lib/text-range'
+import { findTextRange, literalPattern } from 'coding-agent-ui/text'
 
 // A match may cross text nodes when the Markdown renderer adds syntax spans.
 function matchingRange(body: Element, query: string) {

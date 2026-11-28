@@ -9,7 +9,7 @@ import {
   useSessionConversation,
 } from '@/application/session'
 import type { Activity, Run } from '@/domain/run'
-import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from '@/presentation/ui'
+import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'

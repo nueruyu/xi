@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { formatToolDetail, type TranscriptEntry } from '@/application/session'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
-import { MessageMarkdown } from './message-markdown'
+import { MessageMarkdown } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
 
 function StandaloneTool({ sessionId, event }: { sessionId: string; event: TranscriptEntry }) {

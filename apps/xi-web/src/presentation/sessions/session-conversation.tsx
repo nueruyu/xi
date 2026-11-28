@@ -4,7 +4,7 @@ import type {
   useRunControls,
   useSessionConversation,
 } from '@/application/session'
-import { Button, TabsContent } from '@/presentation/ui'
+import { Button, TabsContent } from 'coding-agent-ui'
 import { RunTranscript } from './run-transcript'
 import type { useConversationViewport } from './use-conversation-viewport'
 

@@ -1,5 +1,5 @@
-import { useSessionPatch, type useReviewSelection } from '@/application/session'
 import {
+  FileDiffs,
   RetryNotice,
   Select,
   SelectContent,
@@ -7,8 +7,8 @@ import {
   SelectTrigger,
   SelectValue,
   TabsContent,
-} from '@/presentation/ui'
-import { FileDiffs } from './file-diffs'
+} from 'coding-agent-ui'
+import { useSessionPatch, type useReviewSelection } from '@/application/session'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
   const query = useSessionPatch(sessionId, eventId)

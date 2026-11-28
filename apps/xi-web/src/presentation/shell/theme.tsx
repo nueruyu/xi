@@ -12,7 +12,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 const choices = {
   system: { label: 'System', icon: Monitor },

@@ -8,9 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Button } from './button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
+import { Button } from './button.js'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './dialog.js'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip.js'
 
 const ManualCopy = createContext<(text: string, trigger: HTMLButtonElement) => void>(() => {})
 
@@ -32,7 +32,11 @@ export function CopyProvider({ children }: { children: ReactNode }) {
             if (!next) setSource(null)
           }}
         >
-          <DialogContent className="workbench-dialog" initialFocus={field} finalFocus={returnTo}>
+          <DialogContent
+            className="copy-fallback-dialog"
+            initialFocus={field}
+            finalFocus={returnTo}
+          >
             <DialogTitle>Copy manually</DialogTitle>
             <DialogDescription>
               The browser could not write to the clipboard. Copy the selected text using your

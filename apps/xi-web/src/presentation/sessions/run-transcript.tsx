@@ -1,9 +1,8 @@
+import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import type { TranscriptEntry, useConversationBodies } from '@/application/session'
 import { Run, type Activity, type InstructionText, type MessageRef } from '@/domain/run'
-import { Button, CopyButton } from '@/presentation/ui'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
-import { MessageMarkdown } from './message-markdown'
 import { ToolHistoryButton } from './tool-history-button'
 
 function InstructionBody({

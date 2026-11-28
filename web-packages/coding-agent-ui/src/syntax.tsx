@@ -1,6 +1,6 @@
-import { highlightLines, highlightDiff, type SyntaxToken } from '@/lib/syntax-highlight'
-import { findTextRange } from '@/lib/text-range'
-import { literalPattern } from '@/lib/literal-pattern'
+import { highlightLines, highlightDiff, type SyntaxToken } from './syntax-highlight.js'
+import { findTextRange } from './text-range.js'
+import { literalPattern } from './literal-pattern.js'
 import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
 
 function renderTokens(tokens: readonly SyntaxToken[]) {

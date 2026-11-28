@@ -10,7 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/presentation/ui'
+} from 'coding-agent-ui'
 
 export function SessionPolicyEditor({
   sessionId,

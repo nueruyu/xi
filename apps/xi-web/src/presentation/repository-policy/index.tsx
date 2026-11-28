@@ -1,4 +1,4 @@
-import { Button } from '@/presentation/ui'
+import { Button } from 'coding-agent-ui'
 import { repositoryPolicyTemplate } from '@/application/repository-policy'
 
 export function RepositoryPolicyInput({

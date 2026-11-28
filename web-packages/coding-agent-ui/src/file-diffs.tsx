@@ -1,14 +1,15 @@
-import { isComposing } from '@/lib/keyboard'
+import { isComposing } from './keyboard.js'
 import { ChevronDown, ChevronRight, ChevronUp, FileCode2 } from 'lucide-react'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, CopyButton } from '@/presentation/ui'
+import { Button } from './button.js'
+import { CopyButton } from './copy-button.js'
 
-import { matchingLines } from '@/lib/literal-pattern'
-import { parseGitPatch } from '@/lib/git-patch'
+import { matchingLines } from './literal-pattern.js'
+import { parseGitPatch } from './git-patch.js'
 
 const pageSize = 200
 const DiffTokens = lazy(() =>
-  import('./syntax').then(({ DiffTokens }) => ({ default: DiffTokens })),
+  import('./syntax.js').then(({ DiffTokens }) => ({ default: DiffTokens })),
 )
 
 function FileDiff({
