@@ -1136,6 +1136,11 @@ def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> No
             history = client.get(path + "/run-history", params=params).json()
             assert history["runs"] == [runs[i]]
             assert [e["run_id"] for e in history["events"]] == [runs[i]["id"]]
+            next_page = client.get(
+                path + "/run-history",
+                params={**params, "cursor": history["events"][-1]["id"]},
+            ).json()
+            assert next_page["runs"] == history["runs"] and next_page["events"] == []
             page = asyncio.run(
                 container.list_session_events.execute(
                     compact["session"]["id"],

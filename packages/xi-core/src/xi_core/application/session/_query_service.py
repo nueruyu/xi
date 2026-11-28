@@ -22,7 +22,7 @@ class SessionQueryService(ABC):
 
     @abstractmethod
     async def run_history(
-        self, session_id: SessionId, run_id: RunId | None
+        self, session_id: SessionId, run_id: RunId | None, cursor: int = 0
     ) -> SessionDetail | None: ...
 
     @abstractmethod

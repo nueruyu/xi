@@ -71,6 +71,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     follow.add_argument("session")
     follow.add_argument("run", nargs="?", help="run ID (default: latest run)")
+    follow.add_argument(
+        "--after",
+        type=int,
+        default=0,
+        metavar="EVENT_ID",
+        help="resume after this activity event ID",
+    )
     for action, description in (
         ("stop", "stop a running task"),
         ("cancel", "cancel a queued task"),
@@ -153,7 +160,7 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
         _print(args.json, detail.model_dump(), rows)
         return 0
     if args.command == "watch":
-        return watch(client, args.session, args.run, args.json)
+        return watch(client, args.session, args.run, args.json, args.after)
     if args.command == "send":
         prompt = sys.stdin.read(100_001) if args.prompt == "-" else args.prompt
         if not prompt.strip() or len(prompt) > 100_000:

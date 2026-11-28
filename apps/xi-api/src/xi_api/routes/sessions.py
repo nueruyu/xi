@@ -1,7 +1,8 @@
 import asyncio
 from collections.abc import AsyncIterator
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from xi_core.application import session
 from xi_core.application.exceptions import NotFoundError
@@ -53,9 +54,11 @@ def session_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/run-history")
     async def get_run_history(
-        session_id: str, run_id: str | None = None
+        session_id: str,
+        run_id: str | None = None,
+        cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
     ) -> session.GetSessionResponse:
-        return await container.get_run_history.execute(session_id, run_id)
+        return await container.get_run_history.execute(session_id, run_id, cursor)
 
     @router.get("/{session_id}/runs")
     async def list_session_runs(session_id: str) -> session.ListSessionRunsResponse:
