@@ -982,3 +982,80 @@ test('recovers undelivered text into a draft without submitting it', async ({ pa
   await expect(composer).toHaveValue('Existing draft\n\n' + prompt)
   expect(submissions).toBe(0)
 })
+
+for (const outcome of ['accepted', 'rejected'] as const) {
+  test(`reconciles ${outcome} instructions after leaving and reopening its session`, async ({
+    page,
+  }) => {
+    const session = {
+      id: 's',
+      environment_id: 'e',
+      environment_name: 'Lab',
+      repositories: [],
+      title: 'Instruction acknowledgement',
+      created_at: 'today',
+      deleting: false,
+    }
+    const prompt = 'Keep this instruction until the server answers.'
+    const run = {
+      id: 'received',
+      prompt,
+      status: 'completed',
+      follow_ups: [],
+      created_at: 'today',
+    }
+    let release = () => {}
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let runs: (typeof run)[] = []
+
+    await page.route('**/api/**', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname.endsWith('/messages')) {
+        await ready
+        if (outcome === 'rejected') {
+          return route.fulfill({ status: 409, json: { detail: 'Instruction rejected' } })
+        }
+        runs = [run]
+        return route.fulfill({ status: 202, json: { run } })
+      }
+      if (url.pathname.endsWith('/events')) return
+      if (url.pathname.endsWith('/sessions/s')) {
+        return route.fulfill({ json: { session, runs, events: [] } })
+      }
+      if (url.pathname.endsWith('/runs')) return route.fulfill({ json: { runs } })
+      if (url.pathname.endsWith('/publication-approvals')) {
+        return route.fulfill({ json: { pending: [], grants: [] } })
+      }
+      return route.fulfill({ json: { sessions: [session], environments: [] } })
+    })
+
+    try {
+      await page.goto('http://localhost:5174/sessions/s')
+      const input = page.getByRole('textbox', { name: 'Instruction' })
+      await input.fill(prompt)
+      await Promise.all([
+        page.waitForRequest('**/api/sessions/s/messages'),
+        page.getByRole('button', { name: 'Send instruction' }).click(),
+      ])
+
+      await page.getByRole('link', { name: 'Environments' }).click()
+      await expect(page.getByRole('heading', { name: 'Environments' })).toBeVisible()
+      await page.getByRole('link', { name: session.title }).click()
+      await expect(input).toHaveValue(prompt)
+
+      const acknowledgement = page.waitForResponse('**/api/sessions/s/messages')
+      release()
+      await acknowledgement
+      await expect(page.getByRole('button', { name: 'Send instruction' })).toBeVisible()
+      await expect(input).toHaveValue(outcome === 'accepted' ? '' : prompt)
+
+      await page.reload()
+      await expect(input).toHaveValue(outcome === 'accepted' ? '' : prompt)
+      await expect(page.getByRole('button', { name: 'Send instruction' })).toBeVisible()
+    } finally {
+      release()
+    }
+  })
+}

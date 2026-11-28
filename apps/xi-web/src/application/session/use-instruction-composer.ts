@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import type { Run } from '@/domain/run'
 import { exceedsCodePoints } from '@/lib/text-length'
 import { useSessionDraft } from './draft'
-import { UnconfirmedDelivery } from './gateway'
 import { useSendFollowUp, useSendMessage } from './hooks'
 
 export const instructionLimit = 100_000
@@ -16,7 +15,7 @@ export function useInstructionComposer(
 ) {
   const send = useSendMessage(sessionId)
   const followUp = useSendFollowUp(sessionId)
-  const { draft, setText, clear, rememberDelivery, releaseDelivery } = useSessionDraft(sessionId)
+  const { draft, setText, rememberDelivery } = useSessionDraft(sessionId)
   const text = draft?.text ?? ''
   const overLimit = useMemo(() => exceedsCodePoints(text, instructionLimit), [text])
   const sending = send.isPending || followUp.isPending
@@ -33,20 +32,13 @@ export function useInstructionComposer(
       draft.attemptedRun !== undefined
         ? draft.attemptedRun
         : ((toCurrent ? currentRunId : undefined) ?? null)
-    const onSuccess = () => {
-      clear(draft.submissionId)
-      onSent()
-    }
-    const onError = (error: Error) => {
-      if (!(error instanceof UnconfirmedDelivery)) releaseDelivery(draft.submissionId)
-    }
-    rememberDelivery(draft, runId)
+    rememberDelivery(draft.submissionId, runId)
     if (runId !== null) {
       send.reset()
-      followUp.mutate({ runId, draft }, { onSuccess, onError })
+      followUp.mutate({ runId, draft }, { onSuccess: onSent })
     } else {
       followUp.reset()
-      send.mutate(draft, { onSuccess, onError })
+      send.mutate(draft, { onSuccess: onSent })
     }
   }
 

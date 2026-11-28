@@ -3,8 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Activity, ApprovalDecision, MessageRef, PublicationScope } from '@/domain/run'
 import type { SessionListItem } from '@/domain/session'
 import { applyMessageText } from './message-text'
-import { clearStoredSubmission, type InstructionDraft } from './draft'
-import type { SessionDetail } from './gateway'
+import { settleDraft, type InstructionDraft } from './draft'
+import { UnconfirmedDelivery, type SessionDetail } from './gateway'
 import { useGateway } from './provider'
 import { detailKey, listKey, refreshRuns } from './session-cache'
 
@@ -81,8 +81,11 @@ export function useSendMessage(id: string) {
     mutationFn: (draft: InstructionDraft) =>
       gateway.sendMessage(id, draft.text, draft.submissionId),
     onSuccess: (_, draft) => {
-      clearStoredSubmission(id, draft.submissionId)
+      settleDraft(id, draft.submissionId, 'delivered')
       return refreshRuns(gateway, client, id)
+    },
+    onError: (error, draft) => {
+      if (!(error instanceof UnconfirmedDelivery)) settleDraft(id, draft.submissionId, 'rejected')
     },
   })
 }
@@ -94,10 +97,13 @@ export function useSendFollowUp(id: string) {
     mutationFn: ({ runId, draft }: { runId: string; draft: InstructionDraft }) =>
       gateway.sendFollowUp(id, runId, draft.text, draft.submissionId),
     onSuccess: (_, { draft }) => {
-      clearStoredSubmission(id, draft.submissionId)
+      settleDraft(id, draft.submissionId, 'delivered')
       return refreshRuns(gateway, client, id)
     },
-    onError: () => refreshRuns(gateway, client, id),
+    onError: (error, { draft }) => {
+      if (!(error instanceof UnconfirmedDelivery)) settleDraft(id, draft.submissionId, 'rejected')
+      return refreshRuns(gateway, client, id)
+    },
   })
 }
 
