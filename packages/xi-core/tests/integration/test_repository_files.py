@@ -215,3 +215,48 @@ async def test_reads_only_applicable_guidance_for_existing_and_new_directories(
         and "Excerpt limited" in shortened
         and "Guidance for sibling." in shortened
     )
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+async def test_begin_patch_updates_multiple_hunks_and_preserves_line_endings(
+    workspace: GitWorkspace, repo: Path, newline: str
+) -> None:
+    path = repo / "with space.txt"
+    path.write_bytes(newline.join(["alpha", "beta", "middle", "omega"]).encode())
+    patch = """*** Begin Patch
+*** Update File: with space.txt
+@@
+ alpha
++insert
+ beta
+@@
+-omega
++end
+*** End Patch"""
+    await workspace.apply_patch(_SLUG, patch)
+    assert (
+        path.read_bytes()
+        == newline.join(["alpha", "insert", "beta", "middle", "end"]).encode()
+    )
+
+
+async def test_ambiguous_context_keeps_all_files_untouched(
+    workspace: GitWorkspace, repo: Path
+) -> None:
+    (repo / "twice.txt").write_text("same\nsame\n")
+    with pytest.raises(ValueError, match="ambiguous"):
+        await workspace.apply_patch(
+            _SLUG,
+            """*** Begin Patch
+*** Update File: tracked.txt
+@@
+-original
++edited
+*** Update File: twice.txt
+@@
+-same
++replacement
+*** End Patch""",
+        )
+    assert (repo / "tracked.txt").read_text() == "original\n"
+    assert (repo / "twice.txt").read_text() == "same\nsame\n"

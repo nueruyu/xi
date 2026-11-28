@@ -1,0 +1,33 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it } from 'vitest'
+import { UsageDetails } from '@/presentation/sessions/model-usage'
+import type { ModelUsage } from '@/domain/run'
+
+const usage: ModelUsage = {
+  requests: 2,
+  unmeasuredRequests: 0,
+  toolCalls: 1,
+  inputTokens: 30,
+  outputTokens: 10,
+  cacheReadTokens: 8,
+  cacheWriteTokens: 2,
+  reasoningTokens: 4,
+  costUsd: 0.000003,
+}
+
+it('shows fractional USD and counts cache and reasoning tokens within the total', () => {
+  const view = renderToStaticMarkup(<UsageDetails scope="Run" usage={usage} />)
+  expect(view).toContain('Run cost · $0.000003')
+  expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
+})
+
+it('distinguishes a zero price from a session with missing usage', () => {
+  expect(
+    renderToStaticMarkup(<UsageDetails scope="Run" usage={{ ...usage, costUsd: 0 }} />),
+  ).toContain('$0.00')
+  const partial = renderToStaticMarkup(
+    <UsageDetails scope="Session" usage={{ ...usage, costUsd: null }} missing={1} />,
+  )
+  expect(partial).toContain('Session cost · Unavailable')
+  expect(partial).toContain('Usage missing for 1 run.')
+})

@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..history import SessionTimelineEntryDTO
-from ..run import RunDTO
+from ..run import RunDTO, SessionUsage
 
 
 class CreateSessionRequest(BaseModel):
@@ -40,6 +40,9 @@ class ListSessionsResponse(BaseModel):
 
 
 class GetSessionResponse(BaseModel):
+    session_usage: SessionUsage | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     history_through: int | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

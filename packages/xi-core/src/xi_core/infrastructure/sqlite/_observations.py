@@ -1,11 +1,15 @@
 from typing import assert_never
 
+from pydantic import TypeAdapter
+
 from ...application.run import (
     AgentText,
     ApprovalRequested,
+    DiffSummary,
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
+    ModelUsage,
     RunDiff,
     RunObservation,
     ToolCall,
@@ -17,11 +21,15 @@ from ...application.run import (
 )
 from ._database import SqliteDatabase
 
+usage_json = TypeAdapter(ModelUsage)
+
 
 def _activity_columns(
     observed: ExecutionObservation,
 ) -> tuple[str, str, str | None, str | None]:
     match observed:
+        case ModelUsage():
+            return "usage_updated", "", None, None
         case WorkspacePreparation(ready):
             text = (
                 "Repositories are ready." if ready else "Opening the session workspace."
@@ -50,6 +58,13 @@ def _activity_columns(
                 "workspace" if patch is None else None,
                 repository,
             )
+        case DiffSummary(repository, stat, run_only):
+            return (
+                ("run_diff_summary" if run_only else "diff_summary"),
+                stat,
+                None,
+                repository,
+            )
         case DiffUnavailable(repository, reason, True):
             return "run_diff_unavailable", reason, None, repository
         case DiffUnavailable(repository, reason):
@@ -75,6 +90,16 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
         else None
     )
     async with db.write_connection() as connection:
+        if isinstance(observed, ModelUsage):
+            # Only the latest cursor is needed to refresh the cumulative snapshot.
+            await connection.execute(
+                "DELETE FROM run_events WHERE run_id = ? AND kind = 'usage_updated'",
+                (observation.run_id.value,),
+            )
+            await connection.execute(
+                "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
+                (observation.run_id.value, usage_json.dump_json(observed).decode()),
+            )
         if isinstance(observed, (ToolProgress, ToolOutput)) and call_id:
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(

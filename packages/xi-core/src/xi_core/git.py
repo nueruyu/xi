@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from .environment import CommandResult, Environment
-from .workspace import Workspace
+from .environment import CommandOutputLimitExceeded, CommandResult, Environment
+from .workspace import DiffStat, Workspace
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 
@@ -121,25 +121,25 @@ async def snapshot_worktree(
 
 async def compare_trees(
     environment: Environment, repository: GitRepository, before: str, after: str
-) -> str:
+) -> str | DiffStat:
     for oid in (before, after):
         if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) is None:
             raise GitError("comparison requires a full Git object ID")
-    result = await environment.execute(
-        [
-            "git",
-            "--no-replace-objects",
-            "diff",
-            "--binary",
-            "--no-ext-diff",
-            "--no-textconv",
-            f"{before}^{{tree}}",
-            f"{after}^{{tree}}",
-            "--",
-        ],
-        cwd=repository.workspace.path,
-        max_output_bytes=5 * 1024 * 1024,
-    )
+    command = ["git", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv"]
+    trees = [f"{before}^{{tree}}", f"{after}^{{tree}}", "--"]
+    try:
+        result = await environment.execute(
+            [*command, "--binary", *trees],
+            cwd=repository.workspace.path,
+            max_output_bytes=5 * 1024 * 1024,
+        )
+    except CommandOutputLimitExceeded:
+        summary = await environment.execute(
+            [*command, "--stat=80,50,20", *trees],
+            cwd=repository.workspace.path,
+        )
+        _require_guest_success(summary)
+        return DiffStat(summary.stdout.decode("utf-8", errors="replace").rstrip())
     _require_guest_success(result)
     return result.stdout.decode("utf-8", errors="replace")
 

@@ -523,3 +523,56 @@ def test_reads_one_runs_instructions_across_a_terminal_transition(
         }
         assert client.get(other + "/runs/" + rid).status_code == 404
         assert client.get(path + "/runs/missing").status_code == 404
+
+
+def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
+    tmp_path: Path,
+) -> None:
+    from decimal import Decimal
+
+    from xi_core.application.run import ModelUsage
+
+    class MeteredAgent(RecordingAgent):
+        async def infer(self, request: InferenceRequest) -> str:
+            for n in (1, 2):
+                await container.observe_run.execute(
+                    request.run_id,
+                    ModelUsage(n, 1, 12 * n, 5 * n, n, 0, n, Decimal("0.00003") * n),
+                )
+            return "Done"
+
+    settings = Settings(tmp_path)
+    container = make_container(settings, agent=MeteredAgent())
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        session_id = create_session(client, create_environment(client))
+        path = f"/api/sessions/{session_id}"
+        assert (
+            client.post(f"{path}/messages", json={"prompt": "one"}).status_code == 202
+        )
+        wait_completed(client, session_id)
+        cursor = client.get(path).json()["events"][-1]["id"]
+        assert (
+            client.post(f"{path}/messages", json={"prompt": "two"}).status_code == 202
+        )
+        wait_completed(client, session_id)
+        delta = client.get(f"{path}/runs?after={cursor}").json()
+        assert delta["partial"] and len(delta["runs"]) == 1
+        usage = delta["runs"][0]["usage"]
+        assert usage["requests"] == 2 and Decimal(usage["cost_usd"]) == Decimal(
+            "0.00006"
+        )
+        assert delta["session_usage"]["missing_runs"] == 0
+        totals = delta["session_usage"]["recorded"]
+        assert totals["requests"] == 4 and totals["input_tokens"] == 48
+        assert Decimal(totals["cost_usd"]) == Decimal("0.00012")
+
+    with TestClient(
+        create_app(
+            make_container(settings, agent=RecordingAgent()), start_worker=False
+        ),
+        base_url="http://localhost",
+    ) as client:
+        assert client.get(path).json()["session_usage"] == delta["session_usage"]
+        assert (
+            client.get(f"{path}/runs/{delta['runs'][0]['id']}").json()["usage"] == usage
+        )

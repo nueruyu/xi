@@ -1,0 +1,68 @@
+import type { ModelUsage } from '@/domain/run'
+
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 8,
+})
+const count = new Intl.NumberFormat('en-US')
+
+export function UsageDetails({
+  scope,
+  usage,
+  missing = 0,
+}: {
+  scope: 'Session' | 'Run'
+  usage?: ModelUsage
+  missing?: number
+}) {
+  const price = usage?.costUsd
+  const rows =
+    usage &&
+    ([
+      ['Total tokens', usage.inputTokens + usage.outputTokens],
+      ['Input tokens', usage.inputTokens],
+      ['Output tokens', usage.outputTokens],
+      ['Cache read tokens', usage.cacheReadTokens],
+      ['Cache write tokens', usage.cacheWriteTokens],
+      ['Reasoning tokens', usage.reasoningTokens],
+      ['Model requests', usage.requests],
+      ['Successful tool calls', usage.toolCalls],
+    ] as const)
+  let amount = 'Unavailable'
+  if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
+  return (
+    <details className="model-usage">
+      <summary>
+        {scope} cost · {amount}
+      </summary>
+      <div>
+        <strong>Estimated model cost (USD)</strong>
+        {rows && (
+          <dl>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{count.format(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {!usage && <p>No model usage recorded.</p>}
+        {usage && usage.unmeasuredRequests > 0 && (
+          <p>
+            The provider omitted token counts for {count.format(usage.unmeasuredRequests)} model
+            request(s).
+          </p>
+        )}
+        {usage && price == null && <p>Pricing is incomplete.</p>}
+        {missing > 0 && (
+          <p>
+            Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.
+          </p>
+        )}
+      </div>
+    </details>
+  )
+}

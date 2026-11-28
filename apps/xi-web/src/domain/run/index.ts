@@ -1,3 +1,6 @@
+import type { ModelUsage } from './usage'
+export type { SessionUsage, ModelUsage } from './usage'
+
 export type RunStatus =
   | 'queued'
   | 'running'
@@ -20,6 +23,7 @@ export interface FollowUp extends InstructionText {
 }
 
 export interface Run extends InstructionText {
+  readonly usage?: ModelUsage
   readonly id: string
   readonly status: RunStatus
   readonly createdAt: string

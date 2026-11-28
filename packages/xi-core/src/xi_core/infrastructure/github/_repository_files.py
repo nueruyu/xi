@@ -1,10 +1,11 @@
 from pathlib import PurePosixPath
 
 from ...environment import Environment
+from ._context_patch import unified_update
 
 # Check each component in the guest before opening a regular file. Prefixing the
 # name with ./ also keeps awk from interpreting '-' or 'a=b' as an operand.
-_READ = r"""set -eu
+_REGULAR_FILE = r"""set -eu
 path=$1
 part=$path
 while :; do
@@ -12,7 +13,11 @@ while :; do
     case "$part" in */*) part=${part%/*} ;; *) break ;; esac
 done
 if [ ! -f "./$path" ]; then echo 'Regular file not found.' >&2; exit 2; fi
-LC_ALL=C awk -v start="$2" -v count="$3" '
+"""
+
+_READ = (
+    _REGULAR_FILE
+    + r"""LC_ALL=C awk -v start="$2" -v count="$3" '
     NR < start { next }
     NR >= start + count || bytes >= 32000 { print "[Continue at line " NR "]"; exit }
     index($0, sprintf("%c", 0)) { print "Binary file." > "/dev/stderr"; exit 2 }
@@ -24,6 +29,7 @@ LC_ALL=C awk -v start="$2" -v count="$3" '
     END { if (NR < start) print "[End of file: " NR " lines]" }
 ' "./$path"
 """
+)
 
 # Keep the return code of git grep separate from its data. awk drains the pipe,
 # retaining only a bounded excerpt, so a broad match cannot fill the tool result.
@@ -180,6 +186,22 @@ async def search_files(
 async def apply_patch(env: Environment, root: str, patch: str) -> str:
     if not patch.strip() or "\x00" in patch or len(patch.encode()) > 96 * 1024:
         raise ValueError("Provide a unified text diff of up to 96 KiB.")
+    if patch.startswith("*** Begin Patch"):
+
+        async def read(path: str) -> str:
+            result = await env.execute(
+                ["sh", "-c", _REGULAR_FILE + 'cat "./$path"', "xi-patch", _path(path)],
+                cwd=root,
+            )
+            if result.exit_code:
+                raise ValueError(result.stderr.decode(errors="replace").strip())
+            return result.stdout.decode("utf-8")
+
+        patch = await unified_update(patch, read)
+        if len(patch.encode()) > 96 * 1024:
+            raise ValueError(
+                "Generated diff exceeds 96 KiB. Split the edit into smaller patches."
+            )
     # Git requires the patch record terminator even when the file itself has no final newline.
     await _run(env, root, _APPLY, patch if patch.endswith("\n") else patch + "\n")
     return "Applied patch to the working tree."

@@ -12,6 +12,7 @@ class InferenceRequest:
     instruction: str
     repositories: tuple[str, ...]
     previous_runs: tuple[RunId, ...] = ()
+    https_hosts: tuple[str, ...] = ()
 
 
 class CodingAgent(ABC):

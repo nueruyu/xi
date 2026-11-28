@@ -26,6 +26,7 @@ export function activityByRun(
 ): ReadonlyMap<string, readonly TranscriptEntry[]> {
   const groups = new Map<string, TranscriptEntry[]>()
   for (const event of events) {
+    if (event.kind === 'usage_updated') continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])

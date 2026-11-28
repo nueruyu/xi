@@ -6,7 +6,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from xi_core import git as module
-from xi_core.environment import CommandResult, Environment, EnvironmentOperationError
+from xi_core.environment import (
+    CommandOutputLimitExceeded,
+    CommandResult,
+    Environment,
+)
 from xi_core.git import (
     GitError,
     GitRepository,
@@ -149,7 +153,7 @@ def local_environment() -> MagicMock:
             subprocess.run, argv, cwd=cwd, capture_output=True
         )
         if len(result.stdout) + len(result.stderr) > max_output_bytes:
-            raise EnvironmentOperationError("output limit")
+            raise CommandOutputLimitExceeded("output limit")
         return CommandResult(result.returncode, result.stdout, result.stderr)
 
     environment.execute = AsyncMock(side_effect=execute)
@@ -380,8 +384,26 @@ async def test_run_snapshot_compares_actual_contents_and_survives_git_gc(
     end = await snapshot_worktree(local_environment, repository, run_start=False)
     patch = await compare_trees(local_environment, repository, start, end)
     cumulative = await compare_trees(local_environment, repository, base, end)
+    assert isinstance(patch, str) and isinstance(cumulative, str)
     assert "-worktree before run" in patch and "+after run" in patch
     assert "prior.txt" not in patch and "prior.txt" in cumulative
     assert "+final unstaged" in patch and "+final unstaged" in cumulative
     assert (repo / ".git/index").read_bytes() == final_index
     assert await compare_trees(local_environment, repository, end, end) == ""
+
+
+async def test_large_patch_returns_bounded_change_summary(
+    repo: Path, local_environment: MagicMock
+) -> None:
+    from xi_core.workspace import DiffStat
+
+    base = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "large.txt").write_text("new line\n" * 650_000)
+    git(repo, "add", "large.txt")
+    end = git(repo, "write-tree").strip()
+    changes = await compare_trees(
+        local_environment, GitRepository(Workspace(str(repo))), base, end
+    )
+    assert isinstance(changes, DiffStat)
+    assert "large.txt" in changes.text and "650000 insertions" in changes.text
+    assert len(changes.text) < 256

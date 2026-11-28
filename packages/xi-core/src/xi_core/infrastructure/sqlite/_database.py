@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS instruction_submissions (
     instruction_id TEXT NOT NULL REFERENCES instructions(id) ON DELETE CASCADE,
     PRIMARY KEY (session_id, submission_id)
 );
+CREATE TABLE IF NOT EXISTS run_usage (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    summary TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

@@ -11,6 +11,7 @@ from ._instruction_submission import InstructionSubmissions, SubmittedInstructio
 from ._observations import (
     AgentText,
     ApprovalRequested,
+    DiffSummary,
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
@@ -26,6 +27,7 @@ from ._observations import (
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
+from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
 from ._use_cases.cancel_queued_run import CancelQueuedRun
@@ -39,9 +41,12 @@ from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
-from ._view import InstructionDeliveryView, RunView
+from ._view import InstructionDeliveryView, RunView, SessionRunPage
 
 __all__ = [
+    "ModelUsage",
+    "SessionRunPage",
+    "SessionUsage",
     "GetSessionRun",
     "ListSessionRuns",
     "ListSessionRunsResponse",
@@ -55,6 +60,7 @@ __all__ = [
     "CancelQueuedRun",
     "CodingAgent",
     "DiffUnavailable",
+    "DiffSummary",
     "ExecutionObservation",
     "FinishRun",
     "InstructionDeliveryView",

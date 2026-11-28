@@ -6,6 +6,7 @@ import {
   type useConversationBodies,
 } from '@/application/history'
 import { Run, type InstructionText } from '@/domain/run'
+import { UsageDetails } from './model-usage'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
 import { ToolHistoryButton } from './tool-history-button'
@@ -102,6 +103,9 @@ export function RunTranscript({
             </Button>
           )}
         </div>
+        {run.status !== 'queued' && run.status !== 'cancelled' && (
+          <UsageDetails scope="Run" usage={run.usage} />
+        )}
         {entries.map((event) => {
           if (event.kind !== 'follow_up_accepted')
             return (

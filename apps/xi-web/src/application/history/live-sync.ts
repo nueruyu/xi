@@ -7,6 +7,7 @@ import { appendActivity, type Activity } from '@/domain/history'
 export const runTransitions = new Set([
   'queued',
   'started',
+  'usage_updated',
   'stopping',
   'stopped',
   'cancelled',

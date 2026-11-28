@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from ...application.run import (
+    DiffSummary,
     DiffUnavailable,
     RecordRunObservation,
     RunDiff,
@@ -11,6 +12,7 @@ from ...application.run import (
 from ...application.workspace import WorkspaceChanges
 from ...domain.run import RunId
 from ...domain.session import Session
+from ...workspace import DiffStat
 
 
 class ObserveWorkspaceChanges:
@@ -70,16 +72,29 @@ class ObserveWorkspaceChanges:
         except Exception as error:
             await self._observations.execute(run_id, DiffUnavailable(slug, str(error)))
         else:
-            await self._observations.execute(run_id, WorkspaceDiff(slug, cumulative))
+            observation = (
+                DiffSummary(slug, cumulative.text)
+                if isinstance(cumulative, DiffStat)
+                else WorkspaceDiff(slug, cumulative)
+            )
+            await self._observations.execute(run_id, observation)
 
         if start is not None:
             try:
-                patch = "" if start == end else await workspace.diff(slug, start, end)
+                if start == end:
+                    patch = ""
+                elif start == base and cumulative is not None:
+                    patch = cumulative
+                else:
+                    patch = await workspace.diff(slug, start, end)
             except Exception as error:
                 await self._observations.execute(
                     run_id, DiffUnavailable(slug, str(error), run_only=True)
                 )
             else:
                 await self._observations.execute(
-                    run_id, RunDiff(slug, None if patch == cumulative else patch)
+                    run_id,
+                    DiffSummary(slug, patch.text, run_only=True)
+                    if isinstance(patch, DiffStat)
+                    else RunDiff(slug, None if patch == cumulative else patch),
                 )

@@ -831,3 +831,80 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
         isinstance(e.observed, ToolOutput) and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
+
+
+async def test_streamed_model_usage_records_current_run_and_estimated_cost(
+    tmp_path: Path,
+) -> None:
+    from xi_core.application.run import ModelUsage
+
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    model = AgentTestModel(
+        call_tools=[], custom_output_text="Done", model_name="gpt-4o-mini"
+    )
+    model._system = "openai"
+    agent = workbench.agent(model)
+    first = await workbench.start("first", "Run one")
+    await agent.infer(first)
+    recorded = [
+        event.observed
+        for event in workbench.events
+        if isinstance(event.observed, ModelUsage)
+    ]
+    assert recorded
+    usage = recorded[-1]
+    assert usage.requests == 1 and usage.tool_calls == 0
+    assert usage.input_tokens > 0 and usage.output_tokens > 0
+    assert usage.cost_usd is not None and usage.cost_usd > 0
+
+
+async def test_rejected_patches_do_not_exhaust_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("patch", "Edit a file")
+
+    async def apply(
+        _: ApplyWorkspacePatch, run_id: RunId, repository: str, patch: str
+    ) -> str:
+        if patch != "corrected":
+            raise ValueError("Missing context")
+        return "Applied"
+
+    monkeypatch.setattr(ApplyWorkspacePatch, "execute", apply)
+
+    async def stream(
+        messages: list[ModelMessage], _: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        results = [
+            part
+            for msg in messages
+            if isinstance(msg, ModelRequest)
+            for part in msg.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if len(results) == 3:
+            assert [r.outcome for r in results] == ["failed", "failed", "success"]
+            yield "Done"
+        else:
+            patch = ["invalid", "ambiguous", "corrected"][len(results)]
+            yield {
+                0: DeltaToolCall(
+                    name="apply_patch",
+                    json_args=json.dumps({"repository": "example/one", "patch": patch}),
+                    tool_call_id=patch,
+                )
+            }
+
+    assert (
+        await workbench.agent(FunctionModel(stream_function=stream)).infer(request)
+        == "Done"
+    )
+    errors = [
+        event.observed
+        for event in workbench.events
+        if isinstance(event.observed, ToolError)
+    ]
+    assert [error.call_id for error in errors] == ["invalid", "ambiguous"]

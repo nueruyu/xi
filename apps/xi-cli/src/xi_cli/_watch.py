@@ -80,6 +80,8 @@ def _print_event(
     if as_json:
         print(json.dumps(event.model_dump()), flush=True)
         return
+    if event.kind == "usage_updated":
+        return
     text = event.text
     if event.kind == "run_diff" and event.detail == "workspace":
         text = f"{event.repository} (same as workspace diff)"

@@ -34,7 +34,19 @@ function RepositoryPatch({
   event: Activity
   visible: boolean
 }) {
-  if (event.kind.endsWith('_unavailable')) return <p role="alert">{event.text}</p>
+  if (event.kind.endsWith('_summary'))
+    return (
+      <>
+        <p>The full patch exceeds 5 MiB. Showing the change summary.</p>
+        <pre className="change-notice">{event.text}</pre>
+      </>
+    )
+  if (event.kind.endsWith('_unavailable'))
+    return (
+      <p className="change-notice" role="alert">
+        {event.text}
+      </p>
+    )
   if (event.detail === 'deferred')
     return visible && <DeferredPatch sessionId={sessionId} eventId={event.id} />
   if (event.text) return <FileDiffs patch={event.text} />

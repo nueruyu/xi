@@ -1,5 +1,5 @@
 import type { Activity, MessageRef } from '@/domain/history'
-import type { Run } from '@/domain/run'
+import type { Run, SessionUsage } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
 // A compact snapshot includes full messages for the initial conversation page.
@@ -13,6 +13,7 @@ export type MessageTextPart = 'body' | 'characters'
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
 export interface SessionSnapshot {
+  sessionUsage?: SessionUsage
   session: Session
   runs: readonly Run[]
   events: readonly Activity[]

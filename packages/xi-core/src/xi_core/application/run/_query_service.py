@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._view import RunView
+from ._view import RunView, SessionRunPage
 
 
 class RunQueryService(ABC):
@@ -12,4 +12,4 @@ class RunQueryService(ABC):
     @abstractmethod
     async def runs(
         self, session_id: SessionId, after: int | None = None
-    ) -> tuple[RunView, ...] | None: ...
+    ) -> SessionRunPage | None: ...

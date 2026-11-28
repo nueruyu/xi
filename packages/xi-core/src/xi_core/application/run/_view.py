@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from ...domain.run import InstructionId, Run, RunId, RunStatus
+from ._usage import ModelUsage, SessionUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +20,7 @@ class RunView:
     created_at: str
     follow_ups: tuple[InstructionDeliveryView, ...]
     prompt_ref: InstructionId | None = None
+    usage: ModelUsage | None = None
 
 
 def run_view(run: Run) -> RunView:
@@ -34,3 +36,9 @@ def run_view(run: Run) -> RunView:
             for entry in run.live_inputs
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRunPage:
+    runs: tuple[RunView, ...]
+    session_usage: SessionUsage | None

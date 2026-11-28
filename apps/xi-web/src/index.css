@@ -320,3 +320,13 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 
 .load-history { justify-self: center; }
 .run:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
+
+.change-notice { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.model-usage { margin: .3rem 0; color: var(--muted-foreground); font-size: .78rem; }
+.model-usage summary { cursor: pointer; width: fit-content; }
+.model-usage > div { margin: .4rem 0; padding: .6rem .8rem; max-width: 24rem; border: 1px solid var(--border); border-radius: .4rem; }
+.model-usage dl { margin: .3rem 0 0; }
+.model-usage dl div { display: flex; justify-content: space-between; gap: 1rem; }
+.model-usage dd { font-variant-numeric: tabular-nums; }
+.model-usage p { margin: .3rem 0 0; }
