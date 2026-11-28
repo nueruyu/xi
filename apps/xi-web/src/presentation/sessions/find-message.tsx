@@ -1,19 +1,11 @@
 import { Search } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TranscriptEntry } from '@/application/session'
 import type { Run } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui/dialog'
 
-import { messagePattern } from './message-match'
-
-interface Match {
-  target: string
-  runIndex: number
-  speaker: string
-  excerpt: string
-  query: string
-}
+import type { Match, SearchMessage } from './conversation-search'
 
 export function FindMessage({ runs, byRun, onChoose }: {
   runs: readonly Run[]
@@ -25,56 +17,81 @@ export function FindMessage({ runs, byRun, onChoose }: {
   const [limit, setLimit] = useState(30)
   const input = useRef<HTMLInputElement>(null)
   const chosen = useRef<string | null>(null)
-  const matches = useMemo(() => {
-    const term = query.trim()
-    const found: Match[] = []
-    if (!open || !term) return found
-    const pattern = messagePattern(term)
-    function match(text: string, target: string, runIndex: number, speaker: string) {
-      const occurrence = pattern.exec(text)
-      if (!occurrence) return
-      const at = occurrence.index
-      const start = Math.max(0, at - 30)
-      found.push({ target, runIndex, speaker, query: term, excerpt: (start ? '…' : '') + text.slice(start, at + Math.max(75, term.length)) })
-    }
-    for (let i = runs.length - 1; i >= 0 && found.length <= limit; i--) {
+  const worker = useRef<Worker | null>(null)
+  const sequence = useRef(0)
+  const enter = useRef(false)
+  const [result, setResult] = useState<{ query: string; matches: Match[] } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const term = query.trim()
+  const matches = result?.query === term ? result.matches : []
+  const messages = useMemo(() => {
+    const items: SearchMessage[] = []
+    if (!open) return items
+    for (let i = runs.length - 1; i >= 0; i--) {
       const run = runs[i]
-      match(run.prompt, 'prompt-' + run.id, i, 'You')
+      items.push({ text: run.prompt, target: 'prompt-' + run.id, runIndex: i, speaker: 'You' })
       for (const entry of byRun.get(run.id) ?? []) {
-        if (found.length > limit) break
-        if (entry.kind === 'text' || entry.kind === 'completed') match(entry.text, 'event-' + entry.id, i, 'xi')
-        if (entry.kind === 'follow_up_accepted') {
+        if (entry.kind === 'text' || entry.kind === 'completed') {
+          items.push({ text: entry.text, target: 'event-' + entry.id, runIndex: i, speaker: 'xi' })
+        } else if (entry.kind === 'follow_up_accepted') {
           const follow = run.followUps.find(f => f.id === entry.detail)
-          if (follow) match(follow.prompt, 'event-' + entry.id, i, 'You')
+          if (follow) items.push({ text: follow.prompt, target: 'event-' + entry.id, runIndex: i, speaker: 'You' })
         }
       }
     }
-    return found
-  }, [open, query, limit, runs, byRun])
+    return items
+  }, [open, runs, byRun])
+  useEffect(() => {
+    if (!open) return
+    const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), { type: 'module' })
+    worker.current = instance
+    instance.onerror = () => setFailed(true)
+    return () => { instance.terminate(); worker.current = null }
+  }, [open])
+  useEffect(() => { worker.current?.postMessage(messages) }, [messages])
+  useEffect(() => {
+    const instance = worker.current
+    if (!instance || !term) return
+    const request = ++sequence.current
+    instance.onmessage = ({ data }: MessageEvent<{ request: number; matches: Match[] }>) => {
+      if (data.request === request) setResult({ query: term, matches: data.matches })
+    }
+    instance.postMessage({ request, query: term, limit })
+    return () => { instance.onmessage = null }
+  }, [open, messages, term, limit])
+  useEffect(() => {
+    if (enter.current && open && result?.query === term) {
+      enter.current = false
+      if (result.matches.length) choose(result.matches[0])
+    }
+  }, [open, result, term])
   function choose(match: Match) {
     chosen.current = match.target
     onChoose(match)
     setOpen(false)
   }
-  return <Dialog open={open} onOpenChange={next => {
-    if (next) { chosen.current = null; setQuery(''); setLimit(30) }
+  return <Dialog open={open} onOpenChangeComplete={visible => {
+    if (!visible && chosen.current) document.getElementById(chosen.current)?.focus({ preventScroll: true })
+  }} onOpenChange={next => {
+    if (next) { chosen.current = null; enter.current = false; setResult(null); setFailed(false); setQuery(''); setLimit(30) }
     setOpen(next)
   }}>
     <DialogTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label="Find message" title="Find message" />}>
       <Search size={16} />
     </DialogTrigger>
     <DialogContent className="workbench-dialog find-session" initialFocus={input}
-      finalFocus={() => chosen.current ? document.getElementById(chosen.current) : true}>
+      finalFocus={() => !chosen.current}>
       <DialogTitle>Find message</DialogTitle>
       <input ref={input} type="search" aria-label="Search this conversation" placeholder="Search this conversation"
-        value={query} onChange={e => { setQuery(e.target.value); setLimit(30) }}
+        value={query} onChange={e => { enter.current = false; setQuery(e.target.value); setLimit(30) }}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && matches.length) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && term) {
             e.preventDefault()
-            choose(matches[0])
+            if (matches.length) choose(matches[0])
+            else enter.current = result?.query !== term
           }
         }} />
-      {query.trim() && !matches.length && <p role="status">No matching messages.</p>}
+      {term && !matches.length && <p role="status">{failed ? 'Search unavailable. Reopen to retry.' : result?.query === term ? 'No matching messages.' : 'Searching…'}</p>}
       <div className="session-matches">
         {matches.slice(0, limit).map(m => <button type="button" key={m.target} onClick={() => choose(m)}>
           <strong>Run {m.runIndex + 1} · {m.speaker}</strong><small>{m.excerpt}</small>

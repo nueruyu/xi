@@ -516,7 +516,7 @@ test('finds an unmounted answer and returns to the latest run without losing the
   const seed = history().at(-1)!
   const runs = Array.from({ length: 350 }, (_, i) => ({ ...seed.runs[0], id: 'r' + i, prompt: 'Task ' + i }))
   const events = runs.map((run, i) => ({ ...seed.events[0], id: i + 1, runId: run.id,
-    text: i === 5 ? Array.from({ length: 300 }, (_, n) => n === 295 ? 'Original migration decision' : 'Paragraph ' + n).join('\n\n') : 'Result ' + i }))
+    text: i === 5 ? Array.from({ length: 300 }, (_, n) => n === 295 ? 'Original **migration** [decision](https://example.com)' : 'Paragraph ' + n).join('\n\n') : 'Result ' + i }))
   await page.addInitScript(item => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])), { ...seed, runs, events })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sessions/long')
@@ -528,9 +528,10 @@ test('finds an unmounted answer and returns to the latest run without losing the
   await expect(search).toBeFocused()
   await search.fill('missing phrase')
   await expect(page.getByText('No matching messages.')).toBeVisible()
-  await search.fill('MIGRATION')
+  await search.fill('MIGRATION DECISION')
   await search.press('Enter')
-  await expect(page.getByText('Original migration decision')).toBeInViewport()
+  await expect(page.locator('#event-6 a')).toBeInViewport()
+  await expect.poll(() => page.evaluate(() => Array.from(CSS.highlights.get('message-match') ?? [])[0]?.toString())).toBe('migration decision')
   await expect(page.locator('#event-6')).toBeFocused()
   await expect(page.getByRole('article')).toHaveCount(50)
   await page.getByRole('button', { name: 'Jump to latest' }).click()
