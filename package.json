@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": [
     "apps/xi-web",
-    "web-packages/*"
+    "packages/coding-agent-ui"
   ],
   "scripts": {
     "web": "npm run dev -w xi-web",

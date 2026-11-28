@@ -2,7 +2,7 @@
 package = false
 
 [tool.uv.workspace]
-members = ["apps/xi-cli", "apps/xi-api", "packages/*"]
+members = ["apps/xi-cli", "apps/xi-api", "packages/xi-core", "packages/toml-policy"]
 
 [tool.uv.sources]
 xi-core = { workspace = true }

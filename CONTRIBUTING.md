@@ -4,6 +4,10 @@ Requires Python 3.11+ and uv. Run commands from the repository root; there is on
 virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 
+Reusable packages live under `packages/`. List Python packages in
+`tool.uv.workspace.members` in `pyproject.toml` and web packages in
+`workspaces` in `package.json`.
+
 ```sh
 uv sync --all-packages --dev --locked
 uv run --package xi-cli xi --help
