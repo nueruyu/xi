@@ -42,7 +42,7 @@ jobs:
       - name: Tests and coverage
         run: >-
           uv run --locked pytest
-          --cov=xi_cli --cov=xi_core --cov=xi_api --cov-branch
+          --cov=xi_cli --cov=xi_core --cov=xi_api --cov=toml_policy --cov-branch
           --cov-report=term-missing:skip-covered
           --cov-report=xml
 

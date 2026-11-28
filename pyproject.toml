@@ -6,6 +6,7 @@ members = ["apps/xi-cli", "apps/xi-api", "packages/*"]
 
 [tool.uv.sources]
 xi-core = { workspace = true }
+toml-policy = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -22,6 +23,7 @@ testpaths = [
     "apps/xi-cli/tests",
     "apps/xi-api/tests",
     "packages/xi-core/tests",
+    "packages/toml-policy/tests",
     "evals",
 ]
 addopts = ["--import-mode=importlib", "-m", "not e2e and not sandbox_e2e and not coding_e2e"]
@@ -45,9 +47,10 @@ include = [
     "apps/xi-api/src",
     "apps/xi-api/tests",
     "apps/xi-cli/tests",
-    "apps/xi-api/tests",
     "packages/xi-core/src",
+    "packages/toml-policy/src",
     "packages/xi-core/tests",
+    "packages/toml-policy/tests",
     "evals",
 ]
 exclude = [".venv", "**/__pycache__"]
@@ -63,7 +66,7 @@ executionEnvironments = [
 
 [tool.coverage.run]
 branch = true
-source = ["xi_cli", "xi_core"]
+source = ["xi_cli", "xi_core", "xi_api", "toml_policy"]
 
 [tool.coverage.report]
 show_missing = true

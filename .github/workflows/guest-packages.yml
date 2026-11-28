@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/guest-packages.yml
       - packages/xi-core/**
+      - packages/toml-policy/**
       - pyproject.toml
       - uv.lock
 
