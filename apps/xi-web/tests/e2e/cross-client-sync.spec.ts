@@ -1,0 +1,283 @@
+import { expect, test } from '@playwright/test'
+import { sessionResponse } from './session-response'
+
+test('updates the title and removes an externally revoked grant in an idle session', async ({
+  page,
+}) => {
+  const session = sessionResponse('Initial title', {
+    repositories: ['example/one'],
+    created_at: '2026-01-01T00:00:00Z',
+  })
+  let title = session.title
+  let grant = true
+  let detailReads = 0
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return // The idle stream emits no activity during this test.
+    if (path.endsWith('/publication-approvals')) {
+      await route.fulfill({
+        json: {
+          pending: [],
+          grants: grant ? [{ action: 'push', repository: 'example/one', branch: 'xi/work' }] : [],
+        },
+      })
+    } else if (path === '/api/sessions/s') {
+      detailReads++
+      await route.fulfill({ json: { session, runs: [], events: [] } })
+    } else if (path === '/api/sessions') {
+      await route.fulfill({
+        json: { sessions: [{ ...session, title, work_state: null, queued_runs: 0 }] },
+      })
+    } else {
+      await route.fulfill({ json: { environments: [] } })
+    }
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByRole('heading', { name: 'Initial title' })).toBeVisible()
+  const grants = page.getByText('Session publishing permissions (1)', { exact: true })
+  await expect(grants).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Instruction' })
+  await composer.fill('Local draft')
+  const readsBeforeChange = detailReads
+  title = 'Renamed in terminal'
+  grant = false
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 8000 })
+  await expect(grants).toBeHidden({ timeout: 8000 })
+  await expect(composer).toHaveValue('Local draft')
+  expect(detailReads).toBe(readsBeforeChange)
+})
+
+test('reconnects a silent stream from its cursor after the API recovers an interrupted run', async ({
+  page,
+}) => {
+  const session = sessionResponse('Recover work', { created_at: '2026-01-01T00:00:00Z' })
+  let restarted = false
+  let detailReads = 0
+  const cursors: string[] = []
+  const run = {
+    id: 'r',
+    prompt: 'Repair the parser',
+    follow_ups: [],
+    created_at: session.created_at,
+  }
+  const event = {
+    id: 1,
+    kind: 'started',
+    run_id: 'r',
+    text: 'Started',
+    repository: null,
+    detail: null,
+  }
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) {
+      cursors.push(url.searchParams.get('cursor') ?? '')
+      if (!restarted) return
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          'id: 2\nevent: activity\ndata: ' +
+          JSON.stringify({ ...event, id: 2, kind: 'interrupted', text: 'Stopped during restart' }) +
+          '\n\n',
+      })
+    }
+    if (url.pathname.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    if (url.pathname.endsWith('/runs'))
+      return route.fulfill({ json: { runs: [{ ...run, status: 'interrupted' }] } })
+    if (url.pathname.endsWith('/sessions/s')) {
+      detailReads++
+      return route.fulfill({
+        json: { session, runs: [{ ...run, status: 'running' }], events: [event] },
+      })
+    }
+    return route.fulfill({
+      json: {
+        sessions: [
+          {
+            ...session,
+            last_event_id: restarted ? 2 : 1,
+            work_state: restarted ? null : 'running',
+            queued_runs: 0,
+          },
+        ],
+        environments: [],
+      },
+    })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Instruction' })
+  await composer.fill('Continue')
+  await expect.poll(() => cursors.length).toBe(1)
+  restarted = true
+  await expect(page.getByText('Stopped during restart')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await expect(composer).toHaveValue('Continue')
+  expect(cursors.slice(0, 2)).toEqual(['1', '1'])
+  expect(detailReads).toBe(1)
+})
+
+test('catches up from the last cursor while streaming is unavailable', async ({ page }) => {
+  const session = sessionResponse('Offline stream', { created_at: '2026-01-01T00:00:00Z' })
+  const run = { id: 'r', prompt: 'Work', follow_ups: [], created_at: session.created_at }
+  const initial = {
+    id: 1,
+    run_id: 'r',
+    kind: 'started',
+    text: 'Started',
+    repository: null,
+    detail: null,
+  }
+  const missed = Array.from({ length: 101 }, (_, i) => ({
+    ...initial,
+    id: i + 2,
+    kind: i === 100 ? 'completed' : 'text',
+    text: i === 100 ? 'Finished offline' : 'Update ' + i,
+  }))
+  let changed = false
+  let details = 0
+  const pages: number[] = []
+  const streamStarts: number[] = []
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) {
+      streamStarts.push(Number(url.searchParams.get('cursor')))
+      return route.fulfill({ status: 503, body: 'SSE is unavailable' })
+    }
+    if (url.pathname.endsWith('/activity')) {
+      const cursor = Number(url.searchParams.get('cursor'))
+      pages.push(cursor)
+      return route.fulfill({ json: { events: missed.filter((e) => e.id > cursor).slice(0, 100) } })
+    }
+    if (url.pathname.endsWith('/runs'))
+      return route.fulfill({ json: { runs: [{ ...run, status: 'completed' }] } })
+    if (url.pathname.endsWith('/sessions/s')) {
+      details++
+      return route.fulfill({
+        json: { session, runs: [{ ...run, status: 'running' }], events: [initial] },
+      })
+    }
+    if (url.pathname.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({
+      json: {
+        sessions: [
+          {
+            ...session,
+            last_event_id: changed ? 102 : 1,
+            work_state: changed ? null : 'running',
+            queued_runs: 0,
+          },
+        ],
+        environments: [],
+      },
+    })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByText('Live updates disconnected.', { exact: false })).toBeVisible()
+  await expect.poll(() => streamStarts.length, { timeout: 7000 }).toBeGreaterThan(1)
+  expect(details).toBe(1)
+  expect(pages).toEqual([])
+  changed = true
+  await expect(page.getByText('Finished offline', { exact: true })).toBeVisible({ timeout: 9000 })
+  await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await expect.poll(() => streamStarts).toContain(102)
+  expect(details).toBe(1)
+  expect(pages).toEqual([1, 101])
+})
+
+test('keeps a cancellation observed while a previous snapshot is still downloading', async ({
+  page,
+}) => {
+  const session = sessionResponse('Delayed snapshot', { created_at: '2026-01-01T00:00:00Z' })
+  const run = { id: 'r', prompt: 'Review parser', follow_ups: [], created_at: session.created_at }
+  const earlier = { ...run, id: 'earlier', prompt: 'Previous instruction', status: 'completed' }
+  const queued = {
+    id: 1,
+    run_id: 'r',
+    kind: 'queued',
+    text: 'Queued',
+    repository: null,
+    detail: null,
+  }
+  let reads = 0,
+    cancelled = false
+  let finishSnapshot!: () => void, publish!: () => void
+  const held = new Promise<void>((resolve) => {
+    finishSnapshot = resolve
+  })
+  const activity = new Promise<void>((resolve) => {
+    publish = resolve
+  })
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) {
+      await activity
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body:
+          'id: 2\nevent: activity\ndata: ' +
+          JSON.stringify({
+            ...queued,
+            id: 2,
+            kind: 'cancelled',
+            text: 'Cancelled in the terminal',
+          }) +
+          '\n\n',
+      })
+    }
+    if (path.endsWith('/runs')) {
+      expect(new URL(route.request().url()).searchParams.get('after')).toBe('1')
+      return route.fulfill({ json: { partial: true, runs: [{ ...run, status: 'cancelled' }] } })
+    }
+    if (path.endsWith('/sessions/s')) {
+      reads++
+      if (reads === 2) await held
+      return route.fulfill({
+        json: { session, runs: [earlier, { ...run, status: 'queued' }], events: [queued] },
+      })
+    }
+    if (path.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({
+      json: {
+        sessions: [
+          {
+            ...session,
+            last_event_id: cancelled ? 2 : 1,
+            work_state: cancelled ? null : 'queued',
+            queued_runs: cancelled ? 0 : 1,
+          },
+        ],
+        environments: [],
+      },
+    })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const cancel = page.getByRole('button', { name: 'Cancel queued run' })
+  await expect(cancel).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => reads).toBe(2)
+  const delayed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/sessions/s',
+  )
+  try {
+    cancelled = true
+    publish()
+    await expect(cancel).toBeHidden()
+  } finally {
+    finishSnapshot()
+  }
+  await (await delayed).finished()
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+  await expect(page.getByText('Cancelled in the terminal')).toBeVisible()
+  await expect(page.getByText('cancelled', { exact: true })).toBeVisible()
+  await expect(cancel).toHaveCount(0)
+  await expect(page.getByText('Previous instruction', { exact: true })).toBeVisible()
+})
