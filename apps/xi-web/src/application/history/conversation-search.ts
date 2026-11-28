@@ -18,6 +18,20 @@ export interface Match extends Omit<SearchMessage, 'text'> {
   excerpt: string
 }
 
+function renderedSearchText(text: string, required: readonly string[], cache: Map<string, string>) {
+  const cached = cache.get(text)
+  if (cached !== undefined) return cached
+  // Plain ASCII markup cannot introduce missing letters or digits. Entities,
+  // image fallback labels, and Unicode case folding need the full parser.
+  if (required.length && !entityImageOrNonAscii.test(text)) {
+    const lower = text.toLowerCase()
+    if (!required.every((character) => lower.includes(character))) return undefined
+  }
+  const rendered = markdownText(text)
+  cache.set(text, rendered)
+  return rendered
+}
+
 // Index only messages that need a rendered-text fallback. Raw source remains searchable.
 export function searchMessages(
   messages: SearchMessage[],
@@ -32,17 +46,8 @@ export function searchMessages(
     let text = message.text
     let hit = pattern.exec(text)
     if (!hit && markdownSyntax.test(text)) {
-      let rendered = cache.get(text)
-      if (rendered === undefined) {
-        // Plain ASCII markup cannot introduce missing letters or digits. Entities,
-        // image fallback labels, and Unicode case folding need the full parser.
-        if (required.length && !entityImageOrNonAscii.test(text)) {
-          const lower = text.toLowerCase()
-          if (required.some((character) => !lower.includes(character))) continue
-        }
-        rendered = markdownText(text)
-        cache.set(text, rendered)
-      }
+      const rendered = renderedSearchText(text, required, cache)
+      if (rendered === undefined) continue
       text = rendered
       hit = pattern.exec(text)
     }

@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SessionListItem } from '@/domain/session'
 import { queryKeys, sessionQueries } from '@/application/queries'
-import { useWorkbenchGateway, type SessionDetail } from '@/application/workbench'
+import { useSessionGateway } from '@/application/gateway-context'
+import type { SessionSnapshot } from '@/application/ports'
 
 export function useSessions() {
-  const gateway = useWorkbenchGateway()
+  const gateway = useSessionGateway()
   return useQuery(sessionQueries.list(gateway))
 }
 
 export function useCreateSession() {
-  const gateway = useWorkbenchGateway()
+  const gateway = useSessionGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ environmentId, title }: { environmentId: string; title: string }) =>
@@ -19,13 +20,13 @@ export function useCreateSession() {
 }
 
 export function useRenameSession() {
-  const gateway = useWorkbenchGateway()
+  const gateway = useSessionGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
     onSuccess: (session) => {
-      client.setQueryData<SessionDetail>(
-        queryKeys.sessionDetail(session.id),
+      client.setQueryData<SessionSnapshot>(
+        queryKeys.sessionSnapshot(session.id),
         (current) =>
           current && {
             ...current,
@@ -41,7 +42,7 @@ export function useRenameSession() {
 }
 
 export function useDeleteSession() {
-  const gateway = useWorkbenchGateway()
+  const gateway = useSessionGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => gateway.deleteSession(id),

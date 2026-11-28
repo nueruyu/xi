@@ -1,4 +1,4 @@
-import type { EnvironmentGateway, EnvironmentInput } from '@/application/environment'
+import type { EnvironmentGateway, EnvironmentInput } from '@/application/ports'
 import type { Environment } from '@/domain/environment'
 import { request } from '@/infrastructure/http'
 

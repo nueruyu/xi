@@ -1,5 +1,6 @@
-import type { Activity, MessageRef, Run } from '@/domain/run'
-import { recentRunWindowSize } from '@/application/workbench'
+import type { Run } from '@/domain/run'
+import type { Activity, MessageRef } from '@/domain/history'
+import { recentRunWindowSize } from '@/application/ports'
 
 const contextRunsBeforeMatch = 3
 

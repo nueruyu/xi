@@ -1,13 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/application/queries'
-import {
-  refreshRuns,
-  type CachedSession,
-  type SessionDetail,
-  type WorkbenchGateway,
-} from '@/application/workbench'
-import { appendActivity, isAssistantMessage, retainLoadedTools } from '@/domain/history'
-import { retainInstructionText } from './message-text'
+
+import type { SessionSnapshot } from '@/application/ports'
+import { appendActivity, type Activity } from '@/domain/history'
 
 export const runTransitions = new Set([
   'queued',
@@ -22,52 +17,26 @@ export const runTransitions = new Set([
   'follow_up_delivered',
 ])
 
-export function reconcileSnapshot(snapshot: SessionDetail, current?: CachedSession): CachedSession {
-  const cursor = snapshot.events.at(-1)?.id ?? 0
-  const events = snapshot.events.slice()
-  if (current && events.some((event) => event.textDeferred)) {
-    const loaded = new Map(
-      current.events
-        .filter(
-          (e) => (!e.textDeferred || e.searchCharacters !== undefined) && isAssistantMessage(e),
-        )
-        .map((e) => [e.id, e]),
-    )
-    for (let i = 0; i < events.length; i++) {
-      if (events[i].textDeferred) events[i] = loaded.get(events[i].id) ?? events[i]
-    }
-  }
-  const pending = current?.events.filter((event) => event.id > cursor) ?? []
-  const newerRuns = current?.runsCursor !== undefined && current.runsCursor > cursor
-  return {
-    ...snapshot,
-    runs: newerRuns
-      ? current.runs
-      : current
-        ? retainInstructionText(snapshot.runs, current.runs)
-        : snapshot.runs,
-    runsCursor: newerRuns ? current.runsCursor : cursor,
-    events: pending.reduce(
-      appendActivity,
-      current ? retainLoadedTools(events, current.events) : events,
-    ),
-  }
-}
-
 export async function catchUpHistory(
-  gateway: WorkbenchGateway,
   client: QueryClient,
   id: string,
   serverCursor: number,
   signal: AbortSignal,
+  {
+    readPage,
+    refreshRuns,
+  }: {
+    readPage: (after: number) => Promise<readonly Activity[] | null>
+    refreshRuns: () => Promise<void>
+  },
 ) {
-  const key = queryKeys.sessionDetail(id)
-  const after = client.getQueryData<SessionDetail>(key)?.events.at(-1)?.id ?? 0
+  const key = queryKeys.sessionSnapshot(id)
+  const after = client.getQueryData<SessionSnapshot>(key)?.events.at(-1)?.id ?? 0
   let cursor = after
-  let refresh = false
+  let runsChanged = false
   try {
     while (!signal.aborted && cursor < serverCursor) {
-      const page = await gateway.getActivityPage(id, cursor)
+      const page = await readPage(cursor)
       if (signal.aborted) break
       if (page === null) {
         await client.invalidateQueries({ queryKey: key })
@@ -76,8 +45,8 @@ export async function catchUpHistory(
       const next = page.at(-1)?.id ?? cursor
       if (next <= cursor) break
       cursor = next
-      refresh ||= page.some((event) => runTransitions.has(event.kind))
-      client.setQueryData<SessionDetail>(
+      runsChanged ||= page.some((event) => runTransitions.has(event.kind))
+      client.setQueryData<SessionSnapshot>(
         key,
         (data) =>
           data && {
@@ -87,7 +56,7 @@ export async function catchUpHistory(
       )
     }
   } finally {
-    if (refresh && !signal.aborted) await refreshRuns(gateway, client, id)
+    if (runsChanged && !signal.aborted) await refreshRuns()
   }
   return { after, cursor }
 }

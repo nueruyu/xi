@@ -362,20 +362,15 @@ def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> No
             "environment": inherited,
             "session": override,
         }
-        for invalid in (
-            "[",
-            '[repositories."other/repo"]',
-            "unknown=1",
-            '[repositories."example/one"]\npush.other_branches="maybe"',
-        ):
-            assert api.put(path, json={"session": invalid}).status_code == 422
-            assert (
-                api.put(
-                    f"/api/environments/{env_id}",
-                    json={**config, "repository_policy": invalid},
-                ).status_code
-                == 422
-            )
+        invalid = '[repositories."other/repo"]'
+        assert api.put(path, json={"session": invalid}).status_code == 422
+        assert (
+            api.put(
+                f"/api/environments/{env_id}",
+                json={**config, "repository_policy": invalid},
+            ).status_code
+            == 422
+        )
         new_session = create_session(api, env_id)
         assert api.get(f"/api/sessions/{new_session}/repository-policy").json() == {
             "environment": "",

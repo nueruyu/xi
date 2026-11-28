@@ -1,0 +1,241 @@
+import { publicationScript } from './publication-script'
+import type { RunGateway } from '@/application/ports'
+import type { MockSessionStore, NewActivity } from './store'
+import type { MockRepositoryAccess } from './repository-access'
+import { Run } from '@/domain/run'
+import type { PublicationProposal } from '@/domain/publication'
+
+const simulatedRunDelayMs = 550
+
+export class MockRunGateway implements RunGateway {
+  constructor(
+    private store: MockSessionStore,
+    private access: MockRepositoryAccess,
+  ) {
+    for (const { session } of store.all()) this.startNext(session.id)
+  }
+
+  private afterPush = new Map<string, PublicationProposal>()
+
+  private submissions = new Map<
+    string,
+    { kind: 'queue' | 'follow-up'; runId: string; prompt: string }
+  >()
+
+  async getSessionRuns(id: string) {
+    return { runs: this.store.get(id).runs, partial: false }
+  }
+
+  async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
+    const model = this.store.get(id)
+    const key = submissionId ? `${id}:${submissionId}` : undefined
+    const prior = key ? this.submissions.get(key) : undefined
+    if (prior) {
+      const existing = model.runs.find((run) => run.id === prior.runId)
+      if (!existing || prior.kind !== 'queue' || prior.prompt !== prompt) {
+        throw new Error('This submission was already used for a different instruction.')
+      }
+      return existing
+    }
+    const run: Run = {
+      id: crypto.randomUUID(),
+      prompt,
+      status: 'queued',
+      createdAt: new Date().toISOString(),
+      followUps: [],
+    }
+    if (key) this.submissions.set(key, { kind: 'queue', runId: run.id, prompt })
+    this.store.record(id, { runId: run.id, kind: 'queued', text: 'Instruction queued.' }, [
+      ...model.runs,
+      run,
+    ])
+    this.startNext(id)
+    return run
+  }
+
+  async sendFollowUp(
+    id: string,
+    runId: string,
+    prompt: string,
+    submissionId?: string,
+  ): Promise<void> {
+    const key = submissionId ? `${id}:${submissionId}` : undefined
+    const prior = key ? this.submissions.get(key) : undefined
+    if (prior) {
+      if (prior.kind !== 'follow-up' || prior.runId !== runId || prior.prompt !== prompt) {
+        throw new Error('This submission was already used for a different instruction.')
+      }
+      return
+    }
+    const run = this.store.get(id).runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status !== 'running') throw new Error('This run no longer accepts live instructions.')
+    if (!prompt.trim()) throw new Error('Enter a follow-up instruction.')
+    const instruction = { id: crypto.randomUUID(), prompt: prompt.trim(), delivered: false }
+    if (key) this.submissions.set(key, { kind: 'follow-up', runId, prompt })
+    this.recordRunChange(
+      id,
+      { runId, kind: 'follow_up_accepted', text: '', detail: instruction.id },
+      (current) => ({
+        ...current,
+        followUps: [...current.followUps, instruction],
+      }),
+    )
+  }
+
+  async stopRun(id: string, runId: string): Promise<void> {
+    const model = this.store.get(id)
+    const run = model.runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status === 'stopping' || run.status === 'stopped') return
+    if (run.status !== 'running') throw new Error('This run is not running.')
+    this.access.cancelPending(id)
+    this.afterPush.delete(runId)
+    this.store.record(id, { runId, kind: 'stopping', text: 'Stop requested.' })
+    this.recordRunChange(
+      id,
+      { runId, kind: 'stopped', text: 'Run stopped. Workspace changes were kept.' },
+      (item) => ({ ...item, status: 'stopped' }),
+    )
+    this.startNext(id)
+  }
+
+  async cancelQueuedRun(id: string, runId: string): Promise<void> {
+    const run = this.store.get(id).runs.find((item) => item.id === runId)
+    if (!run) throw new Error('Run not found in this session.')
+    if (run.status === 'cancelled') return
+    if (run.status !== 'queued')
+      throw new Error('Only queued runs can be cancelled. Use Stop run for work in progress.')
+    this.recordRunChange(
+      id,
+      { runId, kind: 'cancelled', text: 'Cancelled before execution.' },
+      (item) => ({ ...item, status: 'cancelled' }),
+    )
+  }
+
+  private startNext(id: string) {
+    const state = this.store.get(id)
+    if (state.runs.some(Run.isInProgress)) return
+    const run = state.runs.find((item) => item.status === 'queued')
+    if (!run) return
+
+    const repository = state.session.repositories[0] ?? null
+    this.recordRunChange(id, { runId: run.id, kind: 'started', text: 'Run started.' }, (item) => ({
+      ...item,
+      status: 'running',
+    }))
+    const shellCallId = crypto.randomUUID()
+    this.store.record(id, {
+      runId: run.id,
+      kind: 'tool_call',
+      text: 'shell',
+      repository,
+      detail: JSON.stringify({ command: 'git status --short', repository }),
+      toolCallId: shellCallId,
+    })
+    window.setTimeout(() => {
+      const current = this.store.find(id)
+      const running = current?.runs.find((item) => item.id === run.id)
+      if (!current || running?.status !== 'running') return
+      for (const instruction of running.followUps.filter((item) => !item.delivered)) {
+        this.recordRunChange(
+          id,
+          { runId: run.id, kind: 'follow_up_delivered', text: '', detail: instruction.id },
+          (item) => ({
+            ...item,
+            followUps: item.followUps.map((entry) =>
+              entry.id === instruction.id ? { ...entry, delivered: true } : entry,
+            ),
+          }),
+        )
+      }
+      this.store.record(id, {
+        runId: run.id,
+        kind: 'tool_result',
+        text: 'shell',
+        repository,
+        detail: JSON.stringify({ exit_code: 0, stdout: '', stderr: '' }),
+        toolCallId: shellCallId,
+      })
+      const previouslyRecorded = current.events.some(
+        (event) => event.kind === 'diff' && event.repository === repository,
+      )
+      this.store.record(id, {
+        runId: run.id,
+        kind: 'diff',
+        text: 'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -0,0 +1 @@\n+ Sample workspace change\n',
+        repository,
+      })
+      this.store.record(id, {
+        runId: run.id,
+        kind: 'run_diff',
+        text: '',
+        repository,
+        detail: previouslyRecorded ? null : 'workspace',
+      })
+      const [first, next] = publicationScript(current, running).map((proposal) => ({
+        ...proposal,
+        id: crypto.randomUUID(),
+      }))
+      if (next) this.afterPush.set(run.id, next)
+      if (first) this.propose(id, first)
+      else this.complete(id, run.id)
+    }, simulatedRunDelayMs)
+  }
+
+  private recordRunChange(id: string, event: NewActivity, update: (run: Run) => Run) {
+    const runs = this.store.get(id).runs.map((run) => (run.id === event.runId ? update(run) : run))
+    this.store.record(id, event, runs)
+  }
+
+  private complete(id: string, runId: string) {
+    this.recordRunChange(
+      id,
+      {
+        runId,
+        kind: 'completed',
+        text: 'Mock run completed. No real VM or GitHub request was used.',
+      },
+      (run) => ({ ...run, status: 'completed' }),
+    )
+    this.startNext(id)
+  }
+
+  finishProposal(id: string, proposal: PublicationProposal, allowed: boolean) {
+    const next = this.afterPush.get(proposal.runId)
+    this.afterPush.delete(proposal.runId)
+    if (allowed) {
+      this.publish(id, proposal)
+      if (next) {
+        this.propose(id, next)
+        return
+      }
+    } else this.store.record(id, { runId: proposal.runId, kind: 'text', text: 'Operation denied.' })
+    this.complete(id, proposal.runId)
+  }
+
+  private publish(id: string, proposal: PublicationProposal) {
+    const { runId, repository, commit, action, title } = proposal
+    if (action === 'push')
+      this.store.record(id, { runId, kind: 'pushed', text: commit, repository })
+    if (action === 'pull_request') {
+      this.store.record(id, {
+        runId,
+        kind: 'pull_request',
+        text: `https://github.com/${repository}/pull/1`,
+        repository,
+        detail: title,
+      })
+    }
+  }
+
+  private propose(id: string, proposal: PublicationProposal) {
+    const allowed = this.access.propose(id, proposal, this.store.get(id))
+    if (allowed !== undefined) this.finishProposal(id, proposal, allowed)
+  }
+
+  forgetSubmissions(id: string) {
+    for (const key of this.submissions.keys())
+      if (key.startsWith(`${id}:`)) this.submissions.delete(key)
+  }
+}

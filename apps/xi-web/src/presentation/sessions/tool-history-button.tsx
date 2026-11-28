@@ -1,5 +1,5 @@
 import { useLoadRunTools } from '@/application/history'
-import type { Activity } from '@/domain/run'
+import type { Activity } from '@/domain/history'
 import { Button } from 'coding-agent-ui'
 
 export function ToolHistoryButton({

@@ -85,10 +85,14 @@ the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
-In the application layer, `session` owns lifecycle, editing and instruction
-delivery. `history` owns live synchronization, transcript and archive loading,
-message search and change review. `publication` owns approval and preview
-queries. They use the shared gateway and session snapshot cache in `workbench`.
+The frontend contracts in `application/ports` separate session lifecycle and
+policy, run scheduling and instruction delivery, session history, and publication
+approvals. The session history adapter reads the initial session, runs and events
+in one snapshot. The browser simulator shares one store and one execution queue
+across its adapters. `application/session-cache` reconciles snapshots and run
+updates at their event cursors. `history` owns live synchronization, transcript
+and archive loading, message search and change review. `publication` owns
+approval decisions and diff previews.
 `application/queries` defines TanStack Query keys and typed read options.
 Feature hooks choose when to fetch, synchronize local state and run mutations.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.

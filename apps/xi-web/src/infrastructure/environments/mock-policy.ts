@@ -1,5 +1,7 @@
 import { parse } from 'smol-toml'
 
+const pushScopes = new Set(['session_branch', 'other_branches'])
+
 type Decision = 'allow' | 'ask' | 'deny'
 
 function table(value: unknown, key: string): Record<string, unknown> {
@@ -22,14 +24,15 @@ export function parsePolicy(text: string, repositories: readonly string[]) {
       rules.set(key, v)
     }
     for (const [key, item] of Object.entries(table(value, slug))) {
-      if (key === 'read' || key === 'create_pull_request') add(key, item)
-      else if (key === 'push') {
-        for (const [scope, decision] of Object.entries(table(item, 'push'))) {
-          if (scope !== 'session_branch' && scope !== 'other_branches')
-            throw new Error('Unknown push scope: ' + scope)
-          add('push.' + scope, decision)
-        }
-      } else throw new Error('Unknown operation: ' + key)
+      if (key === 'read' || key === 'create_pull_request') {
+        add(key, item)
+        continue
+      }
+      if (key !== 'push') throw new Error('Unknown operation: ' + key)
+      for (const [scope, decision] of Object.entries(table(item, 'push'))) {
+        if (!pushScopes.has(scope)) throw new Error('Unknown push scope: ' + scope)
+        add('push.' + scope, decision)
+      }
     }
     result.set(slug, rules)
   }

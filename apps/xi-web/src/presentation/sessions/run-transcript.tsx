@@ -1,11 +1,11 @@
-import { acceptedFollowUp } from '@/domain/history'
+import { acceptedFollowUp, type Activity, type MessageRef } from '@/domain/history'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import {
   messageTarget,
   type TranscriptEntry,
   type useConversationBodies,
 } from '@/application/history'
-import { Run, type Activity, type InstructionText, type MessageRef } from '@/domain/run'
+import { Run, type InstructionText } from '@/domain/run'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
 import { ToolHistoryButton } from './tool-history-button'

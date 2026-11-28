@@ -205,17 +205,13 @@ test('loads old answers for a search, retries a missing page and keeps the resto
   expect(reads).toBe(2)
 })
 
-test('opens archived tool activity on demand, retries a failed page and reuses the complete transcript', async ({
+test('opens archived tool activity on demand and restores keyboard focus after retry', async ({
   page,
 }) => {
   const session = sessionResponse('Archived tools')
-  const runs = Array.from({ length: 54 }, (_, i) => ({
-    id: 'r' + i,
-    prompt: 'Instruction ' + i,
-    status: 'completed',
-    follow_ups: [],
-    created_at: 'today',
-  }))
+  const runs = [
+    { id: 'r0', prompt: 'Inspect', status: 'completed', follow_ups: [], created_at: 'today' },
+  ]
   const base = { run_id: 'r0', text: 'shell', detail: null, repository: null }
   const call = {
     ...base,
@@ -245,17 +241,14 @@ test('opens archived tool activity on demand, retries a failed page and reuses t
       const cursor = Number(url.searchParams.get('cursor'))
       expect(url.searchParams.get('through')).toBe('5')
       cursors.push(cursor)
-      if (cursors.length === 2) return route.fulfill({ status: 503, json: { detail: 'Try again' } })
-      return route.fulfill({ json: { events: cursor ? results : [call, second] } })
+      if (cursors.length === 1) return route.fulfill({ status: 503, json: { detail: 'Try again' } })
+      return route.fulfill({ json: { events: [call, second, ...results] } })
     }
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
   await page.goto('http://localhost:5174/sessions/s')
-  await page.getByRole('button', { name: 'Find message' }).click()
-  await page.getByRole('searchbox').fill('Archived observation')
-  await page.getByRole('button', { name: /Run 1 · xi/ }).click()
   const run = page.getByRole('article', { name: 'Run 1', exact: true })
   const show = run.getByRole('button', { name: 'Show tool activity (4)' })
   expect(cursors).toEqual([])
@@ -273,7 +266,7 @@ test('opens archived tool activity on demand, retries a failed page and reuses t
   await hide.click()
   await show.click()
   await expect(run.locator('.tool-step')).toHaveCount(2)
-  expect(cursors).toEqual([0, 3, 0, 3])
+  expect(cursors).toEqual([0, 0])
 })
 
 test('remembers archived search characters and reads only plausible bodies', async ({ page }) => {

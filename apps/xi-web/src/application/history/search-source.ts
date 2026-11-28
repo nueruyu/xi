@@ -1,5 +1,10 @@
-import type { MessageRef, Run } from '@/domain/run'
-import { acceptedFollowUp, isAssistantMessage, type TranscriptEntry } from '@/domain/history'
+import type { InstructionText, Run } from '@/domain/run'
+import {
+  type MessageRef,
+  acceptedFollowUp,
+  isAssistantMessage,
+  type TranscriptEntry,
+} from '@/domain/history'
 import type { SearchMessage } from './conversation-search'
 
 export const messageTarget = {
@@ -17,48 +22,27 @@ export function searchSource(
   runs: readonly Run[],
   byRun: ReadonlyMap<string, readonly TranscriptEntry[]>,
 ) {
-  const items: SearchMessage[] = []
+  const messages: SearchMessage[] = []
   const deferred: DeferredMessage[] = []
+  function instruction(input: InstructionText, runIndex: number, target: string) {
+    if (input.promptRef)
+      deferred.push({ id: input.promptRef, runIndex, characters: input.searchCharacters })
+    else messages.push({ text: input.prompt, target, runIndex, speaker: 'You' })
+  }
   for (let i = runs.length - 1; i >= 0; i--) {
     const run = runs[i]
-    if (run.promptRef)
-      deferred.push({ id: run.promptRef, runIndex: i, characters: run.searchCharacters })
-    else
-      items.push({
-        text: run.prompt,
-        target: messageTarget.prompt(run.id),
-        runIndex: i,
-        speaker: 'You',
-      })
+    instruction(run, i, messageTarget.prompt(run.id))
     for (const entry of byRun.get(run.id) ?? []) {
-      if (isAssistantMessage(entry)) {
-        if (entry.textDeferred) {
-          deferred.push({ id: entry.id, runIndex: i, characters: entry.searchCharacters })
-          continue
-        }
-        items.push({
-          text: entry.text,
-          target: messageTarget.event(entry.id),
-          runIndex: i,
-          speaker: 'xi',
-        })
-      } else {
+      const target = messageTarget.event(entry.id)
+      if (!isAssistantMessage(entry)) {
         const follow = acceptedFollowUp(run, entry)
-        if (follow?.promptRef)
-          deferred.push({
-            id: follow.promptRef,
-            runIndex: i,
-            characters: follow.searchCharacters,
-          })
-        else if (follow)
-          items.push({
-            text: follow.prompt,
-            target: messageTarget.event(entry.id),
-            runIndex: i,
-            speaker: 'You',
-          })
+        if (follow) instruction(follow, i, target)
+        continue
       }
+      if (entry.textDeferred)
+        deferred.push({ id: entry.id, runIndex: i, characters: entry.searchCharacters })
+      else messages.push({ text: entry.text, target, runIndex: i, speaker: 'xi' })
     }
   }
-  return { messages: items, deferred }
+  return { messages, deferred }
 }

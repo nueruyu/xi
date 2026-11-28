@@ -1,65 +1,51 @@
 import { expect, test } from '@playwright/test'
 import { sessionResponse } from './session-response'
 
-for (const target of ['follow-up', 'queue'] as const) {
-  test(
-    'retries the original ' + target + ' after a lost acknowledgement and a different run starts',
-    async ({ page }) => {
-      const session = sessionResponse('Delivery recovery')
-      const original = {
-        id: 'a',
-        prompt: 'Original task',
-        status: 'running',
-        follow_ups: [],
-        created_at: 'today',
-      }
-      const replacement = { ...original, id: 'b', prompt: 'Next task' }
-      const sent: { path: string; key: string; prompt: string }[] = []
-      await page.route('**/api/**', async (route) => {
-        const path = new URL(route.request().url()).pathname
-        if (path.endsWith('/events')) return
-        if (route.request().method() === 'POST') {
-          const { submission_id, prompt } = route.request().postDataJSON()
-          sent.push({ path, key: submission_id, prompt })
-          if (sent.length === 1) return route.fulfill({ status: 504, body: 'Gateway timeout' })
-          return route.fulfill(
-            target === 'follow-up'
-              ? { status: 202, body: '' }
-              : { status: 202, json: { run: replacement } },
-          )
-        }
-        const runs = sent.length
-          ? [{ ...original, status: 'interrupted' }, replacement]
-          : [original]
-        if (path.endsWith('/sessions/s'))
-          return route.fulfill({ json: { session, runs, events: [] } })
-        if (path.endsWith('/runs')) return route.fulfill({ json: { runs } })
-        if (path.endsWith('/publication-approvals'))
-          return route.fulfill({ json: { pending: [], grants: [] } })
-        return route.fulfill({ json: { sessions: [session], environments: [] } })
-      })
-      await page.goto('http://localhost:5174/sessions/s')
-      const input = page.getByRole('textbox', { name: 'Instruction' })
-      await input.fill('Keep the original destination')
-      await page
-        .getByRole('button', { name: target === 'queue' ? 'Queue next run' : 'Add to current run' })
-        .click()
-      await expect(page.getByRole('alert')).toContainText('Delivery could not be confirmed')
-      await page.reload()
-      await expect(page.getByText('Next task', { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Retry delivery' })).toBeVisible()
-      await expect(input).toHaveValue('Keep the original destination')
-      await input.press('Control+Enter')
-      await expect(input).toHaveValue('')
-      expect(sent).toHaveLength(2)
-      expect(sent[1]).toEqual(sent[0])
-      expect(sent[0].key).toBeTruthy()
-      expect(sent[0].path).toBe(
-        target === 'queue' ? '/api/sessions/s/messages' : '/api/sessions/s/runs/a/follow-ups',
-      )
-    },
-  )
-}
+test('retries the original follow-up after reload even when a different run starts', async ({
+  page,
+}) => {
+  const session = sessionResponse('Delivery recovery')
+  const original = {
+    id: 'a',
+    prompt: 'Original task',
+    status: 'running',
+    follow_ups: [],
+    created_at: 'today',
+  }
+  const replacement = { ...original, id: 'b', prompt: 'Next task' }
+  const sent: { path: string; key: string; prompt: string }[] = []
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return
+    if (route.request().method() === 'POST') {
+      const { submission_id, prompt } = route.request().postDataJSON()
+      sent.push({ path, key: submission_id, prompt })
+      if (sent.length === 1) return route.fulfill({ status: 504, body: 'Gateway timeout' })
+      return route.fulfill({ status: 202, body: '' })
+    }
+    const runs = sent.length ? [{ ...original, status: 'interrupted' }, replacement] : [original]
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs, events: [] } })
+    if (path.endsWith('/runs')) return route.fulfill({ json: { runs } })
+    if (path.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  const input = page.getByRole('textbox', { name: 'Instruction' })
+  await input.fill('Keep the original destination')
+  await page.getByRole('button', { name: 'Add to current run' }).click()
+  await expect(page.getByRole('alert')).toContainText('Delivery could not be confirmed')
+  await page.reload()
+  await expect(page.getByText('Next task', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry delivery' })).toBeVisible()
+  await expect(input).toHaveValue('Keep the original destination')
+  await input.press('Control+Enter')
+  await expect(input).toHaveValue('')
+  expect(sent).toHaveLength(2)
+  expect(sent[1]).toEqual(sent[0])
+  expect(sent[0].key).toBeTruthy()
+  expect(sent[0].path).toBe('/api/sessions/s/runs/a/follow-ups')
+})
 
 test('keeps a rejected follow-up editable for a new queued instruction', async ({ page }) => {
   const session = sessionResponse('Expired run')

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Match, useSessionConversation } from '@/application/history'
-import type { MessageRef } from '@/domain/run'
+import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 
 const preloadMargin = '180px 0px'

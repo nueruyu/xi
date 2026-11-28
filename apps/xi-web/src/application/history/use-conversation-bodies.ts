@@ -1,6 +1,6 @@
-import { messageBodyBatchSize } from '@/application/workbench'
+import { messageBodyBatchSize } from '@/application/ports'
 import { useState } from 'react'
-import type { MessageRef } from '@/domain/run'
+import type { MessageRef } from '@/domain/history'
 import { useMessageBodies } from './transcript-queries'
 
 export function useConversationBodies(
