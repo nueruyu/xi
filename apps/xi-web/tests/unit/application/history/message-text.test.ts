@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { applyMessageText, retainInstructionText } from '@/application/session/message-text'
-import type { SessionDetail } from '@/application/session'
+import { applyMessageText, retainInstructionText } from '@/application/history/message-text'
+import type { SessionDetail } from '@/application/workbench'
 import type { MessageRef } from '@/domain/run'
 
 it('keeps instruction IDs separate from numeric event IDs and retains text across refresh', () => {

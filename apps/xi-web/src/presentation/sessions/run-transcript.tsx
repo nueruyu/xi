@@ -1,5 +1,5 @@
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
-import type { TranscriptEntry, useConversationBodies } from '@/application/session'
+import type { TranscriptEntry, useConversationBodies } from '@/application/history'
 import { Run, type Activity, type InstructionText, type MessageRef } from '@/domain/run'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'

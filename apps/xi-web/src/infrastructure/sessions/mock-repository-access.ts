@@ -1,4 +1,4 @@
-import type { SessionPolicy } from '@/application/session'
+import type { SessionPolicy } from '@/application/workbench'
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/run'
 import type { Session } from '@/domain/session'
 import { parsePolicy } from '@/infrastructure/environments'

@@ -1,8 +1,7 @@
 import { useMutation, useMutationState, useQueryClient, type Mutation } from '@tanstack/react-query'
 import { settleDraft, type InstructionDraft } from './draft'
-import { UnconfirmedDelivery } from './gateway'
-import { useGateway } from './provider'
-import { refreshRuns } from './session-cache'
+import { UnconfirmedDelivery } from './delivery-error'
+import { refreshRuns, useWorkbenchGateway } from '@/application/workbench'
 
 interface InstructionAttempt {
   draft: InstructionDraft
@@ -16,7 +15,7 @@ interface DeliveryState {
 }
 
 export function useInstructionDelivery(sessionId: string, submissionId?: string) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   const mutationKey = ['instruction-delivery', sessionId] as const
   const delivery = useMutation({

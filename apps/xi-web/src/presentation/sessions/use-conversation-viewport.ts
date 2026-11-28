@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Match, useSessionConversation } from '@/application/session'
+import type { Match, useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/run'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 

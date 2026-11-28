@@ -2,12 +2,11 @@ import { CodeXml, Layers2, MessageSquare, Square } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
   useConversationBodies,
-  useInstructionComposer,
   useReviewSelection,
-  useRunControls,
-  useSession,
+  useLiveHistory,
   useSessionConversation,
-} from '@/application/session'
+} from '@/application/history'
+import { useInstructionComposer, useRunControls } from '@/application/session'
 import type { Activity, Run } from '@/domain/run'
 import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
@@ -22,7 +21,7 @@ const noRuns: readonly Run[] = []
 const noEvents: readonly Activity[] = []
 
 export function SessionPage({ sessionId }: { sessionId: string }) {
-  const query = useSession(sessionId)
+  const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const changesTab = useRef<HTMLButtonElement>(null)

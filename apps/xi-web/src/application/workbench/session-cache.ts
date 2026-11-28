@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { SessionDetail, SessionGateway } from './gateway'
+import type { SessionDetail, WorkbenchGateway } from './gateway'
 
 export type CachedSession = SessionDetail & { runsCursor?: number }
 
 export const listKey = ['sessions'] as const
 export const detailKey = (id: string) => ['session', id] as const
-export async function refreshRuns(gateway: SessionGateway, client: QueryClient, id: string) {
+export async function refreshRuns(gateway: WorkbenchGateway, client: QueryClient, id: string) {
   try {
     const { runs, partial, cursor } = await client.fetchQuery({
       queryKey: ['session-runs', id],

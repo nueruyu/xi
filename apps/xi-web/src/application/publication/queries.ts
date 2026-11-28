@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
-import { useGateway } from './provider'
+import { useWorkbenchGateway } from '@/application/workbench'
 
 export function usePublicationDiff(sessionId: string, approvalId: string, open: boolean) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   return useQuery({
     queryKey: ['publication-diff', sessionId, approvalId],
     queryFn: () => gateway.getPublicationDiff(sessionId, approvalId),
@@ -13,7 +13,7 @@ export function usePublicationDiff(sessionId: string, approvalId: string, open: 
 }
 
 export function usePublicationApprovals(id: string, active: boolean) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   const queryKey = ['publication-approvals', id] as const
   const query = useQuery({

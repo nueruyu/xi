@@ -1,4 +1,4 @@
-import { useLoadRunTools } from '@/application/session'
+import { useLoadRunTools } from '@/application/history'
 import type { Activity } from '@/domain/run'
 import { Button } from 'coding-agent-ui'
 

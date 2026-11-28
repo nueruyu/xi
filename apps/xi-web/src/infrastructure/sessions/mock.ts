@@ -1,5 +1,5 @@
 import type { EnvironmentGateway } from '@/application/environment'
-import type { SessionConnection, SessionDetail, SessionGateway } from '@/application/session'
+import type { SessionConnection, SessionDetail, WorkbenchGateway } from '@/application/workbench'
 import {
   type MessageRef,
   Run,
@@ -17,7 +17,7 @@ const storageKey = 'xi.mock.sessions'
 type Listener = (event: Activity) => void
 type StoredSessionDetail = SessionDetail & MockRepositoryContext
 
-export class MockSessionGateway implements SessionGateway {
+export class MockSessionGateway implements WorkbenchGateway {
   private details = new Map<string, StoredSessionDetail>()
   private access = new MockRepositoryAccess()
   private afterPush = new Map<string, PublicationProposal>()

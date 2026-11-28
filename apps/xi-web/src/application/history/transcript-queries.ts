@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Activity, MessageRef } from '@/domain/run'
-import type { SessionDetail } from './gateway'
+import { detailKey, useWorkbenchGateway, type SessionDetail } from '@/application/workbench'
 import { applyMessageText } from './message-text'
-import { useGateway } from './provider'
-import { detailKey } from './session-cache'
 
 export function useLoadRunTools(id: string, marker: Activity) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: () =>
@@ -32,7 +30,7 @@ export function useLoadRunTools(id: string, marker: Activity) {
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], characters: boolean) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useQuery({
     queryKey: [characters ? 'message-characters' : 'message-bodies', id, ids],
@@ -66,7 +64,7 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
 }
 
 export function useSessionEvent(id: string, eventId: number) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   return useQuery({
     queryKey: ['session-event', id, eventId],
     queryFn: () => gateway.getEvent(id, eventId),
@@ -75,7 +73,7 @@ export function useSessionEvent(id: string, eventId: number) {
 }
 
 export function useSessionPatch(id: string, eventId: number) {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   return useQuery({
     queryKey: ['session-patch', id, eventId],
     queryFn: () => gateway.getPatch(id, eventId),

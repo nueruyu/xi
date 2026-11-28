@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SessionListItem } from '@/domain/session'
-import type { SessionDetail } from './gateway'
-import { useGateway } from './provider'
-import { detailKey, listKey } from './session-cache'
+import {
+  detailKey,
+  listKey,
+  useWorkbenchGateway,
+  type SessionDetail,
+} from '@/application/workbench'
 
 export function useSessions() {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   return useQuery({
     queryKey: listKey,
     queryFn: () => gateway.listSessions(),
@@ -14,7 +17,7 @@ export function useSessions() {
 }
 
 export function useCreateSession() {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ environmentId, title }: { environmentId: string; title: string }) =>
@@ -24,7 +27,7 @@ export function useCreateSession() {
 }
 
 export function useRenameSession() {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
@@ -46,7 +49,7 @@ export function useRenameSession() {
 }
 
 export function useDeleteSession() {
-  const gateway = useGateway()
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => gateway.deleteSession(id),

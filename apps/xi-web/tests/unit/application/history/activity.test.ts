@@ -5,7 +5,7 @@ import {
   reviewChanges,
   activityByRun,
   retainLoadedTools,
-} from '@/application/session/activity'
+} from '@/application/history/activity'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }

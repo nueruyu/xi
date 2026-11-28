@@ -8,7 +8,7 @@ import {
   SelectValue,
   TabsContent,
 } from 'coding-agent-ui'
-import { useSessionPatch, type useReviewSelection } from '@/application/session'
+import { useSessionPatch, type useReviewSelection } from '@/application/history'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
   const query = useSessionPatch(sessionId, eventId)

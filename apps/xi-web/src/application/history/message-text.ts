@@ -1,5 +1,5 @@
 import type { InstructionText, MessageRef, Run } from '@/domain/run'
-import type { SessionDetail } from './gateway'
+import type { SessionDetail } from '@/application/workbench'
 
 export function applyMessageText(
   data: SessionDetail,

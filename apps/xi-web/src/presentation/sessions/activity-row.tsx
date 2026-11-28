@@ -1,6 +1,6 @@
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { formatToolDetail, type TranscriptEntry } from '@/application/session'
+import { formatToolDetail, type TranscriptEntry } from '@/application/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { appendActivity, retainLoadedTools } from './activity'
-import type { SessionConnection, SessionDetail } from './gateway'
-import { useGateway } from './provider'
-import { detailKey, listKey, refreshRuns, type CachedSession } from './session-cache'
+import {
+  detailKey,
+  listKey,
+  refreshRuns,
+  useWorkbenchGateway,
+  type CachedSession,
+  type SessionConnection,
+  type SessionDetail,
+} from '@/application/workbench'
 import { retainInstructionText } from './message-text'
 
 const runTransitions = new Set([
@@ -19,8 +25,8 @@ const runTransitions = new Set([
   'follow_up_delivered',
 ])
 
-export function useSession(id: string) {
-  const gateway = useGateway()
+export function useLiveHistory(id: string) {
+  const gateway = useWorkbenchGateway()
   const client = useQueryClient()
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')

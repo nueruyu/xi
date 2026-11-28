@@ -12,7 +12,7 @@ import {
   RetryNotice,
 } from 'coding-agent-ui'
 import { useState } from 'react'
-import { usePublicationDiff } from '@/application/session'
+import { usePublicationDiff } from '@/application/publication'
 import type { PublicationProposal } from '@/domain/run'
 
 export function PublicationReview({

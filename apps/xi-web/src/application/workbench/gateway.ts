@@ -17,18 +17,12 @@ export interface SessionDetail {
   events: readonly Activity[]
 }
 
-export class UnconfirmedDelivery extends Error {
-  constructor() {
-    super('Delivery could not be confirmed. Retry to check the original submission.')
-  }
-}
-
 export interface SessionPolicy {
   environment: string
   session: string
 }
 
-export interface SessionGateway {
+export interface WorkbenchGateway {
   getRepositoryPolicy(id: string): Promise<SessionPolicy>
   saveRepositoryPolicy(id: string, text: string): Promise<SessionPolicy>
   listSessions(): Promise<readonly SessionListItem[]>

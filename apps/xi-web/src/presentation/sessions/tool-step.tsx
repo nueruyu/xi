@@ -5,7 +5,7 @@ import {
   processResult,
   toolActivity,
   useSessionEvent,
-} from '@/application/session'
+} from '@/application/history'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { Activity, RunStatus } from '@/domain/run'
 

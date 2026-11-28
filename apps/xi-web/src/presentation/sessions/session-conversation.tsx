@@ -1,9 +1,6 @@
 import { CodeXml } from 'lucide-react'
-import type {
-  useConversationBodies,
-  useRunControls,
-  useSessionConversation,
-} from '@/application/session'
+import type { useConversationBodies, useSessionConversation } from '@/application/history'
+import type { useRunControls } from '@/application/session'
 import { Button, TabsContent } from 'coding-agent-ui'
 import { RunTranscript } from './run-transcript'
 import type { useConversationViewport } from './use-conversation-viewport'

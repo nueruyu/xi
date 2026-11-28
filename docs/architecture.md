@@ -85,7 +85,10 @@ the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
-Application hooks own instruction delivery, search and history loading.
+In the application layer, `session` owns lifecycle, editing and instruction
+delivery. `history` owns live synchronization, transcript and archive loading,
+message search and change review. `publication` owns approval and preview
+queries. They use the shared gateway and session snapshot cache in `workbench`.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
 Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are

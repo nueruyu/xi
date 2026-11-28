@@ -1,10 +1,10 @@
 import {
-  UnconfirmedDelivery,
   type SessionPolicy,
   type SessionConnection,
   type SessionDetail,
-  type SessionGateway,
-} from '@/application/session'
+  type WorkbenchGateway,
+} from '@/application/workbench'
+import { UnconfirmedDelivery } from '@/application/session'
 import type {
   Activity,
   ApprovalDecision,
@@ -80,7 +80,7 @@ async function readMessageText(id: string, refs: readonly MessageRef[], characte
   return result
 }
 
-export class HttpSessionGateway implements SessionGateway {
+export class HttpSessionGateway implements WorkbenchGateway {
   getRepositoryPolicy(id: string) {
     return request<SessionPolicy>(sessionPath(id) + '/repository-policy')
   }
