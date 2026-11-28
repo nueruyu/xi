@@ -71,8 +71,8 @@ uv run --locked pytest -m sandbox_e2e -vv
 The `sandbox_e2e` marker boots real VMs and runs without a provider key.
 The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
 on Linux/KVM when a pull request changes `xi-core`, `toml-policy`, the root
-Python dependency configuration or lockfile, or the workflow itself. This covers changes to
-transitive code as well as to the VM adapter. It exercises guest editing, GitHub
+Python dependency configuration or lockfile, or the workflow itself. This
+covers changes to transitive code as well as to the VM adapter. It exercises guest editing, GitHub
 operations, host checkout isolation, package downloads, command timeouts,
 cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
 The default pytest run excludes these tests.

@@ -20,7 +20,18 @@ lets an application reject misspelled or unregistered names. A missing rule
 resolves to `None`, leaving defaults and the meaning of `ask` to the caller.
 
 When a policy is part of a larger TOML configuration, decode the document in
-the host and call `schema.from_document(document)`. For instance, a
-`network` policy can define an `https` decision per host alongside a separate
-startup configuration. Resolving an operation never executes startup commands
-or alters the host environment.
+the host and call `schema.from_document(document)`. For example, an application
+could define an `https` decision per host next to separate startup settings.
+
+```toml
+[network."pypi.org"]
+https = "allow"
+
+[startup]
+commands = [["python", "--version"]]
+```
+
+`PolicySchema("network", ("https",)).from_document(document)` reads only
+`network`. The host must define the default network decision and validate and
+apply any startup settings itself. This is a configuration example, not a
+format accepted by xi today.
