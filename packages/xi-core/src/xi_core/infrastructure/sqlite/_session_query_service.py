@@ -1,4 +1,6 @@
+import re
 from heapq import merge
+from html import unescape
 from operator import attrgetter
 from typing import Literal, cast
 
@@ -94,11 +96,18 @@ def _message_sql(ids: list[int]) -> str:
                WHERE runs.session_id = ? AND e.id IN ({placeholders}) AND e.kind IN ('text', 'completed')"""
 
 
+# CommonMark references require a semicolon and limit the length of numeric references.
+_character_reference = re.compile(
+    r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});"
+)
+
+
 def _search_characters(text: str) -> str | None:
-    # Entities can introduce letters absent from the source. Null requests the body.
-    if "&" in text:
-        return None
     characters = {c for c in set(text.casefold()) if c.isalnum()}
+    if "&" in text:
+        for reference in set(_character_reference.findall(text)):
+            # The worker can match either the Markdown source or its rendered text.
+            characters.update(c for c in unescape(reference).casefold() if c.isalnum())
     if "!" in text:
         characters.update("image")  # Rendered fallback for an image without alt text.
     return "".join(sorted(characters)) if len(characters) <= 256 else None

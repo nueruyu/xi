@@ -1596,6 +1596,10 @@ def test_message_character_pages_bound_search_data_and_scope_it_to_the_session(
         texts = [
             "**\u79fb\u884c** [plan](url)" * 200,
             "&#109;",
+            "cat && ls",
+            "&#x99c5;",
+            "&Aacute;",
+            "&#" + "9" * 5000 + ";",
             "![](x)",
             "\u212a",
             "".join(chr(0x4E00 + i) for i in range(257)),
@@ -1612,7 +1616,17 @@ def test_message_character_pages_bound_search_data_and_scope_it_to_the_session(
             path + "/message-characters", params=[("ids", str(i)) for i in ids]
         )
         assert response.is_success and len(response.content) < 200
-        expected = ["alnpru\u79fb\u884c", None, "aegimx", "k", None]
+        expected = [
+            "alnpru\u79fb\u884c",
+            "019m",
+            "aclst",
+            "59cx\u99c5",
+            "acetu\u00e1",
+            "9",
+            "aegimx",
+            "k",
+            None,
+        ]
         assert response.json() == {
             str(i): v for i, v in zip(ids, expected, strict=True)
         }
