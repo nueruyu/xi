@@ -11,15 +11,15 @@ import {
 import type { Session, SessionListItem } from '@/domain/session'
 
 import { parsePolicy } from '@/infrastructure/environments'
+import { MockRepositoryAccess } from './mock-repository-access'
 
 const storageKey = 'xi.mock.sessions'
 type Listener = (event: Activity) => void
 
 export class MockSessionGateway implements SessionGateway {
   private details = new Map<string, SessionDetail>()
-  private pending = new Map<string, PublicationProposal>()
+  private access = new MockRepositoryAccess()
   private afterPush = new Map<string, PublicationProposal>()
-  private grants = new Map<string, PublicationScope[]>()
   private submissions = new Map<
     string,
     { kind: 'queue' | 'follow-up'; runId: string; prompt: string }
@@ -92,7 +92,7 @@ export class MockSessionGateway implements SessionGateway {
             active?.status === 'stopping'
               ? 'stopping'
               : active
-                ? this.pending.has(detail.session.id)
+                ? this.access.pending(detail.session.id)
                   ? 'approval'
                   : 'running'
                 : queuedRuns
@@ -218,8 +218,7 @@ export class MockSessionGateway implements SessionGateway {
     if (this.detail(id).runs.some(Run.isActive))
       throw new Error('Wait for the active run to finish before deleting.')
     this.details.delete(id)
-    this.pending.delete(id)
-    this.grants.delete(id)
+    this.access.clear(id)
     for (const key of this.submissions.keys())
       if (key.startsWith(`${id}:`)) this.submissions.delete(key)
     this.save()
@@ -293,7 +292,7 @@ export class MockSessionGateway implements SessionGateway {
     if (!run) throw new Error('Run not found in this session.')
     if (run.status === 'stopping' || run.status === 'stopped') return
     if (run.status !== 'running') throw new Error('This run is not running.')
-    this.pending.delete(id)
+    this.access.cancelPending(id)
     this.afterPush.delete(runId)
     this.event(id, runId, 'stopping', 'Stop requested.')
     this.details.set(id, {
@@ -420,44 +419,6 @@ export class MockSessionGateway implements SessionGateway {
     this.startNext(id)
   }
 
-  private matches(left: PublicationScope, right: PublicationScope) {
-    return (
-      left.action === right.action &&
-      left.repository === right.repository &&
-      left.branch === right.branch
-    )
-  }
-
-  private policyDecision(id: string, proposal: PublicationProposal) {
-    const { session, policy } = this.detail(id)
-    const key =
-      proposal.action === 'push'
-        ? proposal.branch === 'xi/session-' + id
-          ? 'push.session_branch'
-          : 'push.other_branches'
-        : proposal.action === 'read'
-          ? 'read'
-          : 'create_pull_request'
-    for (const text of [policy?.session, policy?.environment]) {
-      const value = parsePolicy(text ?? '', session.repositories)
-        .get(proposal.repository)
-        ?.get(key)
-      if (value) return value
-    }
-    return undefined
-  }
-
-  private propose(id: string, proposal: PublicationProposal) {
-    const mode = this.policyDecision(id, proposal)
-    if (
-      mode === 'allow' ||
-      (!mode && this.grants.get(id)?.some((scope) => this.matches(scope, proposal)))
-    ) {
-      this.finishProposal(id, proposal, true)
-    } else if (mode === 'deny') this.finishProposal(id, proposal, false)
-    else this.pending.set(id, { ...proposal, canGrant: mode !== 'ask' })
-  }
-
   private finishProposal(id: string, proposal: PublicationProposal, allowed: boolean) {
     const next = this.afterPush.get(proposal.runId)
     this.afterPush.delete(proposal.runId)
@@ -488,12 +449,11 @@ export class MockSessionGateway implements SessionGateway {
 
   async getPublicationApprovals(id: string) {
     this.detail(id)
-    const proposal = this.pending.get(id)
-    return { pending: proposal ? [proposal] : [], grants: this.grants.get(id) ?? [] }
+    return this.access.approvals(id)
   }
 
   async getPublicationDiff(id: string, approvalId: string) {
-    const proposal = this.pending.get(id)
+    const proposal = this.access.pending(id)
     if (proposal?.id !== approvalId)
       throw new Error('This publication request is no longer pending.')
     return {
@@ -505,27 +465,17 @@ export class MockSessionGateway implements SessionGateway {
   }
 
   async decidePublication(id: string, approvalId: string, decision: ApprovalDecision) {
-    const proposal = this.pending.get(id)
-    if (proposal?.id !== approvalId) throw new Error('Publication approval is no longer pending.')
-    if (decision === 'session' && proposal.canGrant === false)
-      throw new Error('This policy requires a decision for each operation.')
-    this.pending.delete(id)
-    if (decision === 'session' && proposal.canGrant !== false) {
-      const { action, repository, branch } = proposal
-      this.grants.set(id, [...(this.grants.get(id) ?? []), { action, repository, branch }])
-    }
-    this.finishProposal(
-      id,
-      proposal,
-      decision !== 'deny' && this.policyDecision(id, proposal) !== 'deny',
-    )
+    const { proposal, allowed } = this.access.decide(id, approvalId, decision, this.detail(id))
+    this.finishProposal(id, proposal, allowed)
   }
 
   async revokePublication(id: string, scope: PublicationScope) {
-    this.grants.set(
-      id,
-      (this.grants.get(id) ?? []).filter((grant) => !this.matches(grant, scope)),
-    )
+    this.access.revoke(id, scope)
+  }
+
+  private propose(id: string, proposal: PublicationProposal) {
+    const allowed = this.access.propose(id, proposal, this.detail(id))
+    if (allowed !== undefined) this.finishProposal(id, proposal, allowed)
   }
 
   subscribe(

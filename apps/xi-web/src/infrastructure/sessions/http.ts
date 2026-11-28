@@ -8,98 +8,25 @@ import {
 import type {
   Activity,
   ApprovalDecision,
-  FollowUp,
   MessageRef,
   PublicationApprovals,
   PublicationDiff,
-  PublicationProposal,
   PublicationScope,
   Run,
-  RunStatus,
 } from '@/domain/run'
-import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
+import type { Session, SessionListItem } from '@/domain/session'
 import { HttpError, request, requestEmpty } from '@/infrastructure/http'
 
-interface SessionDTO {
-  id: string
-  environment_id: string
-  environment_name: string
-  repositories: string[]
-  title: string
-  created_at: string
-  deleting: boolean
-}
-
-interface SessionListItemDTO extends SessionDTO {
-  work_state: SessionWorkState | null
-  queued_runs: number
-  last_event_id?: number
-}
-
-interface RunDTO {
-  id: string
-  prompt: string
-  prompt_ref?: string
-  follow_ups: (FollowUp & { prompt_ref?: string })[]
-  status: RunStatus
-  created_at: string
-}
-
-interface RunEventDTO {
-  id: number
-  run_id: string
-  kind: string
-  text: string
-  text_deferred?: boolean
-  detail_deferred?: boolean
-  tool_call_id?: string | null
-  observed_at?: string | null
-  detail: string | null
-  repository: string | null
-}
-
-function toSession(dto: SessionDTO): Session {
-  return {
-    id: dto.id,
-    environmentId: dto.environment_id,
-    environmentName: dto.environment_name,
-    repositories: dto.repositories,
-    title: dto.title,
-    createdAt: dto.created_at,
-    deleting: dto.deleting,
-  }
-}
-
-function toRun(dto: RunDTO): Run {
-  return {
-    id: dto.id,
-    prompt: dto.prompt,
-    promptRef: dto.prompt_ref,
-    followUps: dto.follow_ups.map((f) => ({
-      id: f.id,
-      prompt: f.prompt,
-      delivered: f.delivered,
-      promptRef: f.prompt_ref,
-    })),
-    status: dto.status,
-    createdAt: dto.created_at,
-  }
-}
-
-function toActivity(dto: RunEventDTO): Activity {
-  return {
-    id: dto.id,
-    runId: dto.run_id,
-    kind: dto.kind,
-    text: dto.text,
-    textDeferred: dto.text_deferred,
-    toolCallId: dto.tool_call_id,
-    detailDeferred: dto.detail_deferred,
-    observedAt: dto.observed_at,
-    detail: dto.detail,
-    repository: dto.repository,
-  }
-}
+import {
+  toActivity,
+  toRun,
+  toSession,
+  type ProposalDTO,
+  type RunDTO,
+  type RunEventDTO,
+  type SessionDTO,
+  type SessionListItemDTO,
+} from './http-models'
 
 function sessionPath(id: string) {
   return `/sessions/${encodeURIComponent(id)}`
@@ -151,12 +78,6 @@ async function readMessageText(id: string, refs: readonly MessageRef[], characte
     for (const [key, value] of Object.entries(data)) result.set(key, value)
   }
   return result
-}
-
-interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
-  can_grant?: boolean
-  run_id: string
-  base_branch: string | null
 }
 
 export class HttpSessionGateway implements SessionGateway {
