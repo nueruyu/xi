@@ -804,7 +804,7 @@ def test_history_rejects_cursors_and_event_ids_outside_storage_range(
         sid = create_session(client, create_environment(client))
         path = f"/api/sessions/{sid}"
         past_end = 2**63
-        invalid_requests = [
+        invalid_requests: list[tuple[str, dict[str, int]]] = [
             (path + "/activity", {"cursor": past_end}),
             (path + "/events", {"cursor": past_end, "through": 1}),
             (f"{path}/events/{past_end}", {}),
