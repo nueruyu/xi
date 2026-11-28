@@ -116,6 +116,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const [reviewRun, setReviewRun] = useState<string | null>(null)
   const changesTab = useRef<HTMLButtonElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const approvals = usePublicationApprovals(sessionId, query.data?.runs.some(Run.isActive) ?? false)
 
   const earlierButton = useRef<HTMLButtonElement>(null)
@@ -389,6 +390,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 return <div key={event.id} id={'event-' + event.id} tabIndex={-1} className="user-message follow-up copy-group" data-deferred-instruction={instruction.promptRef}>
                   <span>YOU · {instruction.delivered ? 'Delivered' : Run.isActive(run) ? 'Awaiting delivery' : 'Not delivered'}</span>
                   <InstructionBody input={instruction} copyLabel="Copy follow-up" requestMessage={requestMessage} />
+                  {!instruction.delivered && !Run.isActive(run) && !instruction.promptRef &&
+                    <Button type="button" size="xs" variant="outline" disabled={sending || retrying || session.deleting}
+                      onClick={() => {
+                        setText(text ? text + '\n\n' + instruction.prompt : instruction.prompt)
+                        composer.current?.focus()
+                      }}>{text ? 'Append to draft' : 'Use in draft'}</Button>}
                 </div>
               })}
           </div>
@@ -412,7 +419,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         event.preventDefault()
         submit(false)
       }}>
-        <textarea aria-label="Instruction" placeholder="Give xi an instruction…" aria-describedby="composer-hint" aria-invalid={overLimit || undefined} rows={3} value={text}
+        <textarea ref={composer} aria-label="Instruction" placeholder="Give xi an instruction…" aria-describedby="composer-hint" aria-invalid={overLimit || undefined} rows={3} value={text}
           onChange={(event) => setText(event.target.value)} disabled={session.deleting}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||

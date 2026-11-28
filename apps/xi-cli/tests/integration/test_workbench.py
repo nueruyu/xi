@@ -490,3 +490,42 @@ def test_watch_reconnects_a_truncated_finite_replay_without_reprinting_events(
         2,
         3,
     ]
+
+
+@pytest.mark.parametrize(
+    "status, label",
+    [("running", "Awaiting delivery"), ("interrupted", "Not delivered")],
+)
+def test_show_run_reads_only_the_selected_instructions(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status: str,
+    label: str,
+) -> None:
+    run = {
+        **_RUN,
+        "status": status,
+        "follow_ups": [
+            {"id": "one", "prompt": "Delivered input", "delivered": True},
+            {
+                "id": "two",
+                "prompt": "Keep both lines\nand control \x1b",
+                "delivered": False,
+            },
+        ],
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET" and request.url.path == "/api/sessions/s/runs/r"
+        return httpx.Response(200, json=run)
+
+    serve(monkeypatch, handle)
+    assert main(["show", "s", "r"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "Instruction:\nInvestigate" in out
+        and "Follow-up (Delivered):\nDelivered input" in out
+    )
+    assert f"Follow-up ({label}):\nKeep both lines\nand control \\u001b" in out
+    assert main(["--json", "show", "s", "r"]) == 0
+    assert json.loads(capsys.readouterr().out) == run

@@ -253,6 +253,12 @@ class SqliteSessionQueryService(SessionQueryService):
                 return None
             return await _run_views(connection, params, after=after)
 
+    async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None:
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            runs = await _run_views(connection, (session_id.value,), run_id.value)
+            return next(iter(runs), None)
+
     async def run_history(
         self,
         session_id: SessionId,

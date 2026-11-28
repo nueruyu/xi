@@ -1778,3 +1778,44 @@ def test_archived_instructions_keep_full_text_for_reads_and_recovery(
         )
         assert client.post(endpoint, json={"ids": ["follow"] * 33}).status_code == 422
         assert client.post(endpoint, json={"ids": []}).status_code == 422
+
+
+def test_reads_one_runs_instructions_across_a_terminal_transition(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = _test_container(Settings(tmp_path), agent=_Agent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = _environment(client)
+        path, other = ["/api/sessions/" + _session(client, env) for _ in range(2)]
+        original = "Original line\n" * 1000
+        run = client.post(path + "/messages", json={"prompt": original}).json()["run"]
+        rid = run["id"]
+        url = path + "/runs/" + rid
+        assert client.get(url).json() == run
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status='running' WHERE id=?", (rid,))
+        prompts = ["Keep all\nlines.", "Review again."]
+        for prompt in prompts:
+            assert (
+                client.post(url + "/follow-ups", json={"prompt": prompt}).status_code
+                == 202
+            )
+        follows = client.get(url).json()["follow_ups"]
+        assert [f["prompt"] for f in follows] == prompts
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE run_follow_ups SET delivered=1 WHERE instruction_id=?",
+                (follows[0]["id"],),
+            )
+            db.execute("UPDATE runs SET status='interrupted' WHERE id=?", (rid,))
+        assert client.get(url).json() == {
+            **run,
+            "status": "interrupted",
+            "follow_ups": [{**follows[0], "delivered": True}, follows[1]],
+        }
+        assert client.get(other + "/runs/" + rid).status_code == 404
+        assert client.get(path + "/runs/missing").status_code == 404
