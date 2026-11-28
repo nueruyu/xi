@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { MessageRef } from '@/domain/run'
-import { useMessageBodies } from './hooks'
+import { useMessageBodies } from './transcript-queries'
 
 export function useConversationBodies(
   sessionId: string,

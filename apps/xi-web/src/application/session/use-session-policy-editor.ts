@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useRepositoryPolicy } from './hooks'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useGateway } from './provider'
 
 export function useSessionPolicyEditor(sessionId: string) {
   const [open, setOpen] = useState(false)
@@ -35,4 +36,20 @@ export function useSessionPolicyEditor(sessionId: string) {
     error: save.error?.message,
     text: draft ?? query.data?.session ?? '',
   }
+}
+
+function useRepositoryPolicy(id: string, open: boolean) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  const queryKey = ['repository-policy', id] as const
+  const query = useQuery({
+    queryKey,
+    queryFn: () => gateway.getRepositoryPolicy(id),
+    enabled: open,
+  })
+  const save = useMutation({
+    mutationFn: (text: string) => gateway.saveRepositoryPolicy(id, text),
+    onSuccess: (data) => client.setQueryData(queryKey, data),
+  })
+  return { query, save }
 }

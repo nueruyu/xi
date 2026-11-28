@@ -1,5 +1,8 @@
 import { Run } from '@/domain/run'
-import { useCancelQueuedRun, usePublicationApprovals, useStopRun } from './hooks'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { usePublicationApprovals } from './publication-queries'
+import { useGateway } from './provider'
+import { refreshRuns } from './session-cache'
 
 export function useRunControls(sessionId: string, runs: readonly Run[]) {
   const stop = useStopRun(sessionId)
@@ -43,4 +46,22 @@ export function useRunControls(sessionId: string, runs: readonly Run[]) {
       revoke: approvals.revoke.mutate,
     },
   }
+}
+
+function useCancelQueuedRun(id: string) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) => gateway.cancelQueuedRun(id, runId),
+    onSettled: () => refreshRuns(gateway, client, id),
+  })
+}
+
+function useStopRun(id: string) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) => gateway.stopRun(id, runId),
+    onSettled: () => refreshRuns(gateway, client, id),
+  })
 }

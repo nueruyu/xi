@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MessageRef, Run } from '@/domain/run'
 import type { TranscriptEntry } from './activity'
 import type { Match, SearchMessage } from './conversation-search'
-import { useMessageBodies, useMessageCharacters } from './hooks'
+import { useMessageBodies, useMessageCharacters } from './transcript-queries'
 
 export function useConversationSearch(
   sessionId: string,
