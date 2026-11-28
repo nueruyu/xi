@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ApprovalDecision, PublicationScope } from '@/domain/run'
 import type { SessionListItem } from '@/domain/session'
@@ -46,6 +46,12 @@ export function useSession(id: string) {
   const gateway = useGateway()
   const client = useQueryClient()
   const [connection, setConnection] = useState<SessionConnection>('connecting')
+  // The frame already refreshes the lightweight session list. Observe its cache
+  // so an external rename does not require another transcript download.
+  const summary = useQuery({
+    queryKey: listKey, queryFn: () => gateway.listSessions(), enabled: false,
+    select: sessions => sessions.find(item => item.id === id),
+  }).data
   const query = useQuery({
     queryKey: detailKey(id),
     refetchInterval: connection === 'disconnected' ? 2000 : false,
@@ -89,7 +95,11 @@ export function useSession(id: string) {
       unsubscribe()
     }
   }, [client, gateway, id, ready])
-  return { ...query, connection }
+  const detail = query.data
+  const data = detail && summary && detail.session.title !== summary.title
+    ? { ...detail, session: { ...detail.session, title: summary.title } }
+    : detail
+  return { ...query, data, connection }
 }
 
 export function useCreateSession() {
@@ -188,8 +198,17 @@ export function usePublicationApprovals(id: string, active: boolean) {
   const query = useQuery({
     queryKey,
     queryFn: () => gateway.getPublicationApprovals(id),
-    refetchInterval: active ? 500 : false,
+    refetchInterval: ({ state }) => {
+      if (active) return 500
+      return state.data?.grants.length || state.data?.pending.length ? 3000 : false
+    },
   })
+  const wasActive = useRef(active)
+  useEffect(() => {
+    // A different client can grant permission immediately before the run ends.
+    if (wasActive.current && !active) void client.invalidateQueries({ queryKey: ['publication-approvals', id] })
+    wasActive.current = active
+  }, [active, id, client])
   const refresh = () => client.invalidateQueries({ queryKey })
   const decide = useMutation({
     mutationFn: ({ approvalId, decision }: { approvalId: string; decision: ApprovalDecision }) =>

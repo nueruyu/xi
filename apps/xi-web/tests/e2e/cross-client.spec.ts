@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test'
+
+test('updates the title and removes an externally revoked grant in an idle session', async ({ page }) => {
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: ['example/one'],
+    title: 'Initial title', created_at: '2026-01-01T00:00:00Z', deleting: false }
+  let title = session.title
+  let grant = true
+  let detailReads = 0
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return // The idle stream emits no activity during this test.
+    if (path.endsWith('/publication-approvals')) {
+      await route.fulfill({ json: { pending: [], grants: grant ? [{ action: 'push', repository: 'example/one', branch: 'xi/work' }] : [] } })
+    } else if (path === '/api/sessions/s') {
+      detailReads++
+      await route.fulfill({ json: { session, runs: [], events: [] } })
+    } else if (path === '/api/sessions') {
+      await route.fulfill({ json: { sessions: [{ ...session, title, work_state: null, queued_runs: 0 }] } })
+    } else {
+      await route.fulfill({ json: { environments: [] } })
+    }
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await expect(page.getByRole('heading', { name: 'Initial title' })).toBeVisible()
+  const grants = page.getByText('Session publishing permissions (1)', { exact: true })
+  await expect(grants).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Instruction' })
+  await composer.fill('Local draft')
+  const readsBeforeChange = detailReads
+  title = 'Renamed in terminal'
+  grant = false
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 8000 })
+  await expect(grants).toBeHidden({ timeout: 8000 })
+  await expect(composer).toHaveValue('Local draft')
+  expect(detailReads).toBe(readsBeforeChange)
+})
