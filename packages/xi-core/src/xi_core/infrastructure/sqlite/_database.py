@@ -190,6 +190,14 @@ class SqliteDatabase:
                     await connection.execute(
                         f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"
                     )
+                policy_columns = ["environment_policy"]
+                if table == "sessions":
+                    policy_columns.append("session_policy")
+                for name in policy_columns:
+                    if not any(column["name"] == name for column in columns):
+                        await connection.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
+                        )
             instruction_columns = await connection.execute_fetchall(
                 "PRAGMA table_info(instructions)"
             )

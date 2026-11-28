@@ -145,7 +145,7 @@ class _RunTools:
         except (ValueError, RuntimeError) as error:
             raise ModelRetry(str(error)) from error
         return (
-            "The user denied this PR. Nothing was pushed. Do not retry."
+            "Publication was denied. The PR was not opened. Do not retry."
             if result is None
             else result
         )

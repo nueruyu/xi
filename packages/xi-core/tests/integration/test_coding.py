@@ -58,6 +58,7 @@ from xi_core.domain.publication import (
     PublishedEffect,
     PublishedPullRequest,
     PullRequestProposal,
+    PushProposal,
 )
 from xi_core.domain.run import Instruction, InstructionId, Run, RunId
 from xi_core.domain.session import Session, SessionId
@@ -228,7 +229,9 @@ async def test_model_calls_the_publication_use_case(
     pushing, complete_push = asyncio.Event(), asyncio.Event()
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[ActiveWorkspace]:
         yield workspace
 
     async def head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
@@ -261,7 +264,7 @@ async def test_model_calls_the_publication_use_case(
         selected: PreparedRepository, title: str, body: str
     ) -> GitHubPullRequest:
         assert selected == repo and title == "Change" and body == "Tested"
-        assert steps == ["confirmed", "push"]
+        assert steps == ["confirmed", "push", "confirmed PR"]
         steps.append("pr")
         return GitHubPullRequest(
             "https://github.com/example/one/pull/1", "Existing PR title"
@@ -272,6 +275,14 @@ async def test_model_calls_the_publication_use_case(
     monkeypatch.setattr(ActiveWorkspace, "push", push)
     monkeypatch.setattr(ActiveWorkspace, "snapshot", snapshot)
     monkeypatch.setattr(ActiveWorkspace, "diff", diff)
+
+    async def remote_head(_: PreparedRepository) -> str | None:
+        return "b" * 40 if "push" in steps else None
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.microsandbox._publication_gateway.remote_head",
+        remote_head,
+    )
     monkeypatch.setattr(pull_requests, "create", create)
 
     async def stream(
@@ -330,9 +341,7 @@ async def test_model_calls_the_publication_use_case(
             [confirmation] = pending
             target = PublicationTarget(repo.source.slug, repo.branch)
             assert confirmation.run_id == request.run_id
-            assert confirmation.proposal == PullRequestProposal(
-                target, "b" * 40, repo.base_branch, "Change", "Tested"
-            )
+            assert confirmation.proposal == PushProposal(target, "b" * 40)
             steps.append("confirmed")
             assert authorization.decide(
                 workbench.session.id,
@@ -350,6 +359,18 @@ async def test_model_calls_the_publication_use_case(
                 with pytest.raises(asyncio.CancelledError):
                     await task
             else:
+                if decision == "allow":
+                    async with asyncio.timeout(5):
+                        while not (
+                            pending := authorization.state(workbench.session.id).pending
+                        ):
+                            await asyncio.sleep(0.005)
+                    [pr] = pending
+                    assert pr.proposal == PullRequestProposal(
+                        target, "b" * 40, repo.base_branch, "Change", "Tested"
+                    )
+                    steps.append("confirmed PR")
+                    assert authorization.decide(workbench.session.id, pr.id, "once")
                 assert await task == (
                     "Publication denied."
                     if decision == "deny"
@@ -367,7 +388,7 @@ async def test_model_calls_the_publication_use_case(
         for event in workbench.events
     )
     if decision == "allow":
-        assert steps == ["confirmed", "push", "pr"]
+        assert steps == ["confirmed", "push", "confirmed PR", "pr"]
         assert confirmed == [
             PublishedCommit(request.run_id, target, "b" * 40),
             PublishedPullRequest(
@@ -386,7 +407,7 @@ async def test_model_calls_the_publication_use_case(
         assert confirmed == [PublishedCommit(request.run_id, target, "b" * 40)]
 
     if decision != "stop_during_push":
-        expected_output = "Nothing was pushed" if decision == "deny" else "/pull/1"
+        expected_output = "PR was not opened" if decision == "deny" else "/pull/1"
         assert any(
             isinstance(event.observed, ToolOutput)
             and expected_output in event.observed.output
@@ -473,7 +494,9 @@ async def test_cancelling_inference_releases_the_workspace(
     waiting, stream_closed, workspace_closed = (asyncio.Event() for _ in range(3))
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[ActiveWorkspace]:
         try:
             yield ActiveWorkspace(cast(Environment, object()), {})
         finally:
@@ -517,7 +540,9 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     calls: list[tuple[str, str | None]] = []
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[ActiveWorkspace]:
         yield active
 
     async def execute(
@@ -579,7 +604,9 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     cleanup, release = asyncio.Event(), asyncio.Event()
 
     @asynccontextmanager
-    async def open_workspace(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open_workspace(
+        _: Session, *, run_id: RunId
+    ) -> AsyncGenerator[ActiveWorkspace]:
         try:
             yield active
         finally:
@@ -644,7 +671,7 @@ async def test_partial_diff_failure_does_not_discard_an_independent_comparison(
     )
 
     @asynccontextmanager
-    async def opened(_: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def opened(_: Session, *, run_id: RunId) -> AsyncGenerator[ActiveWorkspace]:
         yield ActiveWorkspace(cast(Environment, object()), {slug: repo})
 
     async def snapshot(

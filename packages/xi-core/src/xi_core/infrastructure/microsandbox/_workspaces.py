@@ -1,12 +1,14 @@
 import asyncio
 import shutil
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager, suppress
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+import httpx
 from microsandbox import (
     Action,
     Destination,
@@ -20,21 +22,30 @@ from microsandbox import (
     TlsConfig,
 )
 
+from ...application.publication import PublicationAuthorizationService
 from ...application.workspace import (
     CommandOutput,
     OpenWorkspace,
     ReportCommandOutput,
     WorkspaceCommit,
 )
+from ...domain.publication import PublicationProposal, PublicationTarget, ReadProposal
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId
 from ...environment import Environment
 from ...git import GitRepository, compare_trees, snapshot_worktree
 from ...shell import Shell
 from ...workspace import Workspace
-from ..github import PreparedRepository, create_seed_bundle, prepare_origin, push_bundle
+from ..github import (
+    GitHubProxy,
+    PreparedRepository,
+    create_seed_bundle,
+    prepare_origin,
+    push_bundle,
+)
 from . import _repository_files
 from ._command_preview import command_preview
+from ._github_bridge import SHELL_GITHUB_ENV, github_bridge
 
 
 def _sandbox_name(session_id: SessionId) -> str:
@@ -78,6 +89,8 @@ class ActiveWorkspace(OpenWorkspace):
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
+    github_enabled: bool = False
+
     def repository(self, slug: str) -> PreparedRepository:
         try:
             return self.repositories[slug.lower()]
@@ -102,7 +115,9 @@ class ActiveWorkspace(OpenWorkspace):
             shell = Shell(
                 self.environment, Workspace(path), timeout=120, on_output=on_output
             )
-            result = await shell.execute(command)
+            result = await shell.execute(
+                SHELL_GITHUB_ENV + command if self.github_enabled else command
+            )
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
 
     async def list_files(
@@ -225,7 +240,15 @@ class ActiveWorkspace(OpenWorkspace):
 
 
 class MicrosandboxWorkspaces:
-    def __init__(self, root: Path, *, author_name: str, author_email: str) -> None:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        author_name: str,
+        author_email: str,
+        authorization: PublicationAuthorizationService | None = None,
+    ) -> None:
+        self._authorization = authorization
         self._root = root
         self._author_name = author_name
         self._author_email = author_email
@@ -245,7 +268,7 @@ class MicrosandboxWorkspaces:
             raise RuntimeError("This run already has an active workspace.")
         self._attached[run_id] = None
         try:
-            async with self.open(session) as workspace:
+            async with self.open(session, run_id=run_id) as workspace:
                 self._attached[run_id] = workspace
                 try:
                     yield workspace
@@ -269,7 +292,9 @@ class MicrosandboxWorkspaces:
             await asyncio.to_thread(shutil.rmtree, path)
 
     @asynccontextmanager
-    async def open(self, session: Session) -> AsyncGenerator[ActiveWorkspace]:
+    async def open(
+        self, session: Session, *, run_id: RunId | None = None
+    ) -> AsyncGenerator[ActiveWorkspace]:
         path = self._root / session.id.value
         path.mkdir(parents=True, exist_ok=True)
         boot = asyncio.create_task(self._start(session, path))
@@ -283,8 +308,36 @@ class MicrosandboxWorkspaces:
 
         env = Environment(sandbox)
         try:
-            repositories = await self._prepare(session, path, env)
-            yield ActiveWorkspace(env, repositories)
+            async with AsyncExitStack() as stack:
+                authorize = None
+                if self._authorization is not None and run_id is not None:
+                    authorize = partial(
+                        self._authorization.authorize, session.id, run_id
+                    )
+                repositories = await self._prepare(session, path, env, authorize)
+                if authorize is not None and repositories:
+                    client = await stack.enter_async_context(
+                        httpx.AsyncClient(timeout=90)
+                    )
+                    proxy = GitHubProxy(repositories, authorize, client)
+                    await stack.enter_async_context(github_bridge(sandbox, env, proxy))
+                    for repo in repositories.values():
+                        for key, value in (
+                            ("remote.origin.url", repo.source.url),
+                            (
+                                "remote.origin.fetch",
+                                "+refs/heads/*:refs/remotes/origin/*",
+                            ),
+                            ("remote.origin.vcs", "xi"),
+                        ):
+                            await _guest(
+                                env,
+                                ("git", "config", "--replace-all", key, value),
+                                cwd=repo.guest_path,
+                            )
+                yield ActiveWorkspace(
+                    env, repositories, authorize is not None and bool(repositories)
+                )
         finally:
             # The native SDK may return a Future. Keep shutdown alive on cancellation.
             shutdown = asyncio.ensure_future(sandbox.stop(timeout=30))
@@ -340,11 +393,20 @@ class MicrosandboxWorkspaces:
             raise RuntimeError("The named sandbox was replaced outside xi.")
 
     async def _prepare(
-        self, session: Session, path: Path, env: Environment
+        self,
+        session: Session,
+        path: Path,
+        env: Environment,
+        authorize: Callable[[PublicationProposal], Awaitable[bool]] | None = None,
     ) -> dict[str, PreparedRepository]:
         repos: dict[str, PreparedRepository] = {}
         for source in session.environment.repositories:
             directory = path / "repositories" / source.slug
+            if authorize is not None and not (directory / "ready").exists():
+                if not await authorize(
+                    ReadProposal(PublicationTarget(source.slug, ""))
+                ):
+                    continue
             repo = await prepare_origin(source, directory, session.id.value)
             ready = directory / "ready"
             if ready.exists():
@@ -385,7 +447,9 @@ class MicrosandboxWorkspaces:
                 ),
             )
             await _guest(
-                env, ("git", "remote", "remove", "origin"), cwd=repo.guest_path
+                env,
+                ("git", "remote", "set-url", "origin", repo.source.url),
+                cwd=repo.guest_path,
             )
             await _guest(env, ("git", "switch", "-c", repo.branch), cwd=repo.guest_path)
             await _guest(

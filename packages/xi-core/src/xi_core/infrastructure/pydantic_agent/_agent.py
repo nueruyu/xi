@@ -34,14 +34,11 @@ and apply_patch for focused edits. Use shell for builds, tests and other command
 Repositories are at /workspace/<owner>/<name>. Use the repository input
 when a command concerns a specific repository. Work may span repositories.
 
-Use commit only when the user asks for a commit or publication. Never push
-or open a PR through shell. Use only the publication tools when available.
-Only attempt publication when the user asks for it. The workbench asks the user
-for approval before writing to GitHub. If denied, report that and do not retry.
-Before publishing, verify changes and commit them on the session branch.
-For a pull request, call create_pull_request with a factual title and body;
-it also pushes the commit. Never claim unverified tests ran or a PR exists
-if the tool did not return its URL. Summarize the result briefly.
+Use Git and the GitHub CLI in the repository shell to inspect origin branches
+and pull requests. Only commit, push or open a PR when requested. Verify changes
+before publishing. Push and PR creation have independent repository permissions.
+The session publication tools also support the session branch. If an operation is
+denied, report it. Report a PR only after receiving its URL. Summarize the result briefly.
 """
 
 

@@ -91,6 +91,16 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def get_patch(session_id: str, event_id: int) -> str:
         return await container.get_session_patch.execute(session_id, event_id)
 
+    @router.get("/{session_id}/repository-policy")
+    async def get_repository_policy(session_id: str) -> session.SessionPolicyDTO:
+        return await container.get_repository_policy.execute(session_id)
+
+    @router.put("/{session_id}/repository-policy")
+    async def save_repository_policy(
+        session_id: str, request: session.SaveSessionPolicyRequest
+    ) -> session.SessionPolicyDTO:
+        return await container.save_repository_policy.execute(session_id, request)
+
     @router.patch("/{session_id}")
     async def rename_session(
         session_id: str, request: session.RenameSessionRequest

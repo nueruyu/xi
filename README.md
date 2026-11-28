@@ -70,17 +70,32 @@ python3 -m uv run --locked python -m pytest
 
 Using `python3 -m uv` also works when the user install directory is outside `PATH`. PyPI needs `pypi.org` and `files.pythonhosted.org` on port 443. Other indexes and dependencies with external URLs need their own allowed hosts. Choose an image with a Python version supported by the project.
 
-When the agent is about to push or open a pull request, xi shows the target
-repository, branch and commit before writing to GitHub. For a pull request,
-the approval also covers the push required to open it. Choose **Allow once**,
-**Allow for this session**, or **Deny**. A session grant is limited to the same
-action, repository and branch. Revoke it under **Session publishing permissions**.
-Grants expire when the server restarts. Denying a request keeps local edits
-and does not write to GitHub.
+Set repository access in **Environments → Repository policy (TOML)**. Each session
+inherits the environment text at creation. Open **Session repository policy**
+to override individual entries. Empty entries inherit. Both editors validate
+repository names, keys and decisions on save.
 
-Commit, push and PR results are shown in the session. The server uses the host's
-GitHub authentication and pushes only the session branch, without passing
-credentials into the VM.
+```toml
+[repositories."example/project"]
+read = "allow"
+push.session_branch = "allow"
+push.other_branches = "deny"
+create_pull_request = "ask"
+```
+
+With an empty policy, reads are allowed, other-branch pushes are denied, and
+session-branch pushes and PR creation each prompt. An explicit `ask` requires a
+fresh decision. A one-time PR approval covers creation only. A commit already
+on GitHub can be proposed directly. Temporary session grants are revocable
+and expire when the server restarts.
+
+Inside a repository, use `git fetch origin`, `git push origin HEAD`,
+`gh pr view 56`, or `gh pr diff 56`. The host authenticates with `gh auth login`
+and Git's HTTPS credential helper (`gh auth setup-git`). Guest images need
+Python 3 and Git. Install gh in the image, or use a Linux host with a matching
+architecture and gh available. The proxy travels over the VM control channel,
+including in offline environments. It supports one branch per push and PRs
+within the same repository.
 
 Use **Find session** (Ctrl+K or Cmd+K outside input fields) to search session titles, environments and repository names. Use the session’s options menu or `xi rename SESSION_ID TITLE` to change its title.
 

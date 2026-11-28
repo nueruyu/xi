@@ -698,6 +698,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
                 PublicationTarget(repository, f"xi/session-{run.session_id.value}"),
                 "a" * 40,
                 "main",
+                already_pushed=True,
             )
 
         async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:

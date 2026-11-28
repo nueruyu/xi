@@ -1,4 +1,5 @@
 export interface Environment {
+  readonly repositoryPolicy?: string
   readonly id: string
   readonly name: string
   readonly httpsHosts: readonly string[]

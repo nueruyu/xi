@@ -51,6 +51,18 @@ function useGateway() {
   return gateway
 }
 
+export function useRepositoryPolicy(id: string, open: boolean) {
+  const gateway = useGateway()
+  const client = useQueryClient()
+  const queryKey = ['repository-policy', id] as const
+  const query = useQuery({ queryKey, queryFn: () => gateway.getRepositoryPolicy(id), enabled: open })
+  const save = useMutation({
+    mutationFn: (text: string) => gateway.saveRepositoryPolicy(id, text),
+    onSuccess: data => client.setQueryData(queryKey, data),
+  })
+  return { query, save }
+}
+
 export function useSessions() {
   const gateway = useGateway()
   return useQuery({

@@ -1,4 +1,4 @@
-import { UnconfirmedDelivery, type SessionConnection, type SessionDetail, type SessionGateway } from '@/application/session'
+import { UnconfirmedDelivery, type SessionPolicy, type SessionConnection, type SessionDetail, type SessionGateway } from '@/application/session'
 import type { Activity, ApprovalDecision, FollowUp, MessageRef, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
 import { HttpError, request, requestEmpty } from '@/infrastructure/http'
@@ -95,11 +95,20 @@ async function readMessageText(id: string, refs: readonly MessageRef[], characte
 }
 
 interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
+  can_grant?: boolean
   run_id: string
   base_branch: string | null
 }
 
 export class HttpSessionGateway implements SessionGateway {
+  getRepositoryPolicy(id: string) {
+    return request<SessionPolicy>(sessionPath(id) + '/repository-policy')
+  }
+
+  saveRepositoryPolicy(id: string, text: string) {
+    return request<SessionPolicy>(sessionPath(id) + '/repository-policy', 'PUT', { session: text })
+  }
+
   async listSessions(): Promise<readonly SessionListItem[]> {
     const data = await request<{ sessions: SessionListItemDTO[] }>('/sessions')
     return data.sessions.map((item) => ({
@@ -185,7 +194,7 @@ export class HttpSessionGateway implements SessionGateway {
 
   async getPublicationApprovals(id: string): Promise<PublicationApprovals> {
     const data = await request<{ pending: ProposalDTO[]; grants: PublicationScope[] }>(`${sessionPath(id)}/publication-approvals`)
-    return { grants: data.grants, pending: data.pending.map(({ run_id, base_branch, ...proposal }) => ({ ...proposal, runId: run_id, baseBranch: base_branch })) }
+    return { grants: data.grants, pending: data.pending.map(({ run_id, base_branch, can_grant, ...proposal }) => ({ ...proposal, canGrant: can_grant, runId: run_id, baseBranch: base_branch })) }
   }
 
   async getPublicationDiff(id: string, approvalId: string): Promise<PublicationDiff> {

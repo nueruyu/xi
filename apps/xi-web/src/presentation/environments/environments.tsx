@@ -16,6 +16,7 @@ export function EnvironmentPage() {
   const name = useRef<HTMLInputElement>(null)
   const selected = query.data?.find(env => env.id === key)
   const draft = (key && drafts[key]) || {
+    repositoryPolicy: selected?.repositoryPolicy ?? '',
     name: selected?.name ?? '', image: selected?.image ?? 'python:3.11',
     repositories: selected?.repositories.join('\n') ?? '', httpsHosts: selected?.httpsHosts.join('\n') ?? '',
   }
@@ -36,6 +37,7 @@ export function EnvironmentPage() {
     event.preventDefault()
     if (!key || save.isPending || (key !== 'new' && !selected)) return
     void save.mutateAsync({ id: selected?.id, input: {
+      repositoryPolicy: draft.repositoryPolicy ?? selected?.repositoryPolicy ?? '',
       name: draft.name, image: draft.image,
       repositories: draft.repositories.split(/\r?\n/).map(repo => repo.trim()).filter(Boolean),
       httpsHosts: (draft.httpsHosts ?? '').split(/\s+/).filter(Boolean),
@@ -82,6 +84,10 @@ export function EnvironmentPage() {
           <div className="network-setting"><Button size="sm" type="button" variant="outline" disabled={save.isPending}
             onClick={() => edit('httpsHosts', [...new Set([...(draft.httpsHosts ?? '').split(/\s+/).filter(Boolean), 'pypi.org', 'files.pythonhosted.org'])].join('\n'))}>Add PyPI hosts</Button>
             <p className="quiet">Leave empty for an offline VM. PyPI enables Python package downloads.</p></div>
+          <label>Repository policy (TOML)<textarea rows={5} spellCheck={false}
+            placeholder={'[repositories."owner/repo"]\nread = "allow"\npush.session_branch = "ask"\ncreate_pull_request = "ask"'}
+            disabled={save.isPending} value={draft.repositoryPolicy ?? selected?.repositoryPolicy ?? ''}
+            onChange={event => edit('repositoryPolicy', event.target.value)} /></label>
           {save.error && <p role="alert">{save.error.message}</p>}
           <DialogFooter>
             {key && drafts[key] && <Button type="button" variant="ghost" className="discard-draft" disabled={save.isPending} onClick={() => {

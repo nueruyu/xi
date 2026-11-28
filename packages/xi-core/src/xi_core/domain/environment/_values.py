@@ -2,6 +2,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from ._repository_policy import RepositoryPolicy
+
 
 @dataclass(frozen=True, slots=True)
 class EnvironmentId:
@@ -50,8 +52,12 @@ class EnvironmentSpec:
     image: str
     repositories: tuple[RepositorySource, ...]
     https_hosts: tuple[str, ...] = ()
+    repository_policy: str = ""
 
     def __post_init__(self) -> None:
+        RepositoryPolicy.parse(
+            self.repository_policy, [repo.slug for repo in self.repositories]
+        )
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
         for host in self.https_hosts:

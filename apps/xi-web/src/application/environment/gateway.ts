@@ -1,6 +1,7 @@
 import type { Environment } from '@/domain/environment'
 
 export interface EnvironmentInput {
+  repositoryPolicy?: string
   httpsHosts: string[]
   name: string
   image: string

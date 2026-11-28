@@ -46,5 +46,7 @@ class InMemoryPublicationConfirmationInbox(PublicationConfirmationInbox):
             or waiting.response.done()
         ):
             return None
+        if decision == "session" and not waiting.request.can_grant:
+            raise ValueError("This policy requires a decision for each operation.")
         waiting.response.set_result(decision)
         return waiting.request

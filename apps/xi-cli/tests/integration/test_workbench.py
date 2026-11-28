@@ -206,7 +206,10 @@ def test_reviews_and_decides_only_the_selected_publication(
     assert "Pending approval" in listed and "Session grant: pull_request" in listed
     assert main(["--json", "approvals", "review", "s", "approval"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["proposal"] == proposal and result["diff"]["patch"] == "+changed\n"
+    assert (
+        result["proposal"] == {**proposal, "can_grant": True}
+        and result["diff"]["patch"] == "+changed\n"
+    )
     assert main(["approvals", "decide", "s", "unknown", "once"]) == 1
     assert "no longer pending" in capsys.readouterr().err
     assert posts == []

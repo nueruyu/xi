@@ -1,5 +1,5 @@
 export { useSessionDraft } from './draft'
 export { activityByRun, reviewChanges, type TranscriptEntry } from './activity'
 export { UnconfirmedDelivery } from './gateway'
-export type { SessionConnection, SessionDetail, SessionGateway } from './gateway'
-export { SessionProvider, useCancelQueuedRun, useCreateSession, useDeleteSession, useRenameSession, usePublicationApprovals, usePublicationDiff, useSendFollowUp, useSendMessage, useSession, useLoadRunTools, useMessageBodies, useMessageCharacters, useSessionEvent, useSessionPatch, useSessions, useStopRun } from './hooks'
+export type { SessionConnection, SessionDetail, SessionGateway, SessionPolicy } from './gateway'
+export { SessionProvider, useCancelQueuedRun, useCreateSession, useDeleteSession, useRenameSession, usePublicationApprovals, usePublicationDiff, useSendFollowUp, useSendMessage, useSession, useRepositoryPolicy, useLoadRunTools, useMessageBodies, useMessageCharacters, useSessionEvent, useSessionPatch, useSessions, useStopRun } from './hooks'

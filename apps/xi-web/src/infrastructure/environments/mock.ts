@@ -1,6 +1,8 @@
 import type { EnvironmentGateway, EnvironmentInput } from '@/application/environment'
 import type { Environment } from '@/domain/environment'
 
+import { parsePolicy } from './mock-policy'
+
 const storageKey = 'xi.mock.environments'
 const sample: Environment = {
   httpsHosts: [], id: 'preview', name: 'Example workspace', image: 'python:3.11', repositories: ['example/xi', 'example/tools'],
@@ -27,6 +29,7 @@ export class MockEnvironmentGateway implements EnvironmentGateway {
       const parts = host.split('.')
       return host.length > 253 || parts.length < 2 || /^\d+$/.test(parts.at(-1)!) || parts.some(value => !label.test(value))
     })) throw new Error('Enter exact HTTPS hostnames such as pypi.org, without URLs or wildcards.')
+    parsePolicy(input.repositoryPolicy ?? '', repositories)
     const env = { ...input, httpsHosts, id: id ?? crypto.randomUUID(), repositories }
     const existing = await this.listEnvironments()
     localStorage.setItem(storageKey, JSON.stringify([...existing.filter((item) => item.id !== env.id), env]))

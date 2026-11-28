@@ -64,7 +64,7 @@ async def create_seed_bundle(repo: PreparedRepository, bundle: Path) -> None:
         "bundle",
         "create",
         str(bundle),
-        f"refs/heads/{repo.base_branch}",
+        "--branches",
     )
 
 
@@ -99,6 +99,19 @@ async def push_bundle(
         raise ValueError("Commit changes before pushing.")
     await push_commit(repo, sha)
     return sha
+
+
+async def remote_head(repo: PreparedRepository) -> str | None:
+    ref = f"refs/heads/{repo.branch}"
+    output = await git_host("ls-remote", "--refs", "--", repo.source.url, ref)
+    return next(
+        (
+            line.split("\t")[0]
+            for line in output.splitlines()
+            if line.endswith("\t" + ref)
+        ),
+        None,
+    )
 
 
 async def push_commit(repo: PreparedRepository, sha: str) -> None:

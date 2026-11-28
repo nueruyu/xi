@@ -11,6 +11,7 @@ import { MessageMarkdown } from './message-markdown'
 import { FindMessage } from './find-message'
 import { FileDiffs } from './file-diffs'
 import { DeferredToolDetail, ToolStep, formatToolDetail } from './tool-step'
+import { SessionPolicyEditor } from './session-policy-editor'
 import { PublicationApprovals } from './publication-approvals'
 
 const historyPageSize = 50
@@ -287,6 +288,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <div className="session-title-row">
         <h1 title={session.title}>{session.title}</h1>
         <div className="session-header-actions">
+          <SessionPolicyEditor key={sessionId} sessionId={sessionId} />
           <FindMessage sessionId={sessionId} runs={runs} byRun={byRun} onChoose={match => {
             followLatest.current = false
             historyAnchor.current = null

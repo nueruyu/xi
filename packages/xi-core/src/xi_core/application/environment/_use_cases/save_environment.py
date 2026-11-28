@@ -23,19 +23,28 @@ class SaveEnvironment:
     async def execute(
         self, request: SaveEnvironmentRequest, *, environment_id: str | None = None
     ) -> SaveEnvironmentResponse:
-        spec = EnvironmentSpec(
-            request.name.strip(),
-            request.image.strip(),
-            tuple(RepositorySource.parse(value) for value in request.repositories),
-            tuple(dict.fromkeys(host.strip().lower() for host in request.https_hosts)),
-        )
         async with self._transaction_scope():
+            current = None
             if environment_id is not None:
                 current = await self._environments.get(EnvironmentId(environment_id))
                 if current is None:
                     raise NotFoundError("Environment not found.")
-                environment = current.reconfigure(spec)
-            else:
-                environment = Environment(EnvironmentId(uuid4().hex), spec)
+            text = request.repository_policy
+            if text is None:
+                text = current.spec.repository_policy if current else ""
+            spec = EnvironmentSpec(
+                request.name.strip(),
+                request.image.strip(),
+                tuple(RepositorySource.parse(value) for value in request.repositories),
+                tuple(
+                    dict.fromkeys(host.strip().lower() for host in request.https_hosts)
+                ),
+                text,
+            )
+            environment = (
+                current.reconfigure(spec)
+                if current
+                else Environment(EnvironmentId(uuid4().hex), spec)
+            )
             await self._environments.save(environment)
         return SaveEnvironmentResponse(environment=environment_dto(environment))

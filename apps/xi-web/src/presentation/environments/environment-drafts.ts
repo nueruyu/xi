@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 
 export interface EnvironmentDraft {
   name: string
+  repositoryPolicy?: string
   httpsHosts: string
   image: string
   repositories: string

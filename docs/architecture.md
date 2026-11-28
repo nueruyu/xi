@@ -26,8 +26,7 @@
   the repository, branch, commit, and any PR inputs. Instruction text grants no
   authority. One-time approval applies to that proposal alone. A session grant
   covers later proposals for the same action, repository and branch until
-  revoked, the session is deleted, or the server restarts. PR permission covers
-  its prerequisite push, not separate push requests. Pending approval can
+  revoked, the session is deleted, or the server restarts. A prerequisite push and PR creation each use their own permission. Pending approval can
   preview the proposed commit against the workspace baseline, independently
   of the worktree snapshot captured at the end of the run.
 
@@ -85,20 +84,27 @@ selects HTTP or a browser-only mock implementing the same gateways.
 
 ### GitHub publication
 
-An authenticated host Git process prepares a bare origin. A bundle seeds the
-VM from the real remote base commit and history. The VM has no GitHub credential and does
-not need Internet access for GitHub. Each repository in a session has a fixed
-`xi/session-…` branch. Only publication tools can write to GitHub, and only for
-an approved operation.
+A host Git process prepares a bare origin after read authorization. A bundle
+seeds the guest with the origin branches. The repository's canonical remote
+and its Git HTTP transport are configured on each run, including resumed VMs.
+The active session branch is `xi/session-<id>`.
 
-The model commits in the guest. To push, the guest exports an incremental
-bundle against the pinned base. The host fetches only the session ref into its
-bare repository, checks the imported commit and its ancestry, and pushes that
-exact SHA using the environment's canonical GitHub URL. No host working
-checkout is created or modified. The PR tool pushes first, then opens or
-reuses the corresponding open PR via host `gh` authentication. Approval comes before
-the push, and a changed branch head cannot substitute for the approved commit. The PR link is
-recorded in the session even if the model's final response fails.
+Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
+framed Microsandbox exec stream connects both to the host for the lifetime of
+the run. Only the host attaches its GitHub credential. The host selects the
+upstream from registered repository names and permitted routes, strips guest
+authentication, enforces transfer limits and refuses redirects. Git smart HTTP
+validates the ref update before requesting push permission. Repository REST and
+GraphQL reads support inspecting branches and PRs. PR creation is authorized
+against the remote head and base and sent as a dedicated REST request. Unknown
+mutations, multi-ref pushes, branch deletion and cross-repository PRs are rejected.
+
+The environment and session store verbatim TOML. Effective rules resolve each
+operation from the session, its environment snapshot, then the defaults. The
+authorization service reads the live session for each operation. Read rules
+govern remote access, including the initial seed. Previously downloaded files
+remain part of the workspace. The publication tools use the same authorization
+service for the session branch and record completed publication effects.
 
 ## Standalone disposable workspace
 

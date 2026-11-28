@@ -109,6 +109,7 @@ class AppContainer:
             self.settings.data / "workspaces",
             author_name=self.settings.author_name,
             author_email=self.settings.author_email,
+            authorization=self.publication_authorization,
         )
 
     @cached_property
@@ -122,7 +123,7 @@ class AppContainer:
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
         return publication.PublicationAuthorizationService(
-            InMemoryPublicationConfirmationInbox()
+            InMemoryPublicationConfirmationInbox(), self.session_repository
         )
 
     @cached_property
@@ -227,6 +228,16 @@ class AppContainer:
     @cached_property
     def list_environments(self) -> environment.ListEnvironments:
         return environment.ListEnvironments(self.environment_repository)
+
+    @cached_property
+    def get_repository_policy(self) -> session.GetRepositoryPolicy:
+        return session.GetRepositoryPolicy(self.session_repository)
+
+    @cached_property
+    def save_repository_policy(self) -> session.SaveRepositoryPolicy:
+        return session.SaveRepositoryPolicy(
+            self.session_repository, self.transaction_scope
+        )
 
     @cached_property
     def rename_session(self) -> session.RenameSession:

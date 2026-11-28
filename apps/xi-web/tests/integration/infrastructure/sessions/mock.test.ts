@@ -30,7 +30,11 @@ it('accepts later instructions while a run is active and applies them in order',
   const { pending } = await gateway.getPublicationApprovals(id)
   expect(pending).toHaveLength(1)
   expect((await gateway.getSession(id)).events.some((event) => event.kind === 'pull_request')).toBe(false)
+  expect(pending[0].action).toBe('push')
   await gateway.decidePublication(id, pending[0].id, 'once')
+  const [pr] = (await gateway.getPublicationApprovals(id)).pending
+  expect(pr.action).toBe('pull_request')
+  await gateway.decidePublication(id, pr.id, 'once')
   const detail = await gateway.getSession(id)
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
   expect(detail.events.find((event) => event.kind === 'pull_request')?.runId).toBe(detail.runs[1].id)
@@ -44,7 +48,9 @@ it('reuses a session grant only for its action and clears it when revoked or res
   await vi.advanceTimersToNextTimerAsync()
   const { pending, grants } = await gateway.getPublicationApprovals(id)
   expect(grants).toEqual([])
-  await gateway.decidePublication(id, pending[0].id, 'session')
+  await gateway.decidePublication(id, pending[0].id, 'once')
+  const [pr] = (await gateway.getPublicationApprovals(id)).pending
+  await gateway.decidePublication(id, pr.id, 'session')
 
   await gateway.sendMessage(id, 'Push the branch')
   await vi.advanceTimersToNextTimerAsync()

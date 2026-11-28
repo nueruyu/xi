@@ -22,6 +22,7 @@ def environment_spec(row: Row) -> EnvironmentSpec:
         row["image"],
         tuple(RepositorySource(slug) for slug in repositories),
         tuple(cast(list[str], json.loads(row["https_hosts"]))),
+        row["environment_policy"],
     )
 
 
@@ -43,6 +44,7 @@ def session_from_row(row: Row) -> Session:
         row["created_at"],
         bool(row["deleting"]),
         RunId(active_run_id) if active_run_id is not None else None,
+        row["session_policy"],
     )
 
 

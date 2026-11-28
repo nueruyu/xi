@@ -39,12 +39,13 @@ export interface Activity {
 }
 
 export interface PublicationScope {
-  readonly action: 'push' | 'pull_request'
+  readonly action: 'read' | 'push' | 'pull_request'
   readonly repository: string
   readonly branch: string
 }
 
 export interface PublicationProposal extends PublicationScope {
+  readonly canGrant?: boolean
   readonly id: string
   readonly runId: string
   readonly commit: string

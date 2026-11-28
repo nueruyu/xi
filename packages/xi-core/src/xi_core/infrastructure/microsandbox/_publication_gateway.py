@@ -10,7 +10,7 @@ from ...domain.publication import (
     PullRequestProposal,
 )
 from ...domain.run import RunId
-from ..github import GitHubPullRequests, PreparedRepository
+from ..github import GitHubPullRequests, PreparedRepository, remote_head
 from ._workspaces import ActiveWorkspace, MicrosandboxWorkspaces
 
 
@@ -24,10 +24,12 @@ class MicrosandboxPublicationGateway(PublicationGateway):
     async def candidate(self, run_id: RunId, repository: str) -> PublicationCandidate:
         workspace = self._workspaces.attached(run_id)
         repo = workspace.repository(repository)
+        commit = await workspace.publishable_commit(repo)
         return PublicationCandidate(
             PublicationTarget(repo.source.slug, repo.branch),
-            await workspace.publishable_commit(repo),
+            commit,
             repo.base_branch,
+            await remote_head(repo) == commit,
         )
 
     def _resolve(
@@ -75,5 +77,7 @@ class MicrosandboxPublicationGateway(PublicationGateway):
         self, run_id: RunId, proposal: PullRequestProposal
     ) -> PullRequestLink:
         _, repo = self._resolve(run_id, proposal)
+        if await remote_head(repo) != proposal.commit:
+            raise ValueError("The remote branch changed after the PR was proposed.")
         result = await self._pull_requests.create(repo, proposal.title, proposal.body)
         return PullRequestLink(result.url, result.title)

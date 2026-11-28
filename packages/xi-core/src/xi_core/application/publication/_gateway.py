@@ -14,6 +14,7 @@ class PublicationCandidate:
     target: PublicationTarget
     commit: str
     base_branch: str
+    already_pushed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

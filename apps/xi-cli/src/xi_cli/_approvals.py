@@ -34,9 +34,9 @@ def approvals_parser(parser: argparse.ArgumentParser) -> None:
         "revoke", help="revoke one grant for a repository and branch"
     )
     revoke.add_argument("session")
-    revoke.add_argument("action", choices=("push", "pull_request"))
+    revoke.add_argument("action", choices=("read", "push", "pull_request"))
     revoke.add_argument("repository")
-    revoke.add_argument("branch")
+    revoke.add_argument("branch", nargs="?", default="")
 
 
 def approvals(
@@ -59,7 +59,8 @@ def approvals(
     )
     if args.approval_action == "list":
         lines = [
-            f"Pending {item.id}  {item.action} on {item.repository} ({item.branch})  commit {item.commit}"
+            f"Pending {item.id}  {item.action} on {item.repository}"
+            + (f" ({item.branch})  commit {item.commit}" if item.commit else "")
             for item in state.pending
         ]
         lines.extend(
@@ -77,7 +78,7 @@ def approvals(
     summary = [
         f"Request {proposal.id}  run {proposal.run_id}",
         f"{proposal.action} on {proposal.repository} ({proposal.branch})",
-        f"Commit: {proposal.commit}",
+        *([f"Commit: {proposal.commit}"] if proposal.commit else []),
     ]
     if proposal.base_branch is not None:
         summary.append(f"PR base: {proposal.base_branch}")
@@ -87,6 +88,8 @@ def approvals(
         summary.append("PR body:\n" + indent(proposal.body, "  "))
 
     if args.approval_action == "review":
+        if not proposal.commit:
+            return {"proposal": proposal.model_dump()}, summary
         diff = PublicationDiffDTO.model_validate_json(
             client.get(f"{request_path}/diff").raise_for_status().content
         )
