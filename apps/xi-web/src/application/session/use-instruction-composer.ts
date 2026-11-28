@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { Run } from '@/domain/run'
 import { exceedsCodePoints } from '@/lib/text-length'
 import { useSessionDraft } from './draft'
-import { useSendFollowUp, useSendMessage } from './hooks'
+import { useInstructionDelivery } from './use-instruction-delivery'
 
 export const instructionLimit = 100_000
 
@@ -13,18 +13,13 @@ export function useInstructionComposer(
   deleting: boolean,
   onSent: () => void,
 ) {
-  const send = useSendMessage(sessionId)
-  const followUp = useSendFollowUp(sessionId)
   const { draft, setText, rememberDelivery } = useSessionDraft(sessionId)
+  const { send, sending, error } = useInstructionDelivery(sessionId, draft?.submissionId)
   const text = draft?.text ?? ''
   const overLimit = useMemo(() => exceedsCodePoints(text, instructionLimit), [text])
-  const sending = send.isPending || followUp.isPending
-  const retrying = draft?.attemptedRun !== undefined
+  const retrying = !sending && draft?.attemptedRun !== undefined
   const canSend = Boolean(text.trim()) && !sending && !overLimit && !deleting
   const currentRunId = stopping ? undefined : current?.id
-  const deliveryError =
-    (send.variables?.submissionId === draft?.submissionId && send.error) ||
-    (followUp.variables?.draft.submissionId === draft?.submissionId && followUp.error)
 
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
@@ -33,13 +28,7 @@ export function useInstructionComposer(
         ? draft.attemptedRun
         : ((toCurrent ? currentRunId : undefined) ?? null)
     rememberDelivery(draft.submissionId, runId)
-    if (runId !== null) {
-      send.reset()
-      followUp.mutate({ runId, draft }, { onSuccess: onSent })
-    } else {
-      followUp.reset()
-      send.mutate(draft, { onSuccess: onSent })
-    }
+    send({ draft, runId }, { onSuccess: onSent })
   }
 
   function append(prompt: string) {
@@ -56,9 +45,9 @@ export function useInstructionComposer(
     retrying,
     overLimit,
     deleting,
-    canAddToCurrent: !retrying && currentRunId !== undefined,
+    canAddToCurrent: !sending && !retrying && currentRunId !== undefined,
     canReuseInstruction: !sending && !retrying && !deleting,
     retryIsFollowUp: typeof draft?.attemptedRun === 'string',
-    error: deliveryError ? deliveryError.message : undefined,
+    error,
   }
 }

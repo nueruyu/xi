@@ -1044,12 +1044,17 @@ for (const outcome of ['accepted', 'rejected'] as const) {
       await expect(page.getByRole('heading', { name: 'Environments' })).toBeVisible()
       await page.getByRole('link', { name: session.title }).click()
       await expect(input).toHaveValue(prompt)
+      await expect(page.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Retry delivery' })).toHaveCount(0)
 
       const acknowledgement = page.waitForResponse('**/api/sessions/s/messages')
       release()
       await acknowledgement
       await expect(page.getByRole('button', { name: 'Send instruction' })).toBeVisible()
       await expect(input).toHaveValue(outcome === 'accepted' ? '' : prompt)
+      if (outcome === 'rejected') {
+        await expect(page.getByRole('alert')).toContainText('Instruction rejected')
+      }
 
       await page.reload()
       await expect(input).toHaveValue(outcome === 'accepted' ? '' : prompt)

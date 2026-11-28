@@ -8,8 +8,6 @@ export {
   useRenameSession,
   usePublicationApprovals,
   usePublicationDiff,
-  useSendFollowUp,
-  useSendMessage,
   useRepositoryPolicy,
   useLoadRunTools,
   useMessageBodies,

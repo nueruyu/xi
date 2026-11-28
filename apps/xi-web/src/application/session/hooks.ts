@@ -3,8 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Activity, ApprovalDecision, MessageRef, PublicationScope } from '@/domain/run'
 import type { SessionListItem } from '@/domain/session'
 import { applyMessageText } from './message-text'
-import { settleDraft, type InstructionDraft } from './draft'
-import { UnconfirmedDelivery, type SessionDetail } from './gateway'
+import type { SessionDetail } from './gateway'
 import { useGateway } from './provider'
 import { detailKey, listKey, refreshRuns } from './session-cache'
 
@@ -71,39 +70,6 @@ export function useDeleteSession() {
   return useMutation({
     mutationFn: (id: string) => gateway.deleteSession(id),
     onSuccess: () => client.invalidateQueries({ queryKey: listKey }),
-  })
-}
-
-export function useSendMessage(id: string) {
-  const gateway = useGateway()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (draft: InstructionDraft) =>
-      gateway.sendMessage(id, draft.text, draft.submissionId),
-    onSuccess: (_, draft) => {
-      settleDraft(id, draft.submissionId, 'delivered')
-      return refreshRuns(gateway, client, id)
-    },
-    onError: (error, draft) => {
-      if (!(error instanceof UnconfirmedDelivery)) settleDraft(id, draft.submissionId, 'rejected')
-    },
-  })
-}
-
-export function useSendFollowUp(id: string) {
-  const gateway = useGateway()
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ runId, draft }: { runId: string; draft: InstructionDraft }) =>
-      gateway.sendFollowUp(id, runId, draft.text, draft.submissionId),
-    onSuccess: (_, { draft }) => {
-      settleDraft(id, draft.submissionId, 'delivered')
-      return refreshRuns(gateway, client, id)
-    },
-    onError: (error, { draft }) => {
-      if (!(error instanceof UnconfirmedDelivery)) settleDraft(id, draft.submissionId, 'rejected')
-      return refreshRuns(gateway, client, id)
-    },
   })
 }
 
