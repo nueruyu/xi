@@ -99,6 +99,29 @@ async def test_searches_working_tree_with_an_explicit_result_limit(
         await workspace.search_files(_SLUG, "[", ".", True, 5)
 
 
+async def test_search_excerpt_keeps_the_first_match_and_utf8_boundaries(
+    workspace: ActiveWorkspace, repo: Path
+) -> None:
+    path = "\u8cc7\u6599:2:3.md"
+    word = "\u6c7a\u5b9a"
+    long_line = "\u754c" * 1700 + word + "\u754c" * 1000
+    (repo / path).write_text(long_line + "\n" + word)
+    for query, regex in ((word, False), (word[0] + ".", True)):
+        result = await workspace.search_files(_SLUG, query, ".", regex, 5)
+        first, second = result.splitlines()
+        assert first.startswith(f"{path}:1:[...] ") and first.endswith(
+            " [line truncated]"
+        )
+        assert word in first and "\ufffd" not in first and len(first.encode()) < 2100
+        assert second == f"{path}:2:{word}"
+
+    unusual = 'two\nlines"\\.md'
+    (repo / unusual).write_text(word)
+    assert await workspace.search_files(_SLUG, word, unusual, False, 1) == (
+        r'"two\nlines\"\\.md":1:' + word
+    )
+
+
 async def test_applies_context_patch_without_staging_or_partially_applying(
     workspace: ActiveWorkspace, repo: Path
 ) -> None:
@@ -144,6 +167,9 @@ async def test_lists_paths_with_stable_pages_and_git_globs(
     (repo / "ignored.py").write_text("")
     (repo / ".gitignore").write_text("ignored.py\n")
     subprocess.run(["git", "add", "pkg/tracked.py"], cwd=repo, check=True)
+    (repo / "pkg" / "deleted.py").write_text("")
+    subprocess.run(["git", "add", "pkg/deleted.py"], cwd=repo, check=True)
+    (repo / "pkg" / "deleted.py").unlink()
     found = await workspace.list_files(_SLUG, "**/*.py", 0, 20)
     assert set(found.splitlines()) == {"root.py", "pkg/extra 1.py", "pkg/tracked.py"}
     first = await workspace.list_files(_SLUG, "**/*.py", 0, 2)

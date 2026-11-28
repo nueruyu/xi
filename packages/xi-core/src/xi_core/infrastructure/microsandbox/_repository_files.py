@@ -32,16 +32,33 @@ status=$(mktemp)
 trap 'rm -f -- "$status"' EXIT
 {
     code=0
-    git --literal-pathspecs grep --no-color --no-heading --no-break --no-column \
+    git -c core.quotePath=false --literal-pathspecs grep --no-color --heading --break --column \
         --full-name -n -I --untracked --no-textconv "$3" -e "$1" -- "$2" || code=$?
     printf '%s\n' "$code" > "$status"
 } | LC_ALL=C awk -v limit="$4" '
+    function excerpt(line, column,    start, end) {
+        if (length(line) <= 2000) return line
+        start = column > 512 ? column - 120 : 1
+        end = start + 2000
+        # Use byte offsets from Git, and keep UTF-8 characters intact.
+        while (substr(line, start, 1) ~ /[\200-\277]/) start++
+        while (substr(line, end, 1) ~ /[\200-\277]/) end--
+        return (start > 1 ? "[...] " : "") substr(line, start, end - start) \
+            (end <= length(line) ? " [line truncated]" : "")
+    }
+    # Git puts each quoted filename on its own line and a blank line between files.
+    /^$/ { path = ""; next }
+    path == "" { path = $0; next }
     count >= limit || bytes >= 32000 {
         if (!more++) print "[More matches: narrow the query or path.]"
         next
     }
     {
-        line = length($0) > 2000 ? substr($0, 1, 2000) " [line truncated]" : $0
+        number_end = index($0, ":")
+        rest = substr($0, number_end + 1)
+        column_end = index(rest, ":")
+        line = path ":" substr($0, 1, number_end) \
+            excerpt(substr(rest, column_end + 1), substr(rest, 1, column_end - 1) + 0)
         print line
         bytes += length(line) + 1
         count++
@@ -51,22 +68,25 @@ case "$(cat "$status")" in 0) ;; 1) printf '%s\n' '[No matches]' ;; *) exit 2 ;;
 """
 
 _LIST = r"""set -eu
-status=$(mktemp)
-trap 'rm -f -- "$status"' EXIT
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+git -c core.quotePath=false ls-files --deleted -- ":(top,glob)$1" > "$dir/deleted"
 {
     code=0
     git -c core.quotePath=false ls-files --cached --others --exclude-standard --deduplicate -- ":(top,glob)$1" || code=$?
-    printf '%s\n' "$code" > "$status"
+    printf '%s\n' "$code" > "$dir/status"
 } | LC_ALL=C awk -v offset="$2" -v limit="$3" '
-    NR <= offset { next }
+    FILENAME != "-" { deleted[$0] = 1; next }
+    $0 in deleted { next }
+    ++seen <= offset { next }
     count >= limit || bytes + length($0) > 32000 {
         if (!more++) print "[More files: continue with offset " (offset + count) "]"
         next
     }
     !more { print; count++; bytes += length($0) + 1 }
-    END { if (NR <= offset) print "[No files on this page]" }
-'
-test "$(cat "$status")" = 0
+    END { if (seen <= offset) print "[No files on this page]" }
+' "$dir/deleted" -
+test "$(cat "$dir/status")" = 0
 """
 
 _GUIDANCE = r"""set -eu
