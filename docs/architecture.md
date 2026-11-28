@@ -67,10 +67,14 @@ only a workspace attached to that run. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
 Its confirmation inbox only exchanges requests and responses.
-The session feature owns creation, consolidated views, and deletion. Repositories
-reconstitute aggregates for decisions. The session query service returns only read
-models for session summaries, run views and the timeline. Use cases map read models
-to API DTOs. A transaction scope controls short
+The session feature owns creation, effective settings, workspace reservations
+and deletion. Run lookup and listing belong to the run feature. The history
+feature reads the session timeline, archived message bodies and captured patches.
+The session snapshot and replay envelope combine session, run and timeline read
+models from one SQLite snapshot, so concurrent changes cannot leak across
+projections. A session ID scopes the URLs without making the Session aggregate
+responsible for those reads. Use cases map read models to API DTOs. A transaction
+scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
 under `xi_core.infrastructure`.
@@ -81,6 +85,16 @@ the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
+In the application layer, `session` owns lifecycle, editing and instruction
+delivery. `history` owns live synchronization, transcript and archive loading,
+message search and change review. `publication` owns approval and preview
+queries. They use the shared gateway and session snapshot cache in `workbench`.
+`application/queries` defines TanStack Query keys and typed read options.
+Feature hooks choose when to fetch, synchronize local state and run mutations.
+Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
+Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
+The package does not import xi or own workbench state. Its text utilities are
+available separately from the React components.
 
 The composition root supplies the workspace preparation function and guest
 HTTPS client settings to Microsandbox. The VM adapter owns boot, network
@@ -123,9 +137,12 @@ checks read access before the independent PR creation decision. It verifies the
 remote head before and after approval, then forwards the REST or GraphQL
 request using PR write permission.
 
-The environment and session store verbatim TOML. Effective rules resolve each
-operation from the session, its environment snapshot, then the defaults. The
-authorization service reads the live session for each operation. Read rules
+The environment and session store verbatim TOML. The repository access policy
+resolves each operation from the session, its environment snapshot, then the
+defaults. `toml-policy` handles validation and precedence across named TOML
+rules. xi owns the repository operation schema, the meaning of an owned
+branch, defaults, and permission enforcement. The authorization service reads
+the live session for each operation and manages approval and session grants. Read rules
 govern remote access, including the initial seed. A repository skipped at startup
 can be checked out on first use after read access changes in the same run.
 The API relay uses the registered repositories even before checkout. Previously downloaded files
@@ -280,7 +297,8 @@ Environment.read also returns bytes, default 1 MiB with maximum 5 MiB.
 
 One deadline covers admission and output (0 < timeout <= 600 seconds).
 Timeout, cancellation, overflow, or incomplete streams request kill and wait for
-exit, discarding pending output with a separate five-second cleanup budget.
+exit with a separate five-second cleanup budget. An in-flight read survives
+cancellation through cleanup, so a terminal event read by the SDK is not lost.
 Failure to confirm exit invalidates the Environment. Admission failure without
 a handle may leave an unidentified guest command; all subsequent operations are
 refused and the caller must exit the SDK context. Late handles are killed and
@@ -291,10 +309,10 @@ host Git metadata, or total process memory. Disk, image downloads, native
 cancellation responsiveness, and total task lifetime are not fully bounded.
 Creation failure/cancellation and orphan recovery are not fully tested.
 
-No VM ran here because `/dev/kvm` is absent. Boot, transfer, image tools, network
-policy enforcement, timeouts/termination, and actual SDK teardown remain
-unverified. Mocked SDK tests and trusted local Git tests do not validate those
-properties. This integration has not been security-audited.
+The opt-in Sandbox E2E workflow exercises boot, edits, network access,
+termination and teardown on Linux/KVM. Mocked SDK tests and local Git tests
+do not validate those properties. This integration has not been
+security-audited.
 
 Destroying a VM loses its disk. No automatic recovery of an in-flight
 tool, full-VM checkpoint, or long-term Memory is implemented.

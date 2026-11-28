@@ -22,6 +22,15 @@ from xi_core.environment import (
 )
 
 
+def set_command_events(
+    handle: MagicMock, events: AsyncIterator[SimpleNamespace]
+) -> None:
+    async def recv() -> SimpleNamespace | None:
+        return await anext(events, None)
+
+    handle.recv = AsyncMock(side_effect=recv)
+
+
 def command_handle(
     stdout: bytes = b"", stderr: bytes = b"", code: int = 0
 ) -> MagicMock:
@@ -32,7 +41,7 @@ def command_handle(
         yield SimpleNamespace(event_type=ExecEventType.STDERR, data=stderr, code=None)
         yield SimpleNamespace(event_type=ExecEventType.EXITED, data=None, code=code)
 
-    handle.__aiter__.side_effect = events
+    set_command_events(handle, events())
     handle.kill = AsyncMock()
     handle.wait = AsyncMock(return_value=(code, code == 0))
     return handle
@@ -118,7 +127,9 @@ async def test_output_exact_limit_and_split_unicode() -> None:
             yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=chunk)
         yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
 
-    handle.__aiter__.side_effect = split
+    unicode_handle = command_handle()
+    set_command_events(unicode_handle, split())
+    sdk.exec_stream.return_value = unicode_handle
     assert (await Environment(sdk).execute(["unicode"])).stdout == "\u3042".encode()
 
 
@@ -138,23 +149,27 @@ async def test_stream_failure_and_cleanup(mode: str) -> None:
     handle = command_handle(b"x" * (1024 * 1024 + 1))
     sdk.exec_stream = AsyncMock(return_value=handle)
     started = asyncio.Event()
+    killed = asyncio.Event()
 
     async def pending() -> AsyncIterator[SimpleNamespace]:
         yield SimpleNamespace(
             event_type=ExecEventType.STDERR, data=b"waiting for index"
         )
         started.set()
-        await asyncio.sleep(30)
-        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+        await killed.wait()
+        yield SimpleNamespace(
+            event_type=ExecEventType.STDERR, data=b"discarded during cleanup"
+        )
 
     async def empty() -> AsyncIterator[SimpleNamespace]:
         if mode == "spawn_failure":
             yield SimpleNamespace(event_type=ExecEventType.FAILED)
 
     if mode in {"timeout", "cancel"}:
-        handle.__aiter__.side_effect = pending
+        set_command_events(handle, pending())
+        handle.kill.side_effect = killed.set
     elif mode in {"missing_exit", "spawn_failure"}:
-        handle.__aiter__.side_effect = empty
+        set_command_events(handle, empty())
     elif mode == "kill_closed":
         handle.kill.side_effect = MicrosandboxError("execution_closed")
     elif mode == "cleanup_failure":
@@ -365,7 +380,7 @@ async def test_binary_command_result_and_custom_output_limit() -> None:
     sdk = MagicMock(spec=Sandbox)
     payload = b"\x00\xff" * (1024 * 1024)
     handle = command_handle(payload, b"\x80")
-    sdk.exec_stream = AsyncMock(return_value=handle)
+    sdk.exec_stream = AsyncMock(side_effect=[command_handle(payload, b"\x80"), handle])
     result = await Environment(sdk).execute(
         ["binary"], max_output_bytes=len(payload) + 1
     )
@@ -448,3 +463,63 @@ async def test_managed_process_exchanges_bytes_and_stops_on_cancellation() -> No
     sink.close.assert_awaited_once()
     handle.kill.assert_awaited_once()
     handle.wait.assert_awaited_once()
+
+
+@pytest.mark.parametrize("interrupt", ["deadline", "cancel"])
+async def test_in_flight_exit_is_not_lost_when_the_caller_stops_waiting(
+    interrupt: str,
+) -> None:
+    sandbox = MagicMock(spec=Sandbox)
+    handle = command_handle()
+    next_read = asyncio.Event()
+    deliver_exit = asyncio.Event()
+
+    async def events() -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(event_type=ExecEventType.STDERR, data=b"waiting")
+        # The stream owns the terminal event before Python can receive it.
+        next_read.set()
+        await deliver_exit.wait()
+        yield SimpleNamespace(event_type=ExecEventType.EXITED, code=137)
+
+    async def kill() -> None:
+        deliver_exit.set()
+
+    set_command_events(handle, events())
+    handle.kill.side_effect = kill
+    handle.wait.side_effect = MicrosandboxError("exec session ended without exit event")
+    sandbox.exec_stream = AsyncMock(side_effect=[handle, command_handle(b"next")])
+    environment = Environment(sandbox)
+
+    async with asyncio.timeout(3):
+        task = asyncio.create_task(
+            environment.execute(
+                ["long-running"], timeout=0.2 if interrupt == "deadline" else 2
+            )
+        )
+        await next_read.wait()
+
+        if interrupt == "deadline":
+            with pytest.raises(ExecTimeoutError, match="stderr: waiting"):
+                await task
+        else:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        assert (await environment.execute(["next"])).stdout == b"next"
+
+
+async def test_managed_process_can_read_to_natural_exit() -> None:
+    sandbox = MagicMock(spec=Sandbox)
+    finished = command_handle(b"response", b"diagnostic")
+    finished.take_stdin.return_value = AsyncMock()
+    finished.wait.side_effect = MicrosandboxError(
+        "exec session ended without exit event"
+    )
+    sandbox.exec_stream = AsyncMock(side_effect=[finished, command_handle(b"next")])
+    environment = Environment(sandbox)
+
+    async with environment.open_process(["short-lived"]) as process:
+        assert b"".join([chunk async for chunk in process.stdout]) == b"response"
+
+    assert (await environment.execute(["next"])).stdout == b"next"

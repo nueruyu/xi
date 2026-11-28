@@ -1,4 +1,12 @@
-export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'cancelled' | 'completed' | 'failed' | 'interrupted'
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'cancelled'
+  | 'completed'
+  | 'failed'
+  | 'interrupted'
 
 export type MessageRef = number | string
 
@@ -21,7 +29,8 @@ export interface Run extends InstructionText {
 }
 
 export const Run = {
-  isActive: (run: Run) => run.status === 'queued' || run.status === 'running' || run.status === 'stopping',
+  isActive: (run: Run) =>
+    run.status === 'queued' || run.status === 'running' || run.status === 'stopping',
 }
 
 export interface Activity {

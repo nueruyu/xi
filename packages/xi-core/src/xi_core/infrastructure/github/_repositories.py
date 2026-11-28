@@ -5,7 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
 
-from ...domain.environment import RepositorySource, session_branch_name
+from ...domain.environment import RepositorySource
+from ...domain.session import session_branch_name
 from ._app import InstallationToken, missing_app
 from ._git import git_credentials, git_host, host_command
 from ._source import remote_url

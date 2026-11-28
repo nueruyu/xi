@@ -57,3 +57,8 @@ def run_dto(run: RunView) -> RunDTO:
             for entry in run.follow_ups
         ],
     )
+
+
+class ListSessionRunsResponse(BaseModel):
+    runs: list[RunDTO]
+    partial: bool = Field(default=False, exclude_if=lambda value: not value)

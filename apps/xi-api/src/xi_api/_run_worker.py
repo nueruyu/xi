@@ -9,10 +9,38 @@ from ._composition import AppContainer
 _logger = logging.getLogger(__name__)
 
 
+class _RunExecution:
+    def __init__(self, container: AppContainer, started: StartedRun) -> None:
+        self._closing_workspace = False
+        self.result = asyncio.create_task(self._execute(container, started))
+
+    def stop(self) -> None:
+        if (
+            not self._closing_workspace
+            and not self.result.done()
+            and not self.result.cancelling()
+        ):
+            self.result.cancel()
+
+    async def _execute(
+        self, container: AppContainer, started: StartedRun
+    ) -> str | None:
+        run = await container.run_repository.get(started.run.id)
+        if run is None or run.status != "running":
+            return None
+        async with container.open_workspace(run.id, started.session):
+            try:
+                return await container.perform_run.execute(started)
+            finally:
+                # Keep the workspace reserved until its final diff and shutdown finish.
+                self._closing_workspace = True
+
+
 async def _settle_completed(
-    tasks: dict[RunId, asyncio.Task[str | None]], finish: FinishRun
+    tasks: dict[RunId, _RunExecution], finish: FinishRun
 ) -> None:
-    for run_id, task in tuple(tasks.items()):
+    for run_id, execution in tuple(tasks.items()):
+        task = execution.result
         if not task.done():
             continue
         try:
@@ -38,41 +66,25 @@ async def _settle_completed(
             del tasks[run_id]
 
 
-async def _execute_in_workspace(
-    container: AppContainer, started: StartedRun
-) -> str | None:
-    run = await container.run_repository.get(started.run.id)
-    if run is None or run.status != "running":
-        return None
-    async with container.open_workspace(run.id, started.session):
-        return await container.perform_run.execute(started)
-
-
 async def run_worker(container: AppContainer) -> None:
-    tasks: dict[RunId, asyncio.Task[str | None]] = {}
+    tasks: dict[RunId, _RunExecution] = {}
     try:
         while True:
             await _settle_completed(tasks, container.finish_run)
             try:
                 if tasks:
                     for run_id in await container.run_repository.stop_requested():
-                        task = tasks.get(run_id)
-                        if (
-                            task is not None
-                            and not task.done()
-                            and not task.cancelling()
-                        ):
-                            task.cancel()
+                        if (execution := tasks.get(run_id)) is not None:
+                            execution.stop()
                 while (started := await container.begin_next_run.execute()) is not None:
-                    tasks[started.run.id] = asyncio.create_task(
-                        _execute_in_workspace(container, started)
-                    )
+                    tasks[started.run.id] = _RunExecution(container, started)
             except Exception:
                 _logger.exception("The xi run worker could not process the queue")
             await asyncio.sleep(0.25)
     finally:
-        for task in tasks.values():
-            if not task.done() and not task.cancelling():
-                task.cancel()
-        await asyncio.gather(*tasks.values(), return_exceptions=True)
+        for execution in tasks.values():
+            execution.stop()
+        await asyncio.gather(
+            *(execution.result for execution in tasks.values()), return_exceptions=True
+        )
         await _settle_completed(tasks, container.finish_run)

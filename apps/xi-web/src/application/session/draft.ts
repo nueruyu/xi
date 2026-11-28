@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createStore, useStore, type StoreApi } from 'zustand'
 
 export interface InstructionDraft {
   text: string
@@ -15,11 +15,19 @@ function loadDraft(sessionId: string): InstructionDraft | null {
     if (!value) return null
     try {
       const parsed: unknown = JSON.parse(value)
-      if (parsed && typeof parsed === 'object' && 'text' in parsed &&
-          typeof parsed.text === 'string' && 'submissionId' in parsed &&
-          typeof parsed.submissionId === 'string') {
-        const attemptedRun = 'attemptedRun' in parsed && (parsed.attemptedRun === null || typeof parsed.attemptedRun === 'string')
-          ? parsed.attemptedRun : undefined
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'text' in parsed &&
+        typeof parsed.text === 'string' &&
+        'submissionId' in parsed &&
+        typeof parsed.submissionId === 'string'
+      ) {
+        const attemptedRun =
+          'attemptedRun' in parsed &&
+          (parsed.attemptedRun === null || typeof parsed.attemptedRun === 'string')
+            ? parsed.attemptedRun
+            : undefined
         return { text: parsed.text, submissionId: parsed.submissionId, attemptedRun }
       }
     } catch {
@@ -28,16 +36,6 @@ function loadDraft(sessionId: string): InstructionDraft | null {
     return { text: value, submissionId: crypto.randomUUID() }
   } catch {
     return null
-  }
-}
-
-export function clearStoredSubmission(sessionId: string, submissionId: string) {
-  try {
-    if (loadDraft(sessionId)?.submissionId === submissionId) {
-      window.sessionStorage.removeItem(draftKey(sessionId))
-    }
-  } catch {
-    // Clearing an unavailable store must not affect a completed submission.
   }
 }
 
@@ -50,28 +48,52 @@ function storeDraft(sessionId: string, draft: InstructionDraft | null) {
   }
 }
 
+// A response can arrive after the original composer unmounts. Keep one draft
+// per session in this tab, and persist changes for reloads.
+const stores = new Map<string, StoreApi<InstructionDraft | null>>()
+
+function draftStore(sessionId: string) {
+  const existing = stores.get(sessionId)
+  if (existing) return existing
+  const store = createStore<InstructionDraft | null>(() => loadDraft(sessionId))
+  store.subscribe((draft) => storeDraft(sessionId, draft))
+  stores.set(sessionId, store)
+  return store
+}
+
+export function settleDraft(
+  sessionId: string,
+  submissionId: string,
+  outcome: 'delivered' | 'rejected',
+) {
+  draftStore(sessionId).setState((current) => {
+    if (current?.submissionId !== submissionId) return current
+    return outcome === 'delivered' ? null : { ...current, attemptedRun: undefined }
+  }, true)
+}
+
 export function useSessionDraft(sessionId: string) {
-  const [draft, setDraft] = useState(() => loadDraft(sessionId))
-
-  useEffect(() => { storeDraft(sessionId, draft) }, [sessionId, draft])
-
+  const store = draftStore(sessionId)
+  const draft = useStore(store)
   return {
     draft,
-    rememberDelivery(submission: InstructionDraft, attemptedRun: string | null) {
-      const pending = { ...submission, attemptedRun }
-      storeDraft(sessionId, pending)
-      setDraft(pending)
-    },
-    releaseDelivery(submissionId: string) {
-      setDraft(current => current?.submissionId === submissionId ? { ...current, attemptedRun: undefined } : current)
+    rememberDelivery(submissionId: string, attemptedRun: string | null) {
+      store.setState(
+        (current) =>
+          current?.submissionId === submissionId ? { ...current, attemptedRun } : current,
+        true,
+      )
     },
     setText(text: string) {
-      setDraft((current) => current?.text === text
-        ? current
-        : text ? { text, submissionId: crypto.randomUUID() } : null)
-    },
-    clear(submissionId: string) {
-      setDraft((current) => current?.submissionId === submissionId ? null : current)
+      store.setState(
+        (current) =>
+          current?.text === text
+            ? current
+            : text
+              ? { text, submissionId: crypto.randomUUID() }
+              : null,
+        true,
+      )
     },
   }
 }

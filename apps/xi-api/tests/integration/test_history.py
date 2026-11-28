@@ -1,0 +1,829 @@
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from xi_api._composition import Settings
+from xi_api.main import create_app
+from xi_core.application.run import (
+    AgentText,
+    RunDiff,
+    RunObservation,
+    ToolCall,
+    ToolOutput,
+    ToolProgress,
+    WorkspaceDiff,
+)
+from xi_core.domain.run import RunId
+
+from .support import (
+    DeletionLog,
+    RecordingAgent,
+    create_environment,
+    create_session,
+    make_container,
+)
+
+
+async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
+    import asyncio
+    import socket
+
+    import httpx
+    import uvicorn
+    from xi_core.application import environment as environment_app
+    from xi_core.application import run as run_app
+    from xi_core.application import session as session_app
+
+    container = make_container(
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        delete_workspace=DeletionLog().delete,
+    )
+    with socket.socket() as bound:
+        bound.bind(("127.0.0.1", 0))
+        port = int(bound.getsockname()[1])
+        server = uvicorn.Server(
+            uvicorn.Config(
+                create_app(container, start_worker=False), log_level="warning"
+            )
+        )
+        task = asyncio.create_task(server.serve(sockets=[bound]))
+        try:
+            async with asyncio.timeout(5):
+                while not server.started:
+                    await asyncio.sleep(0.01)
+
+                env = await container.save_environment.execute(
+                    environment_app.SaveEnvironmentRequest(
+                        name="Code", repositories=["example/one"]
+                    )
+                )
+                session = await container.create_session.execute(
+                    session_app.CreateSessionRequest(environment_id=env.environment.id)
+                )
+                identifier = session.session.id
+                run = await container.send_message.execute(
+                    identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
+                )
+                queue = await container.list_session_events.execute(identifier, 0)
+                cursor = queue.events[0].id
+                async with container.database.transaction_scope():
+                    await container.record_observation(
+                        RunObservation(
+                            RunId(run.run.id), ToolCall("shell", "{}", "call-one")
+                        )
+                    )
+
+                async with httpx.AsyncClient(trust_env=False) as client:
+                    async with client.stream(
+                        "GET",
+                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events",
+                        headers={"last-event-id": str(cursor)},
+                    ) as response:
+                        assert response.status_code == 200
+                        lines = response.aiter_lines()
+                        assert await anext(lines) == f"id: {cursor + 1}"
+                        assert await anext(lines) == "event: activity"
+                        activity = await anext(lines)
+                        assert '"kind":"tool_call"' in activity
+                        assert '"tool_call_id":"call-one"' in activity
+                        assert '"observed_at":"' in activity
+                        assert await anext(lines) == ""
+                        for tail in ("first line", "latest line"):
+                            await container.observe_run.execute(
+                                RunId(run.run.id),
+                                ToolProgress(
+                                    "shell",
+                                    "call-one",
+                                    json.dumps({"stdout": tail, "stderr": "waiting"}),
+                                ),
+                            )
+                            remaining = await container.list_session_events.execute(
+                                identifier, cursor + 1
+                            )
+                            assert len(remaining.events) == 1
+                            progress = remaining.events[0]
+                            assert progress.kind == "tool_progress" and tail in (
+                                progress.detail or ""
+                            )
+                            assert await anext(lines) == f"id: {progress.id}"
+                            assert await anext(lines) == "event: activity"
+                            assert '"kind":"tool_progress"' in await anext(lines)
+                            assert await anext(lines) == ""
+                        await container.observe_run.execute(
+                            RunId(run.run.id), ToolOutput("shell", "done", "call-one")
+                        )
+                        finished = await container.list_session_events.execute(
+                            identifier, cursor
+                        )
+                        assert [event.kind for event in finished.events] == [
+                            "tool_call",
+                            "tool_result",
+                        ]
+        finally:
+            server.should_exit = True
+            await task
+
+
+def test_deferred_patch_bodies_are_scoped_to_the_session(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        sid, other = create_session(client, env), create_session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Review"}).json()["run"][
+            "id"
+        ]
+        patch = "+Long patch line\n" * 4500
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail, repository) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (rid, "diff", patch, None, "example/one"),
+                    (rid, "run_diff", "", "workspace", "example/one"),
+                    (rid, "diff_unavailable", "Missing baseline", None, "example/two"),
+                ],
+            )
+        full = client.get(path)
+        compact = client.get(path + "?defer_patches=true")
+        assert len(full.content) - len(compact.content) > len(patch)
+        events = compact.json()["events"]
+        assert [e["id"] for e in events] == [e["id"] for e in full.json()["events"]]
+        change, alias, unavailable = events[-3:]
+        assert change["text"] == "" and change["detail"] == "deferred"
+        assert (
+            alias["detail"] == "workspace" and unavailable["text"] == "Missing baseline"
+        )
+        suffix = f"/patches/{change['id']}"
+        assert client.get(path + suffix).json() == patch
+        assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
+        assert client.get(path + f"/patches/{events[0]['id']}").status_code == 404
+
+
+def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> None:
+    import asyncio
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path = "/api/sessions/" + create_session(client, env)
+        other = "/api/sessions/" + create_session(client, env)
+        assert client.get(path + "/run-history").json()["runs"] == []
+        runs = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
+            for prompt in ("First", "Second")
+        ]
+        compact = client.get(path + "?include_events=false").json()
+        assert compact["runs"] == runs and compact["events"] == []
+        for i, params in [(0, {"run_id": runs[0]["id"]}), (1, {})]:
+            history = client.get(path + "/run-history", params=params).json()
+            assert history["runs"] == [runs[i]]
+            assert [e["run_id"] for e in history["events"]] == [runs[i]["id"]]
+            next_page = client.get(
+                path + "/run-history",
+                params={**params, "cursor": history["events"][-1]["id"]},
+            ).json()
+            assert next_page["runs"] == history["runs"] and next_page["events"] == []
+            page = asyncio.run(
+                container.list_session_events.execute(
+                    compact["session"]["id"],
+                    0,
+                    run_id=runs[i]["id"],
+                )
+            )
+            assert [e.model_dump() for e in page.events] == history["events"]
+        foreign = client.get(
+            other + "/run-history", params={"run_id": runs[0]["id"]}
+        ).json()
+        assert foreign["runs"] == [] and foreign["events"] == []
+
+
+def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import json
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        sid, other = create_session(client, env), create_session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Check"}).json()["run"][
+            "id"
+        ]
+        large = "result\n" * 2000
+        shell = json.dumps({"exit_code": 17, "stdout": large, "stderr": "broken"})
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail) VALUES (?, 'tool_result', ?, ?)",
+                [
+                    (rid, "shell", shell),
+                    (rid, "read_file", large),
+                    (rid, "shell", large),
+                    (rid, "shell", json.dumps(shell)),
+                    (rid, "read_file", "small"),
+                ],
+            )
+        full = client.get(path).json()["events"]
+        compact = client.get(path + "?compact=true").json()["events"]
+        assert compact[1]["detail_deferred"] and json.loads(compact[1]["detail"]) == {
+            "exit_code": 17
+        }
+        assert compact[2]["detail_deferred"] and compact[2]["detail"] is None
+        assert compact[3:] == full[3:]
+        for item, original in zip(compact[1:3], full[1:3], strict=True):
+            suffix = f"/events/{item['id']}"
+            assert client.get(path + suffix).json() == original
+            assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
+        streamed = asyncio.run(
+            container.list_session_events.execute(sid, 0, compact=True)
+        )
+        assert [e.model_dump() for e in streamed.events] == compact
+        page = client.get(path + "/activity", params={"cursor": compact[1]["id"]})
+        assert page.json()["events"] == compact[2:]
+
+
+def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        first, second = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for prompt in ("First", "Second")
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, ?, ?)",
+                [
+                    (first, "text", "Working on it"),
+                    (first, "text", "Answer"),
+                    (second, "text", "Answer"),
+                ],
+            )
+        before = client.get(path + "?compact=true").json()["events"]
+        assert [e["text"] for e in before[-3:]] == ["Working on it", "Answer", "Answer"]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed', outcome_text='Answer' WHERE id=?",
+                (first,),
+            )
+        full = client.get(path).json()["events"]
+        compact = client.get(path + "?compact=true").json()["events"]
+        assert [e["id"] for e in compact] == [
+            e["id"] for e in full if e["id"] != before[-2]["id"]
+        ]
+        assert compact[-1] == full[-1]
+        assert (
+            client.get(path + "/activity", params={"cursor": before[-3]["id"]}).json()[
+                "events"
+            ]
+            == compact[-2:]
+        )
+        assert client.get(path + f"/events/{before[-2]['id']}").json() == before[-2]
+
+
+def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:
+    import json
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        rid = client.post(path + "/messages", json={"prompt": "Edit"}).json()["run"][
+            "id"
+        ]
+        args = json.dumps({"repository": "example/one", "patch": "+line\n" * 4500})
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail) VALUES (?, 'tool_call', ?, ?)",
+                [
+                    (rid, "apply_patch", args),
+                    (rid, "apply_patch", args[:5000]),
+                    (rid, "apply_patch", json.dumps(args)),
+                    (rid, "shell", args),
+                    (rid, "apply_patch", "{}"),
+                ],
+            )
+        full = client.get(path + "?compact=true").json()["events"]
+        compact = client.get(path + "?compact=true&defer_patch_inputs=true").json()[
+            "events"
+        ]
+        assert [e.get("detail_deferred", False) for e in compact] == [
+            False,
+            True,
+            True,
+            False,
+            False,
+            False,
+        ]
+        assert json.loads(compact[1]["detail"]) == {"repository": "example/one"}
+        assert compact[2]["detail"] is None
+        assert compact[3:] == full[3:]
+        for event in full[1:3]:
+            assert client.get(path + f"/events/{event['id']}").json() == event
+        assert (
+            client.get(path + "/activity?defer_patch_inputs=true").json()["events"]
+            == compact
+        )
+
+
+def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path, foreign = [
+            "/api/sessions/" + create_session(client, env) for _ in range(2)
+        ]
+        older, recent = [
+            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
+            for task in ["First", "Second"]
+        ]
+        large = "A measured paragraph.\n" * 120
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, ?, ?)",
+                [
+                    (older, "text", large),
+                    (older, "completed", large + "done"),
+                    (recent, "completed", large),
+                    (older, "text", "A short update"),
+                    (older, "failed", large),
+                ],
+            )
+        full = client.get(path + "?compact=true").json()["events"]
+        events = client.get(path + "?compact=true&message_window=1").json()["events"]
+        assert [e["id"] for e in events] == [e["id"] for e in full]
+        assert [e for e in events if e.get("text_deferred")] == [
+            {**e, "text": "", "text_deferred": True} for e in full[-5:-3]
+        ]
+        assert events[-3:] == full[-3:]
+        params = [("ids", e["id"]) for e in full[-5:-3]]
+        assert client.get(path + "/message-bodies", params=params).json() == {
+            str(e["id"]): e["text"] for e in full[-5:-3]
+        }
+        assert client.get(foreign + "/message-bodies", params=params).status_code == 404
+        assert (
+            client.get(
+                path + "/message-bodies", params={"ids": full[-1]["id"]}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.get(path + "/message-bodies", params=params * 17).status_code == 422
+        )
+        assert (
+            client.get(path + "?compact=true&message_window=2").json()["events"] == full
+        )
+
+
+def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        sid = create_session(client, create_environment(client))
+        path = "/api/sessions/" + sid
+        rid = client.post(path + "/messages", json={"prompt": "Compare"}).json()["run"][
+            "id"
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text,detail) VALUES (?,?,?,?)",
+                [
+                    (rid, "diff", "one\r\ntwo\nthree\u2028four", None),
+                    (rid, "run_diff", "", None),
+                    (rid, "run_diff", "", "workspace"),
+                    (rid, "text", "The answer", None),
+                ],
+            )
+        full = client.get(path + "/run-history").json()["events"]
+        summary = client.get(path + "/run-history?summarize_patches=true").json()[
+            "events"
+        ]
+        assert summary == [
+            full[0],
+            {**full[1], "text": "", "diff_lines": 4},
+            {**full[2], "diff_lines": 0},
+            *full[3:],
+        ]
+        streamed = asyncio.run(
+            container.list_session_events.execute(
+                sid, 0, run_id=rid, summarize_patches=True
+            )
+        )
+        assert [e.model_dump() for e in streamed.events] == summary
+
+
+def test_patch_summary_keeps_raw_and_deferred_views(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        sid = create_session(client, create_environment(client))
+        path = "/api/sessions/" + sid
+        rid = client.post(path + "/messages", json={"prompt": "Compare"}).json()["run"][
+            "id"
+        ]
+        patch = "one\r\ntwo\x85three\u2028"
+        for observation in (
+            WorkspaceDiff("example/one", patch),
+            RunDiff("example/one", ""),
+            RunDiff("example/two", None),
+        ):
+            asyncio.run(container.observe_run.execute(RunId(rid), observation))
+        raw = client.get(path + "/run-history", params={"run_id": rid}).json()[
+            "events"
+        ][1:]
+        assert [entry["text"] for entry in raw] == [patch, "", ""]
+        assert all("diff_lines" not in entry for entry in raw)
+        assert client.get(path + "/patches/" + str(raw[0]["id"])).json() == patch
+        summarized = client.get(
+            path + "/run-history", params={"run_id": rid, "summarize_patches": True}
+        ).json()["events"][1:]
+        assert summarized == [
+            {**raw[0], "text": "", "diff_lines": 3},
+            {**raw[1], "diff_lines": 0},
+            raw[2],
+        ]
+        deferred = asyncio.run(
+            container.list_session_events.execute(
+                sid, 0, run_id=rid, defer_patches=True, summarize_patches=True
+            )
+        )
+        assert [(event.detail, event.diff_lines) for event in deferred.events[1:]] == [
+            ("deferred", None),
+            ("deferred", None),
+            ("workspace", None),
+        ]
+
+
+def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path, other = ["/api/sessions/" + create_session(client, env) for _ in range(2)]
+        old, failed, latest = [
+            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
+            for task in ("Old", "Failure", "Current")
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed',outcome_text='Done' WHERE id=?",
+                (old,),
+            )
+            db.execute(
+                "UPDATE runs SET status='failed',outcome_text='Failed' WHERE id=?",
+                (failed,),
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_call', 'shell')",
+                [(old,)] * 102,
+            )
+            db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'text','Conversation note')",
+                (old,),
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_result', 'shell')",
+                [(failed,), (latest,), (old,)],
+            )
+        full = client.get(path + "?compact=true&message_window=1").json()["events"]
+        compact = client.get(
+            path + "?compact=true&message_window=1&defer_old_tools=true"
+        ).json()["events"]
+        tools = [
+            e for e in full if e["run_id"] == old and e["kind"].startswith("tool_")
+        ]
+        assert len(tools) == 103
+        marker = compact[-1]
+        assert (
+            marker["kind"] == "tool_history"
+            and marker["text"] == "103"
+            and marker["id"] == full[-1]["id"]
+        )
+        endpoint = path + f"/runs/{old}/tools"
+        through = {"through": marker["id"]}
+        first = client.get(endpoint, params=through).json()["events"]
+        second = client.get(
+            endpoint, params={**through, "cursor": first[-1]["id"]}
+        ).json()["events"]
+        assert len(first) == 100 and first + second == tools
+        assert (
+            client.get(other + f"/runs/{old}/tools", params=through).json()["events"]
+            == []
+        )
+        assert (
+            client.get(endpoint, params={"through": first[1]["id"]}).json()["events"]
+            == first[:2]
+        )
+        assert compact[:-1] == [e for e in full if e not in tools]
+
+
+def test_run_index_projects_only_normalized_prompts_and_keeps_full_history(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        prompt = "x" * 119 + " \u2003" * 4000 + "\n\t" + "section\u00a0" * 90
+        run = client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
+        sid = path.rsplit("/", 1)[-1]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "INSERT INTO instructions VALUES ('extra', ?, ?, 'today')",
+                (sid, "Large follow-up " * 2000),
+            )
+            db.execute(
+                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('extra',?,1)",
+                (run["id"],),
+            )
+        full = client.get(path).json()
+        assert (
+            full["runs"][0]["prompt"] == prompt.strip()
+            and full["runs"][0]["follow_ups"]
+        )
+        assert full["events"]
+        index = client.get(path + "?run_previews=true").json()
+        assert index["events"] == []
+        assert index["runs"] == [
+            {**run, "prompt": " ".join(prompt.split())[:160], "follow_ups": []}
+        ]
+        assert client.get(path + "?include_events=false").json()["runs"] == full["runs"]
+
+
+def test_message_character_endpoint_bounds_and_scopes_history(tmp_path: Path) -> None:
+    import asyncio
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        environment = create_environment(client)
+        path, other = [
+            "/api/sessions/" + create_session(client, environment) for _ in range(2)
+        ]
+        run = client.post(path + "/messages", json={"prompt": "Review"}).json()["run"]
+        asyncio.run(
+            container.observe_run.execute(
+                RunId(run["id"]), AgentText("**Plan** " * 200)
+            )
+        )
+        event = client.get(path).json()["events"][-1]["id"]
+        endpoint = "/message-characters"
+        assert client.get(path + endpoint, params={"ids": event}).json() == {
+            str(event): "alnp",
+        }
+        assert client.get(other + endpoint, params={"ids": event}).status_code == 404
+        assert client.get(path + endpoint, params={"ids": 0}).status_code == 422
+        assert (
+            client.get(path + endpoint, params={"ids": [event] * 257}).status_code
+            == 422
+        )
+
+
+def test_bucketed_search_is_opt_in_for_messages_and_instructions(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        session = create_session(client, create_environment(client))
+        path = "/api/sessions/" + session
+        prompt = "".join(chr(0x4E00 + i) for i in range(320)) * 2
+        run = client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
+        run_id = RunId(run["id"])
+        asyncio.run(container.observe_run.execute(run_id, AgentText(prompt)))
+        event_id = client.get(path).json()["events"][-1]["id"]
+        endpoint = path + "/message-characters"
+        assert client.get(endpoint, params={"ids": event_id}).json() == {
+            str(event_id): None
+        }
+        encoded = client.get(
+            endpoint, params={"ids": event_id, "bucketed": True}
+        ).json()[str(event_id)]
+        assert encoded.startswith("~")
+
+        persisted = asyncio.run(container.run_repository.get(run_id))
+        assert persisted is not None
+        instruction_id = persisted.initial_instruction.id.value
+        body = {"ids": [instruction_id], "characters_only": True}
+        endpoint = path + "/instruction-text"
+        assert client.post(endpoint, json=body).json() == {instruction_id: None}
+        assert client.post(endpoint, json={**body, "bucketed": True}).json() == {
+            instruction_id: encoded,
+        }
+
+
+def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path = "/api/sessions/" + create_session(client, env)
+        other = "/api/sessions/" + create_session(client, env)
+        run = client.post(path + "/messages", json={"prompt": "test " * 1000}).json()[
+            "run"
+        ]["id"]
+
+        def append(count: int) -> None:
+            with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+                db.executemany(
+                    "INSERT INTO run_events(run_id,kind,text) VALUES(?,'diff',?)",
+                    [(run, "+one\n+two\n")] * count,
+                )
+
+        append(214)
+        full = client.get(
+            path + "/run-history", params={"summarize_patches": True}
+        ).json()
+        head = client.get(
+            path + "/run-history", params={"page_size": 8, "summarize_patches": True}
+        ).json()
+        through = head["history_through"]
+        assert through == full["events"][-1]["id"]
+        assert len(head["runs"][0]["prompt"]) == 160 and "history_through" not in full
+        assert (
+            "history_through"
+            not in client.get(
+                path + "/run-history", params={"page_size": 8, "cursor": through}
+            ).json()
+        )
+        assert len(head["events"]) == 8
+        append(1)
+        import json
+
+        params = {
+            "cursor": head["events"][-1]["id"],
+            "through": through,
+            "run_id": run,
+            "summarize_patches": True,
+        }
+        stream = client.get(path + "/events", params=params).text.split("\n\n")
+        assert stream[-2] == f"event: replay_end\ndata: {through}"
+        tail = [
+            json.loads(frame.split("data: ", 1)[1])
+            for frame in stream
+            if "event: activity" in frame
+        ]
+        assert head["events"] + tail == full["events"]
+        assert (
+            client.get(other + "/events", params=params).text
+            == f"event: replay_end\ndata: {through}\n\n"
+        )
+        assert (
+            client.get(path + "/run-history", params={"cursor": through}).json()[
+                "events"
+            ][0]["id"]
+            > through
+        )
+
+
+def test_archived_instructions_keep_full_text_for_reads_and_recovery(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path, foreign = [
+            "/api/sessions/" + create_session(client, env) for _ in range(2)
+        ]
+        prompt = "abcde " * 210 + "original ending"
+        follow = "Check this " * 150 + "follow-up ending"
+        old, failed, recent = [
+            client.post(path + "/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for _ in range(3)
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='completed',outcome_text='done' WHERE id IN (?,?)",
+                (old, recent),
+            )
+            db.execute(
+                "UPDATE runs SET status='failed',outcome_text='failed' WHERE id=?",
+                (failed,),
+            )
+            db.execute(
+                "INSERT INTO instructions VALUES ('follow',?,?, 'today')",
+                (path.rsplit("/", 1)[-1], follow),
+            )
+            db.execute(
+                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('follow',?,1)",
+                (old,),
+            )
+        plain = client.get(path).json()
+        flags = {"compact": True, "message_window": 1}
+        assert client.get(path, params=flags).json()["runs"] == plain["runs"]
+        indexed = client.get(
+            path, params={**flags, "defer_old_instructions": True}
+        ).json()["runs"]
+        first = indexed[0]
+        assert first["prompt"] == prompt[:160] and first["prompt_ref"]
+        item = first["follow_ups"][0]
+        assert item == {
+            "id": "follow",
+            "delivered": True,
+            "prompt": follow[:160],
+            "prompt_ref": "follow",
+        }
+        assert indexed[1:] == plain["runs"][1:]
+        endpoint = path + "/instruction-text"
+        request = {"ids": [first["prompt_ref"], "follow"]}
+        assert client.post(endpoint, json=request).json() == {
+            first["prompt_ref"]: prompt,
+            "follow": follow,
+        }
+        chars = client.post(endpoint, json={**request, "characters_only": True}).json()
+        assert "g" in chars[first["prompt_ref"]] and len(chars["follow"]) < 32
+        assert (
+            client.post(foreign + "/instruction-text", json=request).status_code == 404
+        )
+        assert client.post(endpoint, json={"ids": ["follow"] * 33}).status_code == 422
+        assert client.post(endpoint, json={"ids": []}).status_code == 422
+
+
+def test_history_rejects_cursors_and_event_ids_outside_storage_range(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False),
+        base_url="http://localhost",
+        raise_server_exceptions=False,
+    ) as client:
+        sid = create_session(client, create_environment(client))
+        path = f"/api/sessions/{sid}"
+        past_end = 2**63
+        past_start = -past_end - 1
+        invalid_requests: list[tuple[str, dict[str, int]]] = [
+            (path + "/activity", {"cursor": past_end}),
+            (path + "/activity", {"cursor": past_start}),
+            (path + "/events", {"cursor": past_end, "through": 1}),
+            (f"{path}/events/{past_end}", {}),
+            (f"{path}/events/{past_start}", {}),
+            (f"{path}/patches/{past_end}", {}),
+        ]
+        for url, parameters in invalid_requests:
+            response = client.get(url, params=parameters)
+            assert response.status_code == 422, (url, response.text)
+
+        replay = path + "/events?through=1"
+        invalid = client.get(replay, headers={"last-event-id": str(past_end)})
+        assert invalid.status_code == 400
+        assert client.get(path + "/activity", params={"cursor": -1}).status_code == 200
+        assert client.get(replay + "&cursor=-1").status_code == 200
+        for reference in ("events/-1", "patches/0"):
+            assert client.get(f"{path}/{reference}").status_code == 404
+        boundary = client.get(replay, headers={"last-event-id": str(past_end - 1)})
+        assert boundary.status_code == 200
+        assert boundary.text == "event: replay_end\ndata: 1\n\n"

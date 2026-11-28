@@ -4,7 +4,7 @@ import httpx
 import pytest
 from xi_core.domain.publication import PublicationProposal, PullRequestProposal
 from xi_core.infrastructure.github import GitHubProxy
-from xi_core.infrastructure.github._proxy import ProxyRequest
+from xi_core.infrastructure.github._proxy_protocol import ProxyRequest
 
 
 def request(method: str, path: str, service: str = "api") -> ProxyRequest:

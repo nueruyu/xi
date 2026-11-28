@@ -1,7 +1,7 @@
 import json
 from typing import cast
 
-from aiosqlite import Row
+from aiosqlite import Connection, Row
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from ...domain.run import (
@@ -24,6 +24,13 @@ def environment_spec(row: Row) -> EnvironmentSpec:
         tuple(cast(list[str], json.loads(row["https_hosts"]))),
         row["environment_policy"],
     )
+
+
+async def session_exists(connection: Connection, session_id: SessionId) -> bool:
+    rows = await connection.execute_fetchall(
+        "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
+    )
+    return bool(rows)
 
 
 def repository_names(row: Row) -> list[str]:

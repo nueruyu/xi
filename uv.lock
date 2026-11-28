@@ -10,6 +10,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "toml-policy",
     "xi-api",
     "xi-cli",
     "xi-core",
@@ -2846,6 +2847,11 @@ wheels = [
 ]
 
 [[package]]
+name = "toml-policy"
+version = "0.1.0"
+source = { editable = "packages/toml-policy" }
+
+[[package]]
 name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2964,6 +2970,7 @@ dependencies = [
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "toml-policy" },
 ]
 
 [package.metadata]
@@ -2976,6 +2983,7 @@ requires-dist = [
     { name = "pydantic-ai-harness", specifier = ">=0.75,<0.76" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2,<3" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "toml-policy", editable = "packages/toml-policy" },
 ]
 
 [[package]]

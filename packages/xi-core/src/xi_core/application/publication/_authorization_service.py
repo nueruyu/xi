@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from uuid import uuid4
 
-from ...domain.environment import Decision
 from ...domain.publication import PublicationProposal, PublicationScope
+from ...domain.repository_access import Decision
 from ...domain.run import RunId
 from ...domain.session import SessionId, SessionRepository
 from ._confirmation import (

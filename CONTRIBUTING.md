@@ -4,6 +4,10 @@ Requires Python 3.11+ and uv. Run commands from the repository root; there is on
 virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 
+Reusable packages live under `packages/`. List Python packages in
+`tool.uv.workspace.members` in `pyproject.toml` and web packages in
+`workspaces` in `package.json`.
+
 ```sh
 uv sync --all-packages --dev --locked
 uv run --package xi-cli xi --help
@@ -16,12 +20,27 @@ uv run --locked pytest --cov=xi_cli --cov=xi_core --cov-branch --cov-report=term
 uv build --package xi-core
 uv build --package xi-cli
 uv build --package xi-api
+uv build --package toml-policy
 ```
 
 For dependency changes, update the appropriate manifest, run `uv lock`, sync,
 and commit the root lockfile. The independent concept evaluation and provider smoke test use the released
 Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
+
+## Formatting
+
+VS Code formats Python with Ruff and TypeScript/TSX with Prettier on save
+when the recommended extensions are installed. Run the same formatters
+from the repo root after installing the Python and npm dependencies.
+
+```sh
+uv run --locked ruff format .
+npm run web:format
+```
+
+CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
+The npm formatting, build and test commands include the UI workspace package.
 
 ## Test layout
 
@@ -54,11 +73,12 @@ uv run --locked pytest -m sandbox_e2e -vv
 ```
 
 The `sandbox_e2e` marker boots real VMs and runs without a provider key.
-Pull requests touching the VM paths listed in the
-[guest workflow](.github/workflows/guest-packages.yml) run the Microsandbox
-suite on Linux/KVM. It exercises guest edits and tests, host checkout isolation,
-package downloads, command timeouts, cleanup and workspace recovery after worker
-exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
+The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
+on Linux/KVM when a pull request changes `xi-core`, `toml-policy`, the root
+Python dependency configuration or lockfile, or the workflow itself. This
+covers changes to transitive code as well as to the VM adapter. It exercises guest editing, GitHub
+operations, host checkout isolation, package downloads, command timeouts,
+cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
 The default pytest run excludes these tests.
 
 `open_environment(image=...)` requires a caller-selected OCI image. The Python

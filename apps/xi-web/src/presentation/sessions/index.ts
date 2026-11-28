@@ -1,1 +1,1 @@
-export { HomePage, SessionPage } from './session'
+export { SessionPage } from './session'

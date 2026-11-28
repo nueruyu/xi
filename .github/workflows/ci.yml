@@ -42,7 +42,7 @@ jobs:
       - name: Tests and coverage
         run: >-
           uv run --locked pytest
-          --cov=xi_cli --cov=xi_core --cov=xi_api --cov-branch
+          --cov=xi_cli --cov=xi_core --cov=xi_api --cov=toml_policy --cov-branch
           --cov-report=term-missing:skip-covered
           --cov-report=xml
 
@@ -67,6 +67,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Prettier format
+        run: npm run web:format:check
       - run: npm run web:build
       - run: npm run web:test
       - run: npm exec -w xi-web -- playwright install --with-deps chromium

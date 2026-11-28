@@ -1,7 +1,6 @@
 from dataclasses import dataclass
-from typing import Literal
 
-PublicationAction = Literal["read", "push", "pull_request"]
+from ..repository_access import RepositoryOperation as PublicationAction
 
 
 @dataclass(frozen=True, slots=True)

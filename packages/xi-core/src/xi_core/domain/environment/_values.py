@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from ._repository_policy import RepositoryPolicy
+from ..repository_access import RepositoryPolicy
 
 
 @dataclass(frozen=True, slots=True)
