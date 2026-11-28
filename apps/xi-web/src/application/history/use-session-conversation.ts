@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { Activity, MessageRef, Run } from '@/domain/run'
-import { activityByRun, reviewChanges } from './activity'
+import type { Activity, Run } from '@/domain/run'
+import { conversationActivity, reviewChanges } from '@/domain/history'
 import type { Match } from './conversation-search'
-
-const historyPageSize = 50
+import { recentRunWindowSize } from '@/application/workbench'
+import { firstVisibleRun, pageEnd, windowAroundMatch, deferredBodyIds } from './conversation-window'
 
 export function useSessionConversation(runs: readonly Run[], events: readonly Activity[]) {
   const [oldestShown, setOldestShown] = useState<string | null>(null)
@@ -12,51 +12,21 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
   const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(
     new Map(),
   )
-  const activity = useMemo(() => {
-    const markers = new Map<string, Activity>()
-    const transcript: Activity[] = []
-    for (const event of events) {
-      if (event.kind === 'tool_history') {
-        markers.set(event.runId, event)
-        for (const step of openedTools.get(event.id) ?? []) transcript.push(step)
-      } else transcript.push(event)
-    }
-    if (openedTools.size) transcript.sort((a, b) => a.id - b.id)
-    return { byRun: activityByRun(transcript), markers }
-  }, [events, openedTools])
+  const activity = useMemo(() => conversationActivity(events, openedTools), [events, openedTools])
   const changes = useMemo(() => reviewChanges(events), [events])
 
-  const firstVisible =
-    oldestShown === null
-      ? Math.max(0, runs.length - historyPageSize)
-      : Math.max(
-          0,
-          runs.findIndex((run) => run.id === oldestShown),
-        )
+  const firstVisible = firstVisibleRun(runs, oldestShown)
   const visibleRuns = useMemo(
     () => runs.slice(firstVisible, historyEnd ?? undefined),
     [runs, firstVisible, historyEnd],
   )
-  const deferredBodyIds = useMemo(() => {
-    const visible = new Set(visibleRuns.map((run) => run.id))
-    const refs: MessageRef[] = events
-      .filter((event) => event.textDeferred && visible.has(event.runId))
-      .map((event) => event.id)
-    for (const run of visibleRuns) {
-      if (run.promptRef) refs.push(run.promptRef)
-      for (const input of run.followUps) if (input.promptRef) refs.push(input.promptRef)
-    }
-    return refs
-  }, [visibleRuns, events])
+  const deferred = useMemo(() => deferredBodyIds(visibleRuns, events), [visibleRuns, events])
 
   function showEarlier() {
-    if (firstVisible) setOldestShown(runs[Math.max(0, firstVisible - historyPageSize)].id)
+    if (firstVisible) setOldestShown(runs[Math.max(0, firstVisible - recentRunWindowSize)].id)
   }
   function showLater() {
-    if (historyEnd !== null)
-      setHistoryEnd(
-        historyEnd + historyPageSize < runs.length ? historyEnd + historyPageSize : null,
-      )
+    if (historyEnd !== null) setHistoryEnd(pageEnd(historyEnd, runs.length))
   }
   function showLatest() {
     setSearchTarget(null)
@@ -64,9 +34,9 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
     setOldestShown(null)
   }
   function showMatch(match: Match) {
-    const start = Math.max(0, match.runIndex - 3)
-    setOldestShown(runs[start].id)
-    setHistoryEnd(start + historyPageSize < runs.length ? start + historyPageSize : null)
+    const { oldest, end } = windowAroundMatch(match.runIndex, runs)
+    setOldestShown(oldest)
+    setHistoryEnd(end)
     setSearchTarget({ id: match.target, query: match.query })
   }
   function pinWindow() {
@@ -90,11 +60,11 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
     searchTarget,
     openedTools,
     visibleRuns,
-    deferredBodyIds,
+    deferredBodyIds: deferred,
     lastEventId: events.at(-1)?.id,
     runCount: runs.length,
-    earlierCount: Math.min(firstVisible, historyPageSize),
-    laterCount: historyEnd === null ? 0 : Math.min(historyPageSize, runs.length - historyEnd),
+    earlierCount: Math.min(firstVisible, recentRunWindowSize),
+    laterCount: historyEnd === null ? 0 : Math.min(recentRunWindowSize, runs.length - historyEnd),
     showEarlier,
     showLater,
     showLatest,

@@ -1,5 +1,6 @@
 import { useMutation, useMutationState, useQueryClient, type Mutation } from '@tanstack/react-query'
-import { settleDraft, type InstructionDraft } from './draft'
+import { settleDraft } from './draft'
+import type { InstructionDraft } from './instruction-draft'
 import { UnconfirmedDelivery } from './delivery-error'
 import { refreshRuns, useWorkbenchGateway } from '@/application/workbench'
 

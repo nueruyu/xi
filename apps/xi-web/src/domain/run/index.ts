@@ -28,10 +28,22 @@ export interface Run extends InstructionText {
   readonly followUps: readonly FollowUp[]
 }
 
-export const Run = {
-  isActive: (run: Run) =>
-    run.status === 'queued' || run.status === 'running' || run.status === 'stopping',
+function isInProgress(run: Run) {
+  return run.status === 'running' || run.status === 'stopping'
 }
+
+export const Run = {
+  isInProgress,
+  isActive: (run: Run) => run.status === 'queued' || isInProgress(run),
+}
+
+export function runQueue(runs: readonly Run[]) {
+  const current = runs.find(isInProgress)
+  const queuedCount = runs.filter((run) => run.status === 'queued').length
+  return { current, queuedCount, active: Boolean(current) || queuedCount > 0 }
+}
+
+export const instructionLimit = 100_000
 
 export interface Activity {
   readonly id: number

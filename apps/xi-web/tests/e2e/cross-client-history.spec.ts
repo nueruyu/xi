@@ -430,11 +430,7 @@ test('restores an archived follow-up for search and retains its full Markdown on
       expect(request.ids).toEqual(['f'])
       if (request.characters_only) {
         expect(request.bucketed).toBe(true)
-        const mask = [...'archived decision'].reduce(
-          (bits, c) => bits | (1n << BigInt(c.codePointAt(0)! % 960)),
-          0n,
-        )
-        return route.fulfill({ json: { f: '~' + mask.toString(16) } })
+        return route.fulfill({ json: { f: 'acdeghilmnoprstvwx' } })
       }
       bodies++
       return route.fulfill({ json: { f: full } })

@@ -5,6 +5,8 @@ import { useConversationSearch, type Match, type TranscriptEntry } from '@/appli
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
 
+const matchesPerPage = 30
+
 export function FindMessage({
   sessionId,
   runs,
@@ -18,7 +20,7 @@ export function FindMessage({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(30)
+  const [limit, setLimit] = useState(matchesPerPage)
   const input = useRef<HTMLInputElement>(null)
   const chosen = useRef<string | null>(null)
   const enter = useRef(false)
@@ -57,7 +59,7 @@ export function FindMessage({
           enter.current = false
           reset()
           setQuery('')
-          setLimit(30)
+          setLimit(matchesPerPage)
         }
         setOpen(next)
       }}
@@ -90,7 +92,7 @@ export function FindMessage({
           onChange={(e) => {
             enter.current = false
             setQuery(e.target.value)
-            setLimit(30)
+            setLimit(matchesPerPage)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !isComposing(e.nativeEvent) && term) {
@@ -126,7 +128,7 @@ export function FindMessage({
             </button>
           ))}
           {matches.length > limit && (
-            <button type="button" onClick={() => setLimit(limit + 30)}>
+            <button type="button" onClick={() => setLimit(limit + matchesPerPage)}>
               Show more matches
             </button>
           )}

@@ -1,3 +1,4 @@
+import { messageBodyBatchSize } from '@/application/workbench'
 import { useState } from 'react'
 import type { MessageRef } from '@/domain/run'
 import { useMessageBodies } from './transcript-queries'
@@ -12,7 +13,10 @@ export function useConversationBodies(
   // Explicit clicks must still load when there are more nearby messages than a page can hold.
   const priority = requested !== null && deferred.includes(requested) ? [requested] : []
   const ids = visible
-    ? [...priority, ...deferred.filter((id) => id !== requested && nearby.has(id))].slice(0, 32)
+    ? [...priority, ...deferred.filter((id) => id !== requested && nearby.has(id))].slice(
+        0,
+        messageBodyBatchSize,
+      )
     : []
   const query = useMessageBodies(sessionId, ids)
   return {

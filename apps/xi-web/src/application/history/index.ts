@@ -1,5 +1,6 @@
-export type { TranscriptEntry } from './activity'
+export type { TranscriptEntry } from '@/domain/history'
 export { useLoadRunTools, useSessionEvent, useSessionPatch } from './transcript-queries'
+export { messageTarget } from './search-source'
 export type { Match } from './conversation-search'
 export { useConversationSearch } from './use-conversation-search'
 export { useReviewSelection } from './change-review'

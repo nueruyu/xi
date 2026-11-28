@@ -1,4 +1,4 @@
-import { Run } from '@/domain/run'
+import { runQueue, type Run } from '@/domain/run'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePublicationApprovals } from '@/application/publication'
 import { refreshRuns, useWorkbenchGateway } from '@/application/workbench'
@@ -6,8 +6,7 @@ import { refreshRuns, useWorkbenchGateway } from '@/application/workbench'
 export function useRunControls(sessionId: string, runs: readonly Run[]) {
   const stop = useStopRun(sessionId)
   const cancel = useCancelQueuedRun(sessionId)
-  const current = runs.find((run) => run.status === 'running' || run.status === 'stopping')
-  const active = runs.some(Run.isActive)
+  const { current, active, queuedCount } = runQueue(runs)
   const stopping = current?.status === 'stopping' || stop.isPending
   const approvals = usePublicationApprovals(sessionId, active)
   const pending =
@@ -27,7 +26,7 @@ export function useRunControls(sessionId: string, runs: readonly Run[]) {
     active,
     stopping,
     pending,
-    queuedCount: runs.filter((run) => run.status === 'queued').length,
+    queuedCount,
     stop: stop.mutate,
     cancel: cancel.mutate,
     cancellingId: cancel.isPending ? cancel.variables : undefined,

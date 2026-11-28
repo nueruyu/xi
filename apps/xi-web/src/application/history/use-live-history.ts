@@ -1,7 +1,7 @@
 import { historyQueries, queryKeys, sessionQueries } from '@/application/queries'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { appendActivity } from './activity'
+import { appendActivity } from '@/domain/history'
 import {
   refreshRuns,
   useWorkbenchGateway,

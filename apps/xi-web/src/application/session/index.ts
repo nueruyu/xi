@@ -1,6 +1,6 @@
 export { UnconfirmedDelivery } from './delivery-error'
 export { useSessions } from './session-queries'
-export { instructionLimit, useInstructionComposer } from './use-instruction-composer'
+export { useInstructionComposer } from './use-instruction-composer'
 export { useRunControls } from './use-run-controls'
 export { useSessionPolicyEditor } from './use-session-policy-editor'
 export { matchingSessions } from './session-search'

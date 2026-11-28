@@ -1,6 +1,11 @@
 import { literalPattern } from 'coding-agent-ui/text'
 import { markdownText } from 'coding-agent-ui/markdown-text'
 
+const markdownSyntax = /[*_`~[\\&<!]/
+const entityImageOrNonAscii = /[&!]|[^\x00-\x7f]/
+const excerptBeforeMatch = 30
+const excerptFromMatch = 75
+
 export interface SearchMessage {
   target: string
   runIndex: number
@@ -26,12 +31,12 @@ export function searchMessages(
   for (const message of messages) {
     let text = message.text
     let hit = pattern.exec(text)
-    if (!hit && /[*_`~[\\&<!]/.test(text)) {
+    if (!hit && markdownSyntax.test(text)) {
       let rendered = cache.get(text)
       if (rendered === undefined) {
         // Plain ASCII markup cannot introduce missing letters or digits. Entities,
         // image fallback labels, and Unicode case folding need the full parser.
-        if (required.length && !/[&!]|[^\x00-\x7f]/.test(text)) {
+        if (required.length && !entityImageOrNonAscii.test(text)) {
           const lower = text.toLowerCase()
           if (required.some((character) => !lower.includes(character))) continue
         }
@@ -42,8 +47,9 @@ export function searchMessages(
       hit = pattern.exec(text)
     }
     if (!hit) continue
-    const start = Math.max(0, hit.index - 30)
-    const excerpt = (start ? '…' : '') + text.slice(start, hit.index + Math.max(75, query.length))
+    const start = Math.max(0, hit.index - excerptBeforeMatch)
+    const excerpt =
+      (start ? '…' : '') + text.slice(start, hit.index + Math.max(excerptFromMatch, query.length))
     found.push({
       target: message.target,
       runIndex: message.runIndex,

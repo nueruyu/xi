@@ -1,11 +1,6 @@
 import { createStore, useStore, type StoreApi } from 'zustand'
 
-export interface InstructionDraft {
-  text: string
-  submissionId: string
-  // Undefined until sent. Null queues a run; a run ID delivers a follow-up.
-  attemptedRun?: string | null
-}
+import { afterDelivery, type InstructionDraft } from './instruction-draft'
 
 const draftKey = (sessionId: string) => `xi.session-draft.${sessionId}`
 
@@ -66,10 +61,7 @@ export function settleDraft(
   submissionId: string,
   outcome: 'delivered' | 'rejected',
 ) {
-  draftStore(sessionId).setState((current) => {
-    if (current?.submissionId !== submissionId) return current
-    return outcome === 'delivered' ? null : { ...current, attemptedRun: undefined }
-  }, true)
+  draftStore(sessionId).setState((current) => afterDelivery(current, submissionId, outcome), true)
 }
 
 export function useSessionDraft(sessionId: string) {

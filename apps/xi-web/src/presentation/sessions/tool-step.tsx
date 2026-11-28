@@ -1,3 +1,4 @@
+import { elapsedLabel, failurePreview, millisecondsPerSecond } from './format'
 import { ChevronRight, Terminal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
@@ -21,20 +22,12 @@ function Elapsed({
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!running || !start) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    const timer = window.setInterval(() => setNow(Date.now()), millisecondsPerSecond)
     return () => window.clearInterval(timer)
   }, [running, start])
   if (!start || (!running && !end)) return null
-  const elapsed = Math.max(
-    0,
-    Math.floor(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000),
-  )
-  if (!Number.isFinite(elapsed)) return null
-  return (
-    <span className="tool-time">
-      {elapsed < 60 ? elapsed + 's' : Math.floor(elapsed / 60) + 'm ' + (elapsed % 60) + 's'}
-    </span>
-  )
+  const label = elapsedLabel(start, end ? Date.parse(end) : now)
+  return label && <span className="tool-time">{label}</span>
 }
 
 function Output({ label, text }: { label: string; text: string }) {
@@ -167,7 +160,7 @@ export function ToolStep({
       </details>
       {!open && failure && (
         <p className="tool-failure run-error" role="status">
-          {failure.length > 240 ? failure.slice(0, 240) + '…' : failure}
+          {failurePreview(failure)}
         </p>
       )}
     </div>
