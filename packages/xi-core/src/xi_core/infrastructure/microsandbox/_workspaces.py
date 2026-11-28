@@ -16,6 +16,7 @@ from microsandbox import (
     Rule,
     Sandbox,
     SandboxNotFoundError,
+    SandboxStatus,
     TlsConfig,
 )
 
@@ -298,6 +299,15 @@ class MicrosandboxWorkspaces:
         if ref.exists():
             handle = await Sandbox.get(_sandbox_name(session.id))
             self._check_identity(path, handle.id)
+            # Every normal run stops its VM. A live guest here can still have
+            # commands from a worker that exited before its cleanup ran.
+            if handle.status in {
+                SandboxStatus.RUNNING,
+                SandboxStatus.STARTING,
+                SandboxStatus.PAUSED,
+                SandboxStatus.DRAINING,
+            }:
+                return await handle.restart(timeout=30, detached=True)
             return await handle.connect_or_start(detached=True)
 
         sandbox = await Sandbox.connect_or_create(

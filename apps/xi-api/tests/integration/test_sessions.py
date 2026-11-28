@@ -1195,3 +1195,34 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
             container.list_session_events.execute(sid, 0, compact=True)
         )
         assert [e.model_dump() for e in streamed.events] == compact
+
+
+def test_second_server_cannot_recover_another_servers_running_work(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(tmp_path)
+
+    def app():
+        return create_app(_test_container(settings, agent=_Agent()), start_worker=False)
+
+    with TestClient(app(), base_url="http://localhost") as first:
+        path = "/api/sessions/" + _session(first, _environment(first))
+        run = first.post(
+            path + "/messages", json={"prompt": "Continue working"}
+        ).json()["run"]
+        import sqlite3
+
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run["id"],))
+            db.execute(
+                "UPDATE sessions SET active_run_id = ? WHERE id = ?",
+                (run["id"], path.rsplit("/", 1)[-1]),
+            )
+        with pytest.raises(RuntimeError, match="Another xi API process"):
+            with TestClient(app(), base_url="http://localhost"):
+                pytest.fail("A second server entered its lifespan")
+        assert first.get(path + "/runs").json()["runs"][0]["status"] == "running"
+    with TestClient(app(), base_url="http://localhost") as replacement:
+        assert (
+            replacement.get(path + "/runs").json()["runs"][0]["status"] == "interrupted"
+        )

@@ -41,7 +41,9 @@ npm run web
 
 Open [http://localhost:5173](http://localhost:5173). The VS Code launch
 configurations offer the same two modes. The service is for one user on
-loopback, not for deployment on a public interface.
+loopback, not for deployment on a public interface. Run one API process per data directory.
+After an unexpected shutdown, restart the API with the same data directory and reopen the session.
+A new instruction starts a fresh run against the saved worktree.
 
 Add HTTPS GitHub URLs or `owner/repository` identifiers in **Environments**.
 Existing sessions keep the VM image and repository list they were created with.

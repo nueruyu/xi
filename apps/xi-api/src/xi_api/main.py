@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
+from filelock import FileLock, Timeout
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from xi_core.application.exceptions import NotFoundError
 from xi_core.domain.exceptions import ConflictError
@@ -25,16 +26,32 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-        await components.database.initialize()
-        await components.recover_interrupted_runs.execute()
-        worker = asyncio.create_task(run_worker(components)) if start_worker else None
+        data = components.settings.data
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock = FileLock(
+            data / "server.lock", timeout=0, mode=0o600, fallback_to_soft=False
+        )
         try:
-            yield
+            lock.acquire()
+        except Timeout as error:
+            raise RuntimeError(
+                f"Another xi API process already owns {data}."
+            ) from error
+        try:
+            await components.database.initialize()
+            await components.recover_interrupted_runs.execute()
+            worker = (
+                asyncio.create_task(run_worker(components)) if start_worker else None
+            )
+            try:
+                yield
+            finally:
+                if worker is not None:
+                    worker.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await worker
         finally:
-            if worker is not None:
-                worker.cancel()
-                with suppress(asyncio.CancelledError):
-                    await worker
+            lock.release()
 
     app = FastAPI(title="xi", lifespan=lifespan)
     app.add_middleware(

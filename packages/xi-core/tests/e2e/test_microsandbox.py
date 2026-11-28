@@ -3,6 +3,7 @@ import os
 import platform
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -363,3 +364,83 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             "Test conventions."
         )
     assert (repo / "metadata.txt").read_text() == "$Format:%H$\n"
+
+
+def _recovery_session(identifier: str) -> Session:
+    return Session(
+        SessionId(identifier),
+        EnvironmentId("recovery"),
+        EnvironmentSpec(
+            "Recovery", "python:3.11", (RepositorySource("example/recovery"),)
+        ),
+        "Resume work",
+        "2026-01-01T00:00:00Z",
+    )
+
+
+async def _exit_with_running_guest(root: Path, identifier: str) -> None:
+    session = _recovery_session(identifier)
+    runtime = MicrosandboxWorkspaces(
+        root, author_name="xi", author_email="xi@test.invalid"
+    )
+    async with runtime.open(session) as workspace:
+        target = workspace.repository("example/recovery")
+        await workspace.environment.write(
+            f"{target.guest_path}/calculator.py", _FIXED.encode()
+        )
+        recorded = await workspace.execute_command(
+            "cat /proc/sys/kernel/random/boot_id > prior-boot && sync",
+            target.source.slug,
+        )
+        assert recorded.exit_code == 0, recorded.stderr
+        # Only the child exits. Its host cleanup must not stop the detached guest.
+        os._exit(0)
+
+
+async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) -> None:
+    root = tmp_path / "sessions"
+    session = _recovery_session(uuid4().hex)
+    source = session.environment.repositories[0]
+    origin = root / session.id.value / "repositories" / source.slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    runtime = MicrosandboxWorkspaces(
+        root, author_name="xi", author_email="xi@test.invalid"
+    )
+    try:
+        await asyncio.to_thread(
+            subprocess.run,
+            [
+                sys.executable,
+                "-c",
+                "import asyncio, runpy, sys\n"
+                "from pathlib import Path\n"
+                "worker = runpy.run_path(sys.argv[1])[sys.argv[2]]\n"
+                "asyncio.run(worker(Path(sys.argv[3]), sys.argv[4]))",
+                str(Path(__file__).resolve()),
+                _exit_with_running_guest.__name__,
+                str(root),
+                session.id.value,
+            ],
+            check=True,
+            timeout=180,
+        )
+        async with runtime.open(session) as resumed:
+            target = resumed.repository(source.slug)
+            assert (
+                await resumed.environment.read(f"{target.guest_path}/calculator.py")
+                == _FIXED.encode()
+            )
+            boots = await resumed.execute_command(
+                "cat prior-boot /proc/sys/kernel/random/boot_id", source.slug
+            )
+            assert boots.exit_code == 0, boots.stderr
+            before, after = boots.stdout.splitlines()
+            assert before and after and before != after
+            tests = await resumed.execute_command(
+                "python3 -B -m unittest discover -s tests", source.slug
+            )
+            assert tests.exit_code == 0, tests.stderr
+        assert (repo / "calculator.py").read_text() == _BROKEN
+    finally:
+        await runtime.delete(session.id)
