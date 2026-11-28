@@ -457,3 +457,139 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
         assert (repo / "calculator.py").read_text() == _BROKEN
     finally:
         await runtime.delete(session.id)
+
+
+async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+    from xi_core.application.publication import PublicationAuthorizationService
+    from xi_core.domain.publication import PublicationProposal
+    from xi_core.domain.run import RunId
+    from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+
+    session = _recovery_session(uuid4().hex)
+    slug = session.environment.repositories[0].slug
+    root = tmp_path / "sessions"
+    origin = root / session.id.value / "repositories" / slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    upstream = tmp_path / "upstream" / (slug + ".git")
+    upstream.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(upstream))
+    git(upstream, "branch", "integration/stack")
+    git(upstream, "config", "http.receivepack", "true")
+    branch = f"xi/session-{session.id.value}"
+    actions: list[str] = []
+
+    class Decisions(PublicationAuthorizationService):
+        async def authorize(
+            self, session_id: SessionId, run_id: RunId, proposal: PublicationProposal
+        ) -> bool:
+            assert session_id == session.id
+            actions.append(proposal.scope.action)
+            return proposal.scope.action == "read" or (
+                proposal.scope.action == "push" and proposal.target.branch == branch
+            )
+
+    async def credential(*args: str) -> str:
+        assert args[:3] == ("gh", "auth", "token")
+        return "host-test-credential"
+
+    def upstream_response(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"]
+        if request.url.host == "api.github.com":
+            assert request.headers["Authorization"] == "Bearer host-test-credential"
+            if request.url.path == "/graphql":
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": {
+                            "repository": {
+                                "pullRequest": {"number": 56, "title": "Stack"}
+                            }
+                        }
+                    },
+                )
+            if request.url.path == f"/repos/{slug}/git/ref/heads/{branch}":
+                return httpx.Response(
+                    200,
+                    json={
+                        "object": {
+                            "sha": git(upstream, "rev-parse", branch).decode().strip()
+                        }
+                    },
+                )
+            pytest.fail("Unexpected API request: " + str(request.url))
+        assert request.url.host == "github.com"
+        env = dict(
+            os.environ,
+            GIT_PROJECT_ROOT=str(tmp_path / "upstream"),
+            GIT_HTTP_EXPORT_ALL="1",
+            REQUEST_METHOD=request.method,
+            PATH_INFO=request.url.path,
+            QUERY_STRING=request.url.query.decode(),
+            CONTENT_TYPE=request.headers.get("content-type", ""),
+            CONTENT_LENGTH=str(len(request.content)),
+            HTTP_GIT_PROTOCOL=request.headers.get("git-protocol", ""),
+            REMOTE_USER="xi",
+        )
+        result = subprocess.run(
+            ["git", "http-backend"],
+            input=request.content,
+            env=env,
+            capture_output=True,
+            check=True,
+        )
+        header, body = result.stdout.split(b"\r\n\r\n", 1)
+        headers = dict(line.decode().split(": ", 1) for line in header.split(b"\r\n"))
+        return httpx.Response(
+            int(headers.get("Status", "200 OK").split()[0]),
+            headers=headers,
+            content=body,
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(upstream_response))
+
+    def test_client(**_: object) -> httpx.AsyncClient:
+        return client
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.microsandbox._workspaces.httpx.AsyncClient",
+        test_client,
+    )
+    monkeypatch.setattr("xi_core.infrastructure.github._proxy.host_command", credential)
+    runtime = MicrosandboxWorkspaces(
+        root,
+        author_name="xi",
+        author_email="xi@example.test",
+        authorization=Decisions(InMemoryPublicationConfirmationInbox()),
+    )
+    try:
+        async with runtime.attach(RunId("native"), session) as workspace:
+
+            async def shell(command: str) -> str:
+                result = await workspace.execute_command(command, slug)
+                assert result.exit_code == 0, (command, result.stderr)
+                return result.stdout.strip()
+
+            assert (
+                await shell("git remote get-url origin")
+                == f"https://github.com/{slug}.git"
+            )
+            await shell("git fetch origin")
+            assert "origin/integration/stack" in await shell("git branch -r")
+            assert await shell("gh pr view 56 --json title --jq .title") == "Stack"
+            assert "host-test-credential" not in await shell("env")
+            await shell("git commit --allow-empty -m test && git push origin HEAD")
+            assert git(upstream, "rev-parse", branch).decode().strip() == await shell(
+                "git rev-parse HEAD"
+            )
+            result = await workspace.execute_command(
+                f"gh api repos/{slug}/pulls -f head={branch} -f base=main -f title=Stack",
+                slug,
+            )
+            assert result.exit_code != 0 and actions[-1] == "pull_request"
+            assert "push" in actions
+    finally:
+        await runtime.delete(session.id)

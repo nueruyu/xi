@@ -40,10 +40,7 @@ async def _frames(handle: ExecHandle) -> AsyncGenerator[tuple[bytes, bytes]]:
             yield result
 
 
-@asynccontextmanager
-async def github_bridge(
-    sandbox: Sandbox, env: Environment, proxy: GitHubProxy
-) -> AsyncGenerator[None]:
+async def prepare_github_cli(env: Environment) -> None:
     result = await env.execute(
         ["mkdir", "-p", _DIRECTORY + "/bin", _DIRECTORY + "/config"]
     )
@@ -55,7 +52,13 @@ async def github_bridge(
     )
     # The standard Python guest image already has Git. Reuse the host gh on a
     # matching Linux architecture when the selected guest image lacks gh.
-    arch = await env.execute(["sh", "-c", "command -v gh >/dev/null || uname -m"])
+    arch = await env.execute(
+        [
+            "sh",
+            "-c",
+            "command -v gh >/dev/null || test -x /tmp/xi-github/bin/gh || uname -m",
+        ]
+    )
     binary = shutil.which("gh")
     if (
         binary
@@ -65,6 +68,12 @@ async def github_bridge(
         await env.copy_from_host(Path(binary), _DIRECTORY + "/bin/gh")
         if (await env.execute(["chmod", "755", _DIRECTORY + "/bin/gh"])).exit_code:
             raise RuntimeError("Could not install the GitHub CLI in the guest.")
+
+
+@asynccontextmanager
+async def github_bridge(
+    sandbox: Sandbox, env: Environment, proxy: GitHubProxy
+) -> AsyncGenerator[None]:
     source = (
         files("xi_core.infrastructure.microsandbox")
         .joinpath("github_bridge.py.txt")
@@ -79,10 +88,12 @@ async def github_bridge(
         if sink is None:
             raise RuntimeError("The guest GitHub relay has no input.")
         async with asyncio.timeout(15):
-            metadata, _ = await anext(frames)
-        port = TypeAdapter(dict[str, int]).validate_json(metadata)["port"]
+            metadata, _ = await anext(frames, (b"{}", b""))
+        port = TypeAdapter(dict[str, int]).validate_json(metadata).get("port", 0)
         if not 0 < port < 65536:
-            raise ValueError("Invalid guest proxy port.")
+            raise RuntimeError(
+                "Could not start the guest GitHub relay. The image requires Python 3."
+            )
         script = f'#!/bin/sh\nexec git remote-http "$1" "http://127.0.0.1:{port}/${{2#https://github.com/}}"\n'
         await env.write(_DIRECTORY + "/bin/git-remote-xi", script.encode())
         if (
@@ -133,4 +144,7 @@ async def github_bridge(
                 await sink.close()
         with suppress(MicrosandboxError):
             await handle.kill()
+        with suppress(MicrosandboxError):
+            async with asyncio.timeout(5):
+                await handle.wait()
         await frames.aclose()

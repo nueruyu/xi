@@ -1,7 +1,13 @@
 import asyncio
 import shutil
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+    nullcontext,
+    suppress,
+)
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -45,7 +51,7 @@ from ..github import (
 )
 from . import _repository_files
 from ._command_preview import command_preview
-from ._github_bridge import SHELL_GITHUB_ENV, github_bridge
+from ._github_bridge import SHELL_GITHUB_ENV, github_bridge, prepare_github_cli
 
 
 def _sandbox_name(session_id: SessionId) -> str:
@@ -89,7 +95,7 @@ class ActiveWorkspace(OpenWorkspace):
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
-    github_enabled: bool = False
+    github: Callable[[], AbstractAsyncContextManager[None]] | None = None
 
     def repository(self, slug: str) -> PreparedRepository:
         try:
@@ -111,12 +117,13 @@ class ActiveWorkspace(OpenWorkspace):
             if repository is None
             else self.repository(repository).guest_path
         )
-        async with command_preview(report_output) as on_output:
+        relay = self.github() if self.github else nullcontext()
+        async with relay, command_preview(report_output) as on_output:
             shell = Shell(
                 self.environment, Workspace(path), timeout=120, on_output=on_output
             )
             result = await shell.execute(
-                SHELL_GITHUB_ENV + command if self.github_enabled else command
+                SHELL_GITHUB_ENV + command if self.github else command
             )
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
 
@@ -315,12 +322,14 @@ class MicrosandboxWorkspaces:
                         self._authorization.authorize, session.id, run_id
                     )
                 repositories = await self._prepare(session, path, env, authorize)
+                relay = None
                 if authorize is not None and repositories:
                     client = await stack.enter_async_context(
                         httpx.AsyncClient(timeout=90)
                     )
                     proxy = GitHubProxy(repositories, authorize, client)
-                    await stack.enter_async_context(github_bridge(sandbox, env, proxy))
+                    await prepare_github_cli(env)
+                    relay = partial(github_bridge, sandbox, env, proxy)
                     for repo in repositories.values():
                         for key, value in (
                             ("remote.origin.url", repo.source.url),
@@ -329,15 +338,14 @@ class MicrosandboxWorkspaces:
                                 "+refs/heads/*:refs/remotes/origin/*",
                             ),
                             ("remote.origin.vcs", "xi"),
+                            ("push.autoSetupRemote", "true"),
                         ):
                             await _guest(
                                 env,
                                 ("git", "config", "--replace-all", key, value),
                                 cwd=repo.guest_path,
                             )
-                yield ActiveWorkspace(
-                    env, repositories, authorize is not None and bool(repositories)
-                )
+                yield ActiveWorkspace(env, repositories, relay)
         finally:
             # The native SDK may return a Future. Keep shutdown alive on cancellation.
             shutdown = asyncio.ensure_future(sandbox.stop(timeout=30))

@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/guest-packages.yml
+      - packages/xi-core/src/xi_core/infrastructure/github/**
+      - packages/xi-core/src/xi_core/infrastructure/microsandbox/_github_bridge.py
+      - packages/xi-core/src/xi_core/infrastructure/microsandbox/github_bridge.py.txt
       - packages/xi-core/src/xi_core/infrastructure/microsandbox/_workspaces.py
       - packages/xi-core/src/xi_core/infrastructure/microsandbox/_repository_files.py
       - packages/xi-core/src/xi_core/git.py

@@ -158,6 +158,8 @@ def classify_graphql(query: str, variables: dict[str, object]) -> GraphRequest:
         and roots[0].name.value == "createPullRequest"
     ):
         field = roots[0]
+        if op.directives or field.directives or op.selection_set.selections != (field,):
+            raise ValueError("Use an unconditional pull request creation operation.")
         value = arguments(field).get("input")
         if not isinstance(value, dict):
             raise ValueError("Missing pull request input.")

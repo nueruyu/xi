@@ -33,8 +33,7 @@ export function PublicationApprovals({
             {proposal.title !== null && <><dt>PR title</dt><dd>{proposal.title}</dd></>}
           </dl>
           {proposal.body !== null && <details><summary>Proposed PR description</summary><p>{proposal.body}</p></details>}
-          {proposal.action === 'pull_request' && <p>If this branch has an open pull request, xi reuses it.</p>}
-          <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>
+          {proposal.canGrant !== false && <p>Session approval applies only to this action, repository, and branch until revoked or the server restarts.</p>}
         </div>
       </details>
       <div className="publication-actions">

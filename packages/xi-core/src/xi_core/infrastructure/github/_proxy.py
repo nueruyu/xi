@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import zlib
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
@@ -143,10 +144,19 @@ class GitHubProxy:
             or "%" in url.path
             or "\\" in url.path
             or any(p in (".", "..") for p in url.path.split("/"))
-            or req.encoding
             or len(data) > MAX_TRANSFER
         ):
             raise ValueError("Unsupported GitHub request path or encoding.")
+        if req.encoding:
+            if req.service != "git" or req.encoding != "gzip":
+                raise ValueError("Unsupported request encoding.")
+            inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            try:
+                data = inflater.decompress(data, MAX_TRANSFER + 1)
+            except zlib.error as error:
+                raise ValueError("Invalid Git compression.") from error
+            if len(data) > MAX_TRANSFER or not inflater.eof or inflater.unused_data:
+                raise ValueError("Invalid compressed Git request.")
         if req.service == "git":
             match = re.fullmatch(
                 rf"/({_SLUG})\.git/(info/refs|git-upload-pack|git-receive-pack)",
@@ -187,14 +197,28 @@ class GitHubProxy:
         if req.service != "api":
             raise ValueError("Unknown proxy service.")
         if req.method == "POST" and req.path == "/graphql":
+            if len(data) > 256 * 1024:
+                raise ValueError("GitHub query exceeds the limit.")
             payload = _OBJECT.validate_json(data)
             query = payload.get("query")
-            if not isinstance(query, str) or len(data) > 256 * 1024:
+            if not isinstance(query, str):
                 raise ValueError("Invalid GitHub query.")
             variables = _OBJECT.validate_python(payload.get("variables") or {})
             graph = classify_graphql(query, variables)
             if graph.create is not None:
                 args = graph.create
+                if set(args) - {
+                    "repositoryId",
+                    "headRefName",
+                    "baseRefName",
+                    "title",
+                    "body",
+                    "draft",
+                    "maintainerCanModify",
+                }:
+                    raise ValueError("Unsupported pull request input.")
+                if not isinstance(args.get("repositoryId"), str):
+                    raise ValueError("Select a repository for the pull request.")
                 # Resolve the opaque node ID only within the registered repositories.
                 for slug in sorted(self._repos):
                     info = await self._metadata(f"/repos/{slug}")
@@ -233,7 +257,10 @@ class GitHubProxy:
                 # A viewer-only query must still have a repository read grant.
                 await self._read(sorted(self._repos)[0])
             return await self._send(
-                "POST", _API + "/graphql", {"Content-Type": "application/json"}, data
+                "POST",
+                _API + "/graphql",
+                {"Content-Type": "application/json"},
+                json.dumps({"query": query, "variables": variables}).encode(),
             )
         match = re.fullmatch(rf"/repos/({_SLUG})(/.*)?", url.path)
         if not match:
@@ -258,9 +285,14 @@ class GitHubProxy:
         accept = (
             req.accept if re.fullmatch(r"[A-Za-z0-9+.,;= */_-]*", req.accept) else ""
         )
-        return await self._send(
+        result = await self._send(
             "GET", _API + req.path, {"Accept": accept or "application/vnd.github+json"}
         )
+        if not path and result.status == 200:
+            metadata = _OBJECT.validate_json(result.data)
+            metadata.pop("temp_clone_token", None)
+            return ProxyReply(200, "application/json", json.dumps(metadata).encode())
+        return result
 
     async def _metadata(self, path: str) -> dict[str, object]:
         result = await self._send("GET", _API + path, {})
@@ -271,7 +303,14 @@ class GitHubProxy:
         return _OBJECT.validate_json(result.data)
 
     async def _create(self, slug: str, args: Mapping[str, object]) -> ProxyReply:
-        head, base = branch_name(args.get("head")), branch_name(args.get("base"))
+        raw_head = args.get("head")
+        if isinstance(raw_head, str) and ":" in raw_head:
+            owner, _, ref = raw_head.partition(":")
+            if owner.lower() != slug.split("/", 1)[0]:
+                raise ValueError("Use a head branch in the same repository.")
+            raw_head = ref
+        head, base = branch_name(raw_head), branch_name(args.get("base"))
+        args = {**args, "head": head}
         title, body = args.get("title"), args.get("body", "")
         if not isinstance(title, str) or not title.strip() or not isinstance(body, str):
             raise ValueError("A pull request title and text body are required.")

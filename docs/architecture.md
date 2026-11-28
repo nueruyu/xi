@@ -90,8 +90,8 @@ and its Git HTTP transport are configured on each run, including resumed VMs.
 The active session branch is `xi/session-<id>`.
 
 Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
-framed Microsandbox exec stream connects both to the host for the lifetime of
-the run. Only the host attaches its GitHub credential. The host selects the
+framed Microsandbox exec stream connects both to the host during a workspace
+shell command. Closing the command cancels a pending proxy approval. Only the host attaches its GitHub credential. The host selects the
 upstream from registered repository names and permitted routes, strips guest
 authentication, enforces transfer limits and refuses redirects. Git smart HTTP
 validates the ref update before requesting push permission. Repository REST and

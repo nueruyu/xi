@@ -47,7 +47,8 @@ class MicrosandboxPublicationGateway(PublicationGateway):
     async def review_diff(
         self, run_id: RunId, proposal: PublicationProposal
     ) -> PublicationDiff:
-        workspace, repo = self._resolve(run_id, proposal)
+        workspace = self._workspaces.attached(run_id)
+        repo = workspace.repository(proposal.target.repository)
         result = await workspace.environment.execute(
             (
                 "git",

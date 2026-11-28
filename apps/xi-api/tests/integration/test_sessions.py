@@ -1925,3 +1925,62 @@ def test_reads_one_runs_instructions_across_a_terminal_transition(
         }
         assert client.get(other + "/runs/" + rid).status_code == 404
         assert client.get(path + "/runs/missing").status_code == 404
+
+
+def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> None:
+    def client() -> TestClient:
+        app = create_app(
+            _test_container(Settings(tmp_path), agent=_Agent()), start_worker=False
+        )
+        return TestClient(app, base_url="http://localhost")
+
+    inherited = '# keep this comment\n[repositories."example/one"]\npush.session_branch="allow"\n'
+    override = '[repositories."example/one"]\ncreate_pull_request="deny"\n'
+    config = {
+        "name": "Development",
+        "image": "python:3.11",
+        "repositories": ["example/one"],
+    }
+    with client() as api:
+        response = api.post(
+            "/api/environments", json={**config, "repository_policy": inherited}
+        )
+        assert response.status_code == 201
+        env_id = response.json()["environment"]["id"]
+        session_id = _session(api, env_id)
+        path = f"/api/sessions/{session_id}/repository-policy"
+        assert api.get(path).json() == {"environment": inherited, "session": ""}
+        assert (
+            api.put(f"/api/environments/{env_id}", json=config).json()["environment"][
+                "repository_policy"
+            ]
+            == inherited
+        )
+        assert api.put(
+            f"/api/environments/{env_id}", json={**config, "repository_policy": ""}
+        ).is_success
+        assert api.put(path, json={"session": override}).json() == {
+            "environment": inherited,
+            "session": override,
+        }
+        for invalid in (
+            "[",
+            '[repositories."other/repo"]',
+            "unknown=1",
+            '[repositories."example/one"]\npush.other_branches="maybe"',
+        ):
+            assert api.put(path, json={"session": invalid}).status_code == 422
+            assert (
+                api.put(
+                    f"/api/environments/{env_id}",
+                    json={**config, "repository_policy": invalid},
+                ).status_code
+                == 422
+            )
+        new_session = _session(api, env_id)
+        assert api.get(f"/api/sessions/{new_session}/repository-policy").json() == {
+            "environment": "",
+            "session": "",
+        }
+    with client() as api:
+        assert api.get(path).json() == {"environment": inherited, "session": override}
