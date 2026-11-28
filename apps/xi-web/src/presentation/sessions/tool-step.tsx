@@ -1,5 +1,6 @@
 import { ChevronRight, Terminal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { CopyButton } from '@/presentation/ui/copy-button'
 import type { Activity, RunStatus } from '@/domain/run'
 
 function fields(detail: string | null): Record<string, unknown> | null {
@@ -31,7 +32,7 @@ function Elapsed({ start, end, running }: { start?: string | null; end?: string 
 }
 
 function Output({ label, text }: { label: string; text: string }) {
-  return <div className="tool-output"><span>{label}</span><pre tabIndex={0}>{text}</pre></div>
+  return <div className="tool-output copy-group"><div className="output-heading"><span>{label}</span><CopyButton label={'Copy ' + label} text={text} /></div><pre tabIndex={0}>{text}</pre></div>
 }
 
 export function ToolStep({ call, result, progress, runStatus }: { call: Activity; result?: Activity; progress?: Activity; runStatus: RunStatus }) {

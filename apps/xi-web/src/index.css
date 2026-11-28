@@ -338,7 +338,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .tool-step > summary::-webkit-details-marker { display: none; }
 .tool-step > summary:hover { background: var(--muted); border-radius: inherit; }
 .tool-step > summary svg, .tool-name, .tool-state, .tool-time { flex: none; }
-.tool-step > summary svg, .tool-state, .tool-time, .tool-repository, .tool-output > span { color: var(--muted-foreground); }
+.tool-step > summary svg, .tool-state, .tool-time, .tool-repository { color: var(--muted-foreground); }
 .tool-step[open] .tool-chevron { transform: rotate(90deg); }
 .tool-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
 .tool-state { margin-inline-start: auto; }
@@ -346,7 +346,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .tool-time { font-variant-numeric: tabular-nums; }
 .tool-details { display: grid; min-width: 0; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border); }
 .tool-output { min-width: 0; }
-.tool-output > span, .tool-repository { font-size: .78rem; }
+.tool-repository { font-size: .78rem; }
 .tool-output pre { margin: 2px 0 0; padding: 7px 9px; border-radius: 5px; background: var(--secondary); }
 
 .find-session { width: min(32rem, calc(100% - 24px)); max-width: 32rem; }
@@ -365,3 +365,20 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .change-scope { max-width: 100%; }
 .change-scope [data-slot="select-value"] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .review-run { margin-left: auto; }
+
+.copy-action { flex: none; color: var(--muted-foreground); user-select: none; }
+.copy-source { width: 100%; max-height: 42dvh; min-height: 6rem; resize: vertical; white-space: pre; }
+.code-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 3px; padding: 0 3px 0 0; border-radius: 6px; background: var(--secondary); }
+.code-block > .copy-action { margin-top: 3px; }
+.file-diff-card { min-width: 0; position: relative; }
+.file-diff-card > .copy-action { position: absolute; right: 5px; top: 5px; }
+.file-diff-card summary { padding-right: 36px; }
+.user-message > .copy-action { float: right; margin-left: .5rem; }
+.user-message > .message-markdown { clear: both; }
+.output-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tool-output .output-heading > span { color: var(--muted-foreground); font: .75rem ui-monospace, monospace; }
+@media (hover: hover) and (pointer: fine) {
+  .copy-group > .copy-action, .copy-group > .output-heading > .copy-action { opacity: 0; }
+  .copy-group:hover > .copy-action, .copy-group:focus-within > .copy-action,
+  .copy-group:hover > .output-heading > .copy-action, .copy-group:focus-within > .output-heading > .copy-action { opacity: 1; }
+}

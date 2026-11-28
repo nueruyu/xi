@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { CopyButton } from '@/presentation/ui/copy-button'
 
 const CodeTokens = lazy(() => import('./syntax').then(({ CodeTokens }) => ({ default: CodeTokens })))
 
@@ -12,7 +13,12 @@ export const MessageMarkdown = memo(function MessageMarkdown({ text }: { text: s
       html: (_, node) => ({ type: 'element', tagName: 'span', properties: {}, children: [{ type: 'text', value: node.value }] }),
     } }} components={{
       h1: ({ children }) => <h2>{children}</h2>,
-      pre: ({ children }) => <pre tabIndex={0}>{children}</pre>,
+      pre: ({ node, children }) => {
+        const code = node?.children[0]
+        const source = code?.type === 'element' ? code.children.map(child => child.type === 'text' ? child.value : '').join('') : ''
+        return <div className="code-block copy-group"><pre tabIndex={0}>{children}</pre>
+          <CopyButton label="Copy code" text={source} /></div>
+      },
       code: ({ className, children }) => {
         const language = className?.match(/(?:^|\s)language-([^\s]+)/)?.[1]
         return <code className={className}>{language && typeof children === 'string'
