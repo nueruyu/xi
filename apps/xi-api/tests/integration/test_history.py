@@ -804,10 +804,13 @@ def test_history_rejects_cursors_and_event_ids_outside_storage_range(
         sid = create_session(client, create_environment(client))
         path = f"/api/sessions/{sid}"
         past_end = 2**63
+        past_start = -past_end - 1
         invalid_requests: list[tuple[str, dict[str, int]]] = [
             (path + "/activity", {"cursor": past_end}),
+            (path + "/activity", {"cursor": past_start}),
             (path + "/events", {"cursor": past_end, "through": 1}),
             (f"{path}/events/{past_end}", {}),
+            (f"{path}/events/{past_start}", {}),
             (f"{path}/patches/{past_end}", {}),
         ]
         for url, parameters in invalid_requests:
@@ -817,6 +820,10 @@ def test_history_rejects_cursors_and_event_ids_outside_storage_range(
         replay = path + "/events?through=1"
         invalid = client.get(replay, headers={"last-event-id": str(past_end)})
         assert invalid.status_code == 400
+        assert client.get(path + "/activity", params={"cursor": -1}).status_code == 200
+        assert client.get(replay + "&cursor=-1").status_code == 200
+        for reference in ("events/-1", "patches/0"):
+            assert client.get(f"{path}/{reference}").status_code == 404
         boundary = client.get(replay, headers={"last-event-id": str(past_end - 1)})
         assert boundary.status_code == 200
         assert boundary.text == "event: replay_end\ndata: 1\n\n"

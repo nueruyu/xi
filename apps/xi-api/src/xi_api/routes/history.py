@@ -8,7 +8,13 @@ from xi_core.application import history, session
 from xi_core.application.exceptions import NotFoundError
 
 from .._composition import AppContainer
-from ._event_id import MAX_EVENT_ID, EventCursor, PathEventId, QueryEventId
+from ._event_id import (
+    MAX_EVENT_ID,
+    EventCursor,
+    HistoryCursor,
+    PathEventId,
+    QueryEventId,
+)
 
 
 def history_routes(container: AppContainer) -> APIRouter:
@@ -95,7 +101,7 @@ def history_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/activity")
     async def list_activity(
-        session_id: str, cursor: EventCursor = 0, defer_patch_inputs: bool = False
+        session_id: str, cursor: HistoryCursor = 0, defer_patch_inputs: bool = False
     ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
             session_id, cursor, compact=True, defer_patch_inputs=defer_patch_inputs
@@ -111,7 +117,7 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def stream_events(
         session_id: str,
         request: Request,
-        cursor: EventCursor = 0,
+        cursor: HistoryCursor = 0,
         defer_patches: bool = False,
         compact: bool = False,
         defer_patch_inputs: bool = False,
