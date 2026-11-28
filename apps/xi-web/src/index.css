@@ -282,6 +282,10 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .diff-count i { font-style: normal; color: var(--removed); }
 .file-diff pre, .review-popup .file-diff pre { padding: 0; margin: 0; border-radius: 0; background: var(--background); white-space: pre; overflow: auto; overflow-wrap: normal; max-height: 53dvh; }
 .file-diff pre code { display: block; width: max-content; min-width: 100%; }
+.diff-search { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 5px 8px; }
+.diff-search input { flex: 1 1 145px; min-width: 0; border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font: inherit; background: var(--background); }
+.diff-search small { color: var(--muted-foreground); }
+.diff-line[data-selected] { box-shadow: inset 3px 0 var(--ring); }
 .diff-line { display: block; padding: 0 10px; line-height: 1.55; }
 .diff-line.add { background: color-mix(in srgb, var(--added) 11%, var(--background)); color: var(--added); }
 .diff-line.remove { background: color-mix(in srgb, var(--removed) 10%, var(--background)); color: var(--removed); }
@@ -352,7 +356,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 
 .find-session { width: min(32rem, calc(100% - 24px)); max-width: 32rem; }
 .find-session > input { width: 100%; min-width: 0; }
-::highlight(message-match) { background: #ffe082; color: #201800; }
+::highlight(message-match), ::highlight(diff-match) { background: #ffe082; color: #201800; }
 .session-matches { min-height: 0; max-height: 46dvh; overflow: auto; overscroll-behavior: contain; }
 .session-matches:empty { display: none; }
 .session-matches > button { display: grid; width: 100%; padding: 6px 9px; border-radius: 6px; text-align: start; }
