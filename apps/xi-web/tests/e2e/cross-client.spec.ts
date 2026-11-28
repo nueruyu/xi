@@ -735,7 +735,7 @@ test('remembers archived search characters and reads only plausible bodies', asy
     created_at: 'today',
     deleting: false,
   }
-  const runs = Array.from({ length: 70 }, (_, i) => ({
+  const runs = Array.from({ length: 110 }, (_, i) => ({
     id: 'r' + i,
     prompt: 'Instruction ' + i,
     status: 'completed',
@@ -784,7 +784,11 @@ test('remembers archived search characters and reads only plausible bodies', asy
   await find.click()
   const input = page.getByRole('searchbox')
   await input.fill('recent')
-  await expect(page.getByRole('button', { name: 'Show more matches' })).toBeVisible()
+  const more = page.getByRole('button', { name: 'Show more matches' })
+  await expect(more).toBeVisible()
+  expect(inventories).toBe(0)
+  await more.click()
+  await expect(page.getByRole('button', { name: /Run 55 · xi/ })).toBeVisible()
   expect(inventories).toBe(0)
   await input.fill('quartz')
   await page.getByRole('button', { name: 'Retry history' }).click()

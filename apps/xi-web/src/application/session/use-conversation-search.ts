@@ -17,6 +17,7 @@ export function useConversationSearch(
   const [result, setResult] = useState<{
     source: SearchMessage[]
     query: string
+    limit: number
     matches: Match[]
   } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -56,8 +57,11 @@ export function useConversationSearch(
     }
     return { messages: items, deferred }
   }, [open, runs, byRun])
-  const current = result?.query === term && result.source === messages
-  const matches = current ? result.matches : []
+  const sameQuery = result?.query === term && result.source === messages
+  const matches = sameQuery ? result.matches : []
+  // Keep the previous page visible, but wait for the worker to fill the new page
+  // before deciding that archived messages are needed.
+  const current = sameQuery && result.limit === limit
   // These characters have stable case-insensitive equivalents in the API inventory.
   // Other characters are still matched against the original Markdown by the worker.
   const required = useMemo(
@@ -126,7 +130,7 @@ export function useConversationSearch(
     const request = ++sequence.current
     instance.onmessage = ({ data }: MessageEvent<{ request: number; matches: Match[] }>) => {
       if (data.request === request)
-        setResult({ source: messages, query: term, matches: data.matches })
+        setResult({ source: messages, query: term, limit, matches: data.matches })
     }
     instance.postMessage({ request, query: term, limit })
     return () => {
