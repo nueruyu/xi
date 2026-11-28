@@ -6,6 +6,7 @@ import { CopyButton } from '@/presentation/ui/copy-button'
 import { Button } from '@/presentation/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/presentation/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/presentation/ui/tabs'
+import { revealMessageMatch } from './message-match'
 import { MessageMarkdown } from './message-markdown'
 import { FindMessage } from './find-message'
 import { FileDiffs } from './file-diffs'
@@ -86,7 +87,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const followLatest = useRef(true)
   const [oldestShown, setOldestShown] = useState<string | null>(null)
   const [historyEnd, setHistoryEnd] = useState<number | null>(null)
-  const [searchTarget, setSearchTarget] = useState<{ id: string } | null>(null)
+  const [searchTarget, setSearchTarget] = useState<{ id: string; query: string } | null>(null)
   const historyAnchor = useRef<{ article: HTMLElement; top: number; focusPrevious: boolean } | null>(null)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const lastEventId = query.data?.events.at(-1)?.id
@@ -116,10 +117,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   }, [oldestShown])
 
   useLayoutEffect(() => {
-    if (searchTarget) document.getElementById(searchTarget.id)?.scrollIntoView({ block: 'center' })
+    if (!searchTarget || !conversation.current) return
+    const message = document.getElementById(searchTarget.id)
+    if (message) return revealMessageMatch(conversation.current, message, searchTarget.query)
   }, [searchTarget])
 
   function jumpToLatest() {
+    setSearchTarget(null)
     setHistoryEnd(null)
     setOldestShown(null)
     followLatest.current = true
@@ -190,7 +194,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             setOldestShown(runs[start].id)
             setHistoryEnd(start + historyPageSize < runs.length ? start + historyPageSize : null)
             setTab('conversation')
-            setSearchTarget({ id: match.target })
+            setSearchTarget({ id: match.target, query: match.query })
           }} />
           <details className="session-context">
             <summary><Layers2 size={14} /> {session.repositories.length} {session.repositories.length === 1 ? 'repo' : 'repos'}</summary>
