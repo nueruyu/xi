@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from uuid import uuid4
 
 from ....domain.environment import (
@@ -15,8 +16,12 @@ from .._mapping import environment_dto
 
 class SaveEnvironment:
     def __init__(
-        self, environments: EnvironmentRepository, transaction_scope: TransactionScope
+        self,
+        environments: EnvironmentRepository,
+        transaction_scope: TransactionScope,
+        parse_repository: Callable[[str], RepositorySource],
     ) -> None:
+        self._parse_repository = parse_repository
         self._environments = environments
         self._transaction_scope = transaction_scope
 
@@ -35,7 +40,7 @@ class SaveEnvironment:
             spec = EnvironmentSpec(
                 request.name.strip(),
                 request.image.strip(),
-                tuple(RepositorySource.parse(value) for value in request.repositories),
+                tuple(self._parse_repository(value) for value in request.repositories),
                 tuple(
                     dict.fromkeys(host.strip().lower() for host in request.https_hosts)
                 ),

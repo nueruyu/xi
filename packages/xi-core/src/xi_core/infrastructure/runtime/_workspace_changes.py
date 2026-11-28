@@ -1,7 +1,5 @@
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
-
-from microsandbox import MicrosandboxError
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from ...application.run import (
     DiffUnavailable,
@@ -10,29 +8,32 @@ from ...application.run import (
     WorkspaceDiff,
     WorkspacePreparation,
 )
+from ...application.workspace import WorkspaceChanges
 from ...domain.run import RunId
 from ...domain.session import Session
-from ..github import PreparedRepository
-from ._workspaces import ActiveWorkspace, MicrosandboxWorkspaces
 
 
-class MicrosandboxRunWorkspace:
+class ObserveWorkspaceChanges:
     def __init__(
-        self, workspaces: MicrosandboxWorkspaces, observations: RecordRunObservation
+        self,
+        attach: Callable[
+            [RunId, Session], AbstractAsyncContextManager[WorkspaceChanges]
+        ],
+        observations: RecordRunObservation,
     ) -> None:
-        self._workspaces = workspaces
+        self._attach = attach
         self._observations = observations
 
     @asynccontextmanager
     async def open(self, run_id: RunId, session: Session) -> AsyncGenerator[None]:
         await self._observations.execute(run_id, WorkspacePreparation(ready=False))
-        async with self._workspaces.attach(run_id, session) as workspace:
+        async with self._attach(run_id, session) as workspace:
             starts: dict[str, str] = {}
-            for repo in workspace.repositories.values():
-                slug = repo.source.slug
+            baselines = workspace.baselines
+            for slug in baselines:
                 try:
-                    starts[slug] = await workspace.snapshot(repo, run_start=True)
-                except (RuntimeError, ValueError, MicrosandboxError, OSError) as error:
+                    starts[slug] = await workspace.snapshot(slug, run_start=True)
+                except Exception as error:
                     await self._observations.execute(
                         run_id, DiffUnavailable(slug, str(error), run_only=True)
                     )
@@ -40,22 +41,22 @@ class MicrosandboxRunWorkspace:
             try:
                 yield
             finally:
-                for repo in workspace.repositories.values():
+                for slug, base in baselines.items():
                     await self._record_changes(
-                        run_id, workspace, repo, starts.get(repo.source.slug)
+                        run_id, workspace, slug, base, starts.get(slug)
                     )
 
     async def _record_changes(
         self,
         run_id: RunId,
-        workspace: ActiveWorkspace,
-        repo: PreparedRepository,
+        workspace: WorkspaceChanges,
+        slug: str,
+        base: str,
         start: str | None,
     ) -> None:
-        slug = repo.source.slug
         try:
-            end = await workspace.snapshot(repo, run_start=False)
-        except (RuntimeError, ValueError, MicrosandboxError, OSError) as error:
+            end = await workspace.snapshot(slug, run_start=False)
+        except Exception as error:
             await self._observations.execute(run_id, DiffUnavailable(slug, str(error)))
             if start is not None:
                 await self._observations.execute(
@@ -65,16 +66,16 @@ class MicrosandboxRunWorkspace:
 
         cumulative = None
         try:
-            cumulative = await workspace.diff(repo, repo.base, end)
-        except (RuntimeError, ValueError, MicrosandboxError, OSError) as error:
+            cumulative = await workspace.diff(slug, base, end)
+        except Exception as error:
             await self._observations.execute(run_id, DiffUnavailable(slug, str(error)))
         else:
             await self._observations.execute(run_id, WorkspaceDiff(slug, cumulative))
 
         if start is not None:
             try:
-                patch = "" if start == end else await workspace.diff(repo, start, end)
-            except (RuntimeError, ValueError, MicrosandboxError, OSError) as error:
+                patch = "" if start == end else await workspace.diff(slug, start, end)
+            except Exception as error:
                 await self._observations.execute(
                     run_id, DiffUnavailable(slug, str(error), run_only=True)
                 )

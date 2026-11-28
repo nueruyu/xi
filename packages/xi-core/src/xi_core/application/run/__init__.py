@@ -9,6 +9,7 @@ from ._dto import (
 from ._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from ._observations import (
     AgentText,
+    ApprovalRequested,
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
@@ -16,10 +17,10 @@ from ._observations import (
     RecordObservation,
     RunDiff,
     RunObservation,
-    ShellProgress,
     ToolCall,
     ToolError,
     ToolOutput,
+    ToolProgress,
     WorkspaceDiff,
     WorkspacePreparation,
 )
@@ -59,7 +60,8 @@ __all__ = [
     "RunDTO",
     "RunDiff",
     "RunObservation",
-    "ShellProgress",
+    "ToolProgress",
+    "ApprovalRequested",
     "RunView",
     "SendFollowUp",
     "SendFollowUpRequest",

@@ -8,6 +8,10 @@ Decision = Literal["allow", "ask", "deny"]
 Operation = Literal["read", "push", "pull_request"]
 
 
+def session_branch_name(session_id: str) -> str:
+    return f"xi/session-{session_id}"
+
+
 class _Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -52,3 +56,29 @@ class RepositoryPolicy(_Settings):
         if action == "pull_request":
             return rule.create_pull_request
         return rule.push.session_branch if session_branch else rule.push.other_branches
+
+    @classmethod
+    def resolve(
+        cls,
+        repository: str,
+        action: Operation,
+        branch: str,
+        *,
+        session_id: str,
+        repositories: Collection[str],
+        policies: tuple[str, ...],
+    ) -> Decision | None:
+        if repository not in repositories:
+            return "deny"
+        own = branch == session_branch_name(session_id)
+        for text in policies:
+            rule = cls.parse(text, repositories).decision(
+                repository, action, session_branch=own
+            )
+            if rule is not None:
+                return rule
+        if action == "read":
+            return "allow"
+        if action == "push" and not own:
+            return "deny"
+        return None

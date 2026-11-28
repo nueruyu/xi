@@ -8,19 +8,24 @@ from pathlib import Path
 from xi_core.application import environment, publication, run, session, workspace
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import GitHubApp, GitHubPullRequests
-from xi_core.infrastructure.microsandbox import (
-    MicrosandboxPublicationGateway,
-    MicrosandboxRunWorkspace,
-    MicrosandboxWorkspaces,
+from xi_core.infrastructure.github import (
+    GitHubApp,
+    GitHubPublicationGateway,
+    GitHubPullRequests,
+    GitHubWorkspaceSetup,
+    GitWorkspace,
+    parse_repository,
 )
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
 )
+from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    ObserveWorkspaceChanges,
 )
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
@@ -106,18 +111,22 @@ class AppContainer:
 
     @cached_property
     def session_query_service(self) -> SqliteSessionQueryService:
-        return SqliteSessionQueryService(self.database)
+        return SqliteSessionQueryService(self.database, CodingTools.detail_formats)
 
     @cached_property
-    def workspaces(self) -> MicrosandboxWorkspaces:
+    def workspaces(self) -> MicrosandboxWorkspaces[GitWorkspace]:
         return MicrosandboxWorkspaces(
             self.settings.data / "workspaces",
-            author_name=self.settings.author_name,
-            author_email=self.settings.author_email,
-            authorization=self.publication_authorization,
-            github_token=GitHubApp(
-                self.settings.github_app_client_id, self.settings.github_app_private_key
-            ).token,
+            GitHubWorkspaceSetup(
+                author_name=self.settings.author_name,
+                author_email=self.settings.author_email,
+                authorization=self.publication_authorization,
+                github_token=GitHubApp(
+                    self.settings.github_app_client_id,
+                    self.settings.github_app_private_key,
+                ).token,
+            ).open,
+            https_environment=package_trust_environment,
         )
 
     @cached_property
@@ -130,8 +139,11 @@ class AppContainer:
 
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
+        async def on_pending(run_id: RunId) -> None:
+            await self.observe_run.execute(run_id, run.ApprovalRequested())
+
         return publication.PublicationAuthorizationService(
-            InMemoryPublicationConfirmationInbox(), self.session_repository
+            InMemoryPublicationConfirmationInbox(on_pending), self.session_repository
         )
 
     @cached_property
@@ -156,7 +168,7 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return MicrosandboxRunWorkspace(self.workspaces, self.observe_run).open
+        return ObserveWorkspaceChanges(self.workspaces.attach, self.observe_run).open
 
     @cached_property
     def observe_run(self) -> run.RecordRunObservation:
@@ -185,8 +197,8 @@ class AppContainer:
         )
 
     @cached_property
-    def publication_gateway(self) -> MicrosandboxPublicationGateway:
-        return MicrosandboxPublicationGateway(self.workspaces, GitHubPullRequests())
+    def publication_gateway(self) -> GitHubPublicationGateway:
+        return GitHubPublicationGateway(self.workspaces.attached, GitHubPullRequests())
 
     @cached_property
     def get_publication_diff(self) -> publication.GetPublicationDiff:
@@ -221,7 +233,7 @@ class AppContainer:
                 workspace.ListWorkspaceFiles(self.workspaces.attached),
                 workspace.ReadProjectInstructions(self.workspaces.attached),
                 self.publish_changes,
-            ),
+            ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.observe_run,
@@ -230,7 +242,7 @@ class AppContainer:
     @cached_property
     def save_environment(self) -> environment.SaveEnvironment:
         return environment.SaveEnvironment(
-            self.environment_repository, self.transaction_scope
+            self.environment_repository, self.transaction_scope, parse_repository
         )
 
     @cached_property

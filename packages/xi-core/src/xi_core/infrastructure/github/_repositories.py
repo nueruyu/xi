@@ -5,9 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
 
-from ...domain.environment import RepositorySource
+from ...domain.environment import RepositorySource, session_branch_name
 from ._app import InstallationToken, missing_app
 from ._git import git_credentials, git_host, host_command
+from ._source import remote_url
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +43,10 @@ async def prepare_origin(
                 "--no-tags",
                 "--template=",
                 "--",
-                source.url,
+                remote_url(source),
                 str(clone),
                 extra_env=git_credentials(
-                    source.url, await token((source.slug,), "read")
+                    remote_url(source), await token((source.slug,), "read")
                 ),
             )
             clone.rename(origin)
@@ -60,7 +61,7 @@ async def prepare_origin(
         origin,
         base,
         head.removeprefix("refs/heads/"),
-        f"xi/session-{session_id}",
+        session_branch_name(session_id),
         f"/workspace/{source.slug}",
         token,
     )
@@ -116,10 +117,10 @@ async def remote_head(repo: PreparedRepository) -> str | None:
         "ls-remote",
         "--refs",
         "--",
-        repo.source.url,
+        remote_url(repo.source),
         ref,
         extra_env=git_credentials(
-            repo.source.url, await repo.token((repo.source.slug,), "read")
+            remote_url(repo.source), await repo.token((repo.source.slug,), "read")
         ),
     )
     return next(
@@ -143,10 +144,10 @@ async def push_commit(repo: PreparedRepository, sha: str) -> None:
         "protocol.https.allow=always",
         "push",
         "--",
-        repo.source.url,
+        remote_url(repo.source),
         f"{sha}:{ref}",
         extra_env=git_credentials(
-            repo.source.url, await repo.token((repo.source.slug,), "push")
+            remote_url(repo.source), await repo.token((repo.source.slug,), "push")
         ),
     )
 

@@ -3,17 +3,22 @@ import json
 import platform
 import shutil
 import struct
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, suppress
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import (
+    AbstractAsyncContextManager,
+    aclosing,
+    asynccontextmanager,
+    nullcontext,
+    suppress,
+)
 from importlib.resources import files
 from pathlib import Path
 
 import httpx
-from microsandbox import ExecEventType, ExecHandle, MicrosandboxError, Sandbox, Stdin
 from pydantic import TypeAdapter, ValidationError
 
 from ...environment import Environment
-from ..github._proxy import MAX_TRANSFER, GitHubProxy, ProxyReply, ProxyRequest
+from ._proxy import MAX_TRANSFER, GitHubProxy, ProxyReply, ProxyRequest
 
 _DIRECTORY = "/tmp/xi-github"
 SHELL_GITHUB_ENV = (
@@ -22,12 +27,10 @@ SHELL_GITHUB_ENV = (
 )
 
 
-async def _frames(handle: ExecHandle) -> AsyncGenerator[tuple[bytes, bytes]]:
+async def _frames(stdout: AsyncIterator[bytes]) -> AsyncGenerator[tuple[bytes, bytes]]:
     buffer = bytearray()
-    async for event in handle:
-        if event.event_type != ExecEventType.STDOUT:
-            continue
-        buffer.extend(event.data or b"")
+    async for chunk in stdout:
+        buffer.extend(chunk)
         while len(buffer) >= 8:
             header, size = struct.unpack_from("!II", buffer)
             if header > 16384 or size > MAX_TRANSFER:
@@ -81,23 +84,25 @@ async def prepare_github_cli(env: Environment) -> bool:
     return True
 
 
+def offline_command(
+    repository: str | None, command: str
+) -> AbstractAsyncContextManager[str]:
+    return nullcontext(SHELL_GITHUB_ENV + command)
+
+
 @asynccontextmanager
 async def github_bridge(
-    sandbox: Sandbox, env: Environment, proxy: GitHubProxy, repository: str | None
-) -> AsyncGenerator[None]:
+    env: Environment, proxy: GitHubProxy, repository: str | None, command: str
+) -> AsyncGenerator[str]:
     source = (
-        files("xi_core.infrastructure.microsandbox")
+        files("xi_core.infrastructure.github")
         .joinpath("github_bridge.py.txt")
         .read_text()
     )
-    handle = await sandbox.exec_stream(
-        "python3", ["-I", "-u", "-c", source, _DIRECTORY], stdin=Stdin.pipe()
-    )
-    sink = handle.take_stdin()
-    frames = _frames(handle)
-    try:
-        if sink is None:
-            raise RuntimeError("The guest GitHub relay has no input.")
+    async with (
+        env.open_process(["python3", "-I", "-u", "-c", source, _DIRECTORY]) as process,
+        aclosing(_frames(process.stdout)) as frames,
+    ):
         async with asyncio.timeout(15):
             metadata, _ = await anext(frames, (b"{}", b""))
         port = TypeAdapter(dict[str, int]).validate_json(metadata).get("port", 0)
@@ -113,7 +118,6 @@ async def github_bridge(
             raise RuntimeError("Could not install Git transport.")
 
         async def serve() -> None:
-            assert sink is not None
             async for header, body in frames:
                 try:
                     reply = await proxy.handle(
@@ -140,24 +144,16 @@ async def github_bridge(
                 meta = json.dumps(
                     {"status": reply.status, "content_type": reply.content_type}
                 ).encode()
-                await sink.write(struct.pack("!II", len(meta), len(reply.data)) + meta)
+                await process.write(
+                    struct.pack("!II", len(meta), len(reply.data)) + meta
+                )
                 for offset in range(0, len(reply.data), 65536):
-                    await sink.write(reply.data[offset : offset + 65536])
+                    await process.write(reply.data[offset : offset + 65536])
 
         task = asyncio.create_task(serve())
         try:
-            yield
+            yield SHELL_GITHUB_ENV + command
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
-    finally:
-        if sink is not None:
-            with suppress(MicrosandboxError):
-                await sink.close()
-        with suppress(MicrosandboxError):
-            await handle.kill()
-        with suppress(MicrosandboxError):
-            async with asyncio.timeout(5):
-                await handle.wait()
-        await frames.aclose()

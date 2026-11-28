@@ -51,6 +51,8 @@ class OpenWorkspace(ABC):
     @abstractmethod
     async def apply_patch(self, repository: str, patch: str) -> str: ...
 
+
+class CommittingWorkspace(ABC):
     @abstractmethod
     async def commit_changes(
         self, repository: str, message: str
@@ -58,3 +60,15 @@ class OpenWorkspace(ABC):
 
 
 ResolveWorkspace = Callable[[RunId], OpenWorkspace]
+
+
+class WorkspaceChanges(ABC):
+    @property
+    @abstractmethod
+    def baselines(self) -> dict[str, str]: ...
+
+    @abstractmethod
+    async def snapshot(self, repository: str, *, run_start: bool) -> str: ...
+
+    @abstractmethod
+    async def diff(self, repository: str, before: str, after: str) -> str: ...

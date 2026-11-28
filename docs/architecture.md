@@ -82,6 +82,18 @@ application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
 
+The composition root supplies the workspace preparation function and guest
+HTTPS client settings to Microsandbox. The VM adapter owns boot, network
+policy, attachment and shutdown. Integrations can use a managed process pipe
+for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
+configuration, relay framing and publication. Run change tracking consumes
+workspace baselines, snapshots and diffs.
+
+The inference loop receives a per-run Pydantic AI toolset. The tool catalog
+defines the names, instructions and compact history formats for its tools.
+Activity associates progress with its invocation, and an approval request
+emits a timeline event when it enters the confirmation inbox.
+
 ### GitHub publication
 
 A host Git process prepares a bare origin after read authorization. A bundle

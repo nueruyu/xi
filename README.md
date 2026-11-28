@@ -36,9 +36,13 @@ the server that issues installation tokens.
 
 1. In GitHub developer settings, create a GitHub App. Set its homepage to the
    xi project URL and disable webhooks. Grant **Contents** and **Pull requests**
-   read and write access. For PR checks and discussion data, optionally grant
-   read access to **Checks**, **Commit statuses**, **Issues**, and **Actions**.
-2. Install the App and select the repositories xi may access.
+   read and write access for ordinary pushes and PR creation. For read-only
+   use, set both to read-only. Keep **Metadata** read-only. CI details can use
+   read access to **Checks**, **Commit statuses**, and **Actions**. Issue data
+   can use **Issues** read-only. Leave organization and account permissions
+   unset. The push token does not request **Workflows** write access.
+2. Install the App with **Only select repositories** and choose the repositories
+   xi may access.
 3. Generate a private key and save the PEM file outside your checkouts. Copy the
    App's **Client ID**. Set `XI_GITHUB_APP_CLIENT_ID` and
    `XI_GITHUB_APP_PRIVATE_KEY_FILE` in the server's environment or `.env`.

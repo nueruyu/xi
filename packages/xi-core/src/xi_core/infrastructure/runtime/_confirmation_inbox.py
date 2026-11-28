@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ...application.publication import (
@@ -6,6 +7,7 @@ from ...application.publication import (
     PublicationConfirmation,
     PublicationConfirmationInbox,
 )
+from ...domain.run import RunId
 from ...domain.session import SessionId
 
 
@@ -16,7 +18,10 @@ class _Waiting:
 
 
 class InMemoryPublicationConfirmationInbox(PublicationConfirmationInbox):
-    def __init__(self) -> None:
+    def __init__(
+        self, on_pending: Callable[[RunId], Awaitable[None]] | None = None
+    ) -> None:
+        self._on_pending = on_pending
         self._waiting: dict[str, _Waiting] = {}
 
     async def wait_for_decision(
@@ -25,6 +30,8 @@ class InMemoryPublicationConfirmationInbox(PublicationConfirmationInbox):
         waiting = _Waiting(request, asyncio.get_running_loop().create_future())
         self._waiting[request.id] = waiting
         try:
+            if self._on_pending is not None:
+                await self._on_pending(request.run_id)
             return await waiting.response
         finally:
             self._waiting.pop(request.id, None)

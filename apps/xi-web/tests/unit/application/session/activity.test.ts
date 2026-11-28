@@ -50,7 +50,7 @@ it('resolves shared patches against their own run and preserves independently em
 
 it('replaces stale stream previews and removes them when the final result arrives', () => {
   const event = (id: number, kind: string, runId = 'one'): Activity =>
-    ({ ...activity(id, 'shell'), kind, runId, toolCallId: 'call', detail: String(id) })
+    ({ ...activity(id, 'build_project'), kind, runId, toolCallId: 'call', detail: String(id) })
   const call = event(1, 'tool_call')
   const other = event(2, 'tool_progress', 'another-run')
   let entries: readonly Activity[] = [call, other, event(3, 'tool_progress')]

@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from pathlib import Path
@@ -12,9 +13,9 @@ from xi_core.application.run import (
     InferenceRequest,
     RunDiff,
     RunObservation,
-    ShellProgress,
     ToolCall,
     ToolOutput,
+    ToolProgress,
     WorkspaceDiff,
 )
 from xi_core.application.session import SessionTimelineEntry, SessionView
@@ -323,7 +324,11 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         for tail in ("first line", "latest line"):
                             await container.observe_run.execute(
                                 RunId(run.run.id),
-                                ShellProgress("call-one", tail, "waiting"),
+                                ToolProgress(
+                                    "shell",
+                                    "call-one",
+                                    json.dumps({"stdout": tail, "stderr": "waiting"}),
+                                ),
                             )
                             remaining = await container.list_session_events.execute(
                                 identifier, cursor + 1
@@ -806,6 +811,10 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 404
         )
         assert pending_id(client, approval_path) == approval_id
+        assert any(
+            item["kind"] == "approval_requested"
+            for item in client.get(path).json()["events"]
+        )
         assert not any(
             item["kind"] == "pull_request" for item in client.get(path).json()["events"]
         )

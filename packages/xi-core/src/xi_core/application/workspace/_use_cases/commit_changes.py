@@ -1,13 +1,15 @@
+from collections.abc import Callable
+
 from ....domain.run import RunId
 from ... import TransactionScope
 from ...run import LocalCommit, RecordObservation, RunObservation
-from .._open_workspace import ResolveWorkspace
+from .._open_workspace import CommittingWorkspace
 
 
 class CommitChanges:
     def __init__(
         self,
-        workspace: ResolveWorkspace,
+        workspace: Callable[[RunId], CommittingWorkspace],
         record: RecordObservation,
         transaction_scope: TransactionScope,
     ) -> None:

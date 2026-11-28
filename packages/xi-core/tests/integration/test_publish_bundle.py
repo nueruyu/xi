@@ -83,7 +83,7 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
     from unittest.mock import AsyncMock
 
     from xi_core.environment import Environment
-    from xi_core.infrastructure.microsandbox import ActiveWorkspace
+    from xi_core.infrastructure.github import GitWorkspace
 
     repo = PreparedRepository(
         RepositorySource("example/one"),
@@ -94,13 +94,13 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
         "/workspace/example/one",
     )
     environment = Environment(AsyncMock())
-    workspace = ActiveWorkspace(environment, {repo.source.slug: repo})
+    workspace = GitWorkspace(environment, {repo.source.slug: repo})
 
-    async def changed_head(_: ActiveWorkspace, selected: PreparedRepository) -> str:
+    async def changed_head(_: GitWorkspace, selected: PreparedRepository) -> str:
         assert selected == repo
         return "c" * 40
 
-    monkeypatch.setattr(ActiveWorkspace, "publishable_commit", changed_head)
+    monkeypatch.setattr(GitWorkspace, "publishable_commit", changed_head)
     with pytest.raises(
         ValueError, match="branch changed after publication was requested"
     ):
@@ -151,11 +151,10 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     from xi_core.domain.publication import PublicationTarget, PushProposal
     from xi_core.domain.run import RunId
     from xi_core.environment import CommandResult, Environment
-    from xi_core.infrastructure.github import GitHubPullRequests
-    from xi_core.infrastructure.microsandbox import (
-        ActiveWorkspace,
-        MicrosandboxPublicationGateway,
-        MicrosandboxWorkspaces,
+    from xi_core.infrastructure.github import (
+        GitHubPublicationGateway,
+        GitHubPullRequests,
+        GitWorkspace,
     )
 
     source = RepositorySource("example/one")
@@ -193,17 +192,13 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
         return CommandResult(result.returncode, result.stdout, result.stderr)
 
     monkeypatch.setattr(environment, "execute", execute)
-    workspaces = MicrosandboxWorkspaces(
-        tmp_path, author_name="xi", author_email="xi@example.test"
-    )
-    workspace = ActiveWorkspace(environment, {source.slug: prepared})
+    workspace = GitWorkspace(environment, {source.slug: prepared})
 
-    def attached(_: RunId) -> ActiveWorkspace:
+    def attached(_: RunId) -> GitWorkspace:
         return workspace
 
-    monkeypatch.setattr(workspaces, "attached", attached)
-    preview = await MicrosandboxPublicationGateway(
-        workspaces, GitHubPullRequests()
+    preview = await GitHubPublicationGateway(
+        attached, GitHubPullRequests()
     ).review_diff(RunId("test"), PushProposal(target, reviewed))
 
     assert preview.base_commit == base

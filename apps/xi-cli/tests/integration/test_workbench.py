@@ -532,3 +532,28 @@ def test_show_run_reads_only_the_selected_instructions(
     assert f"Follow-up ({label}):\nKeep both lines\nand control \\u001b" in out
     assert main(["--json", "show", "s", "r"]) == 0
     assert json.loads(capsys.readouterr().out) == run
+
+
+def test_watch_announces_an_actual_approval_without_a_matching_tool_name(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def history(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "session": _SESSION,
+                "runs": [{**_RUN, "status": "completed"}],
+                "events": [
+                    event(1, "tool_call", "push"),
+                    event(2, "tool_call", "external_job"),
+                    event(3, "approval_requested", "Approval requested."),
+                    event(4, "completed", "Done"),
+                ],
+            },
+        )
+
+    serve(monkeypatch, history)
+    assert main(["watch", "s"]) == 0
+    output = capsys.readouterr().out
+    assert output.count("xi approvals list s") == 1
+    assert output.index("[approval_requested]") < output.index("xi approvals list s")

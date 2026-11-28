@@ -1,4 +1,6 @@
+import json
 import re
+from collections.abc import Mapping
 from heapq import merge
 from html import unescape
 from operator import attrgetter
@@ -29,7 +31,7 @@ _session_columns = "SELECT id, environment_id, name, repositories, title, create
 def _compact_events(defer_patch_inputs: bool) -> str:
     # Preserve the legacy parser for double-encoded argument objects.
     patch_input = (
-        """WHEN kind = 'tool_call' AND text = 'apply_patch' THEN
+        """WHEN kind = 'tool_call' AND text IN (SELECT key FROM json_each(:formats) WHERE value = 'patch') THEN
         CASE WHEN json_valid(detail) THEN json_type(detail) = 'object' ELSE 1 END"""
         if defer_patch_inputs
         else ""
@@ -38,7 +40,7 @@ def _compact_events(defer_patch_inputs: bool) -> str:
         WHEN detail IS NULL OR kind NOT IN ('tool_call', 'tool_result') OR length(CAST(detail AS BLOB)) <= 4096 THEN 0
         {patch_input}
         WHEN kind != 'tool_result' THEN 0
-        WHEN text != 'shell' THEN 1
+        WHEN text NOT IN (SELECT key FROM json_each(:formats) WHERE value = 'process') THEN 1
         WHEN json_valid(detail) THEN json_type(detail, '$.exit_code') IN ('integer', 'real')
             AND json_type(detail, '$.stdout') = 'text' AND json_type(detail, '$.stderr') = 'text'
         ELSE 0 END AS detail_deferred FROM run_events)"""
@@ -58,7 +60,7 @@ def _timeline(
         """WHEN e.detail_deferred THEN CASE
         WHEN e.kind = 'tool_call' AND json_valid(e.detail) THEN
         json_object('repository', json_extract(e.detail, '$.repository'))
-        WHEN e.text = 'shell' THEN
+        WHEN e.text IN (SELECT key FROM json_each(:formats) WHERE value = 'process') THEN
         json_object('exit_code', json_extract(e.detail, '$.exit_code')) END"""
         if compact
         else ""
@@ -237,8 +239,13 @@ async def _run_views(
 
 
 class SqliteSessionQueryService(SessionQueryService):
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        detail_formats: Mapping[str, Literal["patch", "process"]] | None = None,
+    ) -> None:
         self._db = db
+        self._formats = json.dumps(dict(detail_formats or {}))
 
     async def list_sessions(self) -> list[SessionListItem]:
         async with self._db.connection() as connection:
@@ -442,7 +449,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 and message_window is not None
                 and 0 < message_window < len(runs)
             )
-            bindings = {"session": session_id.value}
+            bindings = {"session": session_id.value, "formats": self._formats}
             if windowed and message_window is not None:
                 bindings["first_recent"] = runs[-message_window].id.value
             collapse_tools = windowed and defer_old_tools
@@ -498,11 +505,15 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             if next(iter(exists), None) is None:
                 return None
-            values: tuple[str | int, ...] = (session_id.value, cursor)
+            values: dict[str, str | int] = {
+                "session": session_id.value,
+                "cursor": cursor,
+                "formats": self._formats,
+            }
             if run_id is not None:
-                values += (run_id.value,)
+                values["run"] = run_id.value
             if through is not None:
-                values += (through,)
+                values["through"] = through
             select = (
                 await _summarized_timeline(connection)
                 if summarize_patches and not (compact or defer_patches)
@@ -511,9 +522,9 @@ class SqliteSessionQueryService(SessionQueryService):
             rows = await connection.execute_fetchall(
                 select
                 + """
-                WHERE runs.session_id = ? AND e.id > ?"""
-                + (" AND e.run_id = ?" if run_id is not None else "")
-                + (" AND e.id <= ?" if through is not None else "")
+                WHERE runs.session_id = :session AND e.id > :cursor"""
+                + (" AND e.run_id = :run" if run_id is not None else "")
+                + (" AND e.id <= :through" if through is not None else "")
                 + (f" AND {_tool_events}" if tools_only else "")
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id LIMIT 100",

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from ...application.publication import (
     PublicationCandidate,
     PublicationDiff,
@@ -10,19 +12,21 @@ from ...domain.publication import (
     PullRequestProposal,
 )
 from ...domain.run import RunId
-from ..github import GitHubPullRequests, PreparedRepository, remote_head
-from ._workspaces import ActiveWorkspace, MicrosandboxWorkspaces
+from ._repositories import GitHubPullRequests, PreparedRepository, remote_head
+from ._workspace import GitWorkspace
 
 
-class MicrosandboxPublicationGateway(PublicationGateway):
+class GitHubPublicationGateway(PublicationGateway):
     def __init__(
-        self, workspaces: MicrosandboxWorkspaces, pull_requests: GitHubPullRequests
+        self,
+        workspace: Callable[[RunId], GitWorkspace],
+        pull_requests: GitHubPullRequests,
     ) -> None:
-        self._workspaces = workspaces
+        self._workspace = workspace
         self._pull_requests = pull_requests
 
     async def candidate(self, run_id: RunId, repository: str) -> PublicationCandidate:
-        workspace = self._workspaces.attached(run_id)
+        workspace = self._workspace(run_id)
         repo = workspace.repository(repository)
         commit = await workspace.publishable_commit(repo)
         return PublicationCandidate(
@@ -34,8 +38,8 @@ class MicrosandboxPublicationGateway(PublicationGateway):
 
     def _resolve(
         self, run_id: RunId, proposal: PublicationProposal
-    ) -> tuple[ActiveWorkspace, PreparedRepository]:
-        workspace = self._workspaces.attached(run_id)
+    ) -> tuple[GitWorkspace, PreparedRepository]:
+        workspace = self._workspace(run_id)
         repo = workspace.repository(proposal.target.repository)
         if repo.branch != proposal.target.branch or (
             isinstance(proposal, PullRequestProposal)
@@ -47,7 +51,7 @@ class MicrosandboxPublicationGateway(PublicationGateway):
     async def review_diff(
         self, run_id: RunId, proposal: PublicationProposal
     ) -> PublicationDiff:
-        workspace = self._workspaces.attached(run_id)
+        workspace = self._workspace(run_id)
         repo = workspace.repository(proposal.target.repository)
         result = await workspace.environment.execute(
             (

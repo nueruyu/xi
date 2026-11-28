@@ -1,5 +1,7 @@
+import json
+
 from ....domain.run import RunId
-from ...run import RecordRunObservation, ShellProgress
+from ...run import RecordRunObservation, ToolProgress
 from .._open_workspace import CommandOutput, ResolveWorkspace
 
 
@@ -27,7 +29,14 @@ class ExecuteWorkspaceCommand:
 
         async def report(stdout: str, stderr: str) -> None:
             await observations.execute(
-                run_id, ShellProgress(invocation_id, stdout, stderr)
+                run_id,
+                ToolProgress(
+                    "shell",
+                    invocation_id,
+                    json.dumps(
+                        {"stdout": stdout, "stderr": stderr}, ensure_ascii=False
+                    ),
+                ),
             )
 
         return await workspace.execute_command(

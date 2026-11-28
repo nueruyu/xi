@@ -14,8 +14,13 @@ from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, Repositor
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
-from xi_core.infrastructure.github import PreparedRepository
-from xi_core.infrastructure.microsandbox import ActiveWorkspace, MicrosandboxWorkspaces
+from xi_core.infrastructure.github import (
+    GitHubWorkspaceSetup,
+    GitWorkspace,
+    PreparedRepository,
+)
+from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.shell import Shell
 from xi_core.workspace import Workspace
 
@@ -273,7 +278,11 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
     origin.parent.mkdir(parents=True)
     git(repo, "clone", "--bare", str(repo), str(origin))
     workspaces = MicrosandboxWorkspaces(
-        root, author_name="xi Test", author_email="xi@example.test"
+        root,
+        GitHubWorkspaceSetup(
+            author_name="xi Test", author_email="xi@example.test"
+        ).open,
+        https_environment=package_trust_environment,
     )
     try:
         async with workspaces.open(session) as workspace:
@@ -309,7 +318,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         prepared = PreparedRepository(
             source, repo, base, "main", "xi/test", git_repo.workspace.path
         )
-        workspace = ActiveWorkspace(env, {source.slug: prepared})
+        workspace = GitWorkspace(env, {source.slug: prepared})
         assert "calculator.py:" in await workspace.search_files(
             source.slug, "def add", ".", False, 10
         )
@@ -336,7 +345,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             await env.write(release_file, b"done")
             output = await asyncio.wait_for(command, timeout=15)
         assert output.exit_code == 0 and output.stdout == "started\nfinished\n"
-        start = await workspace.snapshot(prepared, run_start=True)
+        start = await workspace.snapshot(source.slug, run_start=True)
         await workspace.apply_patch(
             source.slug,
             "--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated",
@@ -344,12 +353,12 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         assert (
             await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
         )
-        end = await workspace.snapshot(prepared, run_start=False)
-        assert "+updated" in await workspace.diff(prepared, start, end)
-        assert await workspace.diff(prepared, start, end) == await workspace.diff(
-            prepared, base, end
+        end = await workspace.snapshot(source.slug, run_start=False)
+        assert "+updated" in await workspace.diff(source.slug, start, end)
+        assert await workspace.diff(source.slug, start, end) == await workspace.diff(
+            source.slug, base, end
         )
-        assert await workspace.diff(prepared, end, end) == ""
+        assert await workspace.diff(source.slug, end, end) == ""
         paths = await workspace.list_files(source.slug, "**/*.py", 0, 30)
         assert (
             "calculator.py" in paths.splitlines()
@@ -394,7 +403,9 @@ def _recovery_session(identifier: str) -> Session:
 async def _exit_with_running_guest(root: Path, identifier: str) -> None:
     session = _recovery_session(identifier)
     runtime = MicrosandboxWorkspaces(
-        root, author_name="xi", author_email="xi@test.invalid"
+        root,
+        GitHubWorkspaceSetup(author_name="xi", author_email="xi@test.invalid").open,
+        https_environment=package_trust_environment,
     )
     async with runtime.open(session) as workspace:
         target = workspace.repository("example/recovery")
@@ -418,7 +429,9 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
     origin.parent.mkdir(parents=True)
     git(repo, "clone", "--bare", str(repo), str(origin))
     runtime = MicrosandboxWorkspaces(
-        root, author_name="xi", author_email="xi@test.invalid"
+        root,
+        GitHubWorkspaceSetup(author_name="xi", author_email="xi@test.invalid").open,
+        https_environment=package_trust_environment,
     )
     try:
         await asyncio.to_thread(
@@ -629,15 +642,18 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         return client
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.microsandbox._workspaces.httpx.AsyncClient",
+        "xi_core.infrastructure.github._workspace_setup.httpx.AsyncClient",
         test_client,
     )
     runtime = MicrosandboxWorkspaces(
         root,
-        author_name="xi",
-        author_email="xi@example.test",
-        github_token=credential,
-        authorization=Decisions(InMemoryPublicationConfirmationInbox()),
+        GitHubWorkspaceSetup(
+            author_name="xi",
+            author_email="xi@example.test",
+            github_token=credential,
+            authorization=Decisions(InMemoryPublicationConfirmationInbox()),
+        ).open,
+        https_environment=package_trust_environment,
     )
     try:
         async with runtime.attach(RunId("native"), session) as workspace:

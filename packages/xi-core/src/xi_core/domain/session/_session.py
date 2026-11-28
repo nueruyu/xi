@@ -33,21 +33,14 @@ class Session:
     def repository_decision(
         self, repository: str, action: Operation, branch: str
     ) -> Decision | None:
-        slugs = [repo.slug for repo in self.environment.repositories]
-        if repository not in slugs:
-            return "deny"
-        own = branch == f"xi/session-{self.id.value}"
-        for text in (self.repository_policy, self.environment.repository_policy):
-            rule = RepositoryPolicy.parse(text, slugs).decision(
-                repository, action, session_branch=own
-            )
-            if rule is not None:
-                return rule
-        if action == "read":
-            return "allow"
-        if action == "push" and not own:
-            return "deny"
-        return None
+        return RepositoryPolicy.resolve(
+            repository,
+            action,
+            branch,
+            session_id=self.id.value,
+            repositories=[repo.slug for repo in self.environment.repositories],
+            policies=(self.repository_policy, self.environment.repository_policy),
+        )
 
     def require_open(self) -> None:
         if self.deleting:
