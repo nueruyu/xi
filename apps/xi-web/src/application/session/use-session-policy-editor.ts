@@ -1,7 +1,7 @@
 import { queryKeys, sessionQueries } from '@/application/queries'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useWorkbenchGateway } from '@/application/workbench'
+import { useSessionGateway } from '@/application/gateway-context'
 
 export function useSessionPolicyEditor(sessionId: string) {
   const [open, setOpen] = useState(false)
@@ -40,7 +40,7 @@ export function useSessionPolicyEditor(sessionId: string) {
 }
 
 function useRepositoryPolicy(id: string, open: boolean) {
-  const gateway = useWorkbenchGateway()
+  const gateway = useSessionGateway()
   const client = useQueryClient()
   const queryKey = queryKeys.policy(id)
   const query = useQuery({ ...sessionQueries.policy(gateway, id), enabled: open })

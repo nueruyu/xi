@@ -1,6 +1,7 @@
+import { composerLabels } from './composer-labels'
 import type { RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
-import type { useInstructionComposer } from '@/application/session'
+import type { useInstructionComposer } from '@/application/run'
 import { isComposing } from 'coding-agent-ui/text'
 import { Button } from 'coding-agent-ui'
 
@@ -28,31 +29,13 @@ export function SessionComposer({
     retryIsFollowUp,
     error,
   } = composer
-  const shortcut = retrying
-    ? 'Retry delivery'
-    : canAddToCurrent
-      ? 'Add to current run'
-      : active
-        ? 'Queue'
-        : 'Send'
-  const submitLabel = sending
-    ? 'Sending…'
-    : retrying
-      ? 'Retry delivery'
-      : active
-        ? 'Queue next run'
-        : 'Send instruction'
-  const hint = retrying
-    ? retryIsFollowUp
-      ? 'Retry uses the original follow-up and run.'
-      : 'Retry uses the original queued instruction.'
-    : canAddToCurrent
-      ? waiting
-        ? 'The run is paused for approval. Live instructions wait until it resumes.'
-        : 'Live instructions go to the current run at the next model call.'
-      : active
-        ? 'Queued runs start after the current run ends.'
-        : 'xi asks before writing to GitHub.'
+  const { shortcut, submitLabel, hint } = composerLabels({
+    retrying,
+    retryIsFollowUp,
+    canAddToCurrent,
+    active,
+    waiting,
+  })
 
   return (
     <>
@@ -97,7 +80,7 @@ export function SessionComposer({
               type="submit"
               disabled={!canSend}
             >
-              {submitLabel}
+              {sending ? 'Sending…' : submitLabel}
             </Button>
             {canAddToCurrent && (
               <Button size="sm" type="button" disabled={!canSend} onClick={() => submit(true)}>

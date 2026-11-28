@@ -1,0 +1,21 @@
+import type { Session } from '@/domain/session'
+import type { Run, RunStatus } from '@/domain/run'
+import type { Activity } from '@/domain/history'
+
+export const session: Session = {
+  id: 's',
+  title: 'Session',
+  environmentId: 'env',
+  environmentName: 'Tools',
+  repositories: ['example/xi'],
+  createdAt: 'today',
+  deleting: false,
+}
+
+export function run(id: string, status: RunStatus): Run {
+  return { id, status, prompt: id, followUps: [], createdAt: 'today' }
+}
+
+export function activity(id: number, kind: string): Activity {
+  return { id, kind, runId: 'r', text: kind, detail: null, repository: null }
+}

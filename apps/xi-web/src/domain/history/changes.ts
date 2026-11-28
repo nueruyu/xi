@@ -1,4 +1,4 @@
-import type { Activity } from '@/domain/run'
+import type { Activity } from './models'
 
 export function reviewChanges(events: readonly Activity[]) {
   const workspace = new Map<string, Activity>()
@@ -8,23 +8,23 @@ export function reviewChanges(events: readonly Activity[]) {
     if (!repo) continue
     if (event.kind === 'diff' || event.kind === 'diff_unavailable') {
       workspace.set(repo, event)
-    } else if (event.kind === 'run_diff' || event.kind === 'run_diff_unavailable') {
+      continue
+    }
+    if (event.kind === 'run_diff' || event.kind === 'run_diff_unavailable') {
       const snapshot = runs.get(event.runId) ?? new Map<string, Activity>()
-      let change = event
-      if (event.kind === 'run_diff' && event.detail === 'workspace') {
-        const sameRun = workspace.get(repo)
-        change =
-          sameRun?.runId === event.runId && sameRun.kind === 'diff'
-            ? sameRun
-            : {
-                ...event,
-                kind: 'run_diff_unavailable',
-                text: 'The associated workspace snapshot is unavailable.',
-              }
-      }
-      snapshot.set(repo, change)
+      snapshot.set(repo, resolveRunChange(event, workspace.get(repo)))
       runs.set(event.runId, snapshot)
     }
   }
   return { workspace, runs }
+}
+
+function resolveRunChange(event: Activity, workspace?: Activity): Activity {
+  if (event.kind !== 'run_diff' || event.detail !== 'workspace') return event
+  if (workspace?.runId === event.runId && workspace.kind === 'diff') return workspace
+  return {
+    ...event,
+    kind: 'run_diff_unavailable',
+    text: 'The associated workspace snapshot is unavailable.',
+  }
 }

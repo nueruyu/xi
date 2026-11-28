@@ -7,6 +7,12 @@ import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'codin
 
 const matchesPerPage = 30
 
+function emptySearchStatus(failed: boolean, historyError: string | undefined, complete: boolean) {
+  if (failed) return 'Search unavailable. Reopen to retry.'
+  if (historyError) return historyError
+  return complete ? 'No matching messages.' : 'Searching…'
+}
+
 export function FindMessage({
   sessionId,
   runs,
@@ -103,15 +109,7 @@ export function FindMessage({
           }}
         />
         {term && !matches.length && (
-          <p role="status">
-            {failed
-              ? 'Search unavailable. Reopen to retry.'
-              : historyError
-                ? historyError
-                : current && !needsHistory
-                  ? 'No matching messages.'
-                  : 'Searching…'}
-          </p>
+          <p role="status">{emptySearchStatus(failed, historyError, current && !needsHistory)}</p>
         )}
         {term && historyError && (
           <Button type="button" onClick={retryHistory}>

@@ -1,3 +1,4 @@
+import type { RunStatus } from '@/domain/run'
 export interface Session {
   readonly id: string
   readonly environmentId: string
@@ -17,3 +18,14 @@ export interface SessionListItem extends Session {
 }
 
 export const sessionTitleLimit = 200
+
+export function sessionWorkState(
+  queue: { current?: { status: RunStatus }; queuedCount: number },
+  awaitingApproval: boolean,
+  stopRequested = false,
+): SessionWorkState | null {
+  if (!queue.current && !queue.queuedCount) return null
+  if (stopRequested || queue.current?.status === 'stopping') return 'stopping'
+  if (!queue.current) return 'queued'
+  return awaitingApproval ? 'approval' : 'running'
+}

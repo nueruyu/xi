@@ -1,4 +1,5 @@
-import type { Activity, RunStatus } from '@/domain/run'
+import type { RunStatus } from '@/domain/run'
+import type { Activity } from '@/domain/history'
 
 function fields(detail: string | null): Record<string, unknown> | null {
   if (!detail) return null
@@ -29,6 +30,23 @@ export function processResult(result?: Activity) {
     : null
 }
 
+const unfinishedToolLabels: Partial<Record<RunStatus, string>> = {
+  running: 'Running',
+  stopping: 'Stopping',
+  stopped: 'Stopped',
+  interrupted: 'Interrupted',
+}
+
+function toolState(
+  status: RunStatus,
+  result: Activity | undefined,
+  output: ReturnType<typeof processResult>,
+) {
+  if (output) return 'Exit ' + output.code
+  if (result) return result.kind === 'tool_error' ? 'Failed' : 'Done'
+  return unfinishedToolLabels[status] ?? 'No result'
+}
+
 export function toolActivity(
   call: Activity,
   runStatus: RunStatus,
@@ -43,14 +61,6 @@ export function toolActivity(
   const running = !result && (runStatus === 'running' || runStatus === 'stopping')
   const failed =
     result?.kind === 'tool_error' || (processOutput !== null && processOutput.code !== 0)
-  let state = 'No result'
-  if (processOutput) state = 'Exit ' + processOutput.code
-  else if (failed) state = 'Failed'
-  else if (result) state = 'Done'
-  else if (runStatus === 'running') state = 'Running'
-  else if (runStatus === 'stopping') state = 'Stopping'
-  else if (runStatus === 'stopped') state = 'Stopped'
-  else if (runStatus === 'interrupted') state = 'Interrupted'
   const failure = result?.kind === 'tool_error' ? result.detail?.split('\n', 1)[0] : null
   return {
     command,
@@ -58,7 +68,7 @@ export function toolActivity(
     processOutput,
     running,
     failed,
-    state,
+    state: toolState(runStatus, result, processOutput),
     failure,
     repository: typeof args?.repository === 'string' ? args.repository : undefined,
     latestStdout: typeof preview?.stdout === 'string' ? preview.stdout : undefined,

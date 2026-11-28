@@ -1,4 +1,4 @@
-import type { Activity } from '@/domain/run'
+import type { Activity } from './models'
 
 export function appendActivity(events: readonly Activity[], event: Activity): readonly Activity[] {
   if (event.toolCallId && (event.kind === 'tool_progress' || event.kind === 'tool_result')) {

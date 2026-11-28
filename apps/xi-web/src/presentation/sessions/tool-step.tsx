@@ -8,7 +8,8 @@ import {
   useSessionEvent,
 } from '@/application/history'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
-import type { Activity, RunStatus } from '@/domain/run'
+import type { RunStatus } from '@/domain/run'
+import type { Activity } from '@/domain/history'
 
 function Elapsed({
   start,

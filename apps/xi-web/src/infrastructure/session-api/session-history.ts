@@ -1,0 +1,137 @@
+import {
+  type MessageTextPart,
+  type SessionSnapshot,
+  type SessionConnection,
+  recentRunWindowSize,
+  type SessionHistoryGateway,
+} from '@/application/ports'
+import type { Activity, MessageRef } from '@/domain/history'
+import {
+  toActivity,
+  toSession,
+  toRun,
+  type RunDTO,
+  type RunEventDTO,
+  type SessionDTO,
+} from './models'
+import { request, HttpError } from '@/infrastructure/http'
+import { sessionPath } from './path'
+
+async function readMessageText(id: string, refs: readonly MessageRef[], part: MessageTextPart) {
+  const events = refs.filter((ref): ref is number => typeof ref === 'number')
+  const instructions = refs.filter((ref): ref is string => typeof ref === 'string')
+  const result = new Map<MessageRef, string | null>()
+  if (events.length) {
+    const params = new URLSearchParams(events.map((eventId) => ['ids', String(eventId)]))
+    if (part === 'characters') params.set('bucketed', 'true')
+    try {
+      const data = await request<Record<string, string | null>>(
+        `${sessionPath(id)}/${part === 'characters' ? 'message-characters' : 'message-bodies'}?${params}`,
+      )
+      for (const [key, value] of Object.entries(data)) result.set(Number(key), value)
+    } catch (error) {
+      if (
+        part !== 'characters' ||
+        !(error instanceof HttpError) ||
+        (error.status !== 404 && error.status !== 405)
+      )
+        throw error
+      for (const eventId of events) result.set(eventId, null)
+    }
+  }
+  if (instructions.length) {
+    const data = await request<Record<string, string | null>>(
+      `${sessionPath(id)}/instruction-text`,
+      'POST',
+      {
+        ids: instructions,
+        characters_only: part === 'characters',
+        bucketed: part === 'characters',
+      },
+    )
+    for (const [key, value] of Object.entries(data)) result.set(key, value)
+  }
+  return result
+}
+
+const closedStreamRetryMs = 3000
+
+export class HttpSessionHistoryGateway implements SessionHistoryGateway {
+  async getSnapshot(id: string): Promise<SessionSnapshot> {
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(
+      `${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`,
+    )
+    return {
+      session: toSession(data.session),
+      runs: data.runs.map(toRun),
+      events: data.events.map(toActivity),
+    }
+  }
+
+  async getActivityPage(id: string, after: number) {
+    try {
+      const data = await request<{ events: RunEventDTO[] }>(
+        `${sessionPath(id)}/activity?cursor=${after}&defer_patch_inputs=true`,
+      )
+      return data.events.map(toActivity)
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return null
+      throw error
+    }
+  }
+
+  async getToolPage(id: string, runId: string, after: number, through: number) {
+    const url = `${sessionPath(id)}/runs/${encodeURIComponent(runId)}/tools?cursor=${after}&through=${through}`
+    const data = await request<{ events: RunEventDTO[] }>(url)
+    return data.events.map(toActivity)
+  }
+
+  getMessageCharacters(id: string, ids: readonly MessageRef[]) {
+    return readMessageText(id, ids, 'characters')
+  }
+
+  getMessageBodies(id: string, ids: readonly MessageRef[]) {
+    return readMessageText(id, ids, 'body')
+  }
+
+  async getEvent(id: string, eventId: number) {
+    return toActivity(await request<RunEventDTO>(`${sessionPath(id)}/events/${eventId}`))
+  }
+
+  getPatch(id: string, eventId: number) {
+    return request<string>(`${sessionPath(id)}/patches/${eventId}`)
+  }
+
+  subscribe(
+    id: string,
+    after: number,
+    onEvent: (event: Activity) => void,
+    onConnection?: (status: SessionConnection) => void,
+  ): () => void {
+    let source: EventSource
+    let retry: number | undefined
+    let cursor = after
+    function connect() {
+      source = new EventSource(
+        `/api${sessionPath(id)}/events?cursor=${cursor}&compact=true&defer_patch_inputs=true`,
+      )
+      source.onopen = () => onConnection?.('live')
+      source.onerror = () => {
+        onConnection?.('disconnected')
+        // Browsers retry dropped streams, but close permanently on some HTTP errors.
+        if (source.readyState === EventSource.CLOSED)
+          retry = window.setTimeout(connect, closedStreamRetryMs)
+      }
+      source.addEventListener('activity', (event: MessageEvent<string>) => {
+        const entry = toActivity(JSON.parse(event.data) as RunEventDTO)
+        cursor = Math.max(cursor, entry.id)
+        onEvent(entry)
+      })
+    }
+    connect()
+    return () => {
+      window.clearTimeout(retry)
+      source.close()
+    }
+  }
+}

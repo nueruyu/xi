@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import type { Activity, Run } from '@/domain/run'
-import { conversationActivity, reviewChanges } from '@/domain/history'
+import type { Run } from '@/domain/run'
+import { type Activity, conversationActivity, reviewChanges } from '@/domain/history'
 import type { Match } from './conversation-search'
-import { recentRunWindowSize } from '@/application/workbench'
+import { recentRunWindowSize } from '@/application/ports'
 import { firstVisibleRun, pageEnd, windowAroundMatch, deferredBodyIds } from './conversation-window'
 
 export function useSessionConversation(runs: readonly Run[], events: readonly Activity[]) {

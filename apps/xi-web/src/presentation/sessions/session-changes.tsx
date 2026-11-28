@@ -1,3 +1,4 @@
+import type { Activity } from '@/domain/history'
 import {
   FileDiffs,
   RetryNotice,
@@ -22,6 +23,22 @@ function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: num
     )
   if (query.data === undefined) return <p role="status">Loading patch…</p>
   return query.data ? <FileDiffs patch={query.data} /> : <p className="quiet">No changes.</p>
+}
+
+function RepositoryPatch({
+  sessionId,
+  event,
+  visible,
+}: {
+  sessionId: string
+  event: Activity
+  visible: boolean
+}) {
+  if (event.kind.endsWith('_unavailable')) return <p role="alert">{event.text}</p>
+  if (event.detail === 'deferred')
+    return visible && <DeferredPatch sessionId={sessionId} eventId={event.id} />
+  if (event.text) return <FileDiffs patch={event.text} />
+  return <p className="quiet">No changes.</p>
 }
 
 export function SessionChanges({
@@ -59,15 +76,7 @@ export function SessionChanges({
       {[...diffs].map(([repository, event]) => (
         <section className="diff panel" key={repository}>
           <h2>{repository}</h2>
-          {event.kind.endsWith('_unavailable') ? (
-            <p role="alert">{event.text}</p>
-          ) : event.detail === 'deferred' ? (
-            visible && <DeferredPatch sessionId={sessionId} eventId={event.id} />
-          ) : event.text ? (
-            <FileDiffs patch={event.text} />
-          ) : (
-            <p className="quiet">No changes.</p>
-          )}
+          <RepositoryPatch sessionId={sessionId} event={event} visible={visible} />
         </section>
       ))}
     </TabsContent>

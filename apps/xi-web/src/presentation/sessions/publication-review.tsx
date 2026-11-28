@@ -14,7 +14,7 @@ import {
 } from 'coding-agent-ui'
 import { useState } from 'react'
 import { usePublicationDiff } from '@/application/publication'
-import type { PublicationProposal } from '@/domain/run'
+import type { PublicationProposal } from '@/domain/publication'
 
 export function PublicationReview({
   sessionId,

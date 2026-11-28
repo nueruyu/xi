@@ -1,11 +1,12 @@
 import io
 import subprocess
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from xi_core import git as module
 from xi_core.environment import CommandResult, Environment, EnvironmentOperationError
-from xi_core.git import GitError, GitRepository, collect_diff
+from xi_core.git import GitError, GitRepository, collect_diff, prepare_repository
 from xi_core.workspace import Workspace
 
 
@@ -65,3 +66,11 @@ def test_batch_rejects_invalid_or_truncated_blobs(response: bytes) -> None:
     with pytest.raises(GitError, match="Git batch blob"):
         module._read_blob(batch, b"oid", 3)
     assert batch.stdin.getvalue() == b"oid\n"
+
+
+@pytest.mark.parametrize("path", ["relative", "/", "//", "/a/../b", "/a\0b"])
+async def test_invalid_repository_destination(path: str) -> None:
+    environment = MagicMock(spec=Environment)
+    with pytest.raises(ValueError, match="repository path"):
+        await prepare_repository(environment, Path("unused-source"), path=path)
+    assert not environment.mock_calls

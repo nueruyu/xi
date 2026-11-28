@@ -1,4 +1,4 @@
-import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/run'
+import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/publication'
 import { Button } from 'coding-agent-ui'
 import { PublicationReview } from './publication-review'
 

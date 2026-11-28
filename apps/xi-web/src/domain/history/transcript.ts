@@ -1,4 +1,5 @@
-import type { Activity, Run } from '@/domain/run'
+import type { Run } from '@/domain/run'
+import type { Activity } from './models'
 
 export function isAssistantMessage(event: Activity) {
   return event.kind === 'text' || event.kind === 'completed'
@@ -13,6 +14,12 @@ export interface TranscriptEntry extends Activity {
   progress?: Activity
   result?: Activity
 }
+
+const toolUpdates = new Map<string, 'progress' | 'result'>([
+  ['tool_progress', 'progress'],
+  ['tool_result', 'result'],
+  ['tool_error', 'result'],
+])
 
 export function activityByRun(
   events: readonly Activity[],
@@ -31,21 +38,23 @@ export function activityByRun(
     const entries: TranscriptEntry[] = []
     for (const event of group) {
       if (event.kind === 'text' && !event.textDeferred && finalText.has(event.text)) continue
-      if (event.toolCallId && event.kind === 'tool_call') {
+      const callId = event.toolCallId
+      if (callId && event.kind === 'tool_call') {
         const call = { ...event }
-        calls.set(event.toolCallId, call)
+        calls.set(callId, call)
         entries.push(call)
-      } else if (event.toolCallId && event.kind === 'tool_progress') {
-        const call = calls.get(event.toolCallId)
-        if (call?.text === event.text) call.progress = event
-      } else if (
-        event.toolCallId &&
-        (event.kind === 'tool_result' || event.kind === 'tool_error')
-      ) {
-        const call = calls.get(event.toolCallId)
-        if (call?.text === event.text) call.result = event
-        else entries.push(event)
-      } else entries.push(event)
+        continue
+      }
+      const field = toolUpdates.get(event.kind)
+      if (callId && field) {
+        const call = calls.get(callId)
+        if (call?.text === event.text) {
+          call[field] = event
+          continue
+        }
+        if (field === 'progress') continue
+      }
+      entries.push(event)
     }
     groups.set(id, entries)
   }

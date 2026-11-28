@@ -1,3 +1,4 @@
+import { sessionWorkState, type SessionWorkState } from '@/domain/session'
 import { CodeXml, Layers2, MessageSquare, Square } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
@@ -6,8 +7,10 @@ import {
   useLiveHistory,
   useSessionConversation,
 } from '@/application/history'
-import { useInstructionComposer, useRunControls } from '@/application/session'
-import type { Activity, Run } from '@/domain/run'
+import { usePublicationApprovals } from '@/application/publication'
+import { useInstructionComposer, useRunControls } from '@/application/run'
+import type { Run } from '@/domain/run'
+import type { Activity } from '@/domain/history'
 import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
@@ -17,6 +20,12 @@ import { SessionConversation } from './session-conversation'
 import { SessionPolicyEditor } from './session-policy-editor'
 import { useConversationViewport } from './use-conversation-viewport'
 
+const workStateLabels: Record<SessionWorkState, string> = {
+  stopping: 'Stopping…',
+  approval: 'Waiting for approval',
+  running: 'Working',
+  queued: 'Queued',
+}
 const noRuns: readonly Run[] = []
 const noEvents: readonly Activity[] = []
 
@@ -36,6 +45,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     viewport.nearby,
   )
   const controls = useRunControls(sessionId, runs)
+  const approvals = usePublicationApprovals(sessionId, controls)
   const composer = useInstructionComposer(
     sessionId,
     controls.current,
@@ -65,7 +75,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     )
 
   const { session } = query.data
-  const { current, active, stopping, queuedCount, pending, approvals } = controls
+  const { current, active, stopping, queuedCount } = controls
+  const workState = sessionWorkState(controls, approvals.pending.length > 0, stopping)
   return (
     <Tabs
       render={<section />}
@@ -120,16 +131,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             {current && queuedCount > 0 && (
               <span className="queued-count">{queuedCount} queued</span>
             )}
-            {active && (
+            {workState && (
               <span className="run-flag" role="status">
-                <span />{' '}
-                {stopping
-                  ? 'Stopping…'
-                  : pending.length
-                    ? 'Waiting for approval'
-                    : current
-                      ? 'Working'
-                      : 'Queued'}
+                <span /> {workStateLabels[workState]}
               </span>
             )}
             {current && (
@@ -226,7 +230,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           composer={composer}
           input={input}
           active={active}
-          waiting={pending.length > 0}
+          waiting={approvals.pending.length > 0}
         />
       </div>
     </Tabs>

@@ -7,3 +7,5 @@ export {
   conversationActivity,
   type TranscriptEntry,
 } from './transcript'
+
+export type { Activity, MessageRef } from './models'
