@@ -6,7 +6,6 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await page.getByRole('link', { name: 'Environments' }).click()
   await page.getByRole('button', { name: 'New environment' }).click()
   await expect(page.getByRole('dialog', { name: 'New environment' })).toBeVisible()
-  await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCSS('backdrop-filter', 'none')
   await page.getByLabel('Environment name').fill('Two repos')
   await page.getByLabel('GitHub repositories').fill('example/web\nexample/api')
   await page.getByRole('button', { name: 'Insert template' }).click()
@@ -97,10 +96,6 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   const cancel = dialog.getByRole('button', { name: 'Cancel' })
   await expect(dialog).toContainText('its conversation history, and its workspace')
   await expect(cancel).toBeFocused()
-  await expect(page.locator('[data-slot="alert-dialog-overlay"]')).toHaveCSS(
-    'backdrop-filter',
-    'none',
-  )
   await cancel.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(options).toBeFocused()

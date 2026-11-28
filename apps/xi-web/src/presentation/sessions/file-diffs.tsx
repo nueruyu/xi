@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ChevronUp, FileCode2 } from 'lucide-react'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, CopyButton } from '@/presentation/ui'
 
-import { literalPattern } from '@/lib/literal-pattern'
+import { matchingLines } from '@/lib/literal-pattern'
 import { parseGitPatch } from '@/lib/git-patch'
 
 const pageSize = 200
@@ -26,16 +26,7 @@ function FileDiff({
   const [query, setQuery] = useState('')
   const [matchIndex, setMatchIndex] = useState(0)
   const term = query.trim()
-  const matches = useMemo(() => {
-    const indices: number[] = []
-    if (term) {
-      const pattern = literalPattern(term)
-      file.lines.forEach((line, i) => {
-        if (pattern.test(line)) indices.push(i)
-      })
-    }
-    return indices
-  }, [file.lines, term])
+  const matches = useMemo(() => matchingLines(file.lines, term), [file.lines, term])
   const index = Math.min(matchIndex, matches.length - 1)
   const line = matches[index] ?? -1
   const start =
