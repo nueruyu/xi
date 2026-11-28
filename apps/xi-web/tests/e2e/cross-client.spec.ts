@@ -477,3 +477,41 @@ test('loads nearby archived answers while reading a search result and scrolling'
   await expect(page.locator('#event-48')).toContainText('Archive 48')
   expect(requested.length).toBeLessThan(30)
 })
+
+test('restores an archived follow-up for search and retains its full Markdown on refresh', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const session = { id: 's', environment_id: 'e', environment_name: 'Lab', repositories: [], title: 'Old instructions', created_at: 'today', deleting: false }
+  const runs = Array.from({ length: 60 }, (_, i) => ({ id: 'r' + i, prompt: 'Task ' + i, status: 'completed', created_at: 'today',
+    follow_ups: i ? [] : [{ id: 'f', prompt: 'Preview', prompt_ref: 'f', delivered: true }] }))
+  const events = [{ id: 7, run_id: 'r0', kind: 'follow_up_accepted', text: '', detail: 'f', repository: null }]
+  const full = 'Review **archived** [decision](https://example.org)'
+  let snapshots = 0, bodies = 0
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) return
+    if (url.pathname.endsWith('/sessions/s')) {
+      expect(url.searchParams.get('defer_old_instructions')).toBe('true')
+      snapshots++
+      return route.fulfill({ json: { session, runs, events } })
+    }
+    if (url.pathname.endsWith('/instruction-text')) {
+      const request = route.request().postDataJSON()
+      expect(request.ids).toEqual(['f'])
+      if (request.characters_only) return route.fulfill({ json: { f: 'acdehinorsv' } })
+      bodies++
+      return route.fulfill({ json: { f: full } })
+    }
+    if (url.pathname.endsWith('/publication-approvals')) return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  await page.goto('http://localhost:5174/sessions/s')
+  await page.getByRole('button', { name: 'Find message' }).click()
+  await page.getByRole('searchbox').fill('archived decision')
+  await page.getByRole('button', { name: /Run 1 · You/ }).click()
+  await expect(page.locator('#event-7')).toBeFocused()
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => snapshots).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Copy follow-up' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(full)
+  expect(bodies).toBe(1)
+})

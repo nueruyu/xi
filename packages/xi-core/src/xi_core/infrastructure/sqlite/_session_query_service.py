@@ -138,6 +138,7 @@ async def _run_views(
     *,
     after: int | None = None,
     previews: bool = False,
+    instruction_window: int | None = None,
 ) -> tuple[RunView, ...]:
     values: tuple[str | int, ...] = params
     predicate = ""
@@ -148,12 +149,26 @@ async def _run_views(
         predicate = """ IN (SELECT e.run_id FROM run_events e JOIN runs changed ON changed.id = e.run_id
                              WHERE changed.session_id = ? AND e.id > ?)"""
         values += (*params, after)
+    columns = "i.prompt AS prompt, NULL AS prompt_ref"
+    join_run = ""
+    if instruction_window is not None:
+        cutoff = await connection.execute_fetchall(
+            "SELECT rowid FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1 OFFSET ?",
+            (*params, instruction_window),
+        )
+        old = next(iter(cutoff), None)
+        if old is not None:
+            deferred = "r.rowid <= ? AND r.status = 'completed' AND length(CAST(i.prompt AS BLOB)) > 1024"
+            columns = f"CASE WHEN {deferred} THEN substr(i.prompt,1,160) ELSE i.prompt END AS prompt, CASE WHEN {deferred} THEN i.id END AS prompt_ref"
+            values = (int(old[0]), int(old[0]), *values)
+            join_run = " JOIN runs r ON r.id = f.run_id"
     by_run: dict[RunId, list[InstructionDeliveryView]] = {}
     if not previews:
         inputs = await connection.execute_fetchall(
-            """SELECT f.run_id, i.id, i.prompt, f.delivered
-               FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-               WHERE i.session_id = ?"""
+            f"""SELECT f.run_id, i.id, {columns}, f.delivered
+               FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id"""
+            + join_run
+            + " WHERE i.session_id = ?"
             + (" AND f.run_id" + predicate if predicate else "")
             + " ORDER BY f.rowid",
             values,
@@ -161,11 +176,14 @@ async def _run_views(
         for row in inputs:
             by_run.setdefault(RunId(row["run_id"]), []).append(
                 InstructionDeliveryView(
-                    InstructionId(row["id"]), row["prompt"], bool(row["delivered"])
+                    InstructionId(row["id"]),
+                    row["prompt"],
+                    bool(row["delivered"]),
+                    InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
                 )
             )
     async with connection.execute(
-        """SELECT r.id, i.prompt, r.status, r.created_at
+        f"""SELECT r.id, {columns}, r.status, r.created_at
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
            WHERE r.session_id = ?"""
         + (" AND r.id" + predicate if predicate else "")
@@ -179,6 +197,7 @@ async def _run_views(
                 cast(RunStatus, row["status"]),
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
+                InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
             )
             async for row in cursor
         ]
@@ -274,6 +293,25 @@ class SqliteSessionQueryService(SessionQueryService):
                     through = last_id
             return SessionDetail(_session_view(session), runs, timeline, through)
 
+    async def instruction_text(
+        self, session_id: SessionId, ids: list[str], characters_only: bool
+    ) -> dict[str, str | None]:
+        placeholders = ", ".join("?" for _ in ids)
+        result: dict[str, str | None] = {}
+        async with self._db.connection() as connection:
+            async with connection.execute(
+                f"SELECT id, prompt FROM instructions WHERE session_id = ? AND id IN ({placeholders})",
+                (session_id.value, *ids),
+            ) as cursor:
+                while rows := await cursor.fetchmany(8):
+                    for row in rows:
+                        result[row["id"]] = (
+                            _search_characters(row["prompt"])
+                            if characters_only
+                            else row["prompt"]
+                        )
+        return result
+
     async def message_bodies(
         self, session_id: SessionId, ids: list[int]
     ) -> dict[int, str]:
@@ -326,6 +364,7 @@ class SqliteSessionQueryService(SessionQueryService):
         include_events: bool = True,
         run_previews: bool = False,
         defer_old_tools: bool = False,
+        defer_old_instructions: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -337,7 +376,14 @@ class SqliteSessionQueryService(SessionQueryService):
             session_row = next(iter(sessions), None)
             if session_row is None:
                 return None
-            runs = await _run_views(connection, params, previews=run_previews)
+            runs = await _run_views(
+                connection,
+                params,
+                previews=run_previews,
+                instruction_window=message_window
+                if compact and defer_old_instructions and not run_previews
+                else None,
+            )
             if run_previews or not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
             windowed = (

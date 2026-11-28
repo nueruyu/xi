@@ -19,6 +19,7 @@ class GetSession:
         include_events: bool = True,
         run_previews: bool = False,
         defer_old_tools: bool = False,
+        defer_old_instructions: bool = False,
         message_window: int | None = None,
     ) -> GetSessionResponse:
         detail = await self._queries.detail(
@@ -29,6 +30,7 @@ class GetSession:
             include_events=include_events,
             run_previews=run_previews,
             defer_old_tools=defer_old_tools,
+            defer_old_instructions=defer_old_instructions,
             message_window=message_window,
         )
         if detail is None:

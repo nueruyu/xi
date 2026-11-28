@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMessageBodies, useMessageCharacters, type TranscriptEntry } from '@/application/session'
-import type { Run } from '@/domain/run'
+import type { MessageRef, Run } from '@/domain/run'
 import { Button } from '@/presentation/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/presentation/ui/dialog'
 
@@ -26,11 +26,12 @@ export function FindMessage({ sessionId, runs, byRun, onChoose }: {
   const term = query.trim()
   const { messages, deferred } = useMemo(() => {
     const items: SearchMessage[] = []
-    const deferred: { id: number; runIndex: number; characters?: string | null }[] = []
+    const deferred: { id: MessageRef; runIndex: number; characters?: string | null }[] = []
     if (!open) return { messages: items, deferred }
     for (let i = runs.length - 1; i >= 0; i--) {
       const run = runs[i]
-      items.push({ text: run.prompt, target: 'prompt-' + run.id, runIndex: i, speaker: 'You' })
+      if (run.promptRef) deferred.push({ id: run.promptRef, runIndex: i, characters: run.searchCharacters })
+      else items.push({ text: run.prompt, target: 'prompt-' + run.id, runIndex: i, speaker: 'You' })
       for (const entry of byRun.get(run.id) ?? []) {
         if (entry.kind === 'text' || entry.kind === 'completed') {
           if (entry.textDeferred) {
@@ -40,7 +41,8 @@ export function FindMessage({ sessionId, runs, byRun, onChoose }: {
           items.push({ text: entry.text, target: 'event-' + entry.id, runIndex: i, speaker: 'xi' })
         } else if (entry.kind === 'follow_up_accepted') {
           const follow = run.followUps.find(f => f.id === entry.detail)
-          if (follow) items.push({ text: follow.prompt, target: 'event-' + entry.id, runIndex: i, speaker: 'You' })
+          if (follow?.promptRef) deferred.push({ id: follow.promptRef, runIndex: i, characters: follow.searchCharacters })
+          else if (follow) items.push({ text: follow.prompt, target: 'event-' + entry.id, runIndex: i, speaker: 'You' })
         }
       }
     }

@@ -1,5 +1,5 @@
 import { UnconfirmedDelivery, type SessionConnection, type SessionDetail, type SessionGateway } from '@/application/session'
-import type { Activity, ApprovalDecision, FollowUp, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
+import type { Activity, ApprovalDecision, FollowUp, MessageRef, PublicationApprovals, PublicationDiff, PublicationProposal, PublicationScope, Run, RunStatus } from '@/domain/run'
 import type { Session, SessionListItem, SessionWorkState } from '@/domain/session'
 import { HttpError, request, requestEmpty } from '@/infrastructure/http'
 
@@ -22,7 +22,8 @@ interface SessionListItemDTO extends SessionDTO {
 interface RunDTO {
   id: string
   prompt: string
-  follow_ups: FollowUp[]
+  prompt_ref?: string
+  follow_ups: (FollowUp & { prompt_ref?: string })[]
   status: RunStatus
   created_at: string
 }
@@ -48,7 +49,8 @@ function toSession(dto: SessionDTO): Session {
 }
 
 function toRun(dto: RunDTO): Run {
-  return { id: dto.id, prompt: dto.prompt, followUps: dto.follow_ups, status: dto.status, createdAt: dto.created_at }
+  return { id: dto.id, prompt: dto.prompt, promptRef: dto.prompt_ref,
+    followUps: dto.follow_ups.map(f => ({ id: f.id, prompt: f.prompt, delivered: f.delivered, promptRef: f.prompt_ref })), status: dto.status, createdAt: dto.created_at }
 }
 
 function toActivity(dto: RunEventDTO): Activity {
@@ -66,6 +68,29 @@ async function confirmDelivery<T>(operation: Promise<T>): Promise<T> {
     if (error instanceof HttpError && error.status < 500 && error.status !== 408 && error.status !== 429) throw error
     throw new UnconfirmedDelivery()
   }
+}
+
+async function readMessageText(id: string, refs: readonly MessageRef[], characters: boolean) {
+  const events = refs.filter((ref): ref is number => typeof ref === 'number')
+  const instructions = refs.filter((ref): ref is string => typeof ref === 'string')
+  const result = new Map<MessageRef, string | null>()
+  if (events.length) {
+    const params = new URLSearchParams(events.map(eventId => ['ids', String(eventId)]))
+    try {
+      const data = await request<Record<string, string | null>>(
+        `${sessionPath(id)}/${characters ? 'message-characters' : 'message-bodies'}?${params}`)
+      for (const [key, value] of Object.entries(data)) result.set(Number(key), value)
+    } catch (error) {
+      if (!characters || !(error instanceof HttpError) || (error.status !== 404 && error.status !== 405)) throw error
+      for (const eventId of events) result.set(eventId, null)
+    }
+  }
+  if (instructions.length) {
+    const data = await request<Record<string, string | null>>(`${sessionPath(id)}/instruction-text`, 'POST',
+      { ids: instructions, characters_only: characters })
+    for (const [key, value] of Object.entries(data)) result.set(key, value)
+  }
+  return result
 }
 
 interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
@@ -91,7 +116,7 @@ export class HttpSessionGateway implements SessionGateway {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50&defer_old_tools=true`)
+    const data = await request<{ session: SessionDTO; runs: RunDTO[]; events: RunEventDTO[] }>(`${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=50&defer_old_tools=true&defer_old_instructions=true`)
     return { session: toSession(data.session), runs: data.runs.map(toRun), events: data.events.map(toActivity) }
   }
 
@@ -111,22 +136,12 @@ export class HttpSessionGateway implements SessionGateway {
     return data.events.map(toActivity)
   }
 
-  async getMessageCharacters(id: string, ids: readonly number[]) {
-    const params = new URLSearchParams(ids.map(id => ['ids', String(id)]))
-    try {
-      return await request<Record<string, string | null>>(`${sessionPath(id)}/message-characters?${params}`)
-    } catch (error) {
-      // An older API can still supply all the original message bodies.
-      if (error instanceof HttpError && (error.status === 404 || error.status === 405)) {
-        return Object.fromEntries(ids.map(eventId => [eventId, null]))
-      }
-      throw error
-    }
+  getMessageCharacters(id: string, ids: readonly MessageRef[]) {
+    return readMessageText(id, ids, true)
   }
 
-  getMessageBodies(id: string, ids: readonly number[]) {
-    const params = new URLSearchParams(ids.map(id => ['ids', String(id)]))
-    return request<Record<string, string>>(`${sessionPath(id)}/message-bodies?${params}`)
+  getMessageBodies(id: string, ids: readonly MessageRef[]) {
+    return readMessageText(id, ids, false)
   }
 
   async getEvent(id: string, eventId: number) {

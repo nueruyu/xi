@@ -2,6 +2,7 @@ from ._dto import (
     CreateSessionRequest,
     CreateSessionResponse,
     GetSessionResponse,
+    InstructionTextRequest,
     ListSessionEventsResponse,
     ListSessionRunsResponse,
     ListSessionsResponse,
@@ -12,6 +13,7 @@ from ._dto import (
 from ._query_service import SessionQueryService
 from ._use_cases.create_session import CreateSession
 from ._use_cases.delete_session import DeleteSession
+from ._use_cases.get_instruction_text import GetInstructionText
 from ._use_cases.get_message_bodies import GetMessageBodies
 from ._use_cases.get_message_characters import GetMessageCharacters
 from ._use_cases.get_run_history import GetRunHistory
@@ -29,6 +31,7 @@ __all__ = [
     "CreateSessionRequest",
     "CreateSessionResponse",
     "DeleteSession",
+    "GetInstructionText",
     "GetMessageBodies",
     "GetMessageCharacters",
     "GetRunHistory",
@@ -36,6 +39,7 @@ __all__ = [
     "GetSessionEvent",
     "GetSessionPatch",
     "GetSessionResponse",
+    "InstructionTextRequest",
     "ListSessionEvents",
     "ListSessionEventsResponse",
     "ListSessionRuns",

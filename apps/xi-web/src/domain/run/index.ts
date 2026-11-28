@@ -1,14 +1,20 @@
 export type RunStatus = 'queued' | 'running' | 'stopping' | 'stopped' | 'cancelled' | 'completed' | 'failed' | 'interrupted'
 
-export interface FollowUp {
-  readonly id: string
+export type MessageRef = number | string
+
+export interface InstructionText {
   readonly prompt: string
+  readonly promptRef?: string
+  readonly searchCharacters?: string | null
+}
+
+export interface FollowUp extends InstructionText {
+  readonly id: string
   readonly delivered: boolean
 }
 
-export interface Run {
+export interface Run extends InstructionText {
   readonly id: string
-  readonly prompt: string
   readonly status: RunStatus
   readonly createdAt: string
   readonly followUps: readonly FollowUp[]
