@@ -91,9 +91,21 @@ def session_routes(container: AppContainer) -> APIRouter:
         run_id: str | None = None,
         cursor: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
         summarize_patches: bool = False,
+        page_size: Annotated[
+            int | None,
+            Query(
+                ge=1,
+                le=100,
+                description="Return run previews and a bounded first page. Continue through history_through when present.",
+            ),
+        ] = None,
     ) -> session.GetSessionResponse:
         return await container.get_run_history.execute(
-            session_id, run_id, cursor, summarize_patches=summarize_patches
+            session_id,
+            run_id,
+            cursor,
+            summarize_patches=summarize_patches,
+            page_size=page_size,
         )
 
     @router.get("/{session_id}/runs")
@@ -115,7 +127,8 @@ def session_routes(container: AppContainer) -> APIRouter:
             compact=True,
             defer_patch_inputs=True,
             run_id=run_id,
-            tools_through=through,
+            through=through,
+            tools_only=True,
         )
 
     @router.get("/{session_id}/activity")
@@ -142,40 +155,39 @@ def session_routes(container: AppContainer) -> APIRouter:
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
         summarize_patches: bool = False,
+        through: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     ) -> StreamingResponse:
         try:
             cursor = max(0, cursor, int(request.headers.get("last-event-id", "0")))
         except ValueError as exc:
             raise HTTPException(400, "Invalid event cursor.") from exc
-        await container.list_session_events.execute(
-            session_id,
-            cursor,
-            defer_patches=defer_patches,
-            compact=compact,
-            defer_patch_inputs=defer_patch_inputs,
-            run_id=run_id,
-        )
 
-        async def stream() -> AsyncIterator[str]:
+        async def read_page(after: int) -> session.ListSessionEventsResponse:
+            return await container.list_session_events.execute(
+                session_id,
+                after,
+                defer_patches=defer_patches,
+                compact=compact,
+                defer_patch_inputs=defer_patch_inputs,
+                run_id=run_id,
+                summarize_patches=summarize_patches,
+                through=through,
+            )
+
+        async def stream(
+            result: session.ListSessionEventsResponse,
+        ) -> AsyncIterator[str]:
             nonlocal cursor
             idle = 0
             while not await request.is_disconnected():
-                try:
-                    result = await container.list_session_events.execute(
-                        session_id,
-                        cursor,
-                        defer_patches=defer_patches,
-                        compact=compact,
-                        defer_patch_inputs=defer_patch_inputs,
-                        run_id=run_id,
-                        summarize_patches=summarize_patches,
-                    )
-                except NotFoundError:
+                for event in result.events:
+                    cursor = event.id
+                    yield f"id: {cursor}\nevent: activity\ndata: {event.model_dump_json()}\n\n"
+                if through is not None and (not result.events or cursor >= through):
+                    # The last preview in a snapshot can be replaced while reading it.
+                    yield f"event: replay_end\ndata: {through}\n\n"
                     return
                 if result.events:
-                    for event in result.events:
-                        cursor = event.id
-                        yield f"id: {cursor}\nevent: activity\ndata: {event.model_dump_json()}\n\n"
                     idle = 0
                 else:
                     idle += 1
@@ -183,9 +195,13 @@ def session_routes(container: AppContainer) -> APIRouter:
                         yield ": keepalive\n\n"
                         idle = 0
                     await asyncio.sleep(0.5)
+                try:
+                    result = await read_page(cursor)
+                except NotFoundError:
+                    return
 
         return StreamingResponse(
-            stream(),
+            stream(await read_page(cursor)),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )

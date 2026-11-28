@@ -58,6 +58,9 @@ class SessionTimelineEntryDTO(BaseModel):
 
 
 class GetSessionResponse(BaseModel):
+    history_through: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     session: SessionDTO
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]

@@ -7,7 +7,10 @@ from typing import cast
 from urllib.parse import quote
 
 import httpx
-from xi_core.application.session import GetSessionResponse, SessionTimelineEntryDTO
+from xi_core.application.session import (
+    GetSessionResponse,
+    SessionTimelineEntryDTO,
+)
 
 _GATEWAY_ERRORS = {502, 503, 504}
 _TERMINAL = {"completed", "failed", "stopped", "cancelled", "interrupted"}
@@ -20,13 +23,18 @@ def terminal_text(value: str) -> str:
     )
 
 
-def _events(lines: Iterable[str]) -> Iterator[SessionTimelineEntryDTO]:
+def _frames(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
+    name = ""
     data: list[str] = []
     for line in lines:
-        if line.startswith("data:"):
+        if line.startswith("event:"):
+            name = line[6:].removeprefix(" ")
+        elif line.startswith("data:"):
             data.append(line[5:].removeprefix(" "))
-        elif line == "" and data:
-            yield SessionTimelineEntryDTO.model_validate_json("\n".join(data))
+        elif not line:
+            if data:
+                yield name, "\n".join(data)
+            name = ""
             data.clear()
 
 
@@ -91,7 +99,12 @@ def _print_event(
 
 
 def _follow(
-    client: httpx.Client, path: str, run_id: str, cursor: int, as_json: bool
+    client: httpx.Client,
+    path: str,
+    run_id: str,
+    cursor: int,
+    as_json: bool,
+    through: int | None = None,
 ) -> Iterator[SessionTimelineEntryDTO]:
     failures = 0
     while True:
@@ -103,13 +116,27 @@ def _follow(
                     "cursor": cursor,
                     "run_id": run_id,
                     "summarize_patches": not as_json,
+                    **({"through": through} if through is not None else {}),
                 },
                 headers={"Accept": "text/event-stream"},
             ) as stream:
                 if not stream.is_success:
                     stream.read()
                     stream.raise_for_status()
-                for event in _events(stream.iter_lines()):
+                for name, data in _frames(stream.iter_lines()):
+                    if (
+                        through is not None
+                        and name == "replay_end"
+                        and data == str(through)
+                    ):
+                        return
+                    event = SessionTimelineEntryDTO.model_validate_json(data)
+                    if through is not None and (
+                        event.run_id != run_id or event.id > through
+                    ):
+                        raise httpx.RemoteProtocolError(
+                            "Unexpected event in run history."
+                        )
                     if event.id <= cursor:
                         continue
                     cursor = event.id
@@ -122,7 +149,7 @@ def _follow(
             pass
         failures += 1
         if failures > 3:
-            return
+            raise httpx.ReadError("Lost the activity stream.")
         time.sleep(failures)
 
 
@@ -146,7 +173,9 @@ def _resume_hint(
 def _history(
     client: httpx.Client, path: str, run_id: str | None, cursor: int, as_json: bool
 ) -> GetSessionResponse:
-    params = {"run_id": run_id} if run_id is not None else {}
+    params = {"page_size": "64"}
+    if run_id is not None:
+        params["run_id"] = run_id
     if not as_json:
         params["summarize_patches"] = "true"
     if cursor:
@@ -198,6 +227,13 @@ def watch(
                 if event.run_id == run.id:
                     _print_event(event, as_json, session_id)
                 cursor = event.id
+        if snapshot.history_through is not None:
+            for event in _follow(
+                client, path, run.id, cursor, as_json, snapshot.history_through
+            ):
+                _print_event(event, as_json, session_id)
+                cursor = event.id
+            cursor = snapshot.history_through
         if run.status in _TERMINAL:
             return int(run.status != "completed")
 
@@ -207,7 +243,7 @@ def watch(
                 if event.kind in _TERMINAL:
                     return int(event.kind != "completed")
             cursor = event.id
-    except KeyboardInterrupt:
+    except (httpx.TransportError, httpx.HTTPStatusError, KeyboardInterrupt):
         print(
             terminal_text(_resume_hint(client, session_id, run.id, as_json, cursor)),
             file=sys.stderr,

@@ -20,7 +20,8 @@ class ListSessionEvents:
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
         summarize_patches: bool = False,
-        tools_through: int | None = None,
+        through: int | None = None,
+        tools_only: bool = False,
     ) -> ListSessionEventsResponse:
         identifier = SessionId(session_id)
         events = await self._queries.timeline_after(
@@ -29,7 +30,8 @@ class ListSessionEvents:
             defer_patches=defer_patches,
             compact=compact,
             defer_patch_inputs=defer_patch_inputs,
-            tools_through=tools_through,
+            through=through,
+            tools_only=tools_only,
             run_id=RunId(run_id) if run_id is not None else None,
         )
         if events is None:

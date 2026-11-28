@@ -57,6 +57,7 @@ def session_detail_dto(
     detail: SessionDetail, *, summarize_patches: bool = False
 ) -> GetSessionResponse:
     return GetSessionResponse(
+        history_through=detail.history_through,
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
         events=[

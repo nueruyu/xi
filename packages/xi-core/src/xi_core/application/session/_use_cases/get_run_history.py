@@ -17,9 +17,13 @@ class GetRunHistory:
         cursor: int = 0,
         *,
         summarize_patches: bool = False,
+        page_size: int | None = None,
     ) -> GetSessionResponse:
         detail = await self._queries.run_history(
-            SessionId(session_id), RunId(run_id) if run_id is not None else None, cursor
+            SessionId(session_id),
+            RunId(run_id) if run_id is not None else None,
+            cursor,
+            page_size,
         )
         if detail is None:
             raise NotFoundError("Session not found.")

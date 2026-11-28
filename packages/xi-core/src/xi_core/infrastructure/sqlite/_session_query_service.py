@@ -226,7 +226,11 @@ class SqliteSessionQueryService(SessionQueryService):
             return await _run_views(connection, params, after=after)
 
     async def run_history(
-        self, session_id: SessionId, run_id: RunId | None, cursor: int = 0
+        self,
+        session_id: SessionId,
+        run_id: RunId | None,
+        cursor: int = 0,
+        page_size: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -246,18 +250,29 @@ class SqliteSessionQueryService(SessionQueryService):
                 if latest_row is None:
                     return SessionDetail(_session_view(session), (), ())
                 run_id = RunId(latest_row["id"])
-            runs = await _run_views(connection, params, run_id.value)
+            runs = await _run_views(
+                connection, params, run_id.value, previews=page_size is not None
+            )
             if not runs:
                 return SessionDetail(_session_view(session), (), ())
+            values: tuple[str | int, ...] = (run_id.value, cursor)
+            if page_size is not None:
+                values += (page_size,)
             rows = await connection.execute_fetchall(
-                "SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id",
-                (run_id.value, cursor),
+                "SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id"
+                + (" LIMIT ?" if page_size is not None else ""),
+                values,
             )
-            return SessionDetail(
-                _session_view(session),
-                runs,
-                tuple(_timeline_entry(row) for row in rows),
-            )
+            timeline = tuple(_timeline_entry(row) for row in rows)
+            through = None
+            if page_size is not None and len(timeline) == page_size:
+                last = await connection.execute_fetchall(
+                    "SELECT max(id) FROM run_events WHERE run_id = ?", (run_id.value,)
+                )
+                last_id = int(next(iter(last))[0])
+                if last_id > timeline[-1].cursor:
+                    through = last_id
+            return SessionDetail(_session_view(session), runs, timeline, through)
 
     async def message_bodies(
         self, session_id: SessionId, ids: list[int]
@@ -375,7 +390,8 @@ class SqliteSessionQueryService(SessionQueryService):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
-        tools_through: int | None = None,
+        through: int | None = None,
+        tools_only: bool = False,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
@@ -387,18 +403,15 @@ class SqliteSessionQueryService(SessionQueryService):
             values: tuple[str | int, ...] = (session_id.value, cursor)
             if run_id is not None:
                 values += (run_id.value,)
-            if tools_through is not None:
-                values += (tools_through,)
+            if through is not None:
+                values += (through,)
             rows = await connection.execute_fetchall(
                 _timeline(defer_patches, compact, defer_patch_inputs)
                 + """
                 WHERE runs.session_id = ? AND e.id > ?"""
                 + (" AND e.run_id = ?" if run_id is not None else "")
-                + (
-                    f" AND e.id <= ? AND {_tool_events}"
-                    if tools_through is not None
-                    else ""
-                )
+                + (" AND e.id <= ?" if through is not None else "")
+                + (f" AND {_tool_events}" if tools_only else "")
                 + (_visible_messages if compact else "")
                 + " ORDER BY e.id LIMIT 100",
                 values,
