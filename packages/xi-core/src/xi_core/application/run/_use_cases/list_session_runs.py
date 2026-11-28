@@ -1,12 +1,11 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from ...run import run_dto
-from .._dto import ListSessionRunsResponse
-from .._query_service import SessionQueryService
+from .._dto import ListSessionRunsResponse, run_dto
+from .._query_service import RunQueryService
 
 
 class ListSessionRuns:
-    def __init__(self, queries: SessionQueryService) -> None:
+    def __init__(self, queries: RunQueryService) -> None:
         self._queries = queries
 
     async def execute(

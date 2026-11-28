@@ -1,0 +1,103 @@
+from typing import cast
+
+from aiosqlite import Connection
+
+from ...application.run import InstructionDeliveryView, RunQueryService, RunView
+from ...domain.run import InstructionId, RunId, RunStatus
+from ...domain.session import SessionId
+from ._database import SqliteDatabase
+from ._rows import session_exists
+
+
+async def read_run_views(
+    connection: Connection,
+    params: tuple[str],
+    run_id: str | None = None,
+    *,
+    after: int | None = None,
+    previews: bool = False,
+    instruction_window: int | None = None,
+) -> tuple[RunView, ...]:
+    values: tuple[str | int, ...] = params
+    predicate = ""
+    if run_id is not None:
+        predicate = " = ?"
+        values += (run_id,)
+    elif after is not None:
+        predicate = """ IN (SELECT e.run_id FROM run_events e JOIN runs changed ON changed.id = e.run_id
+                             WHERE changed.session_id = ? AND e.id > ?)"""
+        values += (*params, after)
+    columns = "i.prompt AS prompt, NULL AS prompt_ref"
+    join_run = ""
+    if instruction_window is not None:
+        cutoff = await connection.execute_fetchall(
+            "SELECT rowid FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1 OFFSET ?",
+            (*params, instruction_window),
+        )
+        old = next(iter(cutoff), None)
+        if old is not None:
+            deferred = "r.rowid <= ? AND r.status = 'completed' AND length(CAST(i.prompt AS BLOB)) > 1024"
+            columns = f"CASE WHEN {deferred} THEN substr(i.prompt,1,160) ELSE i.prompt END AS prompt, CASE WHEN {deferred} THEN i.id END AS prompt_ref"
+            values = (int(old[0]), int(old[0]), *values)
+            join_run = " JOIN runs r ON r.id = f.run_id"
+    by_run: dict[RunId, list[InstructionDeliveryView]] = {}
+    if not previews:
+        inputs = await connection.execute_fetchall(
+            f"""SELECT f.run_id, i.id, {columns}, f.delivered
+               FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id"""
+            + join_run
+            + " WHERE i.session_id = ?"
+            + (" AND f.run_id" + predicate if predicate else "")
+            + " ORDER BY f.rowid",
+            values,
+        )
+        for row in inputs:
+            by_run.setdefault(RunId(row["run_id"]), []).append(
+                InstructionDeliveryView(
+                    InstructionId(row["id"]),
+                    row["prompt"],
+                    bool(row["delivered"]),
+                    InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
+                )
+            )
+    async with connection.execute(
+        f"""SELECT r.id, {columns}, r.status, r.created_at
+           FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
+           WHERE r.session_id = ?"""
+        + (" AND r.id" + predicate if predicate else "")
+        + " ORDER BY r.rowid",
+        values,
+    ) as cursor:
+        runs = [
+            RunView(
+                RunId(row["id"]),
+                " ".join(row["prompt"].split())[:160] if previews else row["prompt"],
+                cast(RunStatus, row["status"]),
+                row["created_at"],
+                tuple(by_run.get(RunId(row["id"]), [])),
+                InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
+            )
+            async for row in cursor
+        ]
+    return tuple(runs)
+
+
+class SqliteRunQueryService(RunQueryService):
+    def __init__(self, db: SqliteDatabase) -> None:
+        self._db = db
+
+    async def runs(
+        self, session_id: SessionId, after: int | None = None
+    ) -> tuple[RunView, ...] | None:
+        params = (session_id.value,)
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            if not await session_exists(connection, session_id):
+                return None
+            return await read_run_views(connection, params, after=after)
+
+    async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None:
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            runs = await read_run_views(connection, (session_id.value,), run_id.value)
+            return next(iter(runs), None)

@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from xi_core.application import run
 
@@ -7,6 +9,12 @@ from .._composition import AppContainer
 
 def run_routes(container: AppContainer) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["runs"])
+
+    @router.get("/{session_id}/runs")
+    async def list_session_runs(
+        session_id: str, after: Annotated[int | None, Query(ge=0, le=2**63 - 1)] = None
+    ) -> run.ListSessionRunsResponse:
+        return await container.list_session_runs.execute(session_id, after)
 
     @router.get("/{session_id}/runs/{run_id}")
     async def get_session_run(session_id: str, run_id: str) -> run.RunDTO:

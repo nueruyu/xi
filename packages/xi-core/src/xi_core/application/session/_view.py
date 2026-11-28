@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ...domain.environment import EnvironmentId
-from ...domain.run import RunId
 from ...domain.session import SessionId
+from ..history import SessionTimelineEntry
 from ..run import RunView
 
 
@@ -24,21 +24,6 @@ class SessionListItem:
     active_state: Literal["running", "stopping"] | None
     queued_runs: int
     last_event_id: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class SessionTimelineEntry:
-    cursor: int
-    run_id: RunId
-    kind: str
-    text: str
-    detail: str | None
-    repository: str | None
-    tool_call_id: str | None = None
-    observed_at: str | None = None
-    detail_deferred: bool = False
-    text_deferred: bool = False
-    diff_lines: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

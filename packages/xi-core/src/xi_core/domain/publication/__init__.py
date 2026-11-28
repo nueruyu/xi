@@ -1,5 +1,5 @@
+from ..repository_access import RepositoryOperation as PublicationAction
 from ._proposal import (
-    PublicationAction,
     PublicationProposal,
     PublicationScope,
     PublicationTarget,

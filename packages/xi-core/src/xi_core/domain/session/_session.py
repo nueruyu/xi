@@ -1,14 +1,13 @@
 from dataclasses import dataclass, replace
 
 from .._ids import RunId, SessionId
-from ..environment import (
-    Decision,
-    EnvironmentId,
-    EnvironmentSpec,
-    Operation,
-    RepositoryPolicy,
-)
+from ..environment import EnvironmentId, EnvironmentSpec
 from ..exceptions import ConflictError
+from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
+
+
+def session_branch_name(session_id: str) -> str:
+    return f"xi/session-{session_id}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,13 +30,12 @@ class Session:
         return replace(self, repository_policy=text)
 
     def repository_decision(
-        self, repository: str, action: Operation, branch: str
+        self, repository: str, action: RepositoryOperation, branch: str
     ) -> Decision | None:
         return RepositoryPolicy.resolve(
             repository,
             action,
-            branch,
-            session_id=self.id.value,
+            session_branch=branch == session_branch_name(self.id.value),
             repositories=[repo.slug for repo in self.environment.repositories],
             policies=(self.repository_policy, self.environment.repository_policy),
         )

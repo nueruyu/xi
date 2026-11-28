@@ -5,11 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 Decision = Literal["allow", "ask", "deny"]
-Operation = Literal["read", "push", "pull_request"]
-
-
-def session_branch_name(session_id: str) -> str:
-    return f"xi/session-{session_id}"
+RepositoryOperation = Literal["read", "push", "pull_request"]
 
 
 class _Settings(BaseModel):
@@ -46,7 +42,7 @@ class RepositoryPolicy(_Settings):
         return policy
 
     def decision(
-        self, repository: str, action: Operation, *, session_branch: bool
+        self, repository: str, action: RepositoryOperation, *, session_branch: bool
     ) -> Decision | None:
         rule = self.repositories.get(repository)
         if rule is None:
@@ -61,24 +57,22 @@ class RepositoryPolicy(_Settings):
     def resolve(
         cls,
         repository: str,
-        action: Operation,
-        branch: str,
+        action: RepositoryOperation,
         *,
-        session_id: str,
+        session_branch: bool,
         repositories: Collection[str],
         policies: tuple[str, ...],
     ) -> Decision | None:
         if repository not in repositories:
             return "deny"
-        own = branch == session_branch_name(session_id)
         for text in policies:
             rule = cls.parse(text, repositories).decision(
-                repository, action, session_branch=own
+                repository, action, session_branch=session_branch
             )
             if rule is not None:
                 return rule
         if action == "read":
             return "allow"
-        if action == "push" and not own:
+        if action == "push" and not session_branch:
             return "deny"
         return None

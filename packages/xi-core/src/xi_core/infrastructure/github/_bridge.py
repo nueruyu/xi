@@ -18,7 +18,8 @@ import httpx
 from pydantic import TypeAdapter, ValidationError
 
 from ...environment import Environment
-from ._proxy import MAX_TRANSFER, GitHubProxy, ProxyReply, ProxyRequest
+from ._proxy import GitHubProxy
+from ._proxy_protocol import MAX_TRANSFER, ProxyReply, ProxyRequest
 
 _DIRECTORY = "/tmp/xi-github"
 SHELL_GITHUB_ENV = (

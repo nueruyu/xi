@@ -7,10 +7,8 @@ from typing import cast
 from urllib.parse import quote
 
 import httpx
-from xi_core.application.session import (
-    GetSessionResponse,
-    SessionTimelineEntryDTO,
-)
+from xi_core.application.history import SessionTimelineEntryDTO
+from xi_core.application.session import GetSessionResponse
 
 _GATEWAY_ERRORS = {502, 503, 504}
 _TERMINAL = {"completed", "failed", "stopped", "cancelled", "interrupted"}

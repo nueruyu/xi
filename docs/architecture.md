@@ -67,10 +67,14 @@ only a workspace attached to that run. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
 Its confirmation inbox only exchanges requests and responses.
-The session feature owns creation, consolidated views, and deletion. Repositories
-reconstitute aggregates for decisions. The session query service returns only read
-models for session summaries, run views and the timeline. Use cases map read models
-to API DTOs. A transaction scope controls short
+The session feature owns creation, effective settings, workspace reservations
+and deletion. Run lookup and listing belong to the run feature. The history
+feature reads the session timeline, archived message bodies and captured patches.
+The session snapshot and replay envelope combine session, run and timeline read
+models from one SQLite snapshot, so concurrent changes cannot leak across
+projections. A session ID scopes the URLs without making the Session aggregate
+responsible for those reads. Use cases map read models to API DTOs. A transaction
+scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
 under `xi_core.infrastructure`.
@@ -81,6 +85,10 @@ the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature. Query
 hooks deal in app models, not HTTP DTOs. A separate composition entry point
 selects HTTP or a browser-only mock implementing the same gateways.
+Application hooks own instruction delivery, search and history loading.
+Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
+Shared controls are exposed from `presentation/ui`. Domain-independent text,
+Markdown and Git patch utilities are in `lib` and do not import workbench code.
 
 The composition root supplies the workspace preparation function and guest
 HTTPS client settings to Microsandbox. The VM adapter owns boot, network
@@ -123,9 +131,11 @@ checks read access before the independent PR creation decision. It verifies the
 remote head before and after approval, then forwards the REST or GraphQL
 request using PR write permission.
 
-The environment and session store verbatim TOML. Effective rules resolve each
-operation from the session, its environment snapshot, then the defaults. The
-authorization service reads the live session for each operation. Read rules
+The environment and session store verbatim TOML. The repository access policy
+resolves each operation from the session, its environment snapshot, then the
+defaults. The session determines whether a branch is its own. The authorization
+service reads the live session for each operation and manages approval and
+session grants separately from policy evaluation. Read rules
 govern remote access, including the initial seed. A repository skipped at startup
 can be checked out on first use after read access changes in the same run.
 The API relay uses the registered repositories even before checkout. Previously downloaded files

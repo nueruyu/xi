@@ -5,7 +5,14 @@ from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_core.application import environment, publication, run, session, workspace
+from xi_core.application import (
+    environment,
+    history,
+    publication,
+    run,
+    session,
+    workspace,
+)
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.github import (
@@ -30,7 +37,9 @@ from xi_core.infrastructure.runtime import (
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunQueryService,
     SqliteRuns,
     SqliteSessionQueryService,
     SqliteSessions,
@@ -112,6 +121,14 @@ class AppContainer:
     @cached_property
     def session_query_service(self) -> SqliteSessionQueryService:
         return SqliteSessionQueryService(self.database, CodingTools.detail_formats)
+
+    @cached_property
+    def history_query_service(self) -> SqliteHistoryQueryService:
+        return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
+
+    @cached_property
+    def run_query_service(self) -> SqliteRunQueryService:
+        return SqliteRunQueryService(self.database)
 
     @cached_property
     def workspaces(self) -> MicrosandboxWorkspaces[GitWorkspace]:
@@ -278,8 +295,8 @@ class AppContainer:
         )
 
     @cached_property
-    def get_session_run(self) -> session.GetSessionRun:
-        return session.GetSessionRun(self.session_query_service)
+    def get_session_run(self) -> run.GetSessionRun:
+        return run.GetSessionRun(self.run_query_service)
 
     @cached_property
     def get_run_history(self) -> session.GetRunHistory:
@@ -290,32 +307,32 @@ class AppContainer:
         return session.GetSession(self.session_query_service)
 
     @cached_property
-    def get_instruction_text(self) -> session.GetInstructionText:
-        return session.GetInstructionText(self.session_query_service)
+    def get_instruction_text(self) -> history.GetInstructionText:
+        return history.GetInstructionText(self.history_query_service)
 
     @cached_property
-    def get_message_characters(self) -> session.GetMessageCharacters:
-        return session.GetMessageCharacters(self.session_query_service)
+    def get_message_characters(self) -> history.GetMessageCharacters:
+        return history.GetMessageCharacters(self.history_query_service)
 
     @cached_property
-    def get_message_bodies(self) -> session.GetMessageBodies:
-        return session.GetMessageBodies(self.session_query_service)
+    def get_message_bodies(self) -> history.GetMessageBodies:
+        return history.GetMessageBodies(self.history_query_service)
 
     @cached_property
-    def get_session_event(self) -> session.GetSessionEvent:
-        return session.GetSessionEvent(self.session_query_service)
+    def get_session_event(self) -> history.GetSessionEvent:
+        return history.GetSessionEvent(self.history_query_service)
 
     @cached_property
-    def get_session_patch(self) -> session.GetSessionPatch:
-        return session.GetSessionPatch(self.session_query_service)
+    def get_session_patch(self) -> history.GetSessionPatch:
+        return history.GetSessionPatch(self.history_query_service)
 
     @cached_property
-    def list_session_runs(self) -> session.ListSessionRuns:
-        return session.ListSessionRuns(self.session_query_service)
+    def list_session_runs(self) -> run.ListSessionRuns:
+        return run.ListSessionRuns(self.run_query_service)
 
     @cached_property
-    def list_session_events(self) -> session.ListSessionEvents:
-        return session.ListSessionEvents(self.session_query_service)
+    def list_session_events(self) -> history.ListSessionEvents:
+        return history.ListSessionEvents(self.history_query_service)
 
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:

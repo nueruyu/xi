@@ -1,10 +1,10 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from .._query_service import SessionQueryService
+from .._query_service import HistoryQueryService
 
 
 class GetMessageCharacters:
-    def __init__(self, queries: SessionQueryService) -> None:
+    def __init__(self, queries: HistoryQueryService) -> None:
         self._queries = queries
 
     async def execute(
