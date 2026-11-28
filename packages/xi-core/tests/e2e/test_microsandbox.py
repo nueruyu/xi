@@ -507,7 +507,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             assert request.headers["Authorization"] == "Bearer host-test-credential"
             if request.url.path == "/graphql":
                 owner, name = slug.split("/")
-                repository = {
+                repository: dict[str, object] = {
                     "id": "Repo",
                     "databaseId": 1,
                     "name": name,
