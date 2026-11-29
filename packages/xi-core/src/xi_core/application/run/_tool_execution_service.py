@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterable
 from contextlib import asynccontextmanager
 from typing import Self
 
@@ -15,6 +15,7 @@ from ...domain.run import (
     ToolExecutionOutcome,
 )
 from .. import TransactionScope
+from .._cancellation import complete_before_cancellation
 from ..exceptions import NotFoundError
 from ._observations import (
     RecordObservation,
@@ -71,7 +72,7 @@ class ToolExecutionService:
             if (await service._read()).pending_tools():
                 raise ConflictError("The run still has unfinished tool executions.")
         except BaseException:
-            await service._drain(cancel=True)
+            await complete_before_cancellation(service._drain(cancel=True))
             raise
 
     async def _drain(self, *, cancel: bool) -> None:
@@ -81,13 +82,17 @@ class ToolExecutionService:
         cancelled = (
             await self._runner.cancel_all() if cancel else await self._runner.join_all()
         )
-        if cancelled:
-            async with self._transaction():
-                run = await self._read()
-                updated, facts = run.abandon_tools("cancelled", cancelled)
-                if facts:
-                    await self._runs.save(updated, previous=run)
-                    await record_settlements(self._record, facts)
+        await self._record_cancellations(cancelled)
+
+    async def _record_cancellations(self, ids: Collection[ToolExecutionId]) -> None:
+        if not ids:
+            return
+        async with self._transaction():
+            run = await self._read()
+            updated, facts = run.abandon_tools("cancelled", ids)
+            if facts:
+                await self._runs.save(updated, previous=run)
+                await record_settlements(self._record, facts)
 
     async def _read(self) -> Run:
         run = await self._runs.get(self._run_id)
@@ -109,23 +114,37 @@ class ToolExecutionService:
         async with self._submission_order:
             if not self._accepting:
                 raise ConflictError("The tool execution scope has closed.")
-            async with self._transaction():
-                run = await self._read()
-                updated = run.accept_tool(call_id, name, access)
-                await self._runs.save(updated, previous=run)
-                await self._record(
-                    RunObservation(run.id, ToolCall(name, arguments, call_id))
+            try:
+                await complete_before_cancellation(
+                    self._accept(id, name, arguments, access)
                 )
+            except asyncio.CancelledError:
+                # The call may already be durable, but its action has never started.
+                await complete_before_cancellation(self._record_cancellations((id,)))
+                raise
             work = self._execute(id, action, describe_result)
             try:
                 task = self._runner.submit(id, work)
             except Exception as error:
                 work.close()
-                await self._settle(id, "failed", str(error) or type(error).__name__)
+                await complete_before_cancellation(
+                    self._settle(id, "failed", str(error) or type(error).__name__)
+                )
                 raise
         # A foreground wait must never cancel or restart the underlying task.
         await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
         return task
+
+    async def _accept(
+        self, id: ToolExecutionId, name: str, arguments: str, access: ToolAccess
+    ) -> None:
+        async with self._transaction():
+            run = await self._read()
+            updated = run.accept_tool(id.call_id, name, access)
+            await self._runs.save(updated, previous=run)
+            await self._record(
+                RunObservation(run.id, ToolCall(name, arguments, id.call_id))
+            )
 
     async def _execute(
         self,
@@ -138,12 +157,16 @@ class ToolExecutionService:
             result = await action()
             detail = describe_result(result)
         except asyncio.CancelledError:
-            await self._settle(id, "cancelled", "Tool execution was cancelled.")
+            await complete_before_cancellation(
+                self._settle(id, "cancelled", "Tool execution was cancelled.")
+            )
             raise
         except Exception as error:
-            await self._settle(id, "failed", str(error) or type(error).__name__)
+            await complete_before_cancellation(
+                self._settle(id, "failed", str(error) or type(error).__name__)
+            )
             raise
-        await self._settle(id, "completed", detail)
+        await complete_before_cancellation(self._settle(id, "completed", detail))
         return result
 
     async def _await_admission(self, id: ToolExecutionId) -> None:

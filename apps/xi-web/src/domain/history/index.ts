@@ -1,4 +1,4 @@
-export { appendActivity, retainLoadedTools } from './activity'
+export { appendActivity, retainLoadedTools, toolOutcome, type ToolOutcome } from './activity'
 export { reviewChanges } from './changes'
 export {
   acceptedFollowUp,

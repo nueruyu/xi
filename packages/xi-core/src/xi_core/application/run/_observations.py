@@ -87,6 +87,7 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolOutput
+    | ToolSettlement
     | ToolProgress
     | ApprovalRequested
     | ToolError
@@ -113,10 +114,4 @@ async def record_settlements(
     record: RecordObservation, settlements: tuple[ToolSettlement, ...]
 ) -> None:
     for settlement in settlements:
-        tool = settlement.execution
-        terminal = ToolOutput if tool.state == "completed" else ToolError
-        await record(
-            RunObservation(
-                tool.id.run_id, terminal(tool.name, settlement.detail, tool.id.call_id)
-            )
-        )
+        await record(RunObservation(settlement.id.run_id, settlement))

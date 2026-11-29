@@ -1,14 +1,33 @@
 import type { Activity } from './models'
 
+export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'interrupted'
+
+const toolOutcomes = new Map<string, ToolOutcome>([
+  ['tool_result', 'completed'],
+  ['tool_error', 'failed'],
+  ['tool_cancelled', 'cancelled'],
+  ['tool_interrupted', 'interrupted'],
+])
+
+export function toolOutcome(kind: string) {
+  return toolOutcomes.get(kind)
+}
+
+export function toolUpdateField(kind: string) {
+  if (kind === 'tool_progress') return 'progress'
+  if (toolOutcomes.has(kind)) return 'result'
+}
+
 export function appendActivity(events: readonly Activity[], event: Activity): readonly Activity[] {
-  if (event.toolCallId && (event.kind === 'tool_progress' || event.kind === 'tool_result')) {
+  const field = toolUpdateField(event.kind)
+  if (event.toolCallId && field) {
     const isSameCall = (entry: Activity) =>
       entry.toolCallId === event.toolCallId && entry.runId === event.runId
     const preview = events.find((entry) => entry.kind === 'tool_progress' && isSameCall(entry))
     if (
-      event.kind === 'tool_progress' &&
+      field === 'progress' &&
       ((preview && preview.id >= event.id) ||
-        events.some((entry) => entry.kind === 'tool_result' && isSameCall(entry)))
+        events.some((entry) => toolUpdateField(entry.kind) === 'result' && isSameCall(entry)))
     )
       return events
     if (preview) events = events.filter((entry) => entry !== preview)

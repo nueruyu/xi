@@ -36,7 +36,6 @@ from xi_core.application.run import (
     ToolCall,
     ToolError,
     ToolExecutionService,
-    ToolOutput,
     ToolProgress,
     WorkspaceDiff,
 )
@@ -62,7 +61,14 @@ from xi_core.domain.publication import (
     PullRequestProposal,
     PushProposal,
 )
-from xi_core.domain.run import Instruction, InstructionId, Run, RunId
+from xi_core.domain.run import (
+    Instruction,
+    InstructionId,
+    Run,
+    RunId,
+    ToolExecutionId,
+    ToolSettlement,
+)
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import (
@@ -416,8 +422,9 @@ async def test_model_calls_the_publication_use_case(
     if decision != "stop_during_push":
         expected_output = "PR was not opened" if decision == "deny" else "/pull/1"
         assert any(
-            isinstance(event.observed, ToolOutput)
-            and expected_output in event.observed.output
+            isinstance(event.observed, ToolSettlement)
+            and event.observed.outcome == "completed"
+            and expected_output in event.observed.detail
             for event in workbench.events
         )
     assert any(
@@ -591,9 +598,11 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     output = next(
         event
         for event in observed
-        if isinstance(event, ToolOutput) and event.name == "shell"
+        if isinstance(event, ToolSettlement)
+        and event.outcome == "completed"
+        and event.name == "shell"
     )
-    assert call.call_id and output.call_id == call.call_id
+    assert call.call_id and output.id.call_id == call.call_id
     assert (
         ToolProgress(
             "shell", call.call_id, json.dumps({"stdout": "in progress", "stderr": ""})
@@ -601,7 +610,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         in observed
     )
     assert isinstance(json.loads(call.arguments), dict)
-    assert json.loads(output.output) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
+    assert json.loads(output.detail) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
     with pytest.raises(RuntimeError, match="no active workspace"):
         await ExecuteWorkspaceCommand(workbench.workspace.attached).execute(
             request.run_id, "git status"
@@ -649,14 +658,14 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         await asyncio.wait_for(cleanup.wait(), timeout=5)
         assert not task.done()
         failure = workbench.events[-1].observed
-        assert isinstance(failure, ToolError)
-        assert (failure.name, failure.message) == (
+        assert isinstance(failure, ToolSettlement) and failure.outcome == "failed"
+        assert (failure.name, failure.detail) == (
             "shell",
             "guest command exceeded 120 seconds",
         )
         assert any(
             isinstance(event.observed, ToolCall)
-            and event.observed.call_id == failure.call_id
+            and event.observed.call_id == failure.id.call_id
             for event in workbench.events
         )
     finally:
@@ -845,7 +854,9 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
     assert any(
-        isinstance(e.observed, ToolOutput) and e.observed.name == "inspect_fixture"
+        isinstance(e.observed, ToolSettlement)
+        and e.observed.outcome == "completed"
+        and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
 
@@ -922,11 +933,13 @@ async def test_rejected_patches_do_not_exhaust_the_run(
         == "Done"
     )
     errors = [
-        event.observed
-        for event in workbench.events
-        if isinstance(event.observed, ToolError)
+        event.id.call_id if isinstance(event, ToolSettlement) else event.call_id
+        for observation in workbench.events
+        if isinstance(event := observation.observed, ToolError)
+        or isinstance(event, ToolSettlement)
+        and event.outcome == "failed"
     ]
-    assert [error.call_id for error in errors] == ["invalid", "ambiguous"]
+    assert errors == ["invalid", "ambiguous"]
 
 
 @pytest.mark.parametrize("fails", [False, True])
@@ -1027,12 +1040,14 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     assert [
         e.observed
         for e in workbench.events
-        if isinstance(e.observed, (ToolOutput, ToolError))
-        and e.observed.call_id == "lookup"
+        if isinstance(e.observed, ToolSettlement) and e.observed.id.call_id == "lookup"
     ] == [
-        ToolError("search", "search failed", "lookup")
-        if fails
-        else ToolOutput("search", "search complete", "lookup")
+        ToolSettlement(
+            ToolExecutionId(request.run_id, "lookup"),
+            "search",
+            "failed" if fails else "completed",
+            "search failed" if fails else "search complete",
+        )
     ]
 
 

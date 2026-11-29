@@ -9,7 +9,6 @@ from xi_core.application.run import (
     RecoverInterruptedRuns,
     RunObservation,
     ToolExecutionService,
-    ToolOutput,
 )
 from xi_core.domain.environment import (
     Environment,
@@ -24,6 +23,7 @@ from xi_core.domain.run import (
     Run,
     RunId,
     ToolAccess,
+    ToolSettlement,
 )
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.sqlite import (
@@ -174,19 +174,19 @@ async def test_restart_settles_unfinished_calls_and_preserves_results(
     ]
     async with db.connection() as connection:
         rows = await connection.execute_fetchall(
-            "SELECT tool_call_id,kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error','tool_progress') ORDER BY id"
+            "SELECT tool_call_id,kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted','tool_progress') ORDER BY id"
         )
     assert [tuple(row) for row in rows] == [
         ("first", "tool_result", "kept output"),
-        ("second", "tool_error", "Tool execution was interrupted."),
-        ("third", "tool_error", "Tool execution was interrupted."),
+        ("second", "tool_interrupted", "Tool execution was interrupted."),
+        ("third", "tool_interrupted", "Tool execution was interrupted."),
     ]
 
 
 async def test_outcome_and_history_commit_together(database: SqliteDatabase) -> None:
     async def broken_projection(event: RunObservation) -> None:
         await record_observation(database, event)
-        if isinstance(event.observed, ToolOutput):
+        if isinstance(event.observed, ToolSettlement):
             raise RuntimeError("write failed")
 
     async def action() -> str:
@@ -210,10 +210,10 @@ async def test_outcome_and_history_commit_together(database: SqliteDatabase) -> 
     ).execute()
     async with database.connection() as connection:
         rows = await connection.execute_fetchall(
-            "SELECT kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error')"
+            "SELECT kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')"
         )
     assert [tuple(row) for row in rows] == [
-        ("tool_error", "Tool execution was interrupted.")
+        ("tool_interrupted", "Tool execution was interrupted.")
     ]
 
 
@@ -249,3 +249,97 @@ async def test_scope_joins_work_and_finish_releases_the_workspace_only_afterward
     session = await SqliteSessions(database).get(SessionId("session"))
     assert session and session.active_run_id is None
     assert (await read_run(database)).tools[0].state == "completed"
+
+
+@pytest.mark.parametrize("failed", [False, True])
+async def test_cancel_during_outcome_commit_preserves_the_finished_action(
+    database: SqliteDatabase, failed: bool
+) -> None:
+
+    writing, release = asyncio.Event(), asyncio.Event()
+
+    async def pause_outcome(event: RunObservation) -> None:
+        if isinstance(event.observed, ToolSettlement):
+            writing.set()
+            await release.wait()
+        await record_observation(database, event)
+
+    async def action() -> str:
+        if failed:
+            raise ValueError("action failed")
+        return "action completed"
+
+    async with (
+        asyncio.timeout(5),
+        ToolExecutionService.open(
+            RunId("run"),
+            SqliteRuns(database),
+            SqliteTransactionScope(database),
+            pause_outcome,
+        ) as tools,
+    ):
+        task = await tools.submit("edit", "apply_patch", "{}", action)
+        await writing.wait()
+        task.cancel()
+        # A second cancellation can arrive from the enclosing inference scope.
+        await asyncio.sleep(0)
+        task.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert (await read_run(database)).tools[0].state == (
+        "failed" if failed else "completed"
+    )
+    async with database.connection() as connection:
+        rows = await connection.execute_fetchall(
+            "SELECT kind,detail FROM run_events WHERE tool_call_id='edit' ORDER BY id"
+        )
+    assert [tuple(row) for row in rows] == [
+        ("tool_call", "{}"),
+        ("tool_error", "action failed")
+        if failed
+        else ("tool_result", "action completed"),
+    ]
+
+
+async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
+    database: SqliteDatabase,
+) -> None:
+    from collections.abc import AsyncGenerator
+    from contextlib import asynccontextmanager
+
+    from xi_core.application import TransactionScope
+
+    committed, release, invoked = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    class PauseAfterFirstCommit(TransactionScope):
+        @asynccontextmanager
+        async def __call__(self) -> AsyncGenerator[None]:
+            async with database.transaction_scope():
+                yield
+            if not committed.is_set():
+                committed.set()
+                await release.wait()
+
+    async def action() -> None:
+        invoked.set()
+
+    async with (
+        asyncio.timeout(5),
+        ToolExecutionService.open(
+            RunId("run"),
+            SqliteRuns(database),
+            PauseAfterFirstCommit(),
+            partial(record_observation, database),
+        ) as service,
+    ):
+        registration = asyncio.create_task(
+            service.submit("edit", "apply_patch", "{}", action)
+        )
+        await committed.wait()
+        registration.cancel()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await registration
+        assert not invoked.is_set()
+        assert (await service.receipt("edit"))["status"] == "cancelled"

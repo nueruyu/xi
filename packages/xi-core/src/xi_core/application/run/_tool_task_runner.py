@@ -31,17 +31,14 @@ class ToolTaskRunner:
 
     async def wait_first(
         self, ids: Collection[ToolExecutionId], timeout: float | None
-    ) -> bool:
-        if not ids:
-            return False
-        if any(id not in self._active for id in ids):
-            return True
-        done, _ = await asyncio.wait(
-            [self._active[id] for id in ids],
-            timeout=timeout,
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        return bool(done)
+    ) -> None:
+        # A missing handle has already finished since the caller read its state.
+        if ids and all(id in self._active for id in ids):
+            await asyncio.wait(
+                [self._active[id] for id in ids],
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
 
     async def join_all(self) -> Collection[ToolExecutionId]:
         await asyncio.gather(*tuple(self._active.values()), return_exceptions=True)

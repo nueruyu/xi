@@ -163,7 +163,9 @@ class Run:
         self, id: ToolExecutionId, outcome: ToolExecutionOutcome, detail: str
     ) -> tuple["Run", ToolSettlement]:
         finished = self.tool(id).finish(outcome)
-        return self._with_tool(finished), ToolSettlement(finished, detail)
+        return self._with_tool(finished), ToolSettlement(
+            id, finished.name, outcome, detail
+        )
 
     def pending_tools(self) -> tuple[ToolExecution, ...]:
         return tuple(tool for tool in self.tools if tool.pending)
@@ -178,15 +180,20 @@ class Run:
             if outcome == "cancelled"
             else "Tool execution was interrupted."
         )
-        ended = tuple(
-            ToolSettlement(tool.finish(outcome), detail)
+        changes = {
+            tool.id: tool.finish(outcome)
             for tool in self.pending_tools()
             if ids is None or tool.id in ids
-        )
-        changes = {fact.execution.id: fact.execution for fact in ended}
-        return replace(
+        }
+        if not changes:
+            return self, ()
+        updated = replace(
             self, tools=tuple(changes.get(tool.id, tool) for tool in self.tools)
-        ), ended
+        )
+        return updated, tuple(
+            ToolSettlement(tool.id, tool.name, outcome, detail)
+            for tool in changes.values()
+        )
 
     def close(
         self, result: ExecutionResult | Literal["process_lost"], text: str | None = None

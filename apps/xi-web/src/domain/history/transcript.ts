@@ -1,3 +1,4 @@
+import { toolUpdateField } from './activity'
 import type { Run } from '@/domain/run'
 import type { Activity } from './models'
 
@@ -14,12 +15,6 @@ export interface TranscriptEntry extends Activity {
   progress?: Activity
   result?: Activity
 }
-
-const toolUpdates = new Map<string, 'progress' | 'result'>([
-  ['tool_progress', 'progress'],
-  ['tool_result', 'result'],
-  ['tool_error', 'result'],
-])
 
 export function activityByRun(
   events: readonly Activity[],
@@ -46,7 +41,7 @@ export function activityByRun(
         entries.push(call)
         continue
       }
-      const field = toolUpdates.get(event.kind)
+      const field = toolUpdateField(event.kind)
       if (callId && field) {
         const call = calls.get(callId)
         if (call?.text === event.text) {

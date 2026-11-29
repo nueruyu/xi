@@ -1,8 +1,9 @@
-import { isAssistantMessage } from '@/domain/history'
+import { terminalToolLabels, formatToolDetail } from './tool-activity'
+import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import { useState } from 'react'
-import { messageTarget, formatToolDetail, type TranscriptEntry } from '@/application/history'
+import { messageTarget, type TranscriptEntry } from '@/application/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'
@@ -113,6 +114,15 @@ export function ActivityRow({
       <p className="run-error" role="status">
         {event.text}
       </p>
+    )
+  }
+  const outcome = toolOutcome(event.kind)
+  if (outcome === 'cancelled' || outcome === 'interrupted') {
+    return (
+      <div className="activity-row" role="status">
+        <Terminal size={14} />
+        {terminalToolLabels[outcome]} · {event.text}
+      </div>
     )
   }
   if (event.kind === 'tool_error') {

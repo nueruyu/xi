@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ActivityRow } from '@/presentation/sessions/activity-row'
-import { toolActivity } from '@/application/history/tool-activity'
+import { toolActivity } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -68,4 +68,16 @@ it('uses the exit result ahead of run status and progress', () => {
     latestStdout: undefined,
   })
   expect(elapsedLabel('2026-01-01T00:00:00Z', Date.parse('2026-01-01T00:01:09Z'))).toBe('1m 9s')
+})
+
+it.each([
+  ['tool_cancelled', 'Cancelled'],
+  ['tool_interrupted', 'Interrupted'],
+])('preserves %s as the tool outcome', (kind, state) => {
+  const outcome = { ...timeout, kind }
+  expect(toolActivity(call, 'running', outcome)).toMatchObject({
+    state,
+    running: false,
+    failed: false,
+  })
 })

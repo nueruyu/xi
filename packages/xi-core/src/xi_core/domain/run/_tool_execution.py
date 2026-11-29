@@ -56,5 +56,7 @@ class ToolExecution:
 
 @dataclass(frozen=True, slots=True)
 class ToolSettlement:
-    execution: ToolExecution
+    id: ToolExecutionId
+    name: str
+    outcome: ToolExecutionOutcome
     detail: str

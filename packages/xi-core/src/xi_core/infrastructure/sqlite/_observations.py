@@ -19,9 +19,18 @@ from ...application.run import (
     WorkspaceDiff,
     WorkspacePreparation,
 )
+from ...domain.run import ToolExecutionOutcome, ToolSettlement
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
+
+
+_TOOL_OUTCOME_KINDS: dict[ToolExecutionOutcome, str] = {
+    "completed": "tool_result",
+    "failed": "tool_error",
+    "cancelled": "tool_cancelled",
+    "interrupted": "tool_interrupted",
+}
 
 
 def _activity_columns(
@@ -37,6 +46,8 @@ def _activity_columns(
             return "workspace", text, None, None
         case AgentText(text):
             return "text", text, None, None
+        case ToolSettlement(_, name, outcome, detail):
+            return _TOOL_OUTCOME_KINDS[outcome], name, detail, None
         case ToolCall(name, arguments):
             return "tool_call", name, arguments, None
         case ToolOutput(name, output):
@@ -79,11 +90,11 @@ def patch_line_count(patch: str) -> int:
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
-    call_id = (
-        observed.call_id
-        if isinstance(observed, (ToolCall, ToolOutput, ToolError, ToolProgress))
-        else None
-    )
+    call_id = None
+    if isinstance(observed, ToolSettlement):
+        call_id = observed.id.call_id
+    elif isinstance(observed, (ToolCall, ToolOutput, ToolError, ToolProgress)):
+        call_id = observed.call_id
     lines = (
         patch_line_count(observed.patch)
         if isinstance(observed, (WorkspaceDiff, RunDiff)) and observed.patch is not None
@@ -100,7 +111,10 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
                 (observation.run_id.value, usage_json.dump_json(observed).decode()),
             )
-        if isinstance(observed, (ToolProgress, ToolOutput, ToolError)) and call_id:
+        if (
+            isinstance(observed, (ToolProgress, ToolOutput, ToolError, ToolSettlement))
+            and call_id
+        ):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",

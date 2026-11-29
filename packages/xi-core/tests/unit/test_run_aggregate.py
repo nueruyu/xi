@@ -81,7 +81,7 @@ def test_run_admits_workspace_writers_in_order_and_allows_independent_work() -> 
     run, blocker = run.admit_tool(search)
     assert blocker is None and run.tool(search).state == "running"
     run, result = run.settle_tool(first, "completed", "tests passed")
-    assert (result.execution.id, result.execution.name, result.detail) == (
+    assert (result.id, result.name, result.detail) == (
         first,
         "shell",
         "tests passed",
@@ -112,7 +112,7 @@ def test_run_owns_admission_identity_and_finalization() -> None:
     with pytest.raises(ConflictError):
         stopping.admit_tool(id)
     closure = stopping.close("interrupted")
-    assert [
-        (fact.execution.id, fact.execution.state) for fact in closure.settlements
-    ] == [(id, "cancelled")]
+    assert [(fact.id, fact.outcome) for fact in closure.settlements] == [
+        (id, "cancelled")
+    ]
     assert closure.run.status == "stopped" and not closure.run.pending_tools()

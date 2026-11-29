@@ -1,5 +1,5 @@
 import type { RunStatus } from '@/domain/run'
-import type { Activity } from '@/domain/history'
+import { toolOutcome, type Activity, type ToolOutcome } from '@/domain/history'
 
 function fields(detail: string | null): Record<string, unknown> | null {
   if (!detail) return null
@@ -37,13 +37,21 @@ const unfinishedToolLabels: Partial<Record<RunStatus, string>> = {
   interrupted: 'Interrupted',
 }
 
+export const terminalToolLabels: Record<ToolOutcome, string> = {
+  completed: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
+}
+
 function toolState(
   status: RunStatus,
   result: Activity | undefined,
   output: ReturnType<typeof processResult>,
 ) {
   if (output) return 'Exit ' + output.code
-  if (result) return result.kind === 'tool_error' ? 'Failed' : 'Done'
+  const outcome = result && toolOutcome(result.kind)
+  if (outcome) return terminalToolLabels[outcome]
   return unfinishedToolLabels[status] ?? 'No result'
 }
 
@@ -57,7 +65,7 @@ export function toolActivity(
   const command = typeof args?.command === 'string' ? args.command : null
   const description = command ?? args?.query ?? args?.path ?? args?.repository
   const processOutput = processResult(result)
-  const preview = progress && result?.kind !== 'tool_result' ? fields(progress.detail) : null
+  const preview = progress && !result ? fields(progress.detail) : null
   const running = !result && (runStatus === 'running' || runStatus === 'stopping')
   const failed =
     result?.kind === 'tool_error' || (processOutput !== null && processOutput.code !== 0)
