@@ -1,4 +1,15 @@
-from ...domain.run import Run, RunId, RunRepository
+import json
+
+from aiosqlite import Connection
+
+from ...domain.run import (
+    Run,
+    RunId,
+    RunRepository,
+    ToolAccess,
+    ToolExecution,
+    ToolExecutionId,
+)
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import input_from_row, run_details, run_from_row, run_inputs
@@ -33,13 +44,54 @@ class SqliteRuns(RunRepository):
                 ),
             )
 
-    async def save(self, run: Run) -> None:
-        async with self._db.write_connection() as connection:
-            await connection.execute(
-                "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
-                (run.status, run.outcome_text, run.id.value),
+            await self._save_tools(connection, run, None)
+
+    @staticmethod
+    async def _save_tools(
+        connection: Connection, run: Run, previous: Run | None
+    ) -> None:
+        if not run.tools or (previous is not None and previous.tools is run.tools):
+            return
+        originals = {tool.id: tool for tool in previous.tools} if previous else {}
+        changed = [
+            (position, tool)
+            for position, tool in enumerate(run.tools)
+            if originals.get(tool.id) != tool
+        ]
+        if changed:
+            await connection.executemany(
+                """INSERT INTO run_tool_executions (run_id,call_id,name,access,state,preview,position)
+                   VALUES (?,?,?,?,?,?,?) ON CONFLICT(run_id,call_id) DO UPDATE
+                   SET state=excluded.state, preview=excluded.preview
+                   WHERE state != excluded.state OR preview IS NOT excluded.preview""",
+                [
+                    (
+                        run.id.value,
+                        t.id.call_id,
+                        t.name,
+                        t.access,
+                        t.state,
+                        json.dumps(t.preview) if t.preview is not None else None,
+                        position,
+                    )
+                    for position, t in changed
+                ],
             )
-            if not run.live_inputs:
+
+    async def save(self, run: Run, *, previous: Run | None = None) -> None:
+        async with self._db.write_connection() as connection:
+            await self._save_tools(connection, run, previous)
+            if previous is None or (run.status, run.outcome_text) != (
+                previous.status,
+                previous.outcome_text,
+            ):
+                await connection.execute(
+                    "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
+                    (run.status, run.outcome_text, run.id.value),
+                )
+            if not run.live_inputs or (
+                previous is not None and previous.live_inputs is run.live_inputs
+            ):
                 return
             await connection.executemany(
                 """INSERT INTO instructions (id, session_id, prompt, created_at)
@@ -87,7 +139,24 @@ class SqliteRuns(RunRepository):
                 run_inputs + " WHERE f.run_id = ? ORDER BY f.rowid",
                 (row["id"],),
             )
-            return run_from_row(row, tuple(input_from_row(item) for item in inputs))
+            tools = await connection.execute_fetchall(
+                "SELECT * FROM run_tool_executions WHERE run_id = ? ORDER BY position",
+                (row["id"],),
+            )
+            return run_from_row(
+                row,
+                tuple(input_from_row(item) for item in inputs),
+                tuple(
+                    ToolExecution(
+                        ToolExecutionId(RunId(row["id"]), t["call_id"]),
+                        t["name"],
+                        t["state"],
+                        ToolAccess(t["access"]),
+                        json.loads(t["preview"]) if t["preview"] is not None else None,
+                    )
+                    for t in tools
+                ),
+            )
 
     async def has_queued(self, session_id: SessionId) -> bool:
         async with self._db.connection() as connection:

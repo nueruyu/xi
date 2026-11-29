@@ -8,6 +8,7 @@ from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     InferenceRequest,
+    ToolExecutions,
 )
 from xi_core.domain.run import RunId
 
@@ -62,7 +63,9 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     class PublishingAgent(RecordingAgent):
         publish: PublishChanges
 
-        async def infer(self, request: InferenceRequest) -> str:
+        async def infer(
+            self, request: InferenceRequest, executions: ToolExecutions
+        ) -> str:
             if request.instruction == "inspect":
                 return "Inspected."
             result = await self.publish.open_pull_request(

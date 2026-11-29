@@ -11,6 +11,9 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
 from ...application.run import ToolExecutions
+from ...domain.exceptions import ConflictError
+from ...domain.run import ToolAccess
+from ._tool_detail import tool_detail
 
 _INITIAL_WAIT_SECONDS = 10.0
 WAIT_TOOL = "wait_tools"
@@ -28,7 +31,7 @@ def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
         """Wait for any selected execution, or any active one if IDs are omitted. Zero checks immediately. Results arrive automatically."""
         try:
             return await executions.wait(execution_ids, timeout_seconds)
-        except ValueError as error:
+        except ConflictError as error:
             raise ToolFailed(str(error)) from error
 
     return tools
@@ -37,7 +40,7 @@ def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
     executions: ToolExecutions
-    _workspace_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    _submission_order: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     def get_instructions(self) -> str:
         return (
@@ -58,16 +61,21 @@ class TimedToolExecution(BackgroundTools[object]):
         if call.tool_name == WAIT_TOOL:
             return await handler(args)
 
-        # Commands and mutations share a checkout and its GitHub relay.
-        mutates = (tool_def.metadata or {}).get("mutates_workspace")
+        access = ToolAccess(
+            (tool_def.metadata or {}).get("xi_tool_access", ToolAccess.INDEPENDENT)
+        )
         try:
-            work = self.executions.submit(
-                call.tool_call_id,
-                call.tool_name,
-                lambda: handler(args),
-                access=self._workspace_lock if mutates else None,
-            )
-        except ValueError as error:
+            # Preserve model call order across concurrent database transactions.
+            async with self._submission_order:
+                work = await self.executions.submit(
+                    call.tool_call_id,
+                    call.tool_name,
+                    tool_detail(call.args),
+                    lambda: handler(args),
+                    describe_result=tool_detail,
+                    access=access,
+                )
+        except ConflictError as error:
             raise ToolFailed(str(error)) from error
         task = asyncio.ensure_future(work)
         done, _ = await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
@@ -90,4 +98,4 @@ class TimedToolExecution(BackgroundTools[object]):
         # The SDK keeps explicitly sequential tools in the foreground.
         if inline:
             return result
-        return self.executions.receipt(call.tool_call_id)
+        return await self.executions.receipt(call.tool_call_id)

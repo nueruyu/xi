@@ -16,12 +16,13 @@
   cleanup. Runs in the same session execute in order. A queued run can be
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
-- **Tool execution** is one tool invocation, identified by its run ID and tool
-  call ID. A queued invocation can start, fail to start, or be cancelled. A
-  running invocation can complete, fail, or be cancelled. The application tracks those executions,
-  associates observations with their calls, and selects which ones to wait for.
-  The runtime owns the asynchronous tasks. The agent adapter sets the initial
-  wait and delivers results to the model.
+- **Tool execution** belongs to one run. The run accepts each call ID once,
+  admits workspace writers in acceptance order, and allows independent work
+  alongside them. A stop request closes admission. Successful completion
+  requires all accepted tools to have settled. After a process exit, recovery
+  marks outstanding tools interrupted and preserves results already recorded.
+  SQLite commits each tool transition and its timeline entry together. Result
+  bodies live in the timeline. Only the task handles live in the worker.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
@@ -64,8 +65,8 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly. The run
-feature owns execution and passes only inference inputs through the coding
-agent port. The Pydantic AI adapter presents workspace and publication use
+feature owns the tool execution scope and passes it alongside the inference
+request through the coding agent port. The Pydantic AI adapter presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
 stream observations through separate run use cases. The workspace port resolves

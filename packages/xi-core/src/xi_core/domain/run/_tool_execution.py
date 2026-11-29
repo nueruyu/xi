@@ -1,10 +1,18 @@
 from dataclasses import dataclass, replace
+from enum import StrEnum
 from typing import Literal
 
 from .._ids import RunId
 from ..exceptions import ConflictError
 
-ToolExecutionOutcome = Literal["completed", "failed", "cancelled"]
+ToolExecutionOutcome = Literal["completed", "failed", "cancelled", "interrupted"]
+
+
+class ToolAccess(StrEnum):
+    INDEPENDENT = "independent"
+    EXCLUSIVE_WORKSPACE = "exclusive_workspace"
+
+
 ToolExecutionState = Literal["queued", "running"] | ToolExecutionOutcome
 
 
@@ -19,6 +27,8 @@ class ToolExecution:
     id: ToolExecutionId
     name: str
     state: ToolExecutionState = "queued"
+    access: ToolAccess = ToolAccess.INDEPENDENT
+    preview: dict[str, str] | None = None
 
     @property
     def pending(self) -> bool:
@@ -36,4 +46,15 @@ class ToolExecution:
             raise ConflictError(
                 "A tool must start before it can complete successfully."
             )
-        return replace(self, state=outcome)
+        return replace(self, state=outcome, preview=None)
+
+    def report(self, preview: dict[str, str]) -> "ToolExecution":
+        if self.state != "running":
+            raise ConflictError("Only a running tool can report progress.")
+        return replace(self, preview=dict(preview))
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSettlement:
+    execution: ToolExecution
+    detail: str

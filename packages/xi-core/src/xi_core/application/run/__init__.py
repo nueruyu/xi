@@ -28,6 +28,7 @@ from ._observations import (
 )
 from ._query_service import RunQueryService
 from ._tool_executions import ToolExecutions
+from ._tool_lifecycle import RunToolLifecycle
 from ._tool_tasks import ToolTasks
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
@@ -46,6 +47,7 @@ from ._use_cases.stop_run import StopRun
 from ._view import InstructionDeliveryView, RunView, SessionRunPage
 
 __all__ = [
+    "RunToolLifecycle",
     "ToolExecutions",
     "ToolTasks",
     "ModelUsage",

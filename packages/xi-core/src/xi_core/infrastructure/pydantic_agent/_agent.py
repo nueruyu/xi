@@ -15,12 +15,12 @@ from ...application.run import (
     InferenceRequest,
     ListPendingInstructions,
     RecordRunObservation,
+    ToolCall,
     ToolExecutions,
 )
 from ...domain.run import InstructionId, RunId
-from ..runtime import AsyncToolTasks
 from ._history import PydanticStepHistory
-from ._stream import observe_stream, tool_detail
+from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, wait_toolset
 from ._usage import RunMeter
 from ._web_research import web_research_tools
@@ -91,7 +91,7 @@ class PydanticCodingAgent(CodingAgent):
         self._acknowledge = acknowledge
         self._observations = observations
 
-    async def infer(self, request: InferenceRequest) -> str:
+    async def infer(self, request: InferenceRequest, executions: ToolExecutions) -> str:
         history, checkpoint = await self._history.resume(
             request.session_id, request.previous_runs
         )
@@ -100,9 +100,7 @@ class PydanticCodingAgent(CodingAgent):
         async def observe(observation: ExecutionObservation) -> None:
             await self._observations.execute(request.run_id, observation)
 
-        executions = ToolExecutions(
-            request.run_id, AsyncToolTasks(), observe, tool_detail
-        )
+        proposed: dict[str, ToolCall] = {}
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
@@ -112,6 +110,7 @@ class PydanticCodingAgent(CodingAgent):
                 observe,
                 delivered=live.delivered,
                 tracked=executions.tracks,
+                proposed=proposed,
             )
 
         meter = RunMeter(observe)
@@ -147,5 +146,4 @@ class PydanticCodingAgent(CodingAgent):
             )
             return result.output
         finally:
-            await executions.close()
             await meter.persist()

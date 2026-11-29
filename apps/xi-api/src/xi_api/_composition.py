@@ -31,6 +31,7 @@ from xi_core.infrastructure.pydantic_agent import (
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
+    AsyncToolTasks,
     InMemoryPublicationConfirmationInbox,
     ObserveWorkspaceChanges,
 )
@@ -375,6 +376,7 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
+            self.record_observation,
         )
 
     @cached_property
@@ -383,12 +385,26 @@ class AppContainer:
             self.session_repository, self.run_repository, self.transaction_scope
         )
 
+    def tool_executions(self, run_id: RunId) -> run.ToolExecutions:
+        return run.ToolExecutions(
+            run_id,
+            run.RunToolLifecycle(
+                self.run_repository, self.transaction_scope, self.record_observation
+            ),
+            AsyncToolTasks(),
+        )
+
     @cached_property
     def perform_run(self) -> run.PerformRun:
-        return run.PerformRun(self.run_repository, self.coding_agent)
+        return run.PerformRun(
+            self.run_repository, self.coding_agent, self.tool_executions
+        )
 
     @cached_property
     def finish_run(self) -> run.FinishRun:
         return run.FinishRun(
-            self.session_repository, self.run_repository, self.transaction_scope
+            self.session_repository,
+            self.run_repository,
+            self.transaction_scope,
+            self.record_observation,
         )

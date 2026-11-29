@@ -1,18 +1,17 @@
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Collection, Coroutine
 
-from ...domain.run import ToolExecutionId, ToolExecutionOutcome
+from ...domain.run import ToolExecutionId
 
 
 class ToolTasks(ABC):
-    """Async work owned by one run. Settlement includes cancellation before dispatch."""
+    """Live task handles for one run."""
 
     @abstractmethod
     def submit(
         self,
         id: ToolExecutionId,
         work: Callable[[], Coroutine[None, None, object]],
-        settled: Callable[[ToolExecutionOutcome], None],
     ) -> Awaitable[object]: ...
 
     @abstractmethod
@@ -21,4 +20,7 @@ class ToolTasks(ABC):
     ) -> None: ...
 
     @abstractmethod
-    async def cancel_all(self) -> None: ...
+    async def join_all(self) -> Collection[ToolExecutionId]: ...
+
+    @abstractmethod
+    async def cancel_all(self) -> Collection[ToolExecutionId]: ...

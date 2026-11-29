@@ -15,7 +15,7 @@ from ...application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from ...domain.run import RunId
+from ...domain.run import RunId, ToolAccess
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -63,13 +63,13 @@ class CodingTools:
         toolset.add_function(tools.project_instructions)
         toolset.add_function(tools.read_file)
         toolset.add_function(tools.search_files)
-        mutation = {"mutates_workspace": True}
-        toolset.add_function(tools.apply_patch, metadata=mutation)
-        toolset.add_function(tools.shell, takes_ctx=True, metadata=mutation)
-        toolset.add_function(tools.commit, metadata=mutation)
+        exclusive = {"xi_tool_access": ToolAccess.EXCLUSIVE_WORKSPACE}
+        toolset.add_function(tools.apply_patch, metadata=exclusive)
+        toolset.add_function(tools.shell, takes_ctx=True, metadata=exclusive)
+        toolset.add_function(tools.commit, metadata=exclusive)
         if self.publication is not None:
-            toolset.add_function(tools.push, metadata=mutation)
-            toolset.add_function(tools.create_pull_request, metadata=mutation)
+            toolset.add_function(tools.push, metadata=exclusive)
+            toolset.add_function(tools.create_pull_request, metadata=exclusive)
         return toolset
 
 

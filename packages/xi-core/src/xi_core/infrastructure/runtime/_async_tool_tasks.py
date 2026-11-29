@@ -2,27 +2,25 @@ import asyncio
 from collections.abc import Callable, Collection, Coroutine
 
 from ...application.run import ToolTasks
-from ...domain.run import ToolExecutionId, ToolExecutionOutcome
+from ...domain.run import ToolExecutionId
 
 
 class AsyncToolTasks(ToolTasks):
     def __init__(self) -> None:
+        self._cancelled: set[ToolExecutionId] = set()
         self._active: dict[ToolExecutionId, asyncio.Task[object]] = {}
 
     def submit(
         self,
         id: ToolExecutionId,
         work: Callable[[], Coroutine[None, None, object]],
-        settled: Callable[[ToolExecutionOutcome], None],
     ) -> asyncio.Task[object]:
         def finished(task: asyncio.Task[object]) -> None:
             del self._active[id]
             if task.cancelled():
-                settled("cancelled")
-            elif task.exception() is not None:
-                settled("failed")
+                self._cancelled.add(id)
             else:
-                settled("completed")
+                task.exception()  # Consume errors even if the waiting model was cancelled.
 
         loop = asyncio.get_running_loop()
         task = loop.create_task(work(), name=f"tool {id.call_id} ({id.run_id.value})")
@@ -40,8 +38,11 @@ class AsyncToolTasks(ToolTasks):
                 return_when=asyncio.FIRST_COMPLETED,
             )
 
-    async def cancel_all(self) -> None:
-        tasks = tuple(self._active.values())
-        for task in tasks:
+    async def join_all(self) -> Collection[ToolExecutionId]:
+        await asyncio.gather(*tuple(self._active.values()), return_exceptions=True)
+        return tuple(self._cancelled)
+
+    async def cancel_all(self) -> Collection[ToolExecutionId]:
+        for task in self._active.values():
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        return await self.join_all()

@@ -1,7 +1,7 @@
 import pytest
 from xi_core.domain.environment import EnvironmentId
 from xi_core.domain.exceptions import ConflictError
-from xi_core.domain.run import Instruction, InstructionId, Run, RunId
+from xi_core.domain.run import Instruction, InstructionId, Run, RunId, ToolAccess
 from xi_core.domain.session import SessionId
 
 
@@ -66,3 +66,53 @@ def test_stop_is_a_request_until_execution_has_settled() -> None:
     assert running.finish("completed").status == "completed"
     with pytest.raises(ConflictError, match="queued"):
         stopped.start()
+
+
+def test_run_admits_workspace_writers_in_order_and_allows_independent_work() -> None:
+    run = _queued().start()
+    run = run.accept_tool("a", "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
+    run = run.accept_tool("b", "apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE)
+    run = run.accept_tool("c", "web_search")
+    first, second, search = (tool.id for tool in run.tools)
+    unchanged, blocker = run.admit_tool(second)
+    assert unchanged is run and blocker == first
+    run, _ = run.admit_tool(first)
+    assert run.admit_tool(second) == (run, first)
+    run, blocker = run.admit_tool(search)
+    assert blocker is None and run.tool(search).state == "running"
+    run, result = run.settle_tool(first, "completed", "tests passed")
+    assert (result.execution.id, result.execution.name, result.detail) == (
+        first,
+        "shell",
+        "tests passed",
+    )
+    run, blocker = run.admit_tool(second)
+    assert blocker is None and run.tool(second).state == "running"
+    with pytest.raises(ConflictError):
+        run.report_tool_progress(first, {"stdout": "late"})
+
+
+def test_run_owns_admission_identity_and_finalization() -> None:
+    from xi_core.domain.run import ToolExecutionId
+
+    queued = _queued()
+    with pytest.raises(ConflictError):
+        queued.accept_tool("a", "shell")
+    run = queued.start().accept_tool("a", "shell")
+    id = run.tools[0].id
+    with pytest.raises(ConflictError, match="already used"):
+        run.accept_tool("a", "web_search")
+    with pytest.raises(ConflictError, match="Unknown"):
+        run.settle_tool(ToolExecutionId(RunId("another"), "a"), "failed", "wrong run")
+    with pytest.raises(ConflictError, match="pending"):
+        run.finish("completed")
+    stopping = run.request_stop()
+    with pytest.raises(ConflictError):
+        stopping.accept_tool("b", "read_file")
+    with pytest.raises(ConflictError):
+        stopping.admit_tool(id)
+    closure = stopping.close("interrupted")
+    assert [
+        (fact.execution.id, fact.execution.state) for fact in closure.settlements
+    ] == [(id, "cancelled")]
+    assert closure.run.status == "stopped" and not closure.run.pending_tools()

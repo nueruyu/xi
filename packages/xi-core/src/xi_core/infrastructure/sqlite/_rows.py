@@ -11,6 +11,7 @@ from ...domain.run import (
     RunId,
     RunInput,
     RunStatus,
+    ToolExecution,
 )
 from ...domain.session import Session, SessionId
 
@@ -79,7 +80,9 @@ def input_from_row(row: Row) -> RunInput:
     return RunInput(_instruction_from_row(row), bool(row["delivered"]))
 
 
-def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
+def run_from_row(
+    row: Row, inputs: tuple[RunInput, ...] = (), tools: tuple[ToolExecution, ...] = ()
+) -> Run:
     return Run(
         RunId(row["id"]),
         SessionId(row["session_id"]),
@@ -88,4 +91,5 @@ def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
         row["created_at"],
         inputs,
         row["outcome_text"],
+        tools,
     )
