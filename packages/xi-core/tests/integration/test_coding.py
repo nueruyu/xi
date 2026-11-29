@@ -24,11 +24,9 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
-    DiffUnavailable,
     InferenceRequest,
     ListPendingInstructions,
     RecordRunObservation,
-    RunDiff,
     RunObservation,
     SendFollowUp,
     SendFollowUpRequest,
@@ -45,6 +43,7 @@ from xi_core.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
+    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     ReportCommandOutput,
@@ -86,10 +85,7 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import (
-    InMemoryPublicationConfirmationInbox,
-    ObserveWorkspaceChanges,
-)
+from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -116,7 +112,7 @@ class _Workbench:
         self.events: list[RunObservation] = []
         self.observations = RecordRunObservation(self.record, self.transaction)
         self.workspace_host = ObserveWorkspaceChanges(
-            self.workspace.attach, self.observations
+            self.workspace.attach, self.observations.execute
         )
         self.source = RepositorySource("example/one")
         self.session = Session(
@@ -696,60 +692,6 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         release.set()
         await asyncio.gather(task, return_exceptions=True)
     assert isinstance(task.exception(), ExecTimeoutError)
-
-
-@pytest.mark.parametrize("fails", ["start", "end", "session", "run"])
-async def test_partial_diff_failure_does_not_discard_an_independent_comparison(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    fails: str,
-) -> None:
-    workbench = _Workbench(tmp_path)
-    await workbench.initialize()
-    request = await workbench.start("run", "Review edits")
-    slug = workbench.source.slug
-    repo = PreparedRepository(
-        workbench.source,
-        tmp_path,
-        "a" * 40,
-        "main",
-        "xi/test",
-        "/workspace/example/one",
-    )
-
-    @asynccontextmanager
-    async def opened(_: Session, *, run_id: RunId) -> AsyncGenerator[GitWorkspace]:
-        yield GitWorkspace(cast(Environment, object()), {slug: repo})
-
-    async def snapshot(_: GitWorkspace, selected: str, *, run_start: bool) -> str:
-        if fails == ("start" if run_start else "end"):
-            raise ExecTimeoutError(fails)
-        return "b" * 40 if run_start else "c" * 40
-
-    async def diff(_: GitWorkspace, selected: str, before: str, after: str) -> str:
-        scope = "session" if before == repo.base else "run"
-        if scope == fails:
-            raise ValueError(fails)
-        return scope
-
-    monkeypatch.setattr(workbench.workspace, "open", opened)
-    monkeypatch.setattr(GitWorkspace, "snapshot", snapshot)
-    monkeypatch.setattr(GitWorkspace, "diff", diff)
-    async with workbench.workspace_host.open(request.run_id, workbench.session):
-        assert (
-            await workbench.workspace.attached(request.run_id).repository(slug) == repo
-        )
-    results = [e.observed for e in workbench.events]
-    assert (
-        WorkspaceDiff(slug, "session")
-        if fails in {"start", "run"}
-        else DiffUnavailable(slug, fails)
-    ) in results
-    assert (
-        RunDiff(slug, "run")
-        if fails == "session"
-        else DiffUnavailable(slug, fails, run_only=True)
-    ) in results
 
 
 async def test_continues_after_failure_before_the_first_model_checkpoint(

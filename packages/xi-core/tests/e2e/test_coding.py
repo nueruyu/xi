@@ -20,6 +20,7 @@ from xi_core.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
+    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
@@ -45,7 +46,6 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import ObserveWorkspaceChanges
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -143,7 +143,7 @@ async def test_llm_creates_and_verifies_calculator(
         events.append(event)
 
     observations = RecordRunObservation(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, observations)
+    host = ObserveWorkspaceChanges(runtime.attach, observations.execute)
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,

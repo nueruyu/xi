@@ -30,10 +30,7 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import (
-    InMemoryPublicationConfirmationInbox,
-    ObserveWorkspaceChanges,
-)
+from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -185,7 +182,9 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return ObserveWorkspaceChanges(self.workspaces.attach, self.observe_run).open
+        return workspace.ObserveWorkspaceChanges(
+            self.workspaces.attach, self.observe_run.execute
+        ).open
 
     @cached_property
     def observe_run(self) -> run.RecordRunObservation:
