@@ -56,6 +56,7 @@ class ToolTaskRunner:
 
     async def join_all(self) -> Collection[ToolExecutionId]:
         await asyncio.gather(*tuple(self._active.values()), return_exceptions=True)
+        self._undelivered.clear()
         return tuple(self._cancelled)
 
     async def cancel_all(self) -> Collection[ToolExecutionId]:

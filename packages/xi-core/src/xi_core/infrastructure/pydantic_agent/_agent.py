@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterable, Callable
+from collections.abc import AsyncIterable, Awaitable, Callable
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -17,7 +17,6 @@ from ...application.run import (
     ListPendingInstructions,
     ModelToolResponse,
     ModelUsage,
-    RecordRunObservation,
     ToolExecutor,
 )
 from ...domain.run import InstructionId, RunId
@@ -85,14 +84,16 @@ class PydanticCodingAgent(CodingAgent):
         tools: Callable[[RunId], FunctionToolset[object]],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
-        observations: RecordRunObservation,
+        record: Callable[
+            [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
+        ],
     ) -> None:
         self._history = history
         self._model = model
         self._tools = tools
         self._pending = pending
         self._acknowledge = acknowledge
-        self._observations = observations
+        self._record = record
 
     async def infer(self, request: InferenceRequest, executions: ToolExecutor) -> str:
         history, checkpoint = await self._history.resume(
@@ -103,7 +104,7 @@ class PydanticCodingAgent(CodingAgent):
         async def observe(
             observation: AgentText | ModelToolResponse | ModelUsage,
         ) -> None:
-            await self._observations.execute(request.run_id, observation)
+            await self._record(request.run_id, observation)
 
         accepted: set[str] = set()
         proposed: dict[str, ToolCallPart] = {}

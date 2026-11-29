@@ -113,6 +113,8 @@ async def test_scope_failure_cancels_work_and_rejects_late_submissions(
     assert service is not None
     with pytest.raises(ConflictError, match="closed"):
         await service.submit("late", "shell", "{}", asyncio.Event().wait)
+    with pytest.raises(ConflictError, match="No undelivered result"):
+        await service.result("three")
     assert [e.state for e in (await read_run(database)).tools] == ["cancelled"]
 
 

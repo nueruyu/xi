@@ -250,7 +250,7 @@ class AppContainer:
             ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
-            self.observe_run,
+            self.observe_run.execute,
         )
 
     @cached_property

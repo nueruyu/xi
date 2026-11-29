@@ -158,7 +158,7 @@ async def test_llm_creates_and_verifies_calculator(
         ).for_run,
         ListPendingInstructions(SqliteRunQueryService(database)),
         AcknowledgeInstructionDelivery(runs, transaction),
-        observations,
+        observations.execute,
     )
     try:
         async with (

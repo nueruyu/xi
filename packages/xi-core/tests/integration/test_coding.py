@@ -174,7 +174,7 @@ class _Workbench:
             ).for_run,
             ListPendingInstructions(self.queries),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
-            self.observations,
+            self.observations.execute,
         )
 
 
@@ -816,7 +816,7 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
         for_run,
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations,
+        workbench.observations.execute,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
@@ -1018,7 +1018,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
         lambda _: FunctionToolset([search, inspect_fixture]),
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations,
+        workbench.observations.execute,
     )
     async with asyncio.timeout(5):
         assert await workbench.infer(agent, request) == "Done"
@@ -1169,7 +1169,7 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
         lambda _: FunctionToolset([inspect_file]),
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations,
+        workbench.observations.execute,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert executed == [0]
