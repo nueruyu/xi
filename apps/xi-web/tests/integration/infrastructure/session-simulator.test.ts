@@ -62,3 +62,16 @@ it('accepts later instructions while a run is active and applies them in order',
     detail.runs[1].id,
   )
 })
+
+it('replays normalized queued instructions and follow-ups only once', async () => {
+  const gateway = createSessionSimulator(new MockEnvironmentGateway())
+  const { id } = await gateway.sessions.createSession('preview', 'Instruction replay')
+  const queued = await gateway.runs.sendMessage(id, 'Inspect\n', 'first')
+  expect((await gateway.runs.sendMessage(id, 'Inspect', 'first')).id).toBe(queued.id)
+  await gateway.runs.sendFollowUp(id, queued.id, '  Check status\n', 'second')
+  await gateway.runs.sendFollowUp(id, queued.id, 'Check status', 'second')
+  const { runs } = await gateway.history.getSnapshot(id)
+  expect(runs).toHaveLength(1)
+  expect(runs[0].prompt).toBe('Inspect')
+  expect(runs[0].followUps.map((input) => input.prompt)).toEqual(['Check status'])
+})

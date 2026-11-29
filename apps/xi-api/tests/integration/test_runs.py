@@ -407,7 +407,7 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
             "/api/sessions", json={"environment_id": env.json()["environment"]["id"]}
         )
         path = f"/api/sessions/{created.json()['session']['id']}"
-        request = {"prompt": "First instruction", "submission_id": str(uuid4())}
+        request = {"prompt": "First instruction\n", "submission_id": str(uuid4())}
         first = await client.post(f"{path}/messages", json=request)
         replay = await client.post(f"{path}/messages", json=request)
         assert first.status_code == replay.status_code == 202
@@ -421,7 +421,7 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
         assert started is not None
         followups = f"{path}/runs/{started.run.id.value}/follow-ups"
         assert (await client.post(followups, json=request)).status_code == 409
-        followup = {"prompt": "Live instruction", "submission_id": str(uuid4())}
+        followup = {"prompt": "  Live instruction\n", "submission_id": str(uuid4())}
         assert (await client.post(followups, json=followup)).status_code == 202
         await container.finish_run.execute(started.run.id, "completed", "Done")
         assert (await client.post(followups, json=followup)).status_code == 202

@@ -45,7 +45,7 @@ class SendFollowUp:
                 if prior is not None:
                     matches = prior.run_id == current.id and any(
                         item.instruction.id == prior.instruction_id
-                        and item.instruction.prompt == request.prompt
+                        and item.instruction.prompt == instruction.prompt
                         for item in current.live_inputs
                     )
                     if not matches:
