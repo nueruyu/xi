@@ -18,8 +18,9 @@ from ...application.run import (
     ToolExecutions,
 )
 from ...domain.run import InstructionId, RunId
+from ..runtime import AsyncToolTasks
 from ._history import PydanticStepHistory
-from ._stream import observe_stream
+from ._stream import observe_stream, tool_detail
 from ._tool_execution import TimedToolExecution, wait_toolset
 from ._usage import RunMeter
 from ._web_research import web_research_tools
@@ -99,7 +100,9 @@ class PydanticCodingAgent(CodingAgent):
         async def observe(observation: ExecutionObservation) -> None:
             await self._observations.execute(request.run_id, observation)
 
-        executions = ToolExecutions(observe)
+        executions = ToolExecutions(
+            request.run_id, AsyncToolTasks(), observe, tool_detail
+        )
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
@@ -122,7 +125,7 @@ class PydanticCodingAgent(CodingAgent):
             name="xi_coding",
             capabilities=[
                 checkpoint,
-                TimedToolExecution(executions=executions, observe=observe, tools="all"),
+                TimedToolExecution(executions=executions, tools="all"),
                 live.hooks(),
                 meter.hooks(),
             ],

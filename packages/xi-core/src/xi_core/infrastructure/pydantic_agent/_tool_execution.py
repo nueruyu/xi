@@ -10,8 +10,7 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
-from ...application.run import Observe, ToolError, ToolExecutions, ToolOutput
-from ._stream import tool_detail
+from ...application.run import ToolExecutions
 
 _INITIAL_WAIT_SECONDS = 10.0
 WAIT_TOOL = "wait_tools"
@@ -38,7 +37,6 @@ def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
     executions: ToolExecutions
-    observe: Observe
     _workspace_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     def get_instructions(self) -> str:
@@ -60,43 +58,18 @@ class TimedToolExecution(BackgroundTools[object]):
         if call.tool_name == WAIT_TOOL:
             return await handler(args)
 
-        async def execute() -> object:
-            try:
-                # Commands and mutations share a checkout and its GitHub relay.
-                mutates = (tool_def.metadata or {}).get("mutates_workspace")
-                async with self.executions.acquire(
-                    call.tool_call_id, self._workspace_lock if mutates else None
-                ):
-                    result = await handler(args)
-            except asyncio.CancelledError:
-                await self.observe(
-                    ToolError(
-                        call.tool_name,
-                        "Tool execution was cancelled.",
-                        call.tool_call_id,
-                    )
-                )
-                raise
-            except Exception as error:
-                await self.observe(
-                    ToolError(
-                        call.tool_name,
-                        str(error) or type(error).__name__,
-                        call.tool_call_id,
-                    )
-                )
-                raise
-            await self.observe(
-                ToolOutput(call.tool_name, tool_detail(result), call.tool_call_id)
-            )
-            return result
-
+        # Commands and mutations share a checkout and its GitHub relay.
+        mutates = (tool_def.metadata or {}).get("mutates_workspace")
         try:
-            execution, task = self.executions.start(
-                call.tool_call_id, call.tool_name, execute
+            work = self.executions.submit(
+                call.tool_call_id,
+                call.tool_name,
+                lambda: handler(args),
+                access=self._workspace_lock if mutates else None,
             )
         except ValueError as error:
             raise ToolFailed(str(error)) from error
+        task = asyncio.ensure_future(work)
         done, _ = await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
         if done:
             return task.result()
@@ -117,4 +90,4 @@ class TimedToolExecution(BackgroundTools[object]):
         # The SDK keeps explicitly sequential tools in the foreground.
         if inline:
             return result
-        return execution.status()
+        return self.executions.receipt(call.tool_call_id)
