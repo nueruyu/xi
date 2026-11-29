@@ -17,7 +17,9 @@ class ToolTasks(ABC):
     @abstractmethod
     async def wait_first(
         self, ids: Collection[ToolExecutionId], timeout: float | None
-    ) -> None: ...
+    ) -> bool:
+        """Return whether any of the submitted tasks finished before the deadline."""
+        ...
 
     @abstractmethod
     async def join_all(self) -> Collection[ToolExecutionId]: ...

@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -15,7 +15,6 @@ from ...domain.exceptions import ConflictError
 from ...domain.run import ToolAccess
 from ._tool_detail import tool_detail
 
-_INITIAL_WAIT_SECONDS = 10.0
 WAIT_TOOL = "wait_tools"
 
 
@@ -40,7 +39,6 @@ def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
     executions: ToolExecutions
-    _submission_order: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     def get_instructions(self) -> str:
         return (
@@ -65,22 +63,18 @@ class TimedToolExecution(BackgroundTools[object]):
             (tool_def.metadata or {}).get("xi_tool_access", ToolAccess.INDEPENDENT)
         )
         try:
-            # Preserve model call order across concurrent database transactions.
-            async with self._submission_order:
-                work = await self.executions.submit(
-                    call.tool_call_id,
-                    call.tool_name,
-                    tool_detail(call.args),
-                    lambda: handler(args),
-                    describe_result=tool_detail,
-                    access=access,
-                )
+            work = await self.executions.submit(
+                call.tool_call_id,
+                call.tool_name,
+                tool_detail(call.args),
+                lambda: handler(args),
+                describe_result=tool_detail,
+                access=access,
+            )
         except ConflictError as error:
             raise ToolFailed(str(error)) from error
-        task = asyncio.ensure_future(work)
-        done, _ = await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
-        if done:
-            return task.result()
+        if await work.wait_initial():
+            return await work
 
         # Hand off the original task. The harness owns result delivery, retries
         # and waiting for live tools if the model tries to finish the run.
@@ -90,7 +84,7 @@ class TimedToolExecution(BackgroundTools[object]):
         async def resume(_: dict[str, Any]) -> object:
             nonlocal inline
             inline = asyncio.current_task() is caller
-            return await task
+            return await work
 
         result = await super().wrap_tool_execute(
             ctx, call=call, tool_def=tool_def, args=args, handler=resume

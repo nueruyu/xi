@@ -71,10 +71,10 @@ async def test_wait_and_close_follow_the_persisted_tool_state(
     class Tasks(AsyncToolTasks):
         async def wait_first(
             self, ids: Collection[ToolExecutionId], timeout: float | None
-        ) -> None:
+        ) -> bool:
             if len(ids) == 2:
                 waiting_for_both.set()
-            await super().wait_first(ids, timeout)
+            return await super().wait_first(ids, timeout)
 
     tools = ToolExecutions(owner, lifecycle(database), Tasks())
     slow, fast = asyncio.Event(), asyncio.Event()

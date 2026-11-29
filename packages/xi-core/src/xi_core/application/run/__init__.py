@@ -27,7 +27,7 @@ from ._observations import (
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
-from ._tool_executions import ToolExecutions
+from ._tool_executions import SubmittedTool, ToolExecutions
 from ._tool_lifecycle import RunToolLifecycle
 from ._tool_tasks import ToolTasks
 from ._usage import ModelUsage, SessionUsage
@@ -48,6 +48,7 @@ from ._view import InstructionDeliveryView, RunView, SessionRunPage
 
 __all__ = [
     "RunToolLifecycle",
+    "SubmittedTool",
     "ToolExecutions",
     "ToolTasks",
     "ModelUsage",

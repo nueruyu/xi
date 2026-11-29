@@ -1,11 +1,29 @@
-from asyncio import CancelledError
-from collections.abc import Awaitable, Callable, Iterable
+from asyncio import CancelledError, Lock
+from collections.abc import Awaitable, Callable, Generator, Iterable
+from dataclasses import dataclass
 from types import TracebackType
+from typing import Any
 
 from ...domain.exceptions import ConflictError, RunStoppingError
 from ...domain.run import RunId, ToolAccess, ToolExecution, ToolExecutionId
 from ._tool_lifecycle import RunToolLifecycle
 from ._tool_tasks import ToolTasks
+
+_INITIAL_WAIT_SECONDS = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class SubmittedTool(Awaitable[object]):
+    id: ToolExecutionId
+    _result: Awaitable[object]
+    _tasks: ToolTasks
+
+    async def wait_initial(self) -> bool:
+        """Return when the result is ready or the initial wait expires."""
+        return await self._tasks.wait_first([self.id], _INITIAL_WAIT_SECONDS)
+
+    def __await__(self) -> Generator[Any, Any, object]:
+        return self._result.__await__()
 
 
 def _receipt(tool: ToolExecution) -> dict[str, object]:
@@ -29,6 +47,7 @@ class ToolExecutions:
         self._run_id = run_id
         self._lifecycle = lifecycle
         self._tasks = tasks
+        self._submission_order = Lock()
 
     async def submit(
         self,
@@ -39,9 +58,8 @@ class ToolExecutions:
         *,
         access: ToolAccess = ToolAccess.INDEPENDENT,
         describe_result: Callable[[object], str] = str,
-    ) -> Awaitable[object]:
+    ) -> SubmittedTool:
         id = ToolExecutionId(self._run_id, call_id)
-        await self._lifecycle.accept(id, name, arguments, access)
 
         async def run() -> object:
             try:
@@ -60,13 +78,16 @@ class ToolExecutions:
             await self._lifecycle.settle(id, "completed", describe_result(result))
             return result
 
-        try:
-            return self._tasks.submit(id, run)
-        except Exception as error:
-            await self._lifecycle.settle(
-                id, "failed", str(error) or type(error).__name__
-            )
-            raise
+        # Preserve submission order while acceptance is being committed.
+        async with self._submission_order:
+            await self._lifecycle.accept(id, name, arguments, access)
+            try:
+                return SubmittedTool(id, self._tasks.submit(id, run), self._tasks)
+            except Exception as error:
+                await self._lifecycle.settle(
+                    id, "failed", str(error) or type(error).__name__
+                )
+                raise
 
     async def _await_admission(self, id: ToolExecutionId) -> None:
         previous_blocker = None

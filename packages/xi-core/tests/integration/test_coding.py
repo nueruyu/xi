@@ -940,7 +940,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     from pydantic_ai.messages import TextContent
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.pydantic_agent._tool_execution._INITIAL_WAIT_SECONDS",
+        "xi_core.application.run._tool_executions._INITIAL_WAIT_SECONDS",
         0.02,
     )
     workbench = _Workbench(tmp_path)
@@ -1043,7 +1043,7 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "xi_core.infrastructure.pydantic_agent._tool_execution._INITIAL_WAIT_SECONDS",
+        "xi_core.application.run._tool_executions._INITIAL_WAIT_SECONDS",
         0.1,
     )
     workbench = _Workbench(tmp_path)

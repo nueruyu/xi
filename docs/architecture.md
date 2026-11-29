@@ -66,7 +66,10 @@ Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly. The run
 feature owns the tool execution scope and passes it alongside the inference
-request through the coding agent port. The Pydantic AI adapter presents workspace and publication use
+request through the coding agent port. Submitting a tool returns a handle
+with its run-scoped ID. Its initial wait yields after ten seconds and the
+same handle supplies the eventual result. The Pydantic AI adapter delivers
+those results to the model and presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
 stream observations through separate run use cases. The workspace port resolves
