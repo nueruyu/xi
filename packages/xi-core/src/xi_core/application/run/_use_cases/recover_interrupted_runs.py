@@ -1,8 +1,7 @@
 from ....domain.run import RunRepository
 from ....domain.session import SessionRepository
 from ... import TransactionScope
-from .._observations import RecordObservation
-from .._tool_lifecycle import record_settlements
+from .._observations import RecordObservation, record_settlements
 
 
 class RecoverInterruptedRuns:

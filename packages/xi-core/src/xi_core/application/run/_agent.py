@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._tool_executions import ToolExecutions
+from ._tool_execution_service import ToolExecutionService
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,5 +19,5 @@ class InferenceRequest:
 class CodingAgent(ABC):
     @abstractmethod
     async def infer(
-        self, request: InferenceRequest, executions: ToolExecutions
+        self, request: InferenceRequest, executions: ToolExecutionService
     ) -> str: ...

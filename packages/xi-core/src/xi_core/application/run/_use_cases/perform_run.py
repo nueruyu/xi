@@ -1,8 +1,8 @@
-from collections.abc import Callable
-
-from ....domain.run import RunId, RunRepository
+from ....domain.run import RunRepository
+from ... import TransactionScope
 from .._agent import CodingAgent, InferenceRequest
-from .._tool_executions import ToolExecutions
+from .._observations import RecordObservation
+from .._tool_execution_service import ToolExecutionService
 from .begin_next_run import StartedRun
 
 
@@ -11,11 +11,13 @@ class PerformRun:
         self,
         runs: RunRepository,
         agent: CodingAgent,
-        tool_executions: Callable[[RunId], ToolExecutions],
+        transaction: TransactionScope,
+        record: RecordObservation,
     ) -> None:
         self._runs = runs
         self._agent = agent
-        self._tool_executions = tool_executions
+        self._transaction = transaction
+        self._record = record
 
     async def execute(self, started: StartedRun) -> str | None:
         run = await self._runs.get(started.run.id)
@@ -23,7 +25,9 @@ class PerformRun:
             raise RuntimeError("An executing run must still exist.")
         if run.status != "running":
             return None
-        async with self._tool_executions(run.id) as executions:
+        async with ToolExecutionService.open(
+            run.id, self._runs, self._transaction, self._record
+        ) as executions:
             return await self._agent.infer(
                 InferenceRequest(
                     run.id,

@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from ...domain.run import RunId
+from ...domain.run import RunId, ToolSettlement
 from ._usage import ModelUsage
 
 
@@ -107,3 +107,16 @@ class RunObservation:
 
 
 RecordObservation = Callable[[RunObservation], Awaitable[None]]
+
+
+async def record_settlements(
+    record: RecordObservation, settlements: tuple[ToolSettlement, ...]
+) -> None:
+    for settlement in settlements:
+        tool = settlement.execution
+        terminal = ToolOutput if tool.state == "completed" else ToolError
+        await record(
+            RunObservation(
+                tool.id.run_id, terminal(tool.name, settlement.detail, tool.id.call_id)
+            )
+        )

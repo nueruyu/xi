@@ -10,7 +10,7 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
-from ...application.run import ToolExecutions
+from ...application.run import ToolExecutionService
 from ...domain.exceptions import ConflictError
 from ...domain.run import ToolAccess
 from ._tool_detail import tool_detail
@@ -18,7 +18,7 @@ from ._tool_detail import tool_detail
 WAIT_TOOL = "wait_tools"
 
 
-def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
+def wait_toolset(executions: ToolExecutionService) -> FunctionToolset[object]:
     tools: FunctionToolset[object] = FunctionToolset()
 
     @tools.tool_plain(name=WAIT_TOOL)
@@ -38,7 +38,7 @@ def wait_toolset(executions: ToolExecutions) -> FunctionToolset[object]:
 
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
-    executions: ToolExecutions
+    executions: ToolExecutionService
 
     def get_instructions(self) -> str:
         return (
@@ -73,7 +73,7 @@ class TimedToolExecution(BackgroundTools[object]):
             )
         except ConflictError as error:
             raise ToolFailed(str(error)) from error
-        if await work.wait_initial():
+        if work.done():
             return await work
 
         # Hand off the original task. The harness owns result delivery, retries

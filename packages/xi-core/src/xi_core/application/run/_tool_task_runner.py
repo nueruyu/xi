@@ -1,11 +1,12 @@
 import asyncio
-from collections.abc import Callable, Collection, Coroutine
+from collections.abc import Collection, Coroutine
 
-from ...application.run import ToolTasks
 from ...domain.run import ToolExecutionId
 
 
-class AsyncToolTasks(ToolTasks):
+class ToolTaskRunner:
+    """Track the live asyncio tasks owned by one run."""
+
     def __init__(self) -> None:
         self._cancelled: set[ToolExecutionId] = set()
         self._active: dict[ToolExecutionId, asyncio.Task[object]] = {}
@@ -13,7 +14,7 @@ class AsyncToolTasks(ToolTasks):
     def submit(
         self,
         id: ToolExecutionId,
-        work: Callable[[], Coroutine[None, None, object]],
+        work: Coroutine[None, None, object],
     ) -> asyncio.Task[object]:
         def finished(task: asyncio.Task[object]) -> None:
             del self._active[id]
@@ -23,7 +24,7 @@ class AsyncToolTasks(ToolTasks):
                 task.exception()  # Consume errors even if the waiting model was cancelled.
 
         loop = asyncio.get_running_loop()
-        task = loop.create_task(work(), name=f"tool {id.call_id} ({id.run_id.value})")
+        task = loop.create_task(work, name=f"tool {id.call_id} ({id.run_id.value})")
         self._active[id] = task
         task.add_done_callback(finished)
         return task

@@ -12,8 +12,7 @@ from xi_core.application.run import (
     ListPendingInstructions,
     RecordRunObservation,
     RunObservation,
-    RunToolLifecycle,
-    ToolExecutions,
+    ToolExecutionService,
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
@@ -46,7 +45,7 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import AsyncToolTasks, ObserveWorkspaceChanges
+from xi_core.infrastructure.runtime import ObserveWorkspaceChanges
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -163,9 +162,7 @@ async def test_llm_creates_and_verifies_calculator(
     try:
         async with (
             host.open(run.id, session),
-            ToolExecutions(
-                run.id, RunToolLifecycle(runs, transaction, record), AsyncToolTasks()
-            ) as executions,
+            ToolExecutionService.open(run.id, runs, transaction, record) as executions,
         ):
             assert (
                 await agent.infer(

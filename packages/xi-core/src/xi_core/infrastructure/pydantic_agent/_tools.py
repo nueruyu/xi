@@ -5,7 +5,7 @@ from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolExecutions
+from ...application.run import ToolExecutionService
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -80,7 +80,7 @@ class _RunTools:
 
     async def shell(
         self,
-        ctx: RunContext[ToolExecutions],
+        ctx: RunContext[ToolExecutionService],
         command: str,
         repository: str | None = None,
     ) -> dict[str, str | int]:

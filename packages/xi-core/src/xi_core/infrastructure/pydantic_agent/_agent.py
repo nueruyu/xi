@@ -16,7 +16,7 @@ from ...application.run import (
     ListPendingInstructions,
     RecordRunObservation,
     ToolCall,
-    ToolExecutions,
+    ToolExecutionService,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
@@ -91,7 +91,9 @@ class PydanticCodingAgent(CodingAgent):
         self._acknowledge = acknowledge
         self._observations = observations
 
-    async def infer(self, request: InferenceRequest, executions: ToolExecutions) -> str:
+    async def infer(
+        self, request: InferenceRequest, executions: ToolExecutionService
+    ) -> str:
         history, checkpoint = await self._history.resume(
             request.session_id, request.previous_runs
         )
