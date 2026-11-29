@@ -1,6 +1,6 @@
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from contextvars import ContextVar
 from pathlib import Path
 
 import aiosqlite
@@ -156,9 +156,11 @@ COMMIT;
 class SqliteDatabase:
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._active = ContextVar[aiosqlite.Connection | None](
-            "sqlite_transaction", default=None
-        )
+        self._transactions: dict[asyncio.Task[object], aiosqlite.Connection] = {}
+
+    def _active_connection(self) -> aiosqlite.Connection | None:
+        owner = asyncio.current_task()
+        return self._transactions.get(owner) if owner is not None else None
 
     @asynccontextmanager
     async def _open(self) -> AsyncGenerator[aiosqlite.Connection]:
@@ -235,7 +237,7 @@ class SqliteDatabase:
 
     @asynccontextmanager
     async def connection(self) -> AsyncGenerator[aiosqlite.Connection]:
-        connection = self._active.get()
+        connection = self._active_connection()
         if connection is None:
             async with self._open() as reader:
                 yield reader
@@ -244,11 +246,14 @@ class SqliteDatabase:
 
     @asynccontextmanager
     async def transaction_scope(self) -> AsyncGenerator[None]:
-        if self._active.get() is not None:
+        owner = asyncio.current_task()
+        if owner is None:
+            raise RuntimeError("A transaction must run in an asyncio task.")
+        if owner in self._transactions:
             raise RuntimeError("Transaction scopes must not overlap in the same task.")
         async with self._open() as connection:
             await connection.execute("BEGIN IMMEDIATE")
-            token = self._active.set(connection)
+            self._transactions[owner] = connection
             try:
                 yield
             except BaseException:
@@ -257,11 +262,11 @@ class SqliteDatabase:
             else:
                 await connection.commit()
             finally:
-                self._active.reset(token)
+                del self._transactions[owner]
 
     @asynccontextmanager
     async def write_connection(self) -> AsyncGenerator[aiosqlite.Connection]:
-        connection = self._active.get()
+        connection = self._active_connection()
         if connection is None:
             raise RuntimeError("Database writes require a transaction scope.")
         yield connection
