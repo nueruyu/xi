@@ -46,6 +46,12 @@ are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
 
+An accepted tool has one settlement. Model-only responses, including rejected
+calls and waits, record a separate exchange. They cannot settle an execution
+even when the model reuses a call ID. Tool acceptance and actual start have
+distinct timeline entries. The history API includes the typed execution state
+on lifecycle entries and retains the event kind for existing clients.
+
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as
 tool calls and workspace diffs. A run ID ties each entry to its source. The
@@ -65,12 +71,13 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly.
-`PerformRun` owns the lifetime of its tool tasks. It gives the coding agent a
-`ToolExecutionService` for submitting calls, reporting progress and waiting.
-Submission waits up to ten seconds and returns the original asyncio task.
-Independent work can proceed while that task finishes. A private task runner
-tracks the live tasks by execution ID. The scope joins or cancels them before
-the worker releases the workspace. The Pydantic AI adapter delivers results
+`PerformRun` owns the lifetime of its tool tasks. The coding agent receives a run-scoped
+`ToolExecutor`. Submission waits up to ten seconds and returns a typed
+execution snapshot. Waiting by ID reports current states even when the wait
+expires. Receiving the original result is a separate operation; cancelling a
+waiter leaves the execution running. The application service owns the live
+tasks and joins or cancels them before the worker releases the workspace.
+The Pydantic AI adapter delivers results
 to the original model calls and presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records

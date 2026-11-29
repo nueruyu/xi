@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from ...domain.run import RunId, ToolSettlement
 from ._usage import ModelUsage
@@ -23,10 +24,9 @@ class ToolCall:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolOutput:
+class ToolStarted:
     name: str
-    output: str
-    call_id: str | None = None
+    call_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +42,14 @@ class ApprovalRequested:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolError:
+class ModelToolResponse:
+    """A model exchange that did not create an execution (e.g. wait or rejected arguments)."""
+
     name: str
-    message: str
-    call_id: str | None = None
+    call_id: str
+    arguments: str
+    outcome: Literal["success", "failed"]
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,11 +90,11 @@ ExecutionObservation = (
     WorkspacePreparation
     | AgentText
     | ToolCall
-    | ToolOutput
+    | ToolStarted
     | ToolSettlement
     | ToolProgress
     | ApprovalRequested
-    | ToolError
+    | ModelToolResponse
     | LocalCommit
     | WorkspaceDiff
     | RunDiff
@@ -98,7 +102,6 @@ ExecutionObservation = (
     | DiffUnavailable
     | ModelUsage
 )
-Observe = Callable[[ExecutionObservation], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)

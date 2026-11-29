@@ -1,7 +1,9 @@
+import json
 from typing import assert_never
 
 from pydantic import TypeAdapter
 
+from ...application.history import settlement_kind
 from ...application.run import (
     AgentText,
     ApprovalRequested,
@@ -9,28 +11,20 @@ from ...application.run import (
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
+    ModelToolResponse,
     ModelUsage,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolError,
-    ToolOutput,
     ToolProgress,
+    ToolStarted,
     WorkspaceDiff,
     WorkspacePreparation,
 )
-from ...domain.run import ToolExecutionOutcome, ToolSettlement
+from ...domain.run import ToolSettlement
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
-
-
-_TOOL_OUTCOME_KINDS: dict[ToolExecutionOutcome, str] = {
-    "completed": "tool_result",
-    "failed": "tool_error",
-    "cancelled": "tool_cancelled",
-    "interrupted": "tool_interrupted",
-}
 
 
 def _activity_columns(
@@ -47,17 +41,25 @@ def _activity_columns(
         case AgentText(text):
             return "text", text, None, None
         case ToolSettlement(_, name, outcome, detail):
-            return _TOOL_OUTCOME_KINDS[outcome], name, detail, None
+            return settlement_kind(outcome), name, detail, None
         case ToolCall(name, arguments):
             return "tool_call", name, arguments, None
-        case ToolOutput(name, output):
-            return "tool_result", name, output, None
+        case ToolStarted(name):
+            return "tool_started", name, None, None
         case ToolProgress(name, _, detail):
             return "tool_progress", name, detail, None
         case ApprovalRequested():
             return "approval_requested", "Approval requested.", None, None
-        case ToolError(name, message):
-            return "tool_error", name, message, None
+        case ModelToolResponse(name, _, arguments, response, detail):
+            kind = "tool_reply" if response == "success" else "tool_rejected"
+            return (
+                kind,
+                name,
+                json.dumps(
+                    {"arguments": arguments, "response": detail}, ensure_ascii=False
+                ),
+                None,
+            )
         case LocalCommit(repository, commit, message):
             return "commit", commit, message, repository
         case WorkspaceDiff(repository, patch):
@@ -93,7 +95,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     call_id = None
     if isinstance(observed, ToolSettlement):
         call_id = observed.id.call_id
-    elif isinstance(observed, (ToolCall, ToolOutput, ToolError, ToolProgress)):
+    elif isinstance(observed, (ToolCall, ToolStarted, ModelToolResponse, ToolProgress)):
         call_id = observed.call_id
     lines = (
         patch_line_count(observed.patch)
@@ -111,10 +113,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
                 (observation.run_id.value, usage_json.dump_json(observed).decode()),
             )
-        if (
-            isinstance(observed, (ToolProgress, ToolOutput, ToolError, ToolSettlement))
-            and call_id
-        ):
+        if isinstance(observed, (ToolProgress, ToolSettlement)) and call_id:
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",

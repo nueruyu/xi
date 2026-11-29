@@ -35,5 +35,5 @@ class FinishRun:
                 raise RuntimeError("An executing run must have a session.")
             closure = run.close(result, text)
             await record_settlements(self._record, closure.settlements)
-            await self._runs.save(closure.run, previous=run)
+            await self._runs.save(closure.run)
             await self._sessions.save(session.release_workspace(run.id))

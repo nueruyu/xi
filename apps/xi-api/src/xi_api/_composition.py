@@ -183,7 +183,7 @@ class AppContainer:
         if self._open_workspace is not None:
             return self._open_workspace
         return workspace.ObserveWorkspaceChanges(
-            self.workspaces.attach, self.observe_run.execute
+            self.workspaces.attach, self.record_observation, self.transaction_scope
         ).open
 
     @cached_property

@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Collection, Coroutine
 
+from ...domain.exceptions import ConflictError
 from ...domain.run import ToolExecutionId
 
 
@@ -9,6 +10,7 @@ class ToolTaskRunner:
 
     def __init__(self) -> None:
         self._cancelled: set[ToolExecutionId] = set()
+        self._undelivered: dict[ToolExecutionId, asyncio.Task[object]] = {}
         self._active: dict[ToolExecutionId, asyncio.Task[object]] = {}
 
     def submit(
@@ -25,9 +27,21 @@ class ToolTaskRunner:
 
         loop = asyncio.get_running_loop()
         task = loop.create_task(work, name=f"tool {id.call_id} ({id.run_id.value})")
+        self._undelivered[id] = task
         self._active[id] = task
         task.add_done_callback(finished)
         return task
+
+    async def result(self, id: ToolExecutionId) -> object:
+        task = self._undelivered.pop(id, None)
+        if task is None:
+            raise ConflictError("No undelivered result for this execution.")
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.cancelled():
+                self._undelivered[id] = task
+            raise
 
     async def wait_first(
         self, ids: Collection[ToolExecutionId], timeout: float | None

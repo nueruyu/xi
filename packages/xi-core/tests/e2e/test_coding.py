@@ -143,7 +143,7 @@ async def test_llm_creates_and_verifies_calculator(
         events.append(event)
 
     observations = RecordRunObservation(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, observations.execute)
+    host = ObserveWorkspaceChanges(runtime.attach, record, transaction)
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,

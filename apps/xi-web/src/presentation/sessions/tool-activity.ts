@@ -1,5 +1,12 @@
 import type { RunStatus } from '@/domain/run'
-import { toolOutcome, type Activity, type ToolOutcome } from '@/domain/history'
+import {
+  toolOutcome,
+  transcriptToolState,
+  type Activity,
+  type ToolOutcome,
+  type TranscriptToolState,
+  type TranscriptEntry,
+} from '@/domain/history'
 
 function fields(detail: string | null): Record<string, unknown> | null {
   if (!detail) return null
@@ -21,20 +28,13 @@ export function formatToolDetail(detail: string): string {
 }
 
 export function processResult(result?: Activity) {
-  if (result?.kind !== 'tool_result') return null
+  if (!result || toolOutcome(result) !== 'completed') return null
   const data = fields(result.detail)
   if (typeof data?.exit_code !== 'number') return null
   if (result.detailDeferred) return { code: data.exit_code }
   return typeof data.stdout === 'string' && typeof data.stderr === 'string'
     ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr }
     : null
-}
-
-const unfinishedToolLabels: Partial<Record<RunStatus, string>> = {
-  running: 'Running',
-  stopping: 'Stopping',
-  stopped: 'Stopped',
-  interrupted: 'Interrupted',
 }
 
 export const terminalToolLabels: Record<ToolOutcome, string> = {
@@ -44,39 +44,32 @@ export const terminalToolLabels: Record<ToolOutcome, string> = {
   interrupted: 'Interrupted',
 }
 
-function toolState(
-  status: RunStatus,
-  result: Activity | undefined,
-  output: ReturnType<typeof processResult>,
-) {
-  if (output) return 'Exit ' + output.code
-  const outcome = result && toolOutcome(result.kind)
-  if (outcome) return terminalToolLabels[outcome]
-  return unfinishedToolLabels[status] ?? 'No result'
+const toolLabels: Record<TranscriptToolState, string> = {
+  ...terminalToolLabels,
+  waiting: 'Waiting',
+  running: 'Running',
+  stopping: 'Stopping',
+  unknown: 'No result',
 }
 
-export function toolActivity(
-  call: Activity,
-  runStatus: RunStatus,
-  result?: Activity,
-  progress?: Activity,
-) {
+export function toolActivity(call: TranscriptEntry, runStatus: RunStatus) {
+  const { result, progress } = call
+  const state = transcriptToolState(call, runStatus)
   const args = fields(call.detail)
   const command = typeof args?.command === 'string' ? args.command : null
   const description = command ?? args?.query ?? args?.path ?? args?.repository
   const processOutput = processResult(result)
   const preview = progress && !result ? fields(progress.detail) : null
-  const running = !result && (runStatus === 'running' || runStatus === 'stopping')
-  const failed =
-    result?.kind === 'tool_error' || (processOutput !== null && processOutput.code !== 0)
-  const failure = result?.kind === 'tool_error' ? result.detail?.split('\n', 1)[0] : null
+  const running = state === 'running' || state === 'stopping'
+  const failed = state === 'failed' || (processOutput !== null && processOutput.code !== 0)
+  const failure = state === 'failed' ? result?.detail?.split('\n', 1)[0] : null
   return {
     command,
     description,
     processOutput,
     running,
     failed,
-    state: toolState(runStatus, result, processOutput),
+    state: processOutput ? 'Exit ' + processOutput.code : toolLabels[state],
     failure,
     repository: typeof args?.repository === 'string' ? args.repository : undefined,
     latestStdout: typeof preview?.stdout === 'string' ? preview.stdout : undefined,

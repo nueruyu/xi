@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -28,7 +28,9 @@ def capture(workspace: Mock):
         assert owner == run and selected is session
         yield workspace
 
-    return ObserveWorkspaceChanges(attach, record).open(run, session), record
+    return ObserveWorkspaceChanges(
+        attach, record, Mock(return_value=nullcontext())
+    ).open(run, session), record
 
 
 @pytest.mark.parametrize("fails", ["start", "end", "session", "run"])
@@ -53,7 +55,7 @@ async def test_failed_comparison_preserves_the_other_scope(fails: str) -> None:
     scope, record = capture(workspace)
     async with scope:
         pass
-    observations = [call.args[1] for call in record.await_args_list]
+    observations = [call.args[0].observed for call in record.await_args_list]
     assert WorkspacePreparation(ready=True) in observations
     session = (
         WorkspaceDiff(repo, "session")
@@ -82,7 +84,7 @@ async def test_repository_opened_during_run_reuses_its_baseline(
         baselines[repo] = "base"
 
     workspace.diff.assert_awaited_once_with(repo, "base", "end")
-    observations = [call.args[1] for call in record.await_args_list]
+    observations = [call.args[0].observed for call in record.await_args_list]
     if isinstance(patch, DiffStat):
         assert observations[-2:] == [
             DiffSummary(repo, patch.text),

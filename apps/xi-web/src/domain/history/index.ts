@@ -1,4 +1,4 @@
-export { appendActivity, retainLoadedTools, toolOutcome, type ToolOutcome } from './activity'
+export { appendActivity, retainLoadedTools, toolOutcome } from './activity'
 export { reviewChanges } from './changes'
 export {
   acceptedFollowUp,
@@ -6,6 +6,8 @@ export {
   activityByRun,
   conversationActivity,
   type TranscriptEntry,
+  type TranscriptToolState,
+  transcriptToolState,
 } from './transcript'
 
-export type { Activity, MessageRef } from './models'
+export type { Activity, MessageRef, ToolExecutionState, ToolOutcome } from './models'

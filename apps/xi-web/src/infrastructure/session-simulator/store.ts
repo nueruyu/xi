@@ -5,7 +5,7 @@ import type { MockRepositoryContext } from './repository-access'
 
 const storageKey = 'xi.mock.sessions'
 export type NewActivity = Pick<Activity, 'runId' | 'kind' | 'text'> &
-  Partial<Pick<Activity, 'repository' | 'detail' | 'toolCallId'>>
+  Partial<Pick<Activity, 'repository' | 'detail' | 'toolCallId' | 'toolState'>>
 
 type Listener = (event: Activity) => void
 type StoredSessionSnapshot = SessionSnapshot & MockRepositoryContext

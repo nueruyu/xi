@@ -1,6 +1,6 @@
 from aiosqlite import Connection, Row
 
-from ...application.history import SessionTimelineEntry
+from ...application.history import TOOL_EVENT_STATES, SessionTimelineEntry
 from ...domain.run import RunId
 from ._observations import patch_line_count
 
@@ -79,7 +79,8 @@ VISIBLE_MESSAGES = """ AND (e.kind != 'text' OR NOT EXISTS (
 ))"""
 
 
-TOOL_EVENTS = "e.kind IN ('tool_call', 'tool_result', 'tool_error', 'tool_cancelled', 'tool_interrupted', 'tool_progress')"
+_TOOL_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
+TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in _TOOL_KINDS) + ")"
 OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
     AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
 

@@ -9,11 +9,10 @@ from xi_core.application.run import (
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolOutput,
     ToolProgress,
     WorkspaceDiff,
 )
-from xi_core.domain.run import RunId
+from xi_core.domain.run import RunId, ToolExecutionId, ToolSettlement
 
 from .support import (
     DeletionLog,
@@ -111,14 +110,22 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             assert '"kind":"tool_progress"' in await anext(lines)
                             assert await anext(lines) == ""
                         await container.observe_run.execute(
-                            RunId(run.run.id), ToolOutput("shell", "done", "call-one")
+                            RunId(run.run.id),
+                            ToolSettlement(
+                                ToolExecutionId(RunId(run.run.id), "call-one"),
+                                "shell",
+                                "completed",
+                                "done",
+                            ),
                         )
                         finished = await container.list_session_events.execute(
                             identifier, cursor
                         )
-                        assert [event.kind for event in finished.events] == [
-                            "tool_call",
-                            "tool_result",
+                        assert [
+                            (event.kind, event.tool_state) for event in finished.events
+                        ] == [
+                            ("tool_call", "queued"),
+                            ("tool_result", "completed"),
                         ]
         finally:
             server.should_exit = True

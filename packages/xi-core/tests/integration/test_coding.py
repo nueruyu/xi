@@ -26,13 +26,13 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
+    ModelToolResponse,
     RecordRunObservation,
     RunObservation,
     SendFollowUp,
     SendFollowUpRequest,
     StopRun,
     ToolCall,
-    ToolError,
     ToolExecutionService,
     ToolProgress,
     WorkspaceDiff,
@@ -112,7 +112,7 @@ class _Workbench:
         self.events: list[RunObservation] = []
         self.observations = RecordRunObservation(self.record, self.transaction)
         self.workspace_host = ObserveWorkspaceChanges(
-            self.workspace.attach, self.observations.execute
+            self.workspace.attach, self.record, self.transaction
         )
         self.source = RepositorySource("example/one")
         self.session = Session(
@@ -210,7 +210,7 @@ async def test_inference_keeps_history_without_opening_a_workspace(
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
-        await workbench.runs.save(run.finish("completed", "Done"))
+        await workbench.runs.save(run.close("completed", "Done").run)
     second = await workbench.start("second", "Run two", (first.run_id,))
     workbench.events.clear()
     assert await workbench.infer(agent, second) == "Done"
@@ -448,10 +448,10 @@ async def test_pending_instructions_preserve_order_until_run_stops(
     second = Instruction(InstructionId("a"), "Second", "now")
     updated = run.accept_instruction(first).accept_instruction(second)
     async with workbench.transaction():
-        await workbench.runs.save(updated, previous=run)
+        await workbench.runs.save(updated)
     assert await pending.execute(req.run_id) == [first, second]
     async with workbench.transaction():
-        await workbench.runs.save(updated.request_stop(), previous=updated)
+        await workbench.runs.save(updated.request_stop())
     assert await pending.execute(req.run_id) == []
 
 
@@ -716,7 +716,7 @@ async def test_continues_after_failure_before_the_first_model_checkpoint(
             InstructionId("pending"), "Undelivered input", run.created_at
         )
         await workbench.runs.save(
-            run.accept_instruction(pending).finish("failed", "Provider unavailable")
+            run.accept_instruction(pending).close("failed", "Provider unavailable").run
         )
 
     second = await workbench.start(
@@ -764,7 +764,7 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
-        await workbench.runs.save(run.finish("completed", "First answer"))
+        await workbench.runs.save(run.close("completed", "First answer").run)
 
     second = await workbench.start("lost", "Second task")
     run = await workbench.runs.get(second.run_id)
@@ -774,7 +774,8 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
         await workbench.runs.save(
             run.accept_instruction(follow)
             .record_delivery(follow.id)
-            .recover_interruption()
+            .close("process_lost")
+            .run
         )
         cancelled = Run.queue(
             RunId("cancelled"),
@@ -919,7 +920,8 @@ async def test_workspace_tool_errors_do_not_exhaust_the_run(
     errors = [
         event.id.call_id if isinstance(event, ToolSettlement) else event.call_id
         for observation in workbench.events
-        if isinstance(event := observation.observed, ToolError)
+        if isinstance(event := observation.observed, ModelToolResponse)
+        and event.outcome == "failed"
         or isinstance(event, ToolSettlement)
         and event.outcome == "failed"
     ]
@@ -1125,3 +1127,60 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
             await task
     assert cancelled.is_set()
     assert started == ["first"]
+
+
+async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("duplicate", "Read twice")
+    executed: list[int] = []
+
+    async def inspect_file(index: int) -> str:
+        executed.append(index)
+        return f"result {index}"
+
+    async def stream(
+        messages: list[ModelMessage], _: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        replies = [
+            part
+            for message in messages
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if len(replies) == 2:
+            assert replies[0].outcome == "success" and replies[1].outcome == "failed"
+            yield "Done"
+        else:
+            yield {
+                0: DeltaToolCall(
+                    name="inspect_file",
+                    json_args=json.dumps({"index": len(replies)}),
+                    tool_call_id="same",
+                )
+            }
+
+    agent = PydanticCodingAgent(
+        workbench.history,
+        FunctionModel(stream_function=stream),
+        lambda _: FunctionToolset([inspect_file]),
+        ListPendingInstructions(workbench.queries),
+        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
+        workbench.observations,
+    )
+    assert await workbench.infer(agent, request) == "Done"
+    assert executed == [0]
+    settlements = [
+        e.observed for e in workbench.events if isinstance(e.observed, ToolSettlement)
+    ]
+    assert [(s.id.call_id, s.outcome) for s in settlements] == [("same", "completed")]
+    [reply] = [
+        e.observed
+        for e in workbench.events
+        if isinstance(e.observed, ModelToolResponse)
+    ]
+    assert reply.call_id == "same" and json.loads(reply.arguments) == {"index": 1}
+    assert reply.outcome == "failed" and "already used" in reply.detail

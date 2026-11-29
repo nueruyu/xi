@@ -53,9 +53,7 @@ class SendFollowUp:
                             "This submission was already used for a different instruction."
                         )
                     return
-            await self._runs.save(
-                current.accept_instruction(instruction), previous=current
-            )
+            await self._runs.save(current.accept_instruction(instruction))
             if request.submission_id is not None:
                 await self._submissions.record(
                     current.session_id,

@@ -15,19 +15,19 @@ from ._observations import (
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
-    Observe,
+    ModelToolResponse,
     RecordObservation,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolError,
-    ToolOutput,
     ToolProgress,
+    ToolStarted,
     WorkspaceDiff,
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
 from ._tool_execution_service import ToolExecutionService
+from ._tool_executor import ToolExecutor
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
@@ -46,6 +46,7 @@ from ._view import InstructionDeliveryView, RunView, SessionRunPage
 
 __all__ = [
     "ToolExecutionService",
+    "ToolExecutor",
     "ModelUsage",
     "SessionRunPage",
     "SessionUsage",
@@ -69,7 +70,6 @@ __all__ = [
     "InstructionSubmissions",
     "SubmittedInstruction",
     "LocalCommit",
-    "Observe",
     "PerformRun",
     "RecordObservation",
     "RecoverInterruptedRuns",
@@ -87,8 +87,8 @@ __all__ = [
     "StartedRun",
     "StopRun",
     "ToolCall",
-    "ToolError",
-    "ToolOutput",
+    "ModelToolResponse",
+    "ToolStarted",
     "WorkspaceDiff",
     "WorkspacePreparation",
     "run_dto",

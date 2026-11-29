@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 
 import aiohttp
 import pytest
-from ddgs.http_client import HttpClient
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -16,6 +15,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from xi_core.infrastructure.pydantic_agent._web_research import web_research_tools
+from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
 from yarl import URL
 
 _HOST = "docs.example.org"
@@ -45,10 +45,13 @@ async def call_research(name: str, **arguments: str | int) -> object:
 
 
 async def test_search_engine_failure_is_a_tool_result() -> None:
-    page = MagicMock(status_code=202, text="private provider details")
-    with patch.object(HttpClient, "request", return_value=page):
+    error = SearchUnavailable("Search provider is temporarily unavailable.")
+    with patch(
+        "xi_core.infrastructure.pydantic_agent._web_research.search_public_pages",
+        side_effect=error,
+    ):
         result = await call_research("web_search", query="model usage")
-    assert "HTTP 202" in str(result) and "private provider details" not in str(result)
+    assert str(error) in str(result)
 
 
 @pytest.fixture

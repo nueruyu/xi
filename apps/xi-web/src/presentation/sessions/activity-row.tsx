@@ -54,15 +54,7 @@ export function ActivityRow({
   requestMessage: (id: number) => void
 }) {
   if (event.kind === 'tool_call' && event.toolCallId)
-    return (
-      <ToolStep
-        sessionId={sessionId}
-        call={event}
-        result={event.result}
-        progress={event.progress}
-        runStatus={status}
-      />
-    )
+    return <ToolStep sessionId={sessionId} call={event} runStatus={status} />
   if (
     [
       'queued',
@@ -116,7 +108,7 @@ export function ActivityRow({
       </p>
     )
   }
-  const outcome = toolOutcome(event.kind)
+  const outcome = toolOutcome(event)
   if (outcome === 'cancelled' || outcome === 'interrupted') {
     return (
       <div className="activity-row" role="status">
@@ -125,7 +117,17 @@ export function ActivityRow({
       </div>
     )
   }
-  if (event.kind === 'tool_error') {
+  if (event.kind === 'tool_reply' || event.kind === 'tool_rejected')
+    return (
+      <details className="activity-row">
+        <summary>
+          {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} ·{' '}
+          {event.text}
+        </summary>
+        <pre>{event.detail && formatToolDetail(event.detail)}</pre>
+      </details>
+    )
+  if (outcome === 'failed') {
     return (
       <div className="run-error" role="status">
         <strong>Tool failed · {event.text}</strong>
@@ -133,7 +135,7 @@ export function ActivityRow({
       </div>
     )
   }
-  if (event.kind === 'tool_call' || event.kind === 'tool_result') {
+  if (event.kind === 'tool_call' || outcome === 'completed') {
     return <StandaloneTool sessionId={sessionId} event={event} />
   }
   return (

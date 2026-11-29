@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 from pydantic_ai import RunContext, RunUsage
@@ -6,7 +7,7 @@ from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models import ModelRequestContext
 
-from ...application.run import ModelUsage, Observe
+from ...application.run import ModelUsage
 
 
 def _price(response: ModelResponse) -> Decimal | None:
@@ -25,7 +26,7 @@ def _price(response: ModelResponse) -> Decimal | None:
 
 
 class RunMeter:
-    def __init__(self, observe: Observe) -> None:
+    def __init__(self, observe: Callable[[ModelUsage], Awaitable[None]]) -> None:
         self.usage = RunUsage()
         self._observe = observe
         self._pending_prices: list[ModelResponse] = []

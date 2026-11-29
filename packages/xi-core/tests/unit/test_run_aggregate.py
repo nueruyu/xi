@@ -58,12 +58,12 @@ def test_stop_is_a_request_until_execution_has_settled() -> None:
     with pytest.raises(ConflictError, match="no longer accepts"):
         stopping.accept_instruction(_instruction("late"))
 
-    stopped = stopping.finish("interrupted")
+    stopped = stopping.close("interrupted").run
     assert stopped.status == "stopped"
     assert stopped.request_stop() is stopped
-    assert stopping.finish("failed").status == "failed"
-    assert stopping.recover_interruption().status == "interrupted"
-    assert running.finish("completed").status == "completed"
+    assert stopping.close("failed").run.status == "failed"
+    assert stopping.close("process_lost").run.status == "interrupted"
+    assert running.close("completed").run.status == "completed"
     with pytest.raises(ConflictError, match="queued"):
         stopped.start()
 
@@ -89,7 +89,7 @@ def test_run_admits_workspace_writers_in_order_and_allows_independent_work() -> 
     run, blocker = run.admit_tool(second)
     assert blocker is None and run.tool(second).state == "running"
     with pytest.raises(ConflictError):
-        run.report_tool_progress(first, {"stdout": "late"})
+        run.tool(first).report({"stdout": "late"})
 
 
 def test_run_owns_admission_identity_and_finalization() -> None:
@@ -105,7 +105,7 @@ def test_run_owns_admission_identity_and_finalization() -> None:
     with pytest.raises(ConflictError, match="Unknown"):
         run.settle_tool(ToolExecutionId(RunId("another"), "a"), "failed", "wrong run")
     with pytest.raises(ConflictError, match="pending"):
-        run.finish("completed")
+        run.close("completed").run
     stopping = run.request_stop()
     with pytest.raises(ConflictError):
         stopping.accept_tool("b", "read_file")

@@ -129,9 +129,18 @@ export class MockRunGateway implements RunGateway {
     this.store.record(id, {
       runId: run.id,
       kind: 'tool_call',
+      toolState: 'queued',
       text: 'shell',
       repository,
       detail: JSON.stringify({ command: 'git status --short', repository }),
+      toolCallId: shellCallId,
+    })
+    this.store.record(id, {
+      runId: run.id,
+      kind: 'tool_started',
+      toolState: 'running',
+      text: 'shell',
+      repository,
       toolCallId: shellCallId,
     })
     window.setTimeout(() => {
@@ -153,6 +162,7 @@ export class MockRunGateway implements RunGateway {
       this.store.record(id, {
         runId: run.id,
         kind: 'tool_result',
+        toolState: 'completed',
         text: 'shell',
         repository,
         detail: JSON.stringify({ exit_code: 0, stdout: '', stderr: '' }),

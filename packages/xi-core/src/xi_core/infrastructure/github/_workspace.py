@@ -1,10 +1,11 @@
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
     nullcontext,
     suppress,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -60,16 +61,24 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         None
     )
 
+    _writes: asyncio.Lock = field(
+        default_factory=asyncio.Lock, init=False, repr=False, compare=False
+    )
+
     async def repository(self, slug: str) -> PreparedRepository:
         slug = slug.lower()
         if slug in self.repositories:
             return self.repositories[slug]
         if self.prepare_repository is None:
             raise ValueError("Select a repository registered for this session.")
-        repo = await self.prepare_repository(slug)
-        if repo is None:
-            raise ValueError("Read access was denied for this repository.")
-        return repo
+        # A first read can install a checkout. Ready repositories skip this lock.
+        async with self._writes:
+            if slug in self.repositories:
+                return self.repositories[slug]
+            repo = await self.prepare_repository(slug)
+            if repo is None:
+                raise ValueError("Read access was denied for this repository.")
+            return repo
 
     async def execute_command(
         self,
@@ -85,6 +94,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         )
         slug = repository.lower() if repository else None
         async with (
+            self._writes,
             self.shell_command(slug, command) as prepared,
             command_preview(report_output) as on_output,
         ):
@@ -128,11 +138,13 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
 
     async def apply_patch(self, repository: str, patch: str) -> str:
         root = (await self.repository(repository)).guest_path
-        return await _repository_files.apply_patch(self.environment, root, patch)
+        async with self._writes:
+            return await _repository_files.apply_patch(self.environment, root, patch)
 
     async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
         repo = await self.repository(repository)
-        return WorkspaceCommit(repo.source.slug, await self._commit(repo, message))
+        async with self._writes:
+            return WorkspaceCommit(repo.source.slug, await self._commit(repo, message))
 
     async def _commit(self, repo: PreparedRepository, message: str) -> str:
         if not message.strip():

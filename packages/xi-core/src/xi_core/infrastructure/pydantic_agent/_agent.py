@@ -11,12 +11,14 @@ from pydantic_ai.models import Model, ModelRequestContext
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
+    AgentText,
     CodingAgent,
-    ExecutionObservation,
     InferenceRequest,
     ListPendingInstructions,
+    ModelToolResponse,
+    ModelUsage,
     RecordRunObservation,
-    ToolExecutionService,
+    ToolExecutor,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
@@ -92,17 +94,18 @@ class PydanticCodingAgent(CodingAgent):
         self._acknowledge = acknowledge
         self._observations = observations
 
-    async def infer(
-        self, request: InferenceRequest, executions: ToolExecutionService
-    ) -> str:
+    async def infer(self, request: InferenceRequest, executions: ToolExecutor) -> str:
         history, checkpoint = await self._history.resume(
             request.session_id, request.previous_runs
         )
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
-        async def observe(observation: ExecutionObservation) -> None:
+        async def observe(
+            observation: AgentText | ModelToolResponse | ModelUsage,
+        ) -> None:
             await self._observations.execute(request.run_id, observation)
 
+        accepted: set[str] = set()
         proposed: dict[str, ToolCallPart] = {}
 
         async def stream_handler(
@@ -112,7 +115,7 @@ class PydanticCodingAgent(CodingAgent):
                 events,
                 observe,
                 delivered=live.delivered,
-                accepted=executions.has_accepted_call,
+                accepted=accepted,
                 proposed=proposed,
             )
 
@@ -127,7 +130,9 @@ class PydanticCodingAgent(CodingAgent):
             name="xi_coding",
             capabilities=[
                 checkpoint,
-                TimedToolExecution(executions=executions, tools="all"),
+                TimedToolExecution(
+                    executions=executions, accepted=accepted, tools="all"
+                ),
                 live.hooks(),
                 meter.hooks(),
             ],

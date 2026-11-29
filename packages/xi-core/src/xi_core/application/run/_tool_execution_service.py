@@ -23,26 +23,17 @@ from ._observations import (
     RunObservation,
     ToolCall,
     ToolProgress,
+    ToolStarted,
     record_settlements,
 )
+from ._tool_executor import ToolExecutor
 from ._tool_task_runner import ToolTaskRunner
 
 _INITIAL_WAIT_SECONDS = 10.0
 _log = logging.getLogger(__name__)
 
 
-def _receipt(tool: ToolExecution) -> dict[str, object]:
-    result: dict[str, object] = {
-        "execution_id": tool.id.call_id,
-        "tool": tool.name,
-        "status": tool.state,
-    }
-    if tool.preview is not None:
-        result["progress"] = tool.preview
-    return result
-
-
-class ToolExecutionService:
+class ToolExecutionService(ToolExecutor):
     def __init__(
         self,
         run_id: RunId,
@@ -93,7 +84,7 @@ class ToolExecutionService:
             run = await self._read()
             updated, facts = run.abandon_tools("cancelled", ids)
             if facts:
-                await self._runs.save(updated, previous=run)
+                await self._runs.save(updated)
                 await record_settlements(self._record, facts)
 
     async def _read(self) -> Run:
@@ -111,7 +102,7 @@ class ToolExecutionService:
         *,
         access: ToolAccess = ToolAccess.INDEPENDENT,
         describe_result: Callable[[object], str] = str,
-    ) -> asyncio.Task[object]:
+    ) -> ToolExecution:
         id = ToolExecutionId(self._run_id, call_id)
         async with self._submission_order:
             if not self._accepting:
@@ -135,7 +126,7 @@ class ToolExecutionService:
                 raise
         # A foreground wait must never cancel or restart the underlying task.
         await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
-        return task
+        return await self._runs.get_tool(id)
 
     async def _accept(
         self, id: ToolExecutionId, name: str, arguments: str, access: ToolAccess
@@ -143,7 +134,7 @@ class ToolExecutionService:
         async with self._transaction():
             run = await self._read()
             updated = run.accept_tool(id.call_id, name, access)
-            await self._runs.save(updated, previous=run)
+            await self._runs.save(updated)
             await self._record(
                 RunObservation(run.id, ToolCall(name, arguments, id.call_id))
             )
@@ -185,7 +176,12 @@ class ToolExecutionService:
                 except RunStoppingError as stopped:
                     raise asyncio.CancelledError() from stopped
                 if blocker is None:
-                    await self._runs.save(updated, previous=run)
+                    await self._runs.save(updated)
+                    await self._record(
+                        RunObservation(
+                            run.id, ToolStarted(updated.tool(id).name, id.call_id)
+                        )
+                    )
                     return
             if blocker == previous_blocker:
                 raise ConflictError("The blocking tool has no live task to wait for.")
@@ -198,26 +194,21 @@ class ToolExecutionService:
         async with self._transaction():
             run = await self._read()
             updated, fact = run.settle_tool(id, outcome, detail)
-            await self._runs.save(updated, previous=run)
+            await self._runs.save(updated)
             await record_settlements(self._record, (fact,))
 
-    async def has_accepted_call(self, call_id: str) -> bool:
-        return await self._runs.contains_tool(ToolExecutionId(self._run_id, call_id))
-
-    async def receipt(self, call_id: str) -> dict[str, object]:
-        run = await self._read()
-        return _receipt(run.tool(ToolExecutionId(run.id, call_id)))
+    async def result(self, call_id: str) -> object:
+        return await self._runner.result(ToolExecutionId(self._run_id, call_id))
 
     async def report_progress(self, call_id: str, preview: dict[str, str]) -> None:
         async with self._transaction():
-            run = await self._read()
-            id = ToolExecutionId(run.id, call_id)
-            updated = run.report_tool_progress(id, preview)
-            await self._runs.save(updated, previous=run)
-            tool = updated.tool(id)
+            id = ToolExecutionId(self._run_id, call_id)
+            current = await self._runs.get_tool(id)
+            tool = current.report(preview)
+            await self._runs.save_tool_progress(id, preview)
             await self._record(
                 RunObservation(
-                    run.id,
+                    id.run_id,
                     ToolProgress(
                         tool.name, call_id, json.dumps(tool.preview, ensure_ascii=False)
                     ),
@@ -226,7 +217,7 @@ class ToolExecutionService:
 
     async def wait(
         self, ids: Iterable[str] | None, timeout: float | None
-    ) -> list[dict[str, object]]:
+    ) -> list[ToolExecution]:
         run = await self._read()
         selected = (
             run.pending_tools()
@@ -238,4 +229,4 @@ class ToolExecutionService:
         if selected and all(tool.pending for tool in selected) and timeout != 0:
             await self._runner.wait_first([tool.id for tool in selected], timeout)
             run = await self._read()
-        return [_receipt(run.tool(tool.id)) for tool in selected]
+        return [run.tool(tool.id) for tool in selected]

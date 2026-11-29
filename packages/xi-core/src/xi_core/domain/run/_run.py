@@ -173,11 +173,6 @@ class Run:
                 return self, blocker
         return self._with_tool(started), None
 
-    def report_tool_progress(
-        self, id: ToolExecutionId, preview: dict[str, str]
-    ) -> "Run":
-        return self._with_tool(self.tool(id).report(preview))
-
     def settle_tool(
         self, id: ToolExecutionId, outcome: ToolExecutionOutcome, detail: str
     ) -> tuple["Run", ToolSettlement]:
@@ -225,12 +220,6 @@ class Run:
             run, facts = self.abandon_tools(abandonment)
         outcome = self.outcome_text if status == "stopped" else text
         return RunClosure(replace(run, status=status, outcome_text=outcome), facts)
-
-    def finish(self, result: ExecutionResult, text: str | None = None) -> "Run":
-        return self.close(result, text).run
-
-    def recover_interruption(self, reason: str | None = None) -> "Run":
-        return self.close("process_lost", reason).run
 
     def _require_executing(self) -> None:
         if self.status not in {"running", "stopping"}:

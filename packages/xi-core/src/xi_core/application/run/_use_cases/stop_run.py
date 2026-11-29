@@ -20,4 +20,4 @@ class StopRun:
                 raise NotFoundError("Run not found in this session.")
             stopped = current.request_stop()
             if stopped is not current:
-                await self._runs.save(stopped, previous=current)
+                await self._runs.save(stopped)

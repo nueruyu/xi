@@ -16,4 +16,4 @@ class AcknowledgeInstructionDelivery:
                 raise RuntimeError("An executing run must still exist.")
             delivered = run.record_delivery(instruction_id)
             if delivered is not run:
-                await self._runs.save(delivered, previous=run)
+                await self._runs.save(delivered)

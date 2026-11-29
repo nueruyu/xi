@@ -30,5 +30,5 @@ class RecoverInterruptedRuns:
                     "process_lost", "The previous process stopped during this run."
                 )
                 await record_settlements(self._record, closure.settlements)
-                await self._runs.save(closure.run, previous=run)
+                await self._runs.save(closure.run)
                 await self._sessions.save(session.release_workspace(run.id))

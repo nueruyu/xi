@@ -5,7 +5,7 @@ import { useSessionEvent } from '@/application/history'
 import { formatToolDetail, processResult, toolActivity } from './tool-activity'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
-import type { Activity } from '@/domain/history'
+import type { Activity, TranscriptEntry } from '@/domain/history'
 
 function Elapsed({
   start,
@@ -90,16 +90,13 @@ export function DeferredToolDetail({
 export function ToolStep({
   sessionId,
   call,
-  result,
-  progress,
   runStatus,
 }: {
   sessionId: string
-  call: Activity
-  result?: Activity
-  progress?: Activity
+  call: TranscriptEntry
   runStatus: RunStatus
 }) {
+  const { result, started } = call
   const [open, setOpen] = useState(false)
   const {
     command,
@@ -113,10 +110,7 @@ export function ToolStep({
     latestStdout,
     latestStderr,
     progressText,
-  } = useMemo(
-    () => toolActivity(call, runStatus, result, progress),
-    [call, runStatus, result, progress],
-  )
+  } = useMemo(() => toolActivity(call, runStatus), [call, runStatus])
   return (
     <div className="tool-activity">
       <details className="tool-step" onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -128,7 +122,7 @@ export function ToolStep({
           <span className="tool-state" data-failed={failed || undefined}>
             {state}
           </span>
-          <Elapsed start={call.observedAt} end={result?.observedAt} running={running} />
+          <Elapsed start={started?.observedAt} end={result?.observedAt} running={running} />
         </summary>
         {open && (
           <div className="tool-details">
