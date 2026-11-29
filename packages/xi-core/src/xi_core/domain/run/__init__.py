@@ -1,6 +1,14 @@
 from .._ids import InstructionId, RunId
 from ._instruction import Instruction
-from ._run import ExecutionResult, Run, RunClosure, RunInput, RunStatus
+from ._run import (
+    ExecutionResult,
+    Run,
+    RunClosure,
+    RunClosureReason,
+    RunInput,
+    RunStatus,
+    ToolAbandonment,
+)
 from ._run_repository import RunRepository
 from ._tool_execution import (
     ToolAccess,
@@ -17,6 +25,8 @@ __all__ = [
     "InstructionId",
     "Run",
     "RunClosure",
+    "RunClosureReason",
+    "ToolAbandonment",
     "RunId",
     "RunInput",
     "RunRepository",

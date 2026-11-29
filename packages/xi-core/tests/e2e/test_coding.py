@@ -10,8 +10,8 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
-    RecordRunObservation,
     RunObservation,
+    RunObservationService,
     ToolExecutionService,
     WorkspaceDiff,
 )
@@ -142,14 +142,14 @@ async def test_llm_creates_and_verifies_calculator(
     async def record(event: RunObservation) -> None:
         events.append(event)
 
-    observations = RecordRunObservation(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, record, transaction)
+    observations = RunObservationService(record, transaction)
+    host = ObserveWorkspaceChanges(runtime.attach, observations.record)
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached),
-            CommitChanges(runtime.attached, record, transaction),
+            CommitChanges(runtime.attached, observations.record),
             ReadWorkspaceFile(runtime.attached),
             SearchWorkspaceFiles(runtime.attached),
             ApplyWorkspacePatch(runtime.attached),
@@ -158,12 +158,18 @@ async def test_llm_creates_and_verifies_calculator(
         ).for_run,
         ListPendingInstructions(SqliteRunQueryService(database)),
         AcknowledgeInstructionDelivery(runs, transaction),
-        observations.execute,
+        observations.record,
     )
     try:
         async with (
             host.open(run.id, session),
-            ToolExecutionService.open(run.id, runs, transaction, record) as executions,
+            ToolExecutionService.open(
+                run.id,
+                runs,
+                transaction,
+                record,
+                SqliteRunQueryService(database).tool_executions,
+            ) as executions,
         ):
             assert (
                 await agent.infer(

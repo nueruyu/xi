@@ -4,6 +4,7 @@ from typing import Literal
 
 from ...domain.run import RunId, ToolSettlement
 from ._usage import ModelUsage
+from ._view import ToolOutputPreview
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,7 +21,7 @@ class AgentText:
 class ToolCall:
     name: str
     arguments: str
-    call_id: str | None = None
+    call_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +34,7 @@ class ToolStarted:
 class ToolProgress:
     name: str
     call_id: str
-    detail: str
+    preview: ToolOutputPreview
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,8 +87,12 @@ class DiffUnavailable:
     run_only: bool = False
 
 
+WorkspaceObservation = (
+    WorkspacePreparation | WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
+)
+
 ExecutionObservation = (
-    WorkspacePreparation
+    WorkspaceObservation
     | AgentText
     | ToolCall
     | ToolStarted
@@ -96,10 +101,6 @@ ExecutionObservation = (
     | ApprovalRequested
     | ModelToolResponse
     | LocalCommit
-    | WorkspaceDiff
-    | RunDiff
-    | DiffSummary
-    | DiffUnavailable
     | ModelUsage
 )
 

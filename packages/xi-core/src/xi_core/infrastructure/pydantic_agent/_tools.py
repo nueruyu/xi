@@ -7,7 +7,7 @@ from pydantic_ai import FunctionToolset, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolExecutor
+from ...application.run import ToolExecutor, ToolOutputPreview
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -17,7 +17,7 @@ from ...application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from ...domain.run import RunId, ToolAccess
+from ...domain.run import RunId
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -65,13 +65,12 @@ class CodingTools:
         toolset.add_function(tools.project_instructions)
         toolset.add_function(tools.read_file)
         toolset.add_function(tools.search_files)
-        exclusive = {"xi_tool_access": ToolAccess.EXCLUSIVE_WORKSPACE}
-        toolset.add_function(tools.apply_patch, metadata=exclusive)
-        toolset.add_function(tools.shell, takes_ctx=True, metadata=exclusive)
-        toolset.add_function(tools.commit, metadata=exclusive)
+        toolset.add_function(tools.apply_patch)
+        toolset.add_function(tools.shell, takes_ctx=True)
+        toolset.add_function(tools.commit)
         if self.publication is not None:
-            toolset.add_function(tools.push, metadata=exclusive)
-            toolset.add_function(tools.create_pull_request, metadata=exclusive)
+            toolset.add_function(tools.push)
+            toolset.add_function(tools.create_pull_request)
         return toolset
 
 
@@ -100,7 +99,7 @@ class _RunTools:
         async def progress(stdout: str, stderr: str) -> None:
             assert ctx.tool_call_id is not None
             await ctx.deps.report_progress(
-                ctx.tool_call_id, {"stdout": stdout, "stderr": stderr}
+                ctx.tool_call_id, ToolOutputPreview(stdout, stderr)
             )
 
         with _tool_failure():

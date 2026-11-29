@@ -1,18 +1,15 @@
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from ....domain.run import RunId
 from ....domain.session import Session
 from ....workspace import DiffStat
-from ... import TransactionScope
 from ...run import (
     DiffSummary,
     DiffUnavailable,
-    ExecutionObservation,
-    RecordObservation,
     RunDiff,
-    RunObservation,
     WorkspaceDiff,
+    WorkspaceObservation,
     WorkspacePreparation,
 )
 from .._open_workspace import WorkspaceChanges
@@ -38,16 +35,10 @@ class ObserveWorkspaceChanges:
         attach: Callable[
             [RunId, Session], AbstractAsyncContextManager[WorkspaceChanges]
         ],
-        record: RecordObservation,
-        transaction: TransactionScope,
+        record: Callable[[RunId, WorkspaceObservation], Awaitable[None]],
     ) -> None:
         self._attach = attach
-        self._record_observation = record
-        self._transaction = transaction
-
-    async def _record(self, run_id: RunId, observed: ExecutionObservation) -> None:
-        async with self._transaction():
-            await self._record_observation(RunObservation(run_id, observed))
+        self._record = record
 
     @asynccontextmanager
     async def open(self, run_id: RunId, session: Session) -> AsyncGenerator[None]:

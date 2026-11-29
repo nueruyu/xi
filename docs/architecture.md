@@ -73,15 +73,17 @@ have distinct value types. HTTP and SQLite retain their existing string represen
 Use cases are the entry points and never invoke each other directly.
 `PerformRun` owns the lifetime of its tool tasks. The coding agent receives a run-scoped
 `ToolExecutor`. Submission waits up to ten seconds and returns a typed
-execution snapshot. Waiting by ID reports current states even when the wait
-expires. Receiving the original result is a separate operation; cancelling a
+execution view. The application classifies shell, patch, commit, push and PR
+creation as exclusive workspace operations. The Run admits them in submission
+order. A tool's output preview is a replaceable observation. Waiting reads
+the same current preview as the timeline, even when the wait expires. Receiving the original result is a separate operation; cancelling a
 waiter leaves the execution running. The application service owns the live
 tasks and joins or cancels them before the worker releases the workspace.
 The Pydantic AI adapter delivers results
 to the original model calls and presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
-stream observations through separate run use cases. The workspace port resolves
+stream observations through the run observation service. The workspace port resolves
 only a workspace attached to that run. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.

@@ -72,24 +72,22 @@ def test_run_admits_workspace_writers_in_order_and_allows_independent_work() -> 
     run = _queued().start()
     run = run.accept_tool("a", "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
     run = run.accept_tool("b", "apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE)
-    run = run.accept_tool("c", "web_search")
+    run = run.accept_tool("c", "web_search", ToolAccess.INDEPENDENT)
     first, second, search = (tool.id for tool in run.tools)
-    unchanged, blocker = run.admit_tool(second)
-    assert unchanged is run and blocker == first
-    run, _ = run.admit_tool(first)
-    assert run.admit_tool(second) == (run, first)
-    run, blocker = run.admit_tool(search)
-    assert blocker is None and run.tool(search).state == "running"
+    assert run.admit_tool(second) == first
+    run = run.admit_tool(first)
+    assert isinstance(run, Run)
+    assert run.admit_tool(second) == first
+    run = run.admit_tool(search)
+    assert isinstance(run, Run) and run.tool(search).state == "running"
     run, result = run.settle_tool(first, "completed", "tests passed")
     assert (result.id, result.name, result.detail) == (
         first,
         "shell",
         "tests passed",
     )
-    run, blocker = run.admit_tool(second)
-    assert blocker is None and run.tool(second).state == "running"
-    with pytest.raises(ConflictError):
-        run.tool(first).report({"stdout": "late"})
+    run = run.admit_tool(second)
+    assert isinstance(run, Run) and run.tool(second).state == "running"
 
 
 def test_run_owns_admission_identity_and_finalization() -> None:
@@ -97,18 +95,18 @@ def test_run_owns_admission_identity_and_finalization() -> None:
 
     queued = _queued()
     with pytest.raises(ConflictError):
-        queued.accept_tool("a", "shell")
-    run = queued.start().accept_tool("a", "shell")
+        queued.accept_tool("a", "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
+    run = queued.start().accept_tool("a", "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
     id = run.tools[0].id
     with pytest.raises(ConflictError, match="already used"):
-        run.accept_tool("a", "web_search")
+        run.accept_tool("a", "web_search", ToolAccess.INDEPENDENT)
     with pytest.raises(ConflictError, match="Unknown"):
         run.settle_tool(ToolExecutionId(RunId("another"), "a"), "failed", "wrong run")
     with pytest.raises(ConflictError, match="pending"):
         run.close("completed").run
     stopping = run.request_stop()
     with pytest.raises(ConflictError):
-        stopping.accept_tool("b", "read_file")
+        stopping.accept_tool("b", "read_file", ToolAccess.INDEPENDENT)
     with pytest.raises(ConflictError):
         stopping.admit_tool(id)
     closure = stopping.close("interrupted")
@@ -123,11 +121,12 @@ def test_workspace_writers_wait_for_their_nearest_unfinished_predecessor() -> No
     for call_id in ("a", "b", "c"):
         run = run.accept_tool(call_id, "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
     a, b, c = (tool.id for tool in run.tools)
-    run, _ = run.admit_tool(a)
-    assert run.admit_tool(b) == (run, a)
-    assert run.admit_tool(c) == (run, b)
+    run = run.admit_tool(a)
+    assert isinstance(run, Run)
+    assert run.admit_tool(b) == a
+    assert run.admit_tool(c) == b
     run, _ = run.settle_tool(b, "cancelled", "cancelled while waiting")
-    assert run.admit_tool(c) == (run, a)
+    assert run.admit_tool(c) == a
     run, _ = run.settle_tool(a, "failed", "command failed")
-    started, blocker = run.admit_tool(c)
-    assert blocker is None and started.tool(c).state == "running"
+    started = run.admit_tool(c)
+    assert isinstance(started, Run) and started.tool(c).state == "running"

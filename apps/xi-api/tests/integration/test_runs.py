@@ -209,7 +209,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
             ):
                 cleaning.set()
                 assert await asyncio.to_thread(release.wait, 5)
-                await container.observe_run.execute(
+                await container.run_observations.record(
                     run_id, WorkspaceDiff("example/one", "+saved")
                 )
 
@@ -319,7 +319,7 @@ def test_stop_during_workspace_finalization_preserves_the_diff(tmp_path: Path) -
         if run.initial_instruction.prompt == "Edit a file":
             finalizing.set()
             assert await asyncio.to_thread(release.wait, 5)
-            await container.observe_run.execute(
+            await container.run_observations.record(
                 run_id, WorkspaceDiff("example/one", "+saved")
             )
 
@@ -542,7 +542,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
             self, request: InferenceRequest, executions: ToolExecutor
         ) -> str:
             for n in (1, 2):
-                await container.observe_run.execute(
+                await container.run_observations.record(
                     request.run_id,
                     ModelUsage(n, 1, 12 * n, 5 * n, n, 0, n, Decimal("0.00003") * n),
                 )

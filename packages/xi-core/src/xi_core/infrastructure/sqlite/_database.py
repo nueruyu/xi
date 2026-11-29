@@ -75,7 +75,6 @@ CREATE TABLE IF NOT EXISTS run_tool_executions (
     access TEXT NOT NULL,
     position INTEGER NOT NULL,
     state TEXT NOT NULL,
-    preview TEXT,
     PRIMARY KEY (run_id, call_id),
     UNIQUE (run_id, position)
 );
@@ -199,6 +198,21 @@ class SqliteDatabase:
                 "CREATE INDEX IF NOT EXISTS shell_progress_by_call ON run_events(run_id, tool_call_id) "
                 "WHERE kind = 'tool_progress'"
             )
+            tool_columns = await connection.execute_fetchall(
+                "PRAGMA table_info(run_tool_executions)"
+            )
+            if any(row["name"] == "preview" for row in tool_columns):
+                await connection.executescript("""
+                    BEGIN IMMEDIATE;
+                    INSERT INTO run_events (run_id,kind,text,detail,tool_call_id)
+                    SELECT t.run_id,'tool_progress',t.name,t.preview,t.call_id
+                    FROM run_tool_executions t
+                    WHERE t.state = 'running' AND t.preview IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id=t.run_id
+                          AND e.tool_call_id=t.call_id AND e.kind='tool_progress');
+                    ALTER TABLE run_tool_executions DROP COLUMN preview;
+                    COMMIT;
+                """)
             for table in ("environments", "sessions"):
                 columns = await connection.execute_fetchall(
                     f"PRAGMA table_info({table})"

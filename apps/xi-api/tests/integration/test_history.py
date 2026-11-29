@@ -9,6 +9,7 @@ from xi_core.application.run import (
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolOutputPreview,
     ToolProgress,
     WorkspaceDiff,
 )
@@ -89,12 +90,12 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         assert '"observed_at":"' in activity
                         assert await anext(lines) == ""
                         for tail in ("first line", "latest line"):
-                            await container.observe_run.execute(
+                            await container.run_observations.record(
                                 RunId(run.run.id),
                                 ToolProgress(
                                     "shell",
                                     "call-one",
-                                    json.dumps({"stdout": tail, "stderr": "waiting"}),
+                                    ToolOutputPreview(tail, "waiting"),
                                 ),
                             )
                             remaining = await container.list_session_events.execute(
@@ -109,7 +110,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             assert await anext(lines) == "event: activity"
                             assert '"kind":"tool_progress"' in await anext(lines)
                             assert await anext(lines) == ""
-                        await container.observe_run.execute(
+                        await container.run_observations.record(
                             RunId(run.run.id),
                             ToolSettlement(
                                 ToolExecutionId(RunId(run.run.id), "call-one"),
@@ -215,7 +216,6 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
     tmp_path: Path,
 ) -> None:
     import asyncio
-    import json
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -306,7 +306,6 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
 
 
 def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:
-    import json
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -468,7 +467,7 @@ def test_patch_summary_keeps_raw_and_deferred_views(
             RunDiff("example/one", ""),
             RunDiff("example/two", None),
         ):
-            asyncio.run(container.observe_run.execute(RunId(rid), observation))
+            asyncio.run(container.run_observations.record(RunId(rid), observation))
         raw = client.get(path + "/run-history", params={"run_id": rid}).json()[
             "events"
         ][1:]
@@ -612,7 +611,7 @@ def test_message_character_endpoint_bounds_and_scopes_history(tmp_path: Path) ->
         ]
         run = client.post(path + "/messages", json={"prompt": "Review"}).json()["run"]
         asyncio.run(
-            container.observe_run.execute(
+            container.run_observations.record(
                 RunId(run["id"]), AgentText("**Plan** " * 200)
             )
         )
@@ -643,7 +642,7 @@ def test_bucketed_search_is_opt_in_for_messages_and_instructions(
         prompt = "".join(chr(0x4E00 + i) for i in range(320)) * 2
         run = client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
         run_id = RunId(run["id"])
-        asyncio.run(container.observe_run.execute(run_id, AgentText(prompt)))
+        asyncio.run(container.run_observations.record(run_id, AgentText(prompt)))
         event_id = client.get(path).json()["events"][-1]["id"]
         endpoint = path + "/message-characters"
         assert client.get(endpoint, params={"ids": event_id}).json() == {

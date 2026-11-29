@@ -154,7 +154,7 @@ class AppContainer:
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
         async def on_pending(run_id: RunId) -> None:
-            await self.observe_run.execute(run_id, run.ApprovalRequested())
+            await self.run_observations.record(run_id, run.ApprovalRequested())
 
         return publication.PublicationAuthorizationService(
             InMemoryPublicationConfirmationInbox(on_pending), self.session_repository
@@ -183,12 +183,14 @@ class AppContainer:
         if self._open_workspace is not None:
             return self._open_workspace
         return workspace.ObserveWorkspaceChanges(
-            self.workspaces.attach, self.record_observation, self.transaction_scope
+            self.workspaces.attach, self.run_observations.record
         ).open
 
     @cached_property
-    def observe_run(self) -> run.RecordRunObservation:
-        return run.RecordRunObservation(self.record_observation, self.transaction_scope)
+    def run_observations(self) -> run.RunObservationService:
+        return run.RunObservationService(
+            self.record_observation, self.transaction_scope
+        )
 
     @cached_property
     def list_pending_instructions(self) -> run.ListPendingInstructions:
@@ -207,7 +209,7 @@ class AppContainer:
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
         return workspace.CommitChanges(
-            self.workspaces.attached, self.record_observation, self.transaction_scope
+            self.workspaces.attached, self.run_observations.record
         )
 
     @cached_property
@@ -250,7 +252,7 @@ class AppContainer:
             ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
-            self.observe_run.execute,
+            self.run_observations.record,
         )
 
     @cached_property
@@ -390,6 +392,7 @@ class AppContainer:
             self.coding_agent,
             self.transaction_scope,
             self.record_observation,
+            self.run_query_service.tool_executions,
         )
 
     @cached_property

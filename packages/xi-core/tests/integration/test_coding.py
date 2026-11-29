@@ -27,13 +27,14 @@ from xi_core.application.run import (
     InferenceRequest,
     ListPendingInstructions,
     ModelToolResponse,
-    RecordRunObservation,
     RunObservation,
+    RunObservationService,
     SendFollowUp,
     SendFollowUpRequest,
     StopRun,
     ToolCall,
     ToolExecutionService,
+    ToolOutputPreview,
     ToolProgress,
     WorkspaceDiff,
 )
@@ -94,6 +95,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
+    record_observation,
 )
 
 
@@ -110,9 +112,9 @@ class _Workbench:
         )
         self.history = PydanticStepHistory(path / "history", self.runs)
         self.events: list[RunObservation] = []
-        self.observations = RecordRunObservation(self.record, self.transaction)
+        self.observations = RunObservationService(self.record, self.transaction)
         self.workspace_host = ObserveWorkspaceChanges(
-            self.workspace.attach, self.record, self.transaction
+            self.workspace.attach, self.observations.record
         )
         self.source = RepositorySource("example/one")
         self.session = Session(
@@ -124,6 +126,7 @@ class _Workbench:
         )
 
     async def record(self, event: RunObservation) -> None:
+        await record_observation(self.db, event)
         self.events.append(event)
 
     async def initialize(self) -> None:
@@ -152,7 +155,11 @@ class _Workbench:
 
     async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
         async with ToolExecutionService.open(
-            request.run_id, self.runs, self.transaction, self.record
+            request.run_id,
+            self.runs,
+            self.transaction,
+            self.record,
+            self.queries.tool_executions,
         ) as executions:
             return await agent.infer(request, executions)
 
@@ -164,7 +171,7 @@ class _Workbench:
             model,
             CodingTools(
                 ExecuteWorkspaceCommand(self.workspace.attached),
-                CommitChanges(self.workspace.attached, self.record, self.transaction),
+                CommitChanges(self.workspace.attached, self.observations.record),
                 ReadWorkspaceFile(self.workspace.attached),
                 SearchWorkspaceFiles(self.workspace.attached),
                 ApplyWorkspacePatch(self.workspace.attached),
@@ -174,7 +181,7 @@ class _Workbench:
             ).for_run,
             ListPendingInstructions(self.queries),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
-            self.observations.execute,
+            self.observations.record,
         )
 
 
@@ -624,9 +631,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     )
     assert call.call_id and output.id.call_id == call.call_id
     assert (
-        ToolProgress(
-            "shell", call.call_id, json.dumps({"stdout": "in progress", "stderr": ""})
-        )
+        ToolProgress("shell", call.call_id, ToolOutputPreview("in progress", ""))
         in observed
     )
     assert isinstance(json.loads(call.arguments), dict)
@@ -816,7 +821,7 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
         for_run,
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.execute,
+        workbench.observations.record,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
@@ -1018,7 +1023,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
         lambda _: FunctionToolset([search, inspect_fixture]),
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.execute,
+        workbench.observations.record,
     )
     async with asyncio.timeout(5):
         assert await workbench.infer(agent, request) == "Done"
@@ -1169,7 +1174,7 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
         lambda _: FunctionToolset([inspect_file]),
         ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.execute,
+        workbench.observations.record,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert executed == [0]

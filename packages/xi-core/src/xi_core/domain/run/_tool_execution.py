@@ -28,7 +28,6 @@ class ToolExecution:
     name: str
     state: ToolExecutionState = "queued"
     access: ToolAccess = ToolAccess.INDEPENDENT
-    preview: dict[str, str] | None = None
 
     @property
     def pending(self) -> bool:
@@ -46,12 +45,7 @@ class ToolExecution:
             raise ConflictError(
                 "A tool must start before it can complete successfully."
             )
-        return replace(self, state=outcome, preview=None)
-
-    def report(self, preview: dict[str, str]) -> "ToolExecution":
-        if self.state != "running":
-            raise ConflictError("Only a running tool can report progress.")
-        return replace(self, preview=dict(preview))
+        return replace(self, state=outcome)
 
 
 @dataclass(frozen=True, slots=True)

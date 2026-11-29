@@ -1,3 +1,5 @@
+import json
+from collections.abc import Sequence
 from typing import cast
 
 from aiosqlite import Connection
@@ -8,11 +10,12 @@ from ...application.run import (
     RunView,
     SessionRunPage,
     SessionUsage,
+    ToolExecutionView,
 )
-from ...domain.run import Instruction, InstructionId, RunId, RunStatus
+from ...domain.run import Instruction, InstructionId, RunId, RunStatus, ToolExecutionId
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._observations import usage_json
+from ._observations import preview_json, usage_json
 from ._rows import instruction_from_row, session_exists
 
 
@@ -94,6 +97,38 @@ async def read_run_views(
 class SqliteRunQueryService(RunQueryService):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
+
+    async def tool_executions(
+        self, run_id: RunId, call_ids: Sequence[str] | None
+    ) -> list[ToolExecutionView]:
+        params: tuple[str, ...] = (run_id.value,)
+        selection = "t.state IN ('queued','running')"
+        if call_ids is not None:
+            if not call_ids:
+                return []
+            selection = "t.call_id IN (SELECT value FROM json_each(?))"
+            params += (json.dumps(list(call_ids)),)
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT t.call_id, t.name, t.state, e.detail FROM run_tool_executions t
+                   LEFT JOIN run_events e ON t.state='running' AND e.kind='tool_progress'
+                     AND e.run_id=t.run_id AND e.tool_call_id=t.call_id
+                   WHERE t.run_id=? AND """
+                + selection
+                + " ORDER BY t.position",
+                params,
+            )
+        return [
+            ToolExecutionView(
+                ToolExecutionId(run_id, row["call_id"]),
+                row["name"],
+                row["state"],
+                preview_json.validate_json(row["detail"])
+                if row["detail"] is not None
+                else None,
+            )
+            for row in rows
+        ]
 
     async def pending_instructions(self, run_id: RunId) -> list[Instruction] | None:
         async with self._db.connection() as connection:

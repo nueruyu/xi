@@ -23,9 +23,11 @@ from ._observations import (
     ToolProgress,
     ToolStarted,
     WorkspaceDiff,
+    WorkspaceObservation,
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
+from ._run_observation_service import RunObservationService
 from ._tool_execution_service import ToolExecutionService
 from ._tool_executor import ToolExecutor
 from ._usage import ModelUsage, SessionUsage
@@ -37,16 +39,23 @@ from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
 from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.perform_run import PerformRun
-from ._use_cases.record_run_observation import RecordRunObservation
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
-from ._view import InstructionDeliveryView, RunView, SessionRunPage
+from ._view import (
+    InstructionDeliveryView,
+    RunView,
+    SessionRunPage,
+    ToolExecutionView,
+    ToolOutputPreview,
+)
 
 __all__ = [
     "ToolExecutionService",
     "ToolExecutor",
+    "ToolExecutionView",
+    "ToolOutputPreview",
     "ModelUsage",
     "SessionRunPage",
     "SessionUsage",
@@ -57,7 +66,7 @@ __all__ = [
     "AcknowledgeInstructionDelivery",
     "InferenceRequest",
     "ListPendingInstructions",
-    "RecordRunObservation",
+    "RunObservationService",
     "AgentText",
     "BeginNextRun",
     "CancelQueuedRun",
@@ -90,6 +99,7 @@ __all__ = [
     "ModelToolResponse",
     "ToolStarted",
     "WorkspaceDiff",
+    "WorkspaceObservation",
     "WorkspacePreparation",
     "run_dto",
 ]

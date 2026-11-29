@@ -3,7 +3,7 @@ from typing import assert_never
 
 from pydantic import TypeAdapter
 
-from ...application.history import settlement_kind
+from ...application.history import tool_event_kind
 from ...application.run import (
     AgentText,
     ApprovalRequested,
@@ -16,6 +16,7 @@ from ...application.run import (
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolOutputPreview,
     ToolProgress,
     ToolStarted,
     WorkspaceDiff,
@@ -25,6 +26,7 @@ from ...domain.run import ToolSettlement
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
+preview_json = TypeAdapter(ToolOutputPreview)
 
 
 def _activity_columns(
@@ -41,13 +43,18 @@ def _activity_columns(
         case AgentText(text):
             return "text", text, None, None
         case ToolSettlement(_, name, outcome, detail):
-            return settlement_kind(outcome), name, detail, None
+            return tool_event_kind(outcome), name, detail, None
         case ToolCall(name, arguments):
-            return "tool_call", name, arguments, None
+            return tool_event_kind("queued"), name, arguments, None
         case ToolStarted(name):
-            return "tool_started", name, None, None
-        case ToolProgress(name, _, detail):
-            return "tool_progress", name, detail, None
+            return tool_event_kind("running"), name, None, None
+        case ToolProgress(name, _, preview):
+            return (
+                "tool_progress",
+                name,
+                preview_json.dump_json(preview, exclude_none=True).decode(),
+                None,
+            )
         case ApprovalRequested():
             return "approval_requested", "Approval requested.", None, None
         case ModelToolResponse(name, _, arguments, response, detail):
@@ -113,7 +120,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
                 (observation.run_id.value, usage_json.dump_json(observed).decode()),
             )
-        if isinstance(observed, (ToolProgress, ToolSettlement)) and call_id:
+        if isinstance(observed, (ToolProgress, ToolSettlement)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",

@@ -25,11 +25,11 @@ RunStatus = Literal[
     "interrupted",
 ]
 
-_ClosureReason = ExecutionResult | Literal["process_lost"]
-_Abandonment = Literal["cancelled", "interrupted"]
+RunClosureReason = ExecutionResult | Literal["process_lost"]
+ToolAbandonment = Literal["cancelled", "interrupted"]
 # Current run state and closure reason determine the run and unfinished tool outcomes.
 _CLOSURE_OUTCOMES: dict[
-    tuple[RunStatus, _ClosureReason], tuple[RunStatus, _Abandonment | None]
+    tuple[RunStatus, RunClosureReason], tuple[RunStatus, ToolAbandonment | None]
 ] = {
     ("running", "completed"): ("completed", None),
     ("running", "failed"): ("failed", "interrupted"),
@@ -135,9 +135,7 @@ class Run:
                 return tool
         raise ConflictError("Unknown tool execution ID in this run.")
 
-    def accept_tool(
-        self, call_id: str, name: str, access: ToolAccess = ToolAccess.INDEPENDENT
-    ) -> "Run":
+    def accept_tool(self, call_id: str, name: str, access: ToolAccess) -> "Run":
         if self.status != "running":
             raise ConflictError("This run no longer accepts tools.")
         id = ToolExecutionId(self.id, call_id)
@@ -155,7 +153,8 @@ class Run:
             ),
         )
 
-    def admit_tool(self, id: ToolExecutionId) -> tuple["Run", ToolExecutionId | None]:
+    def admit_tool(self, id: ToolExecutionId) -> "Run | ToolExecutionId":
+        """Start the tool or identify the earlier execution it must wait for."""
         if self.stop_requested:
             raise RunStoppingError("This run is stopping.")
         if self.status != "running":
@@ -170,8 +169,8 @@ class Run:
                 if earlier.access == ToolAccess.EXCLUSIVE_WORKSPACE and earlier.pending:
                     blocker = earlier.id
             if blocker is not None:
-                return self, blocker
-        return self._with_tool(started), None
+                return blocker
+        return self._with_tool(started)
 
     def settle_tool(
         self, id: ToolExecutionId, outcome: ToolExecutionOutcome, detail: str
@@ -186,7 +185,7 @@ class Run:
 
     def abandon_tools(
         self,
-        outcome: _Abandonment,
+        outcome: ToolAbandonment,
         ids: Collection[ToolExecutionId] | None = None,
     ) -> tuple["Run", tuple[ToolSettlement, ...]]:
         detail = (
@@ -209,7 +208,7 @@ class Run:
             for tool in changes.values()
         )
 
-    def close(self, result: _ClosureReason, text: str | None = None) -> "RunClosure":
+    def close(self, result: RunClosureReason, text: str | None = None) -> "RunClosure":
         self._require_executing()
         status, abandonment = _CLOSURE_OUTCOMES[self.status, result]
         if abandonment is None:

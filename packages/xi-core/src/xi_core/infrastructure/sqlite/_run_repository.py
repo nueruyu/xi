@@ -1,9 +1,7 @@
-import json
 from weakref import WeakKeyDictionary
 
 from aiosqlite import Connection, Row
 
-from ...domain.exceptions import ConflictError
 from ...domain.run import (
     Run,
     RunId,
@@ -23,7 +21,6 @@ def _tool_from_row(row: Row) -> ToolExecution:
         row["name"],
         row["state"],
         ToolAccess(row["access"]),
-        json.loads(row["preview"]) if row["preview"] is not None else None,
     )
 
 
@@ -76,10 +73,9 @@ class SqliteRuns(RunRepository):
         ]
         if changed:
             await connection.executemany(
-                """INSERT INTO run_tool_executions (run_id,call_id,name,access,state,preview,position)
-                   VALUES (?,?,?,?,?,?,?) ON CONFLICT(run_id,call_id) DO UPDATE
-                   SET state=excluded.state,
-                       preview=CASE WHEN excluded.state = 'running' THEN preview ELSE NULL END
+                """INSERT INTO run_tool_executions (run_id,call_id,name,access,state,position)
+                   VALUES (?,?,?,?,?,?) ON CONFLICT(run_id,call_id) DO UPDATE
+                   SET state=excluded.state
                    WHERE (state = 'queued' OR (state = 'running' AND excluded.state != 'queued'))
                      AND state != excluded.state""",
                 [
@@ -89,7 +85,6 @@ class SqliteRuns(RunRepository):
                         t.name,
                         t.access,
                         t.state,
-                        json.dumps(t.preview) if t.preview is not None else None,
                         position,
                     )
                     for position, t in changed
@@ -175,28 +170,6 @@ class SqliteRuns(RunRepository):
             )
             self._originals.setdefault(connection, {})[run.id] = run
             return run
-
-    async def get_tool(self, id: ToolExecutionId) -> ToolExecution:
-        async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                "SELECT * FROM run_tool_executions WHERE run_id = ? AND call_id = ?",
-                (id.run_id.value, id.call_id),
-            )
-        row = next(iter(rows), None)
-        if row is None:
-            raise ConflictError("Unknown tool execution ID in this run.")
-        return _tool_from_row(row)
-
-    async def save_tool_progress(
-        self, id: ToolExecutionId, preview: dict[str, str]
-    ) -> None:
-        async with self._db.write_connection() as connection:
-            cursor = await connection.execute(
-                "UPDATE run_tool_executions SET preview = ? WHERE run_id = ? AND call_id = ? AND state = 'running'",
-                (json.dumps(preview), id.run_id.value, id.call_id),
-            )
-            if cursor.rowcount != 1:
-                raise ConflictError("Only a running tool can report progress.")
 
     async def has_queued(self, session_id: SessionId) -> bool:
         async with self._db.connection() as connection:
