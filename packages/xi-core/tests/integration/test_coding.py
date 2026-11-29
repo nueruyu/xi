@@ -951,6 +951,9 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
                 0: DeltaToolCall(name="search", json_args="{}", tool_call_id="lookup")
             }
         elif "inspect" not in returns:
+            # Only the blocked search needs an accelerated yield. Keep the normal
+            # budget for the inline call, including its SQLite observation.
+            monkeypatch.undo()
             assert returns["lookup"] == {
                 "execution_id": "lookup",
                 "tool": "search",
