@@ -911,8 +911,11 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     assert usage.cost_usd is not None and usage.cost_usd > 0
 
 
-async def test_rejected_patches_do_not_exhaust_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("tool", "argument"), [("apply_patch", "patch"), ("read_file", "path")]
+)
+async def test_workspace_tool_errors_do_not_exhaust_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, argument: str
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
@@ -925,7 +928,20 @@ async def test_rejected_patches_do_not_exhaust_the_run(
             raise ValueError("Missing context")
         return "Applied"
 
+    async def read(
+        _: ReadWorkspaceFile,
+        run_id: RunId,
+        repository: str,
+        path: str,
+        start_line: int,
+        line_count: int,
+    ) -> str:
+        if path != "corrected":
+            raise ValueError("No such path")
+        return "File contents"
+
     monkeypatch.setattr(ApplyWorkspacePatch, "execute", apply)
+    monkeypatch.setattr(ReadWorkspaceFile, "execute", read)
 
     async def stream(
         messages: list[ModelMessage], _: AgentInfo
@@ -941,12 +957,14 @@ async def test_rejected_patches_do_not_exhaust_the_run(
             assert [r.outcome for r in results] == ["failed", "failed", "success"]
             yield "Done"
         else:
-            patch = ["invalid", "ambiguous", "corrected"][len(results)]
+            value = ["invalid", "ambiguous", "corrected"][len(results)]
             yield {
                 0: DeltaToolCall(
-                    name="apply_patch",
-                    json_args=json.dumps({"repository": "example/one", "patch": patch}),
-                    tool_call_id=patch,
+                    name=tool,
+                    json_args=json.dumps(
+                        {"repository": "example/one", argument: value}
+                    ),
+                    tool_call_id=value,
                 )
             }
 
