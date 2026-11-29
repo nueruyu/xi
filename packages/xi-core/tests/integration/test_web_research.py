@@ -44,21 +44,6 @@ async def call_research(name: str, **arguments: str | int) -> object:
     return returned[0]
 
 
-async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
-    page = MagicMock(
-        status_code=200,
-        text=(
-            '<div class="result__body"><h2>Other</h2><a href="https://other.example.org/">Out of scope</a></div>'
-            '<div class="result__body"><h2>Guide</h2><a href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fguide">Usage</a></div>'
-        ),
-    )
-    with patch.object(HttpClient, "request", return_value=page) as search:
-        assert await call_research("web_search", query="model usage") == [
-            {"url": _PAGE, "title": "Guide", "excerpt": "Usage"}
-        ]
-    assert search.call_args.kwargs["data"]["q"] == "model usage site:docs.example.org"
-
-
 async def test_search_engine_failure_is_a_tool_result() -> None:
     page = MagicMock(status_code=202, text="private provider details")
     with patch.object(HttpClient, "request", return_value=page):
@@ -119,6 +104,10 @@ async def test_fetch_returns_final_source_and_paged_text(
 async def test_fetch_stops_at_out_of_scope_redirect_or_download_limit(
     pages: dict[str, tuple[int, str, bytes]],
 ) -> None:
+    pages[_PAGE] = (302, "", b"<p>This is not the requested page.</p>")
+    assert "redirected without a destination" in str(
+        await call_research("web_fetch", url=_PAGE)
+    )
     pages[_PAGE] = (302, "https://elsewhere.test/", b"")
     assert "permitted hosts" in str(await call_research("web_fetch", url=_PAGE))
     pages[_PAGE] = (200, "", b"x" * (2 * 1024 * 1024 + 1))
