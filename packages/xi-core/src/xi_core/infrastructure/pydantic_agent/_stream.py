@@ -7,6 +7,7 @@ from pydantic_ai.messages import (
     FunctionToolResultEvent,
     PartEndEvent,
     TextPart,
+    ToolCallPart,
 )
 
 from ...application.run import AgentText, Observe, ToolCall, ToolError, ToolOutput
@@ -19,8 +20,8 @@ async def observe_stream(
     observe: Observe,
     *,
     delivered: Callable[[str], Awaitable[None]] | None,
-    tracked: Callable[[str], Awaitable[bool]],
-    proposed: dict[str, ToolCall],
+    accepted: Callable[[str], Awaitable[bool]],
+    proposed: dict[str, ToolCallPart],
 ) -> None:
     async for event in events:
         if isinstance(event, EnqueuedMessagesEvent):
@@ -28,19 +29,22 @@ async def observe_stream(
                 await delivered(event.enqueue_id)
         elif isinstance(event, FunctionToolCallEvent):
             part = event.part
-            call = ToolCall(part.tool_name, tool_detail(part.args), part.tool_call_id)
             if part.tool_name == WAIT_TOOL:
-                await observe(call)
+                await observe(
+                    ToolCall(part.tool_name, tool_detail(part.args), part.tool_call_id)
+                )
             else:
-                proposed[part.tool_call_id] = call
+                proposed[part.tool_call_id] = part
         elif isinstance(event, FunctionToolResultEvent):
             part = event.part
             call = proposed.pop(part.tool_call_id, None)
-            if await tracked(part.tool_call_id):
+            if part.tool_name != WAIT_TOOL and await accepted(part.tool_call_id):
                 # Accepted executions publish their own call and final result.
                 continue
             if call is not None:
-                await observe(call)
+                await observe(
+                    ToolCall(call.tool_name, tool_detail(call.args), call.tool_call_id)
+                )
             detail = tool_detail(part.content)
             if part.outcome == "success":
                 await observe(ToolOutput(part.tool_name, detail, part.tool_call_id))

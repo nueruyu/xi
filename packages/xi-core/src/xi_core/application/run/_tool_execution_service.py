@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterable
 from contextlib import asynccontextmanager
 from typing import Self
@@ -27,6 +28,7 @@ from ._observations import (
 from ._tool_task_runner import ToolTaskRunner
 
 _INITIAL_WAIT_SECONDS = 10.0
+_log = logging.getLogger(__name__)
 
 
 def _receipt(tool: ToolExecution) -> dict[str, object]:
@@ -155,7 +157,6 @@ class ToolExecutionService:
         try:
             await self._await_admission(id)
             result = await action()
-            detail = describe_result(result)
         except asyncio.CancelledError:
             await complete_before_cancellation(
                 self._settle(id, "cancelled", "Tool execution was cancelled.")
@@ -166,6 +167,11 @@ class ToolExecutionService:
                 self._settle(id, "failed", str(error) or type(error).__name__)
             )
             raise
+        try:
+            detail = describe_result(result)
+        except Exception as error:
+            _log.warning("Tool result formatting failed (%s)", type(error).__name__)
+            detail = "Tool completed. Result details were unavailable."
         await complete_before_cancellation(self._settle(id, "completed", detail))
         return result
 

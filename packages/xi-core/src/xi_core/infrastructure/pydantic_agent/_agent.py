@@ -5,6 +5,7 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelResponse,
+    ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
 
@@ -15,7 +16,6 @@ from ...application.run import (
     InferenceRequest,
     ListPendingInstructions,
     RecordRunObservation,
-    ToolCall,
     ToolExecutionService,
 )
 from ...domain.run import InstructionId, RunId
@@ -72,6 +72,7 @@ class _LiveFollowUps:
         instruction_id = self._enqueued.get(enqueue_id)
         if instruction_id is not None:
             await self._acknowledge.execute(self._run_id, instruction_id)
+            self._enqueued.pop(enqueue_id, None)
 
 
 class PydanticCodingAgent(CodingAgent):
@@ -102,7 +103,7 @@ class PydanticCodingAgent(CodingAgent):
         async def observe(observation: ExecutionObservation) -> None:
             await self._observations.execute(request.run_id, observation)
 
-        proposed: dict[str, ToolCall] = {}
+        proposed: dict[str, ToolCallPart] = {}
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
@@ -111,7 +112,7 @@ class PydanticCodingAgent(CodingAgent):
                 events,
                 observe,
                 delivered=live.delivered,
-                tracked=executions.has_accepted_call,
+                accepted=executions.has_accepted_call,
                 proposed=proposed,
             )
 

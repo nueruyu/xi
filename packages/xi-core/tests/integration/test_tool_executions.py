@@ -343,3 +343,33 @@ async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
             await registration
         assert not invoked.is_set()
         assert (await service.receipt("edit"))["status"] == "cancelled"
+
+
+async def test_history_formatting_failure_preserves_a_successful_action(
+    database: SqliteDatabase,
+) -> None:
+    result = object()
+    calls = 0
+
+    async def apply() -> object:
+        nonlocal calls
+        calls += 1
+        return result
+
+    def describe(_: object) -> str:
+        raise ValueError("unrepresentable value")
+
+    async with open_tools(database) as service:
+        task = await service.submit(
+            "edit", "apply_patch", "{}", apply, describe_result=describe
+        )
+        assert await task is result
+    assert calls == 1 and (await read_run(database)).tools[0].state == "completed"
+    async with database.connection() as connection:
+        rows = await connection.execute_fetchall(
+            "SELECT kind,detail FROM run_events WHERE tool_call_id='edit' ORDER BY id"
+        )
+    assert [tuple(row) for row in rows] == [
+        ("tool_call", "{}"),
+        ("tool_result", "Tool completed. Result details were unavailable."),
+    ]

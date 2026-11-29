@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import ClassVar, Literal
@@ -76,7 +76,7 @@ class CodingTools:
 
 
 @contextmanager
-def _tool_failure(prefix: str = "") -> Iterator[None]:
+def _tool_failure(prefix: str = "") -> Generator[None]:
     """Deliver a rejected workspace operation to the model as a tool result."""
     try:
         yield
