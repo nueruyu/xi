@@ -11,12 +11,14 @@ from ._run import (
 )
 from ._run_repository import RunRepository
 from ._tool_execution import (
+    PENDING_TOOL_STATES,
     ToolAccess,
     ToolExecution,
     ToolExecutionId,
     ToolExecutionOutcome,
     ToolExecutionState,
     ToolSettlement,
+    is_tool_pending,
 )
 
 __all__ = [
@@ -34,6 +36,8 @@ __all__ = [
     "ToolAccess",
     "ToolExecutionState",
     "ToolSettlement",
+    "is_tool_pending",
+    "PENDING_TOOL_STATES",
     "ToolExecution",
     "ToolExecutionId",
     "ToolExecutionOutcome",

@@ -7,7 +7,6 @@ from typing import cast
 
 import pytest
 from microsandbox import ExecTimeoutError
-from pydantic_ai import FunctionToolset
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -33,6 +32,7 @@ from xi_core.application.run import (
     SendFollowUpRequest,
     StopRun,
     ToolCall,
+    ToolCatalog,
     ToolExecutionService,
     ToolOutputPreview,
     ToolProgress,
@@ -66,6 +66,7 @@ from xi_core.domain.run import (
     InstructionId,
     Run,
     RunId,
+    ToolAccess,
     ToolExecutionId,
     ToolSettlement,
 )
@@ -179,7 +180,7 @@ class _Workbench:
                 ReadProjectInstructions(self.workspace.attached),
                 publication,
             ).for_run,
-            ListPendingInstructions(self.queries),
+            ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations.record,
         )
@@ -445,7 +446,7 @@ async def test_pending_instructions_preserve_order_until_run_stops(
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
-    pending = ListPendingInstructions(workbench.queries)
+    pending = ListPendingInstructions(workbench.queries.pending_instructions)
     with pytest.raises(RuntimeError, match="must still exist"):
         await pending.execute(RunId("unknown"))
     req = await workbench.start("active", "start")
@@ -808,18 +809,22 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
     request = await workbench.start("run", "Check the fixture")
     called: list[RunId] = []
 
-    def for_run(run_id: RunId) -> FunctionToolset[object]:
+    def for_run(run_id: RunId) -> ToolCatalog:
         def inspect_fixture() -> str:
             called.append(run_id)
             return "ready"
 
-        return FunctionToolset([inspect_fixture], instructions="Use inspect_fixture.")
+        catalog = ToolCatalog(instructions="Use inspect_fixture.")
+        catalog.register(
+            "inspect_fixture", inspect_fixture, access=ToolAccess.INDEPENDENT
+        )
+        return catalog
 
     agent = PydanticCodingAgent(
         workbench.history,
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
         for_run,
-        ListPendingInstructions(workbench.queries),
+        ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
     )
@@ -1017,11 +1022,15 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             assert 'tool_call_id="lookup"' in framed[framed.index(expected) - 1]
             yield "Done"
 
+    catalog = ToolCatalog()
+    catalog.register("search", search, access=ToolAccess.INDEPENDENT)
+    catalog.register("inspect_fixture", inspect_fixture, access=ToolAccess.INDEPENDENT)
+
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        lambda _: FunctionToolset([search, inspect_fixture]),
-        ListPendingInstructions(workbench.queries),
+        lambda _: catalog,
+        ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
     )
@@ -1168,11 +1177,14 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
                 )
             }
 
+    catalog = ToolCatalog()
+    catalog.register("inspect_file", inspect_file, access=ToolAccess.INDEPENDENT)
+
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        lambda _: FunctionToolset([inspect_file]),
-        ListPendingInstructions(workbench.queries),
+        lambda _: catalog,
+        ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
     )

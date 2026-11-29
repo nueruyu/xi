@@ -73,9 +73,10 @@ have distinct value types. HTTP and SQLite retain their existing string represen
 Use cases are the entry points and never invoke each other directly.
 `PerformRun` owns the lifetime of its tool tasks. The coding agent receives a run-scoped
 `ToolExecutor`. Submission waits up to ten seconds and returns a typed
-execution view. The application classifies shell, patch, commit, push and PR
-creation as exclusive workspace operations. The Run admits them in submission
-order. A tool's output preview is a replaceable observation. Waiting reads
+execution view. Providers register a handler and its required workspace access
+together in the tool catalog. The SDK carries that registration through argument
+validation and renaming. The Run admits exclusive operations in submission order.
+Shell, patch, commit, push and PR creation each declare exclusive access. A tool's output preview is a replaceable observation. Waiting reads
 the same current preview as the timeline, even when the wait expires. Receiving the original result is a separate operation; cancelling a
 waiter leaves the execution running. The application service owns the live
 tasks and joins or cancels them before the worker releases the workspace.

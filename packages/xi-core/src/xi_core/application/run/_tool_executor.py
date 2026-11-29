@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Iterable
 from typing import TypeVar
 
+from ._tool_catalog import ToolOperation
 from ._view import ToolExecutionView, ToolOutputPreview
 
 ToolResult = TypeVar("ToolResult")
@@ -14,7 +15,7 @@ class ToolExecutor(ABC):
     async def submit(
         self,
         call_id: str,
-        name: str,
+        operation: ToolOperation,
         arguments: str,
         action: Callable[[], Awaitable[ToolResult]],
         *,
@@ -22,7 +23,7 @@ class ToolExecutor(ABC):
     ) -> ToolExecutionView:
         """Accept a unique call ID and return its snapshot after up to ten seconds.
 
-        The tool name identifies its registered operation for workspace admission.
+        The operation is the registration for the validated call being dispatched.
         Once scheduled, the action continues if the foreground wait is cancelled.
         A repeated ID or a closed run raises ConflictError.
         """
@@ -32,7 +33,8 @@ class ToolExecutor(ABC):
     async def take_result(self, call_id: str) -> object:
         """Receive a live submission's value or error once, within this run scope.
 
-        A cancelled waiter can retry. Process recovery restores status, not result delivery.
+        An unfinished submission is awaited. A cancelled waiter can retry.
+        Process recovery restores execution status without restoring in-memory results.
         The original tool exception or cancellation is raised to the recipient.
         An unknown, already claimed or previously delivered ID raises ConflictError.
         """

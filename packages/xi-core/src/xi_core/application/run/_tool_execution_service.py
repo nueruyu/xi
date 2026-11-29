@@ -10,7 +10,6 @@ from ...domain.run import (
     Run,
     RunId,
     RunRepository,
-    ToolAccess,
     ToolExecutionId,
     ToolExecutionOutcome,
 )
@@ -26,14 +25,12 @@ from ._observations import (
     record_settlements,
 )
 from ._query_service import ReadToolExecutions
+from ._tool_catalog import ToolOperation
 from ._tool_executor import ToolExecutor, ToolResult
 from ._tool_task_runner import ToolTaskRunner
 from ._view import ToolExecutionView, ToolOutputPreview
 
 _INITIAL_WAIT_SECONDS = 10.0
-_EXCLUSIVE_WORKSPACE_TOOLS = frozenset(
-    {"shell", "apply_patch", "commit", "push", "create_pull_request"}
-)
 _log = logging.getLogger(__name__)
 
 
@@ -103,7 +100,7 @@ class ToolExecutionService(ToolExecutor):
     async def submit(
         self,
         call_id: str,
-        name: str,
+        operation: ToolOperation,
         arguments: str,
         action: Callable[[], Awaitable[ToolResult]],
         *,
@@ -114,7 +111,9 @@ class ToolExecutionService(ToolExecutor):
             if not self._accepting:
                 raise ConflictError("The tool execution scope has closed.")
             try:
-                await complete_before_cancellation(self._accept(id, name, arguments))
+                await complete_before_cancellation(
+                    self._accept(id, operation, arguments)
+                )
             except asyncio.CancelledError:
                 # The call may already be durable, but its action has never started.
                 await complete_before_cancellation(self._record_cancellations((id,)))
@@ -132,18 +131,15 @@ class ToolExecutionService(ToolExecutor):
         await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
         return (await self._selected((id.call_id,)))[0]
 
-    async def _accept(self, id: ToolExecutionId, name: str, arguments: str) -> None:
+    async def _accept(
+        self, id: ToolExecutionId, operation: ToolOperation, arguments: str
+    ) -> None:
         async with self._transaction():
             run = await self._read()
-            access = (
-                ToolAccess.EXCLUSIVE_WORKSPACE
-                if name in _EXCLUSIVE_WORKSPACE_TOOLS
-                else ToolAccess.INDEPENDENT
-            )
-            updated = run.accept_tool(id.call_id, name, access)
+            updated = run.accept_tool(id.call_id, operation.name, operation.access)
             await self._runs.save(updated)
             await self._record(
-                RunObservation(run.id, ToolCall(name, arguments, id.call_id))
+                RunObservation(run.id, ToolCall(operation.name, arguments, id.call_id))
             )
 
     async def _execute(

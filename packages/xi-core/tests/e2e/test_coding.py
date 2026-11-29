@@ -156,7 +156,7 @@ async def test_llm_creates_and_verifies_calculator(
             ListWorkspaceFiles(runtime.attached),
             ReadProjectInstructions(runtime.attached),
         ).for_run,
-        ListPendingInstructions(SqliteRunQueryService(database)),
+        ListPendingInstructions(SqliteRunQueryService(database).pending_instructions),
         AcknowledgeInstructionDelivery(runs, transaction),
         observations.record,
     )

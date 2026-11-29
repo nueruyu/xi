@@ -28,6 +28,7 @@ from ._observations import (
 )
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
+from ._tool_catalog import ToolCatalog, ToolOperation
 from ._tool_execution_service import ToolExecutionService
 from ._tool_executor import ToolExecutor
 from ._usage import ModelUsage, SessionUsage
@@ -54,6 +55,8 @@ from ._view import (
 __all__ = [
     "ToolExecutionService",
     "ToolExecutor",
+    "ToolCatalog",
+    "ToolOperation",
     "ToolExecutionView",
     "ToolOutputPreview",
     "ModelUsage",

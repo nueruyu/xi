@@ -16,6 +16,13 @@ class ToolAccess(StrEnum):
 ToolExecutionState = Literal["queued", "running"] | ToolExecutionOutcome
 
 
+PENDING_TOOL_STATES: tuple[ToolExecutionState, ...] = ("queued", "running")
+
+
+def is_tool_pending(state: ToolExecutionState) -> bool:
+    return state in PENDING_TOOL_STATES
+
+
 @dataclass(frozen=True, slots=True)
 class ToolExecutionId:
     run_id: RunId
@@ -26,12 +33,12 @@ class ToolExecutionId:
 class ToolExecution:
     id: ToolExecutionId
     name: str
+    access: ToolAccess
     state: ToolExecutionState = "queued"
-    access: ToolAccess = ToolAccess.INDEPENDENT
 
     @property
     def pending(self) -> bool:
-        return self.state in {"queued", "running"}
+        return is_tool_pending(self.state)
 
     def start(self) -> "ToolExecution":
         if self.state != "queued":

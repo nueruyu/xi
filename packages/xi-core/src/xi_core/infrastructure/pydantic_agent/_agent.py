@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
 
-from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
+from pydantic_ai import Agent, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
@@ -17,12 +17,13 @@ from ...application.run import (
     ListPendingInstructions,
     ModelToolResponse,
     ModelUsage,
+    ToolCatalog,
     ToolExecutor,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
-from ._tool_execution import TimedToolExecution, wait_toolset
+from ._tool_execution import TimedToolExecution, function_toolset, wait_toolset
 from ._usage import RunMeter
 from ._web_research import web_research_tools
 
@@ -81,7 +82,7 @@ class PydanticCodingAgent(CodingAgent):
         self,
         history: PydanticStepHistory,
         model: str | Model,
-        tools: Callable[[RunId], FunctionToolset[object]],
+        tools: Callable[[RunId], ToolCatalog],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         record: Callable[
@@ -121,9 +122,12 @@ class PydanticCodingAgent(CodingAgent):
             )
 
         meter = RunMeter(observe)
-        toolsets = [self._tools(request.run_id), wait_toolset(executions)]
+        toolsets = [
+            function_toolset(self._tools(request.run_id)),
+            wait_toolset(executions),
+        ]
         if request.https_hosts:
-            toolsets.append(web_research_tools(request.https_hosts))
+            toolsets.append(function_toolset(web_research_tools(request.https_hosts)))
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",

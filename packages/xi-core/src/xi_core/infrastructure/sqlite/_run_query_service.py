@@ -12,7 +12,14 @@ from ...application.run import (
     SessionUsage,
     ToolExecutionView,
 )
-from ...domain.run import Instruction, InstructionId, RunId, RunStatus, ToolExecutionId
+from ...domain.run import (
+    PENDING_TOOL_STATES,
+    Instruction,
+    InstructionId,
+    RunId,
+    RunStatus,
+    ToolExecutionId,
+)
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._observations import preview_json, usage_json
@@ -101,13 +108,12 @@ class SqliteRunQueryService(RunQueryService):
     async def tool_executions(
         self, run_id: RunId, call_ids: Sequence[str] | None
     ) -> list[ToolExecutionView]:
-        params: tuple[str, ...] = (run_id.value,)
-        selection = "t.state IN ('queued','running')"
-        if call_ids is not None:
-            if not call_ids:
-                return []
-            selection = "t.call_id IN (SELECT value FROM json_each(?))"
-            params += (json.dumps(list(call_ids)),)
+        if call_ids is None:
+            selection, values = "t.state", PENDING_TOOL_STATES
+        elif call_ids:
+            selection, values = "t.call_id", call_ids
+        else:
+            return []
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 """SELECT t.call_id, t.name, t.state, e.detail FROM run_tool_executions t
@@ -115,8 +121,8 @@ class SqliteRunQueryService(RunQueryService):
                      AND e.run_id=t.run_id AND e.tool_call_id=t.call_id
                    WHERE t.run_id=? AND """
                 + selection
-                + " ORDER BY t.position",
-                params,
+                + " IN (SELECT value FROM json_each(?)) ORDER BY t.position",
+                (run_id.value, json.dumps(list(values))),
             )
         return [
             ToolExecutionView(

@@ -3,11 +3,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
-from pydantic_ai import FunctionToolset, RunContext
+from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolExecutor, ToolOutputPreview
+from ...application.run import ToolCatalog, ToolExecutor, ToolOutputPreview
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -17,7 +17,7 @@ from ...application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from ...domain.run import RunId
+from ...domain.run import RunId, ToolAccess
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -55,23 +55,35 @@ class CodingTools:
     project_instructions: ReadProjectInstructions
     publication: PublishChanges | None = None
 
-    def for_run(self, run_id: RunId) -> FunctionToolset[object]:
+    def for_run(self, run_id: RunId) -> ToolCatalog:
         tools = _RunTools(run_id, self)
         instructions = _instructions
         if self.publication is not None:
             instructions += _publication_instructions
-        toolset: FunctionToolset[object] = FunctionToolset(instructions=instructions)
-        toolset.add_function(tools.list_files)
-        toolset.add_function(tools.project_instructions)
-        toolset.add_function(tools.read_file)
-        toolset.add_function(tools.search_files)
-        toolset.add_function(tools.apply_patch)
-        toolset.add_function(tools.shell, takes_ctx=True)
-        toolset.add_function(tools.commit)
+        catalog = ToolCatalog(instructions=instructions)
+        catalog.register("list_files", tools.list_files, access=ToolAccess.INDEPENDENT)
+        catalog.register(
+            "project_instructions",
+            tools.project_instructions,
+            access=ToolAccess.INDEPENDENT,
+        )
+        catalog.register("read_file", tools.read_file, access=ToolAccess.INDEPENDENT)
+        catalog.register(
+            "search_files", tools.search_files, access=ToolAccess.INDEPENDENT
+        )
+        catalog.register(
+            "apply_patch", tools.apply_patch, access=ToolAccess.EXCLUSIVE_WORKSPACE
+        )
+        catalog.register("shell", tools.shell, access=ToolAccess.EXCLUSIVE_WORKSPACE)
+        catalog.register("commit", tools.commit, access=ToolAccess.EXCLUSIVE_WORKSPACE)
         if self.publication is not None:
-            toolset.add_function(tools.push)
-            toolset.add_function(tools.create_pull_request)
-        return toolset
+            catalog.register("push", tools.push, access=ToolAccess.EXCLUSIVE_WORKSPACE)
+            catalog.register(
+                "create_pull_request",
+                tools.create_pull_request,
+                access=ToolAccess.EXCLUSIVE_WORKSPACE,
+            )
+        return catalog
 
 
 @contextmanager

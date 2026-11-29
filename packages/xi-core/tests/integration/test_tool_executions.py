@@ -9,6 +9,7 @@ from xi_core.application.run import (
     RecoverInterruptedRuns,
     RunObservation,
     ToolExecutionService,
+    ToolOperation,
     ToolOutputPreview,
 )
 from xi_core.domain.environment import (
@@ -23,6 +24,7 @@ from xi_core.domain.run import (
     InstructionId,
     Run,
     RunId,
+    ToolAccess,
     ToolSettlement,
 )
 from xi_core.domain.session import Session, SessionId
@@ -35,6 +37,11 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+
+shell = ToolOperation("shell", ToolAccess.EXCLUSIVE_WORKSPACE)
+apply_patch = ToolOperation("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE)
+read_file = ToolOperation("read_file", ToolAccess.INDEPENDENT)
+web_search = ToolOperation("web_search", ToolAccess.INDEPENDENT)
 
 
 @pytest.fixture
@@ -83,8 +90,8 @@ def yield_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_wait_for_any_selected_execution(database: SqliteDatabase) -> None:
     slow, fast = asyncio.Event(), asyncio.Event()
     async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("one", "read_file", "{}", slow.wait)
-        await tools.submit("two", "web_search", "{}", fast.wait)
+        await tools.submit("one", read_file, "{}", slow.wait)
+        await tools.submit("two", web_search, "{}", fast.wait)
         assert [r.id.call_id for r in await tools.wait_for_any(None, 0)] == [
             "one",
             "two",
@@ -120,11 +127,11 @@ async def test_scope_failure_cancels_work_and_rejects_late_submissions(
     with pytest.raises(RuntimeError, match="inference failed"):
         async with open_tools(database) as tools:
             service = tools
-            await tools.submit("three", "shell", "{}", asyncio.Event().wait)
+            await tools.submit("three", shell, "{}", asyncio.Event().wait)
             raise RuntimeError("inference failed")
     assert service is not None
     with pytest.raises(ConflictError, match="closed"):
-        await service.submit("late", "shell", "{}", asyncio.Event().wait)
+        await service.submit("late", shell, "{}", asyncio.Event().wait)
     with pytest.raises(ConflictError, match="No undelivered result"):
         await service.take_result("three")
     assert [e.state for e in (await read_run(database)).tools] == ["cancelled"]
@@ -145,12 +152,12 @@ async def test_restart_settles_unfinished_calls_and_preserves_results(
     # Capture exactly the SQLite state another worker sees after process loss.
     snapshot = tmp_path / "reopened.sqlite3"
     async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("first", "shell", "{}", first_action)
+        await tools.submit("first", shell, "{}", first_action)
         assert await tools.take_result("first") == "kept output"
-        await tools.submit("second", "shell", "{}", slow_action)
+        await tools.submit("second", shell, "{}", slow_action)
         await started.wait()
         await tools.report_progress("second", ToolOutputPreview(stdout="working"))
-        await tools.submit("third", "shell", "{}", first_action)
+        await tools.submit("third", shell, "{}", first_action)
         try:
             with (
                 sqlite3.connect(tmp_path / "state.sqlite3") as live,
@@ -209,7 +216,7 @@ async def test_outcome_and_history_commit_together(database: SqliteDatabase) -> 
             broken_projection,
             SqliteRunQueryService(database).tool_executions,
         ) as tools:
-            await tools.submit("edit", "apply_patch", "{}", action)
+            await tools.submit("edit", apply_patch, "{}", action)
             await tools.take_result("edit")
     assert (await read_run(database)).tools[0].state == "running"
     await RecoverInterruptedRuns(
@@ -241,7 +248,7 @@ async def test_scope_joins_work_and_finish_releases_the_workspace_only_afterward
 
     async def inference() -> None:
         async with open_tools(database) as tools:
-            await tools.submit("test", "shell", "{}", release.wait)
+            await tools.submit("test", shell, "{}", release.wait)
             returned.set()
 
     async with asyncio.timeout(5):
@@ -287,7 +294,7 @@ async def test_cancel_during_outcome_commit_preserves_the_finished_action(
             pause_outcome,
             SqliteRunQueryService(database).tool_executions,
         ) as tools:
-            await tools.submit("edit", "apply_patch", "{}", action)
+            await tools.submit("edit", apply_patch, "{}", action)
             await tools.take_result("edit")
 
     async with asyncio.timeout(5):
@@ -348,7 +355,7 @@ async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
         ) as service,
     ):
         registration = asyncio.create_task(
-            service.submit("edit", "apply_patch", "{}", action)
+            service.submit("edit", apply_patch, "{}", action)
         )
         await committed.wait()
         registration.cancel()
@@ -375,9 +382,7 @@ async def test_history_formatting_failure_preserves_a_successful_action(
         raise ValueError("unrepresentable value")
 
     async with open_tools(database) as service:
-        await service.submit(
-            "edit", "apply_patch", "{}", apply, describe_result=describe
-        )
+        await service.submit("edit", apply_patch, "{}", apply, describe_result=describe)
         assert await service.take_result("edit") is result
     assert calls == 1 and (await read_run(database)).tools[0].state == "completed"
     async with database.connection() as connection:
@@ -402,7 +407,7 @@ async def test_cancelling_the_result_waiter_keeps_the_execution_and_its_result(
         return "finished once"
 
     async with asyncio.timeout(5), open_tools(database) as tools:
-        submission = await tools.submit("slow", "shell", "{}", action)
+        submission = await tools.submit("slow", shell, "{}", action)
         assert submission.pending
         await started.wait()
         waiter = asyncio.create_task(tools.take_result("slow"))
@@ -429,7 +434,7 @@ async def test_old_aggregate_cannot_erase_progress_or_reopen_a_finished_tool(
 
     runs = SqliteRuns(database)
     async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("slow", "shell", "{}", action)
+        await tools.submit("slow", shell, "{}", action)
         await started.wait()
         await tools.report_progress("slow", ToolOutputPreview(stdout="first"))
         stale = await read_run(database)
@@ -485,3 +490,88 @@ async def test_upgrade_preserves_latest_running_preview_and_event_cursor(
             "SELECT id, tool_call_id FROM run_events WHERE kind='tool_progress' ORDER BY id"
         )
         assert [tuple(r) for r in rows] == [(event_id, "live"), (event_id + 1, "old")]
+
+
+async def test_sdk_alias_waits_for_the_same_workspace_writer(
+    database: SqliteDatabase,
+) -> None:
+    from pydantic_ai import Agent
+    from pydantic_ai.messages import (
+        ModelMessage,
+        ModelRequest,
+        ModelResponse,
+        TextPart,
+        ToolCallPart,
+        ToolReturnPart,
+    )
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+    from xi_core.application.run import ToolCatalog
+    from xi_core.infrastructure.pydantic_agent._tool_execution import (
+        TimedToolExecution,
+        function_toolset,
+    )
+
+    entered, release = asyncio.Event(), asyncio.Event()
+    order: list[str] = []
+
+    async def write(label: str) -> str:
+        order.append(label)
+        if label == "first":
+            entered.set()
+            await release.wait()
+        return label
+
+    catalog = ToolCatalog()
+    catalog.register("apply_patch", write, access=ToolAccess.EXCLUSIVE_WORKSPACE)
+    tools = function_toolset(catalog)
+    renamed = tools.renamed({"edit": "apply_patch"})
+
+    async def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        assert {tool.name for tool in info.function_tools} == {"edit", "apply_patch"}
+        replies = [
+            part
+            for message in messages
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not replies:
+            return ModelResponse(
+                parts=[ToolCallPart("apply_patch", {"label": "first"}, "first")]
+            )
+        if len(replies) == 1:
+            await entered.wait()
+            return ModelResponse(
+                parts=[ToolCallPart("edit", {"label": "second"}, "second")]
+            )
+        if not release.is_set():
+            assert replies[1].content == {
+                "execution_id": "second",
+                "tool": "apply_patch",
+                "status": "queued",
+            }
+            assert order == ["first"]
+            release.set()
+        return ModelResponse(parts=[TextPart("Done")])
+
+    async with asyncio.timeout(5), open_tools(database) as service:
+        agent = Agent(
+            FunctionModel(model),
+            toolsets=[tools, renamed],
+            capabilities=[
+                TimedToolExecution(executions=service, accepted=set(), tools="all")
+            ],
+        )
+        try:
+            await agent.run("Run the edit")
+        finally:
+            release.set()
+
+    assert order == ["first", "second"]
+    assert [
+        (tool.name, tool.access, tool.state)
+        for tool in (await read_run(database)).tools
+    ] == [
+        ("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE, "completed"),
+        ("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE, "completed"),
+    ]

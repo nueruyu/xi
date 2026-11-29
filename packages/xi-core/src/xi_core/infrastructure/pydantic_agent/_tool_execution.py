@@ -10,7 +10,13 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
-from ...application.run import ToolExecutionView, ToolExecutor, ToolOutputPreview
+from ...application.run import (
+    ToolCatalog,
+    ToolExecutionView,
+    ToolExecutor,
+    ToolOperation,
+    ToolOutputPreview,
+)
 from ...domain.exceptions import ConflictError
 from ._tool_detail import tool_detail
 
@@ -31,10 +37,21 @@ def _receipt(tool: ToolExecutionView) -> dict[str, object]:
     return receipt
 
 
+def function_toolset(catalog: ToolCatalog) -> FunctionToolset[object]:
+    toolset: FunctionToolset[object] = FunctionToolset(
+        instructions=catalog.instructions
+    )
+    for operation, handler in catalog:
+        toolset.add_function(
+            handler, name=operation.name, metadata={"xi_operation": operation}
+        )
+    return toolset
+
+
 def wait_toolset(executions: ToolExecutor) -> FunctionToolset[object]:
     tools: FunctionToolset[object] = FunctionToolset()
 
-    @tools.tool_plain(name=WAIT_TOOL)
+    @tools.tool_plain(name=WAIT_TOOL, metadata={"xi_wait": True})
     async def wait_tools(
         execution_ids: list[str] | None = None,
         timeout_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -75,13 +92,17 @@ class TimedToolExecution(BackgroundTools[object]):
         args: dict[str, Any],
         handler: Callable[[dict[str, Any]], Awaitable[Any]],
     ) -> Any:
-        if call.tool_name == WAIT_TOOL:
+        metadata = tool_def.metadata or {}
+        if metadata.get("xi_wait") is True:
             return await handler(args)
+        operation = metadata.get("xi_operation")
+        if not isinstance(operation, ToolOperation):
+            raise ToolFailed("The tool has no registered operation.")
 
         try:
             execution = await self.executions.submit(
                 call.tool_call_id,
-                call.tool_name,
+                operation,
                 tool_detail(call.args),
                 lambda: handler(args),
                 describe_result=tool_detail,

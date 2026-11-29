@@ -7,6 +7,7 @@ from ...domain.run import (
     RunStatus,
     ToolExecutionId,
     ToolExecutionState,
+    is_tool_pending,
 )
 from ._usage import ModelUsage, SessionUsage
 
@@ -66,4 +67,4 @@ class ToolExecutionView:
 
     @property
     def pending(self) -> bool:
-        return self.state in {"queued", "running"}
+        return is_tool_pending(self.state)

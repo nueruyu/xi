@@ -19,8 +19,8 @@ def _tool_from_row(row: Row) -> ToolExecution:
     return ToolExecution(
         ToolExecutionId(RunId(row["run_id"]), row["call_id"]),
         row["name"],
-        row["state"],
-        ToolAccess(row["access"]),
+        access=ToolAccess(row["access"]),
+        state=row["state"],
     )
 
 
