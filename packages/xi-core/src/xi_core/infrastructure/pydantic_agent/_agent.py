@@ -111,7 +111,7 @@ class PydanticCodingAgent(CodingAgent):
                 events,
                 observe,
                 delivered=live.delivered,
-                tracked=executions.tracks,
+                tracked=executions.has_accepted_call,
                 proposed=proposed,
             )
 

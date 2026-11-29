@@ -9,11 +9,11 @@ from ...application.run import (
     SessionRunPage,
     SessionUsage,
 )
-from ...domain.run import InstructionId, RunId, RunStatus
+from ...domain.run import Instruction, InstructionId, RunId, RunStatus
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._observations import usage_json
-from ._rows import session_exists
+from ._rows import instruction_from_row, session_exists
 
 
 async def read_run_views(
@@ -94,6 +94,24 @@ async def read_run_views(
 class SqliteRunQueryService(RunQueryService):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
+
+    async def pending_instructions(self, run_id: RunId) -> list[Instruction] | None:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at
+                   FROM runs r LEFT JOIN run_follow_ups f
+                     ON f.run_id = r.id AND f.delivered = 0 AND r.status = 'running'
+                   LEFT JOIN instructions i ON i.id = f.instruction_id
+                   WHERE r.id = ? ORDER BY f.rowid""",
+                (run_id.value,),
+            )
+            if not rows:
+                return None
+            return [
+                instruction_from_row(row)
+                for row in rows
+                if row["instruction_id"] is not None
+            ]
 
     async def runs(
         self, session_id: SessionId, after: int | None = None

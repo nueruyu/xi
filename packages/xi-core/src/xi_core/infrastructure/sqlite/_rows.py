@@ -68,7 +68,7 @@ FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
 """
 
 
-def _instruction_from_row(row: Row) -> Instruction:
+def instruction_from_row(row: Row) -> Instruction:
     return Instruction(
         InstructionId(row["instruction_id"]),
         row["prompt"],
@@ -77,7 +77,7 @@ def _instruction_from_row(row: Row) -> Instruction:
 
 
 def input_from_row(row: Row) -> RunInput:
-    return RunInput(_instruction_from_row(row), bool(row["delivered"]))
+    return RunInput(instruction_from_row(row), bool(row["delivered"]))
 
 
 def run_from_row(
@@ -86,7 +86,7 @@ def run_from_row(
     return Run(
         RunId(row["id"]),
         SessionId(row["session_id"]),
-        _instruction_from_row(row),
+        instruction_from_row(row),
         cast(RunStatus, row["status"]),
         row["created_at"],
         inputs,

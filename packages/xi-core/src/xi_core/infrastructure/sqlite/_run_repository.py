@@ -158,6 +158,14 @@ class SqliteRuns(RunRepository):
                 ),
             )
 
+    async def contains_tool(self, id: ToolExecutionId) -> bool:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                "SELECT 1 FROM run_tool_executions WHERE run_id = ? AND call_id = ?",
+                (id.run_id.value, id.call_id),
+            )
+            return bool(rows)
+
     async def has_queued(self, session_id: SessionId) -> bool:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(

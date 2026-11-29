@@ -94,6 +94,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
     SqliteInstructionSubmissions,
+    SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
@@ -105,6 +106,7 @@ class _Workbench:
         self.db = SqliteDatabase(path / "test.sqlite3")
         self.transaction = SqliteTransactionScope(self.db)
         self.runs = SqliteRuns(self.db)
+        self.queries = SqliteRunQueryService(self.db)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
             GitHubWorkspaceSetup(author_name="xi", author_email="xi@example.test").open,
@@ -174,7 +176,7 @@ class _Workbench:
                 ReadProjectInstructions(self.workspace.attached),
                 publication,
             ).for_run,
-            ListPendingInstructions(self.runs),
+            ListPendingInstructions(self.queries),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations,
         )
@@ -433,6 +435,28 @@ async def test_model_calls_the_publication_use_case(
     )
     with pytest.raises(RuntimeError, match="no active workspace"):
         workbench.workspace.attached(request.run_id)
+
+
+async def test_pending_instructions_preserve_order_until_run_stops(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    pending = ListPendingInstructions(workbench.queries)
+    with pytest.raises(RuntimeError, match="must still exist"):
+        await pending.execute(RunId("unknown"))
+    req = await workbench.start("active", "start")
+    run = await workbench.runs.get(req.run_id)
+    assert run is not None
+    first = Instruction(InstructionId("z"), "First", "now")
+    second = Instruction(InstructionId("a"), "Second", "now")
+    updated = run.accept_instruction(first).accept_instruction(second)
+    async with workbench.transaction():
+        await workbench.runs.save(updated, previous=run)
+    assert await pending.execute(req.run_id) == [first, second]
+    async with workbench.transaction():
+        await workbench.runs.save(updated.request_stop(), previous=updated)
+    assert await pending.execute(req.run_id) == []
 
 
 @pytest.mark.parametrize("arrival", ["before_first_request", "during_final_response"])
@@ -847,7 +871,7 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
         workbench.history,
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
         for_run,
-        ListPendingInstructions(workbench.runs),
+        ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations,
     )
@@ -1030,7 +1054,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
         workbench.history,
         FunctionModel(stream_function=stream),
         lambda _: FunctionToolset([search, inspect_fixture]),
-        ListPendingInstructions(workbench.runs),
+        ListPendingInstructions(workbench.queries),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations,
     )

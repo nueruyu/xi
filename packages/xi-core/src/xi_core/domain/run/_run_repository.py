@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 
 from .._ids import RunId, SessionId
 from ._run import Run
+from ._tool_execution import ToolExecutionId
 
 
 class RunRepository(ABC):
@@ -15,6 +16,8 @@ class RunRepository(ABC):
     async def get_in_session(
         self, session_id: SessionId, run_id: RunId
     ) -> Run | None: ...
+    @abstractmethod
+    async def contains_tool(self, id: ToolExecutionId) -> bool: ...
     @abstractmethod
     async def has_queued(self, session_id: SessionId) -> bool: ...
     @abstractmethod

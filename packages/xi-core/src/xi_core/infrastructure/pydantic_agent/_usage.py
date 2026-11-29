@@ -28,7 +28,9 @@ class RunMeter:
     def __init__(self, observe: Observe) -> None:
         self.usage = RunUsage()
         self._observe = observe
-        self._responses: list[ModelResponse] = []
+        self._pending_prices: list[ModelResponse] = []
+        self._response_count = 0
+        self._cost: Decimal | None = Decimal(0)
         self._last: ModelUsage | None = None
 
     def hooks(self) -> Hooks:
@@ -41,7 +43,7 @@ class RunMeter:
         request_context: ModelRequestContext,
         response: ModelResponse,
     ) -> ModelResponse:
-        self._responses.append(response)
+        self._pending_prices.append(response)
         return response
 
     async def _step(
@@ -54,8 +56,13 @@ class RunMeter:
         usage = self.usage
         if not usage.requests and not usage.has_values():
             return
-        prices = [_price(response) for response in self._responses]
-        known = [price for price in prices if price is not None]
+        # The SDK finalizes response prices by the end of the graph node.
+        for response in self._pending_prices:
+            price = _price(response)
+            self._response_count += 1
+            if self._cost is not None:
+                self._cost = None if price is None else self._cost + price
+        self._pending_prices.clear()
         summary = ModelUsage(
             usage.requests,
             usage.tool_calls,
@@ -64,8 +71,8 @@ class RunMeter:
             usage.cache_read_tokens,
             usage.cache_write_tokens,
             usage.output_reasoning_tokens,
-            sum(known, Decimal(0))
-            if usage.requests and len(known) == len(prices) == usage.requests
+            self._cost
+            if usage.requests and self._response_count == usage.requests
             else None,
             usage.unmeasured_requests,
         )

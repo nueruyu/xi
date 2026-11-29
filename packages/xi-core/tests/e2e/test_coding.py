@@ -49,6 +49,7 @@ from xi_core.infrastructure.runtime import ObserveWorkspaceChanges
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
@@ -155,7 +156,7 @@ async def test_llm_creates_and_verifies_calculator(
             ListWorkspaceFiles(runtime.attached),
             ReadProjectInstructions(runtime.attached),
         ).for_run,
-        ListPendingInstructions(runs),
+        ListPendingInstructions(SqliteRunQueryService(database)),
         AcknowledgeInstructionDelivery(runs, transaction),
         observations,
     )

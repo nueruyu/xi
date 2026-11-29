@@ -1,12 +1,13 @@
-from ....domain.run import Instruction, RunId, RunRepository
+from ....domain.run import Instruction, RunId
+from .._query_service import RunQueryService
 
 
 class ListPendingInstructions:
-    def __init__(self, runs: RunRepository) -> None:
-        self._runs = runs
+    def __init__(self, queries: RunQueryService) -> None:
+        self._queries = queries
 
     async def execute(self, run_id: RunId) -> list[Instruction]:
-        run = await self._runs.get(run_id)
-        if run is None:
+        pending = await self._queries.pending_instructions(run_id)
+        if pending is None:
             raise RuntimeError("An executing run must still exist.")
-        return run.pending_instructions() if run.status == "running" else []
+        return pending

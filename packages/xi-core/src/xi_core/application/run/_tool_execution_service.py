@@ -195,8 +195,8 @@ class ToolExecutionService:
             await self._runs.save(updated, previous=run)
             await record_settlements(self._record, (fact,))
 
-    async def tracks(self, call_id: str) -> bool:
-        return any(t.id.call_id == call_id for t in (await self._read()).tools)
+    async def has_accepted_call(self, call_id: str) -> bool:
+        return await self._runs.contains_tool(ToolExecutionId(self._run_id, call_id))
 
     async def receipt(self, call_id: str) -> dict[str, object]:
         run = await self._read()

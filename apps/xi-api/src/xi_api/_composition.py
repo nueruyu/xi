@@ -193,7 +193,7 @@ class AppContainer:
 
     @cached_property
     def list_pending_instructions(self) -> run.ListPendingInstructions:
-        return run.ListPendingInstructions(self.run_repository)
+        return run.ListPendingInstructions(self.run_query_service)
 
     @cached_property
     def acknowledge_instruction_delivery(self) -> run.AcknowledgeInstructionDelivery:
