@@ -16,6 +16,7 @@
   cleanup. Runs in the same session execute in order. A queued run can be
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
+- **Tool execution** is one invocation owned by the active run and identified by its tool call ID. The tool defines the work and any progress it can report. The run tracks completion, waits for selected executions, and cancels outstanding work when it ends. The agent adapter decides how long to wait before yielding to the model.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,

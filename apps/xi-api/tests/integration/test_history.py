@@ -232,13 +232,6 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
                     (rid, "shell", large),
                     (rid, "shell", json.dumps(shell)),
                     (rid, "read_file", "small"),
-                    (
-                        rid,
-                        "shell_wait",
-                        json.dumps(
-                            {"session_id": "ongoing", "stdout": large, "stderr": ""}
-                        ),
-                    ),
                 ],
             )
         full = client.get(path).json()["events"]
@@ -247,10 +240,7 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
             "exit_code": 17
         }
         assert compact[2]["detail_deferred"] and compact[2]["detail"] is None
-        assert compact[3:-1] == full[3:-1]
-        assert compact[-1]["detail_deferred"] and json.loads(compact[-1]["detail"]) == {
-            "session_id": "ongoing"
-        }
+        assert compact[3:] == full[3:]
         for item, original in zip(compact[1:3], full[1:3], strict=True):
             suffix = f"/events/{item['id']}"
             assert client.get(path + suffix).json() == original

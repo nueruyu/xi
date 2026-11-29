@@ -203,9 +203,7 @@ class AppContainer:
 
     @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
-        return workspace.ExecuteWorkspaceCommand(
-            self.workspaces.attached, self.observe_run
-        )
+        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
 
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:

@@ -9,29 +9,31 @@ from pydantic_ai.messages import (
     FunctionToolResultEvent,
     PartEndEvent,
     TextPart,
+    ToolReturn,
 )
 
 from ...application.run import AgentText, Observe, ToolCall, ToolError, ToolOutput
 
 
-def _tool_detail(value: object) -> str:
+def tool_detail(value: object) -> str:
     def excerpt(text: str, limit: int) -> str:
         if len(text) <= limit:
             return text
         return text[: limit - 4096] + "\n[Output truncated]\n" + text[-4096:]
 
+    if isinstance(value, ToolReturn):
+        value = cast(ToolReturn[object], value).return_value
     if isinstance(value, str):
         return excerpt(value, 120_000)
     if (
         isinstance(value, dict)
         and {"stdout", "stderr"} <= value.keys()
-        and ("exit_code" in value or "session_id" in value)
+        and "exit_code" in value
     ):
         streams = cast(dict[str, object], value)
-        status = "exit_code" if "exit_code" in streams else "session_id"
         return json.dumps(
             {
-                status: streams[status],
+                "exit_code": streams["exit_code"],
                 "stdout": excerpt(str(streams["stdout"]), 58_000),
                 "stderr": excerpt(str(streams["stderr"]), 58_000),
             },
@@ -45,6 +47,7 @@ async def observe_stream(
     observe: Observe,
     *,
     delivered: Callable[[str], Awaitable[None]] | None,
+    tracked: Callable[[str], bool],
 ) -> None:
     async for event in events:
         if isinstance(event, EnqueuedMessagesEvent):
@@ -55,13 +58,16 @@ async def observe_stream(
             await observe(
                 ToolCall(
                     event.part.tool_name,
-                    _tool_detail(arguments),
+                    tool_detail(arguments),
                     event.part.tool_call_id,
                 )
             )
         elif isinstance(event, FunctionToolResultEvent):
             part = event.part
-            detail = _tool_detail(part.content)
+            if tracked(part.tool_call_id):
+                # Tracked calls record their outcome when the tool actually finishes.
+                continue
+            detail = tool_detail(part.content)
             if part.outcome == "success":
                 await observe(ToolOutput(part.tool_name, detail, part.tool_call_id))
             else:

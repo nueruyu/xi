@@ -11,7 +11,6 @@ from uuid import uuid4
 
 from ...application.workspace import (
     CommandOutput,
-    CommandOutputChunk,
     CommittingWorkspace,
     OpenWorkspace,
     ReportCommandOutput,
@@ -78,7 +77,6 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput:
         path = (
             "/workspace"
@@ -88,10 +86,10 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         slug = repository.lower() if repository else None
         async with (
             self.shell_command(slug, command) as prepared,
-            command_preview(report_output, on_output) as receive,
+            command_preview(report_output) as on_output,
         ):
             shell = Shell(
-                self.environment, Workspace(path), timeout=600, on_output=receive
+                self.environment, Workspace(path), timeout=600, on_output=on_output
             )
             result = await shell.execute(prepared)
         return CommandOutput(result.exit_code, result.stdout, result.stderr)

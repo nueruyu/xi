@@ -6,7 +6,7 @@ from ._observations import patch_line_count
 
 
 # Leave malformed and legacy shell payloads inline so the existing renderer can
-# interpret them. Keep the exit code or continuation ID when deferring shell output.
+# interpret them. Only normal shell results can be reduced to a known exit code.
 def _compact_events(defer_patch_inputs: bool) -> str:
     # Preserve the legacy parser for double-encoded argument objects.
     patch_input = (
@@ -20,7 +20,7 @@ def _compact_events(defer_patch_inputs: bool) -> str:
         {patch_input}
         WHEN kind != 'tool_result' THEN 0
         WHEN text NOT IN (SELECT key FROM json_each(:formats) WHERE value = 'process') THEN 1
-        WHEN json_valid(detail) THEN (json_type(detail, '$.exit_code') IN ('integer', 'real') OR json_type(detail, '$.session_id') = 'text')
+        WHEN json_valid(detail) THEN json_type(detail, '$.exit_code') IN ('integer', 'real')
             AND json_type(detail, '$.stdout') = 'text' AND json_type(detail, '$.stderr') = 'text'
         ELSE 0 END AS detail_deferred FROM run_events)"""
 
@@ -40,9 +40,7 @@ def timeline_sql(
         WHEN e.kind = 'tool_call' AND json_valid(e.detail) THEN
         json_object('repository', json_extract(e.detail, '$.repository'))
         WHEN e.text IN (SELECT key FROM json_each(:formats) WHERE value = 'process') THEN
-        CASE WHEN json_type(e.detail, '$.exit_code') IN ('integer', 'real')
-             THEN json_object('exit_code', json_extract(e.detail, '$.exit_code'))
-             ELSE json_object('session_id', json_extract(e.detail, '$.session_id')) END END"""
+        json_object('exit_code', json_extract(e.detail, '$.exit_code')) END"""
         if compact
         else ""
     )

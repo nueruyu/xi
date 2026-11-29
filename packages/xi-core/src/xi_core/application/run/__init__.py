@@ -27,6 +27,7 @@ from ._observations import (
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
+from ._tool_executions import ToolExecutions
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
@@ -44,6 +45,7 @@ from ._use_cases.stop_run import StopRun
 from ._view import InstructionDeliveryView, RunView, SessionRunPage
 
 __all__ = [
+    "ToolExecutions",
     "ModelUsage",
     "SessionRunPage",
     "SessionUsage",

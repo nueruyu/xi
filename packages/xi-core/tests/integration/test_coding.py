@@ -42,7 +42,6 @@ from xi_core.application.run import (
 from xi_core.application.workspace import (
     ApplyWorkspacePatch,
     CommandOutput,
-    CommandOutputChunk,
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
@@ -153,7 +152,7 @@ class _Workbench:
             self.history,
             model,
             CodingTools(
-                ExecuteWorkspaceCommand(self.workspace.attached, self.observations),
+                ExecuteWorkspaceCommand(self.workspace.attached),
                 CommitChanges(self.workspace.attached, self.record, self.transaction),
                 ReadWorkspaceFile(self.workspace.attached),
                 SearchWorkspaceFiles(self.workspace.attached),
@@ -183,8 +182,8 @@ async def test_inference_keeps_history_without_opening_a_workspace(
         tool.name: set(tool.parameters_json_schema["properties"])
         for tool in requests.function_tools
     } == {
-        "shell": {"command", "repository", "yield_time_ms"},
-        "shell_wait": {"session_id", "yield_time_ms"},
+        "shell": {"command", "repository"},
+        "wait_tools": {"execution_ids", "timeout_seconds"},
         "commit": {"repository", "message"},
         "read_file": {"repository", "path", "start_line", "line_count"},
         "search_files": {"repository", "query", "path", "regex", "max_matches"},
@@ -552,7 +551,6 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput:
         assert self is active
         calls.append((command, repository))
@@ -626,7 +624,6 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput:
         raise ExecTimeoutError("guest command exceeded 120 seconds")
 
@@ -914,71 +911,182 @@ async def test_rejected_patches_do_not_exhaust_the_run(
     assert [error.call_id for error in errors] == ["invalid", "ambiguous"]
 
 
-async def test_model_resumes_the_guest_command_across_tool_calls(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fails", [False, True])
+async def test_pending_tool_returns_to_its_original_call_after_independent_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: bool
 ) -> None:
+    from pydantic_ai.exceptions import ToolFailed
+    from pydantic_ai.messages import TextContent
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.pydantic_agent._tool_execution._INITIAL_WAIT_SECONDS",
+        0.02,
+    )
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
-    request = await workbench.start("wait", "Run the tests")
+    request = await workbench.start("run", "Inspect the fixture while searching")
     release = asyncio.Event()
-    starts = 0
+    order: list[str] = []
 
-    async def execute(
-        self: ExecuteWorkspaceCommand,
-        run_id: RunId,
-        command: str,
-        repository: str | None,
-        *,
-        on_output: CommandOutputChunk,
-        **_: object,
-    ) -> CommandOutput:
-        nonlocal starts
-        starts += 1
-        on_output("stdout", b"collected\n")
+    async def search() -> str:
+        order.append("search")
         await release.wait()
-        return CommandOutput(1, "collected\nfailed\n", "")
+        if fails:
+            raise ToolFailed("search failed")
+        return "search complete"
 
-    monkeypatch.setattr(ExecuteWorkspaceCommand, "execute", execute)
+    async def inspect_fixture() -> str:
+        order.append("inspect_fixture")
+        return "fixture ready"
 
     async def stream(
         messages: list[ModelMessage], _: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-        replies = [
-            part
-            for msg in messages
-            if isinstance(msg, ModelRequest)
-            for part in msg.parts
-            if isinstance(part, ToolReturnPart)
-        ]
-        if not replies:
+        parts = [p for m in messages if isinstance(m, ModelRequest) for p in m.parts]
+        returns = {
+            p.tool_call_id: p.content for p in parts if isinstance(p, ToolReturnPart)
+        }
+        if "lookup" not in returns:
+            yield {
+                0: DeltaToolCall(name="search", json_args="{}", tool_call_id="lookup")
+            }
+        elif "inspect" not in returns:
+            assert returns["lookup"] == {
+                "execution_id": "lookup",
+                "tool": "search",
+                "status": "running",
+            }
+            yield "The search is still running."
             yield {
                 0: DeltaToolCall(
-                    name="shell",
-                    json_args='{"command":"pytest","yield_time_ms":0}',
-                    tool_call_id="start",
+                    name="inspect_fixture", json_args="{}", tool_call_id="inspect"
                 )
             }
-        elif len(replies) == 1:
-            raw = replies[0].content
-            assert isinstance(raw, dict)
-            reply = cast(dict[str, object], raw)
-            assert reply["stdout"] == "collected\n"
-            release.set()
+        elif "check" not in returns:
+            assert returns["inspect"] == "fixture ready"
             yield {
                 0: DeltaToolCall(
-                    name="shell_wait",
-                    json_args=json.dumps({"session_id": reply["session_id"]}),
-                    tool_call_id="wait",
+                    name="wait_tools",
+                    json_args='{"execution_ids":["lookup"],"timeout_seconds":0}',
+                    tool_call_id="check",
                 )
             }
+        elif not release.is_set():
+            assert returns["check"] == [returns["lookup"]]
+            # Give the model a chance to finish while the search is still pending.
+            asyncio.get_running_loop().call_later(0.05, release.set)
+            yield "Waiting for the search."
         else:
-            assert replies[-1].content == {
-                "exit_code": 1,
-                "stdout": "failed\n",
-                "stderr": "",
-            }
+            framed = [
+                item.content
+                for p in parts
+                if isinstance(p, UserPromptPart) and not isinstance(p.content, str)
+                for item in p.content
+                if isinstance(item, TextContent)
+            ]
+            expected = "search failed" if fails else "search complete"
+            assert framed.count(expected) == 1
+            assert 'tool_call_id="lookup"' in framed[framed.index(expected) - 1]
             yield "Done"
 
+    agent = PydanticCodingAgent(
+        workbench.history,
+        FunctionModel(stream_function=stream),
+        lambda _: FunctionToolset([search, inspect_fixture]),
+        ListPendingInstructions(workbench.runs),
+        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
+        workbench.observations,
+    )
+    async with asyncio.timeout(5):
+        assert await agent.infer(request) == "Done"
+    assert order == ["search", "inspect_fixture"]
+    assert [
+        e.observed
+        for e in workbench.events
+        if isinstance(e.observed, (ToolOutput, ToolError))
+        and e.observed.call_id == "lookup"
+    ] == [
+        ToolError("search", "search failed", "lookup")
+        if fails
+        else ToolOutput("search", "search complete", "lookup")
+    ]
+
+
+async def test_stop_cancels_running_and_queued_shell_invocations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "xi_core.infrastructure.pydantic_agent._tool_execution._INITIAL_WAIT_SECONDS",
+        0.1,
+    )
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("run", "Start two commands")
+    received, cancelled = asyncio.Event(), asyncio.Event()
+    started: list[str] = []
+
+    async def command(
+        _: ExecuteWorkspaceCommand,
+        run_id: RunId,
+        command: str,
+        repository: str | None,
+        *,
+        report_output: ReportCommandOutput | None = None,
+    ) -> CommandOutput:
+        started.append(command)
+        assert report_output is not None
+        await report_output("collecting tests", "")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+        raise AssertionError("the command should be cancelled")
+
+    monkeypatch.setattr(ExecuteWorkspaceCommand, "execute", command)
+
+    async def stream(
+        messages: list[ModelMessage], _: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        receipts = {
+            p.tool_call_id: p.content
+            for m in messages
+            if isinstance(m, ModelRequest)
+            for p in m.parts
+            if isinstance(p, ToolReturnPart)
+        }
+        if not receipts:
+            yield {
+                i: DeltaToolCall(
+                    name="shell",
+                    json_args=json.dumps({"command": name}),
+                    tool_call_id=name,
+                )
+                for i, name in enumerate(["first", "second"])
+            }
+        else:
+            assert receipts["first"] == {
+                "execution_id": "first",
+                "tool": "shell",
+                "status": "running",
+                "progress": {"stdout": "collecting tests", "stderr": ""},
+            }
+            assert receipts["second"] == {
+                "execution_id": "second",
+                "tool": "shell",
+                "status": "queued",
+            }
+            received.set()
+            yield "Tests are running."
+            await asyncio.Event().wait()
+
     agent = workbench.agent(FunctionModel(stream_function=stream))
-    assert await agent.infer(request) == "Done"
-    assert starts == 1
+    task = asyncio.create_task(agent.infer(request))
+    try:
+        async with asyncio.timeout(5):
+            await received.wait()
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert cancelled.is_set()
+    assert started == ["first"]

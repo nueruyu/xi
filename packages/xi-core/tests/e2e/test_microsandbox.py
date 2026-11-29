@@ -10,7 +10,6 @@ from uuid import uuid4
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import environment as module
-from xi_core.application.workspace import CommandOutput, CommandOutputChunk
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
@@ -21,7 +20,6 @@ from xi_core.infrastructure.github import (
     PreparedRepository,
 )
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
-from xi_core.infrastructure.pydantic_agent._shell_session import ShellSession
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.shell import Shell
 from xi_core.workspace import Workspace
@@ -343,31 +341,20 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             if "started" in stdout and "waiting" in stderr:
                 preview.set()
 
-        async def execute(receive: CommandOutputChunk) -> CommandOutput:
-            return await workspace.execute_command(
+        command = asyncio.create_task(
+            workspace.execute_command(
                 f"echo started; echo waiting >&2; while [ ! -f {release_file} ]; do sleep 0.1; done; echo finished",
                 source.slug,
                 report_output=report,
-                on_output=receive,
             )
-
-        shell = ShellSession()
+        )
         try:
-            initial = await shell.start(execute, 0, "start")
-            session_id = initial["session_id"]
-            assert isinstance(session_id, str)
             await asyncio.wait_for(preview.wait(), timeout=15)
-            partial = await shell.poll(session_id, 0, "progress")
-            assert str(initial["stdout"]) + str(partial["stdout"]) == "started\n"
-            assert str(initial["stderr"]) + str(partial["stderr"]) == "waiting\n"
-            await env.write(release_file, b"done")
-            assert await shell.poll(session_id, 15_000, "result") == {
-                "exit_code": 0,
-                "stdout": "finished\n",
-                "stderr": "",
-            }
+            assert not command.done()
         finally:
-            await shell.close()
+            await env.write(release_file, b"done")
+            output = await asyncio.wait_for(command, timeout=15)
+        assert output.exit_code == 0 and output.stdout == "started\nfinished\n"
         start = await workspace.snapshot(source.slug, run_start=True)
         await workspace.apply_patch(
             source.slug,

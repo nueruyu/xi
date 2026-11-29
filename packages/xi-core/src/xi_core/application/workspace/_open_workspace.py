@@ -1,12 +1,10 @@
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
 
 from ...domain.run import RunId
 from ...workspace import DiffStat
 
-CommandOutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
 ReportCommandOutput = Callable[[str, str], Awaitable[None]]
 
 
@@ -31,7 +29,6 @@ class OpenWorkspace(ABC):
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput: ...
 
     @abstractmethod

@@ -15,10 +15,9 @@ _log = logging.getLogger(__name__)
 @asynccontextmanager
 async def command_preview(
     report: ReportCommandOutput | None,
-    on_output: OutputChunk | None = None,
 ) -> AsyncGenerator[OutputChunk | None]:
     if report is None:
-        yield on_output
+        yield None
         return
 
     tails = {"stdout": bytearray(), "stderr": bytearray()}
@@ -26,8 +25,6 @@ async def command_preview(
     changed = asyncio.Event()
 
     def receive(name: Literal["stdout", "stderr"], data: bytes) -> None:
-        if on_output is not None:
-            on_output(name, data)
         tail = tails[name]
         if len(tail) + len(data) > _LIMIT:
             truncated.add(name)

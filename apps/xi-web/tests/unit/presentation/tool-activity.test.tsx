@@ -69,15 +69,3 @@ it('uses the exit result ahead of run status and progress', () => {
   })
   expect(elapsedLabel('2026-01-01T00:00:00Z', Date.parse('2026-01-01T00:01:09Z'))).toBe('1m 9s')
 })
-
-it('distinguishes a yielded command from an exit', () => {
-  const result = {
-    ...activity(2, 'tool_result'),
-    detail: JSON.stringify({ session_id: 'job', stdout: 'progress', stderr: '' }),
-  }
-  expect(toolActivity(call, 'running', result)).toMatchObject({
-    state: 'Continued in background',
-    failed: false,
-    processOutput: { sessionId: 'job', stdout: 'progress' },
-  })
-})
