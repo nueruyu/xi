@@ -1,5 +1,4 @@
 import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,6 +6,7 @@ from typing import cast
 
 from ...domain.environment import RepositorySource
 from ...domain.session import session_branch_name
+from ...git import is_full_object_id
 from ._app import InstallationToken, missing_app
 from ._git import git_credentials, git_host, host_command
 from ._source import remote_url
@@ -55,7 +55,7 @@ async def prepare_origin(
     if not head.startswith("refs/heads/"):
         raise RuntimeError("The GitHub repository has no default branch.")
     base = await git_host("-C", str(origin), "rev-parse", f"{head}^{{commit}}")
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base):
+    if not is_full_object_id(base):
         raise RuntimeError("The default branch did not resolve to a commit.")
     return PreparedRepository(
         source,

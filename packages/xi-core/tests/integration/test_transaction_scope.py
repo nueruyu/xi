@@ -54,6 +54,7 @@ async def test_background_task_has_its_own_transaction_after_parent_rollback(
         async with db.transaction_scope():
             await repository.save(child)
 
+    task: asyncio.Task[None] | None = None
     async with asyncio.timeout(5):
         with pytest.raises(RuntimeError, match="roll back"):
             async with db.transaction_scope():
@@ -62,6 +63,7 @@ async def test_background_task_has_its_own_transaction_after_parent_rollback(
                 await observed.wait()
                 raise RuntimeError("roll back")
         proceed.set()
+        assert task is not None
         await task
     assert observed_parent == [None]
     assert await repository.list() == [child]

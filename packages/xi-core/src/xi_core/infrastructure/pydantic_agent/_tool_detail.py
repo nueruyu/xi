@@ -1,19 +1,42 @@
 import json
+from bisect import bisect_right
 from typing import cast
 
 from pydantic_ai.messages import ToolReturn
 
+_DETAIL_LIMIT = 120_000
+_STREAM_LIMIT = 58_000
+_TAIL_LENGTH = 4096
+_TRUNCATED = "\n[Output truncated]\n"
+
+
+def _excerpt(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    head_length = limit - _TAIL_LENGTH - len(_TRUNCATED)
+    return text[:head_length] + _TRUNCATED + text[-_TAIL_LENGTH:]
+
+
+def _process_stream(text: str) -> str:
+    sample = _excerpt(text, _STREAM_LIMIT)
+    if len(json.dumps(sample, ensure_ascii=False)) <= _STREAM_LIMIT:
+        return sample
+    # Escaped characters consume additional space in the stored process JSON.
+    tail = _TRUNCATED + text[-_TAIL_LENGTH:]
+    head_lengths = range(min(_STREAM_LIMIT, len(text) - _TAIL_LENGTH) + 1)
+    stop = bisect_right(
+        head_lengths,
+        _STREAM_LIMIT,
+        key=lambda n: len(json.dumps(text[:n] + tail, ensure_ascii=False)),
+    )
+    return text[: stop - 1] + tail
+
 
 def tool_detail(value: object) -> str:
-    def excerpt(text: str, limit: int) -> str:
-        if len(text) <= limit:
-            return text
-        return text[: limit - 4096] + "\n[Output truncated]\n" + text[-4096:]
-
     if isinstance(value, ToolReturn):
         value = cast(ToolReturn[object], value).return_value
     if isinstance(value, str):
-        return excerpt(value, 120_000)
+        return _excerpt(value, _DETAIL_LIMIT)
     if (
         isinstance(value, dict)
         and {"stdout", "stderr"} <= value.keys()
@@ -23,9 +46,9 @@ def tool_detail(value: object) -> str:
         return json.dumps(
             {
                 "exit_code": streams["exit_code"],
-                "stdout": excerpt(str(streams["stdout"]), 58_000),
-                "stderr": excerpt(str(streams["stderr"]), 58_000),
+                "stdout": _process_stream(str(streams["stdout"])),
+                "stderr": _process_stream(str(streams["stderr"])),
             },
             ensure_ascii=False,
         )
-    return excerpt(json.dumps(value, ensure_ascii=False, default=str), 120_000)
+    return _excerpt(json.dumps(value, ensure_ascii=False, default=str), _DETAIL_LIMIT)
