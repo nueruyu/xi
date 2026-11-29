@@ -25,6 +25,22 @@ RunStatus = Literal[
     "interrupted",
 ]
 
+_ClosureReason = ExecutionResult | Literal["process_lost"]
+_Abandonment = Literal["cancelled", "interrupted"]
+# Current run state and closure reason determine the run and unfinished tool outcomes.
+_CLOSURE_OUTCOMES: dict[
+    tuple[RunStatus, _ClosureReason], tuple[RunStatus, _Abandonment | None]
+] = {
+    ("running", "completed"): ("completed", None),
+    ("running", "failed"): ("failed", "interrupted"),
+    ("running", "interrupted"): ("interrupted", "interrupted"),
+    ("running", "process_lost"): ("interrupted", "interrupted"),
+    ("stopping", "completed"): ("stopped", "cancelled"),
+    ("stopping", "failed"): ("failed", "cancelled"),
+    ("stopping", "interrupted"): ("stopped", "cancelled"),
+    ("stopping", "process_lost"): ("interrupted", "interrupted"),
+}
+
 
 @dataclass(frozen=True, slots=True)
 class RunInput:
@@ -175,7 +191,7 @@ class Run:
 
     def abandon_tools(
         self,
-        outcome: Literal["cancelled", "interrupted"],
+        outcome: _Abandonment,
         ids: Collection[ToolExecutionId] | None = None,
     ) -> tuple["Run", tuple[ToolSettlement, ...]]:
         detail = (
@@ -198,26 +214,17 @@ class Run:
             for tool in changes.values()
         )
 
-    def close(
-        self, result: ExecutionResult | Literal["process_lost"], text: str | None = None
-    ) -> "RunClosure":
+    def close(self, result: _ClosureReason, text: str | None = None) -> "RunClosure":
         self._require_executing()
-        if result == "process_lost":
-            run, facts = self.abandon_tools("interrupted")
-            return RunClosure(
-                replace(run, status="interrupted", outcome_text=text), facts
-            )
-        if self.stop_requested:
-            run, facts = self.abandon_tools("cancelled")
-            if result != "failed":
-                return RunClosure(replace(run, status="stopped"), facts)
-        elif result == "completed":
+        status, abandonment = _CLOSURE_OUTCOMES[self.status, result]
+        if abandonment is None:
             if self.pending_tools():
                 raise ConflictError("The run still has pending tool executions.")
             run, facts = self, ()
         else:
-            run, facts = self.abandon_tools("interrupted")
-        return RunClosure(replace(run, status=result, outcome_text=text), facts)
+            run, facts = self.abandon_tools(abandonment)
+        outcome = self.outcome_text if status == "stopped" else text
+        return RunClosure(replace(run, status=status, outcome_text=outcome), facts)
 
     def finish(self, result: ExecutionResult, text: str | None = None) -> "Run":
         return self.close(result, text).run
