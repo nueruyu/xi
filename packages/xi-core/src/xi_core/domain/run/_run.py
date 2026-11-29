@@ -147,11 +147,14 @@ class Run:
         tool = self.tool(id)
         started = tool.start()
         if tool.access == ToolAccess.EXCLUSIVE_WORKSPACE:
+            blocker = None
             for earlier in self.tools:
                 if earlier.id == id:
                     break
                 if earlier.access == ToolAccess.EXCLUSIVE_WORKSPACE and earlier.pending:
-                    return self, earlier.id
+                    blocker = earlier.id
+            if blocker is not None:
+                return self, blocker
         return self._with_tool(started), None
 
     def report_tool_progress(

@@ -28,18 +28,25 @@ async def test_preview_coalesces_bursts_and_preserves_the_last_output(
     assert len(reports) == 1
 
 
-async def test_preview_failure_leaves_its_command_running(
+async def test_next_output_is_published_after_a_transient_preview_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(module, "_INTERVAL", 0.01)
     failed = asyncio.Event()
+    recovered = asyncio.Event()
+    reports: list[str] = []
 
     async def report(stdout: str, stderr: str) -> None:
-        failed.set()
-        raise RuntimeError("sqlite busy")
+        reports.append(stdout)
+        if len(reports) == 1:
+            failed.set()
+            raise RuntimeError("sqlite busy")
+        recovered.set()
 
     async with module.command_preview(report) as receive:
         assert receive is not None
         receive("stdout", b"started")
         await asyncio.wait_for(failed.wait(), 1)
-        receive("stdout", b"more output")
+        receive("stdout", b" and more output")
+        await asyncio.wait_for(recovered.wait(), 1)
+    assert reports == ["started", "started and more output"]

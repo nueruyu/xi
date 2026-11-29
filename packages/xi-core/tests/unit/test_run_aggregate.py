@@ -116,3 +116,18 @@ def test_run_owns_admission_identity_and_finalization() -> None:
         (id, "cancelled")
     ]
     assert closure.run.status == "stopped" and not closure.run.pending_tools()
+
+
+def test_workspace_writers_wait_for_their_nearest_unfinished_predecessor() -> None:
+    run = _queued().start()
+    for call_id in ("a", "b", "c"):
+        run = run.accept_tool(call_id, "shell", ToolAccess.EXCLUSIVE_WORKSPACE)
+    a, b, c = (tool.id for tool in run.tools)
+    run, _ = run.admit_tool(a)
+    assert run.admit_tool(b) == (run, a)
+    assert run.admit_tool(c) == (run, b)
+    run, _ = run.settle_tool(b, "cancelled", "cancelled while waiting")
+    assert run.admit_tool(c) == (run, a)
+    run, _ = run.settle_tool(a, "failed", "command failed")
+    started, blocker = run.admit_tool(c)
+    assert blocker is None and started.tool(c).state == "running"
