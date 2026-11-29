@@ -23,10 +23,13 @@ export function formatToolDetail(detail: string): string {
 export function processResult(result?: Activity) {
   if (result?.kind !== 'tool_result') return null
   const data = fields(result.detail)
-  if (typeof data?.exit_code !== 'number') return null
-  if (result.detailDeferred) return { code: data.exit_code }
+  if (!data) return null
+  const code = typeof data.exit_code === 'number' ? data.exit_code : undefined
+  const sessionId = typeof data.session_id === 'string' ? data.session_id : undefined
+  if (code === undefined && !sessionId) return null
+  if (result.detailDeferred) return { code, sessionId }
   return typeof data.stdout === 'string' && typeof data.stderr === 'string'
-    ? { code: data.exit_code, stdout: data.stdout, stderr: data.stderr }
+    ? { code, sessionId, stdout: data.stdout, stderr: data.stderr }
     : null
 }
 
@@ -42,7 +45,8 @@ function toolState(
   result: Activity | undefined,
   output: ReturnType<typeof processResult>,
 ) {
-  if (output) return 'Exit ' + output.code
+  if (output?.sessionId) return 'Continued in background'
+  if (output?.code !== undefined) return 'Exit ' + output.code
   if (result) return result.kind === 'tool_error' ? 'Failed' : 'Done'
   return unfinishedToolLabels[status] ?? 'No result'
 }
@@ -60,7 +64,7 @@ export function toolActivity(
   const preview = progress && result?.kind !== 'tool_result' ? fields(progress.detail) : null
   const running = !result && (runStatus === 'running' || runStatus === 'stopping')
   const failed =
-    result?.kind === 'tool_error' || (processOutput !== null && processOutput.code !== 0)
+    result?.kind === 'tool_error' || (processOutput?.code !== undefined && processOutput.code !== 0)
   const failure = result?.kind === 'tool_error' ? result.detail?.split('\n', 1)[0] : null
   return {
     command,

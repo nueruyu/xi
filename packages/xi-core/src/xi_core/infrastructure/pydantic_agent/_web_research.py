@@ -4,11 +4,11 @@ import asyncio
 from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
-from ddgs.ddgs import DDGS
 from ddgs.exceptions import DDGSException
 from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import ToolFailed
 
+from . import _duckduckgo
 from ._public_pages import permitted_url, read_public_page
 
 _SEARCH_RESULTS = 5
@@ -18,14 +18,10 @@ _MAX_PAGE_CHARS = 16_000
 def _search(query: str, hosts: tuple[str, ...]) -> list[dict[str, str]]:
     sites = " OR ".join(f"site:{host}" for host in hosts)
     scope = f"({sites})" if len(hosts) > 1 else sites
-    results = DDGS(timeout=10).text(
-        f"{query} {scope}", backend="duckduckgo", max_results=_SEARCH_RESULTS
-    )
+    results = _duckduckgo.search(f"{query} {scope}", _SEARCH_RESULTS)
     sources: list[dict[str, str]] = []
     for item in results:
-        url = item.get("href")
-        if not isinstance(url, str):
-            continue
+        url = item.href
         # DuckDuckGo HTML sometimes returns a click-through link instead of the target.
         try:
             link = urlsplit(url)
@@ -37,8 +33,8 @@ def _search(query: str, hosts: tuple[str, ...]) -> list[dict[str, str]]:
             sources.append(
                 {
                     "url": url,
-                    "title": str(item.get("title") or "")[:300],
-                    "excerpt": str(item.get("body") or "")[:1200],
+                    "title": item.title[:300],
+                    "excerpt": item.body[:1200],
                 }
             )
     return sources
@@ -60,10 +56,8 @@ def web_research_tools(hosts: tuple[str, ...]) -> FunctionToolset[object]:
             )
         try:
             return await asyncio.to_thread(_search, query.strip(), hosts)
-        except (DDGSException, ValueError) as error:
-            raise ToolFailed(
-                "Search returned no results or the search engine is unavailable."
-            ) from error
+        except DDGSException as error:
+            raise ToolFailed(str(error)) from error
 
     @toolset.tool_plain
     async def web_fetch(url: str, offset: int = 0) -> dict[str, str | int | None]:

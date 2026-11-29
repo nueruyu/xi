@@ -22,11 +22,16 @@ def _tool_detail(value: object) -> str:
 
     if isinstance(value, str):
         return excerpt(value, 120_000)
-    if isinstance(value, dict) and {"exit_code", "stdout", "stderr"} <= value.keys():
+    if (
+        isinstance(value, dict)
+        and {"stdout", "stderr"} <= value.keys()
+        and ("exit_code" in value or "session_id" in value)
+    ):
         streams = cast(dict[str, object], value)
+        status = "exit_code" if "exit_code" in streams else "session_id"
         return json.dumps(
             {
-                "exit_code": streams["exit_code"],
+                status: streams[status],
                 "stdout": excerpt(str(streams["stdout"]), 58_000),
                 "stderr": excerpt(str(streams["stderr"]), 58_000),
             },

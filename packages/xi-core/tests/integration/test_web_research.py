@@ -4,8 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import aiohttp
 import pytest
-from ddgs.ddgs import DDGS
-from ddgs.exceptions import DDGSException
+from ddgs.http_client import HttpClient
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -46,33 +45,25 @@ async def call_research(name: str, **arguments: str | int) -> object:
 
 
 async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
-    with patch.object(
-        DDGS,
-        "text",
-        return_value=[
-            {
-                "href": "https://other.example.org/",
-                "title": "Other",
-                "body": "Out of scope",
-            },
-            {
-                "href": "//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fguide",
-                "title": "Guide",
-                "body": "Usage",
-            },
-        ],
-    ) as search:
+    page = MagicMock(
+        status_code=200,
+        text=(
+            '<div class="result__body"><h2>Other</h2><a href="https://other.example.org/">Out of scope</a></div>'
+            '<div class="result__body"><h2>Guide</h2><a href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fguide">Usage</a></div>'
+        ),
+    )
+    with patch.object(HttpClient, "request", return_value=page) as search:
         assert await call_research("web_search", query="model usage") == [
             {"url": _PAGE, "title": "Guide", "excerpt": "Usage"}
         ]
-    assert "site:docs.example.org" in search.call_args.args[0]
-    assert "model usage" in search.call_args.args[0]
+    assert search.call_args.kwargs["data"]["q"] == "model usage site:docs.example.org"
 
 
 async def test_search_engine_failure_is_a_tool_result() -> None:
-    with patch.object(DDGS, "text", side_effect=DDGSException("engine details")):
+    page = MagicMock(status_code=202, text="private provider details")
+    with patch.object(HttpClient, "request", return_value=page):
         result = await call_research("web_search", query="model usage")
-    assert "unavailable" in str(result) and "engine details" not in str(result)
+    assert "HTTP 202" in str(result) and "private provider details" not in str(result)
 
 
 @pytest.fixture

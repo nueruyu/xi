@@ -1,12 +1,15 @@
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
+from pydantic import Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
 from ...application.workspace import (
     ApplyWorkspacePatch,
+    CommandOutput,
+    CommandOutputChunk,
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
@@ -15,6 +18,9 @@ from ...application.workspace import (
     SearchWorkspaceFiles,
 )
 from ...domain.run import RunId
+from ._shell_session import ShellReply, ShellSession
+
+WaitMillis = Annotated[int, Field(ge=0, le=60_000)]
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -25,6 +31,8 @@ read_file to inspect numbered lines,
 and apply_patch for focused edits. Use shell for builds, tests and other commands.
 Repositories are at /workspace/<owner>/<name>. Use the repository input
 when a command concerns a specific repository. Work may span repositories.
+If shell returns a session_id, call shell_wait for new output and the exit code.
+Finish collecting the command before starting another shell or finishing the run.
 Only commit when requested. Summarize the result briefly.
 """
 
@@ -41,6 +49,7 @@ denied, report it. Report a PR only after receiving its URL.
 class CodingTools:
     detail_formats: ClassVar[dict[str, Literal["patch", "process"]]] = {
         "shell": "process",
+        "shell_wait": "process",
         "apply_patch": "patch",
     }
     workspace_command: ExecuteWorkspaceCommand
@@ -53,19 +62,19 @@ class CodingTools:
     publication: PublishChanges | None = None
 
     def for_run(self, run_id: RunId) -> FunctionToolset[object]:
-        tools = _RunTools(run_id, self)
+        session = ShellSession()
+        tools = _RunTools(run_id, self, session)
         instructions = _instructions
         if self.publication is not None:
             instructions += _publication_instructions
-        toolset: FunctionToolset[object] = FunctionToolset(
-            sequential=True, instructions=instructions
-        )
+        toolset = _ShellToolset(session, instructions)
         toolset.add_function(tools.list_files)
         toolset.add_function(tools.project_instructions)
         toolset.add_function(tools.read_file)
         toolset.add_function(tools.search_files)
         toolset.add_function(tools.apply_patch)
         toolset.add_function(tools.shell, takes_ctx=True)
+        toolset.add_function(tools.shell_wait, takes_ctx=True)
         toolset.add_function(tools.commit)
         if self.publication is not None:
             toolset.add_function(tools.push)
@@ -73,26 +82,59 @@ class CodingTools:
         return toolset
 
 
+class _ShellToolset(FunctionToolset[object]):
+    def __init__(self, session: ShellSession, instructions: str) -> None:
+        super().__init__(sequential=True, instructions=instructions)
+        self._session = session
+
+    async def __aexit__(self, *args: object) -> None:
+        await self._session.close()
+
+
 @dataclass(frozen=True, slots=True)
 class _RunTools:
     _run_id: RunId
     _tools: CodingTools
+    _shell: ShellSession
 
     async def shell(
-        self, ctx: RunContext, command: str, repository: str | None = None
-    ) -> dict[str, str | int]:
-        """Execute a shell command only inside the session's VM."""
+        self,
+        ctx: RunContext,
+        command: str,
+        repository: str | None = None,
+        yield_time_ms: WaitMillis = 10_000,
+    ) -> ShellReply:
+        """Run a command in the guest VM. Return new output and an exit code or a session ID."""
+
+        async def execute(receive: CommandOutputChunk) -> CommandOutput:
+            return await self._tools.workspace_command.execute(
+                self._run_id,
+                command,
+                repository,
+                on_output=receive,
+                progress_target=lambda: self._shell.progress_target,
+            )
+
         try:
-            output = await self._tools.workspace_command.execute(
-                self._run_id, command, repository, invocation_id=ctx.tool_call_id
+            return await self._shell.start(
+                execute, yield_time_ms, ctx.tool_call_id or ""
             )
         except (ValueError, RuntimeError) as error:
             raise ModelRetry(str(error)) from error
-        return {
-            "exit_code": output.exit_code,
-            "stdout": output.stdout,
-            "stderr": output.stderr,
-        }
+
+    async def shell_wait(
+        self,
+        ctx: RunContext,
+        session_id: str,
+        yield_time_ms: WaitMillis = 10_000,
+    ) -> ShellReply:
+        """Wait for an existing run-local shell command. Returns only new output."""
+        try:
+            return await self._shell.poll(
+                session_id, yield_time_ms, ctx.tool_call_id or ""
+            )
+        except (ValueError, RuntimeError) as error:
+            raise ModelRetry(str(error)) from error
 
     async def list_files(
         self, repository: str, pattern: str = "**/*", offset: int = 0, limit: int = 80

@@ -42,6 +42,7 @@ from xi_core.application.run import (
 from xi_core.application.workspace import (
     ApplyWorkspacePatch,
     CommandOutput,
+    CommandOutputChunk,
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
@@ -182,7 +183,8 @@ async def test_inference_keeps_history_without_opening_a_workspace(
         tool.name: set(tool.parameters_json_schema["properties"])
         for tool in requests.function_tools
     } == {
-        "shell": {"command", "repository"},
+        "shell": {"command", "repository", "yield_time_ms"},
+        "shell_wait": {"session_id", "yield_time_ms"},
         "commit": {"repository", "message"},
         "read_file": {"repository", "path", "start_line", "line_count"},
         "search_files": {"repository", "query", "path", "regex", "max_matches"},
@@ -550,6 +552,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
+        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput:
         assert self is active
         calls.append((command, repository))
@@ -623,6 +626,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
+        on_output: CommandOutputChunk | None = None,
     ) -> CommandOutput:
         raise ExecTimeoutError("guest command exceeded 120 seconds")
 
@@ -908,3 +912,73 @@ async def test_rejected_patches_do_not_exhaust_the_run(
         if isinstance(event.observed, ToolError)
     ]
     assert [error.call_id for error in errors] == ["invalid", "ambiguous"]
+
+
+async def test_model_resumes_the_guest_command_across_tool_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("wait", "Run the tests")
+    release = asyncio.Event()
+    starts = 0
+
+    async def execute(
+        self: ExecuteWorkspaceCommand,
+        run_id: RunId,
+        command: str,
+        repository: str | None,
+        *,
+        on_output: CommandOutputChunk,
+        **_: object,
+    ) -> CommandOutput:
+        nonlocal starts
+        starts += 1
+        on_output("stdout", b"collected\n")
+        await release.wait()
+        return CommandOutput(1, "collected\nfailed\n", "")
+
+    monkeypatch.setattr(ExecuteWorkspaceCommand, "execute", execute)
+
+    async def stream(
+        messages: list[ModelMessage], _: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        replies = [
+            part
+            for msg in messages
+            if isinstance(msg, ModelRequest)
+            for part in msg.parts
+            if isinstance(part, ToolReturnPart)
+        ]
+        if not replies:
+            yield {
+                0: DeltaToolCall(
+                    name="shell",
+                    json_args='{"command":"pytest","yield_time_ms":0}',
+                    tool_call_id="start",
+                )
+            }
+        elif len(replies) == 1:
+            raw = replies[0].content
+            assert isinstance(raw, dict)
+            reply = cast(dict[str, object], raw)
+            assert reply["stdout"] == "collected\n"
+            release.set()
+            yield {
+                0: DeltaToolCall(
+                    name="shell_wait",
+                    json_args=json.dumps({"session_id": reply["session_id"]}),
+                    tool_call_id="wait",
+                )
+            }
+        else:
+            assert replies[-1].content == {
+                "exit_code": 1,
+                "stdout": "failed\n",
+                "stderr": "",
+            }
+            yield "Done"
+
+    agent = workbench.agent(FunctionModel(stream_function=stream))
+    assert await agent.infer(request) == "Done"
+    assert starts == 1
