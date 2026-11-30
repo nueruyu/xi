@@ -1,6 +1,7 @@
 import asyncio
 import shutil
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -128,4 +129,5 @@ class SessionSandbox:
         if handle is not None:
             await handle.destroy(force=True, timeout=STOP_TIMEOUT)
         await self._retire_original()
-        await asyncio.to_thread(shutil.rmtree, self.directory)
+        with suppress(FileNotFoundError):
+            await asyncio.to_thread(shutil.rmtree, self.directory)

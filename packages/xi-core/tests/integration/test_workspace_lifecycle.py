@@ -22,6 +22,7 @@ from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import Environment
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
+from xi_core.infrastructure.microsandbox._session_sandbox import SessionSandbox
 
 
 @pytest.mark.parametrize("phase", ["normal", "boot", "shutdown"])
@@ -145,7 +146,6 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
 ) -> None:
     from microsandbox import SandboxStatus
     from xi_core.infrastructure.microsandbox._session_disk import SessionDisk
-    from xi_core.infrastructure.microsandbox._session_sandbox import SessionSandbox
 
     spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("example/repo"),))
     session = Session(SessionId("s"), EnvironmentId("e"), spec, "Test", "").with_policy(
@@ -192,3 +192,22 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
     ] * 2
     original.destroy.assert_awaited_once()
     assert json.loads((vm.directory / "boot.json").read_text())[1] == "replacement-id"
+
+
+async def test_overlapping_deletions_of_a_stopped_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vm = SessionSandbox(tmp_path, SessionId("s"))
+    vm.directory.mkdir()
+    both_lookups = asyncio.Barrier(2)
+
+    async def missing_sandbox(name: str) -> None:
+        await both_lookups.wait()
+        raise SandboxNotFoundError(name)
+
+    monkeypatch.setattr(
+        "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox",
+        SimpleNamespace(get=missing_sandbox),
+    )
+    await asyncio.gather(vm.delete(), vm.delete())
+    assert not vm.directory.exists()
