@@ -4,6 +4,7 @@ export {
   acceptedFollowUp,
   isAssistantMessage,
   activityByRun,
+  transcriptEventsByRun,
   conversationActivity,
   type TranscriptEntry,
   type TranscriptToolState,

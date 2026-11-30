@@ -8,6 +8,8 @@ export interface ModelUsage {
   readonly cacheWriteTokens: number
   readonly reasoningTokens: number
   readonly costUsd: number | null
+  readonly peakContextWindowUsed?: number | null
+  readonly historyTokensEstimate?: number | null
 }
 
 export interface SessionUsage {

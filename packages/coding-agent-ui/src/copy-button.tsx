@@ -61,10 +61,12 @@ export function CopyButton({
   label,
   text,
   className = '',
+  showLabel = false,
 }: {
   label: string
   text: string
   className?: string
+  showLabel?: boolean
 }) {
   const manual = useContext(ManualCopy)
   const [copied, setCopied] = useState(false)
@@ -76,8 +78,8 @@ export function CopyButton({
         render={
           <Button
             type="button"
-            size="icon-xs"
-            variant="ghost"
+            size={showLabel ? 'default' : 'icon-xs'}
+            variant={showLabel ? 'outline' : 'ghost'}
             className={'copy-action ' + className}
             aria-label={label}
             onClick={async (event) => {
@@ -96,6 +98,7 @@ export function CopyButton({
         }
       >
         {copied ? <Check size={14} /> : <Copy size={14} />}
+        {showLabel && label}
         <span className="sr-only" role="status">
           {copied ? 'Copied' : ''}
         </span>

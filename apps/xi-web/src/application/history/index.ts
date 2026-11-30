@@ -1,5 +1,11 @@
+export { exportSession, type SessionExportFile } from './export-session'
 export type { TranscriptEntry } from '@/domain/history'
-export { useLoadRunTools, useSessionEvent, useSessionPatch } from './transcript-queries'
+export {
+  useSessionExport,
+  useLoadRunTools,
+  useSessionEvent,
+  useSessionPatch,
+} from './transcript-queries'
 export { messageTarget } from './search-source'
 export type { Match } from './conversation-search'
 export { useConversationSearch } from './use-conversation-search'

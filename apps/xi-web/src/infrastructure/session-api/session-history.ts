@@ -59,15 +59,17 @@ async function readMessageText(id: string, refs: readonly MessageRef[], part: Me
 const closedStreamRetryMs = 3000
 
 export class HttpSessionHistoryGateway implements SessionHistoryGateway {
-  async getSnapshot(id: string): Promise<SessionSnapshot> {
+  async getSnapshot(id: string, detail: 'compact' | 'full' = 'compact'): Promise<SessionSnapshot> {
+    const query =
+      detail === 'full'
+        ? ''
+        : `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`
     const data = await request<{
       session: SessionDTO
       runs: RunDTO[]
       session_usage?: SessionUsageDTO
       events: RunEventDTO[]
-    }>(
-      `${sessionPath(id)}?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`,
-    )
+    }>(sessionPath(id) + query)
     return {
       session: toSession(data.session),
       sessionUsage: toSessionUsage(data.session_usage),
