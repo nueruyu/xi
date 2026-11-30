@@ -17,6 +17,16 @@ export const historyQueries = {
       queryFn: async () => reconcile(await gateway.getSnapshot(id)),
     }),
 
+  fullSnapshot: (gateway: SessionHistoryGateway, id: string) =>
+    queryOptions({
+      queryKey: queryKeys.sessionExport(id),
+      queryFn: () => gateway.getSnapshot(id, 'full'),
+      gcTime: 0,
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }),
+
   catchUp: (id: string, load: (signal: AbortSignal) => Promise<number>) =>
     queryOptions({
       queryKey: queryKeys.catchUp(id),

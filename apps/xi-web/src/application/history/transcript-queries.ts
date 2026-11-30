@@ -42,6 +42,10 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
   return useMessageText(id, ids, 'body')
 }
 
+export function useFullSessionSnapshot(id: string) {
+  return useQuery(historyQueries.fullSnapshot(useSessionHistoryGateway(), id))
+}
+
 export function useSessionEvent(id: string, eventId: number) {
   const gateway = useSessionHistoryGateway()
   return useQuery(historyQueries.event(gateway, id, eventId))

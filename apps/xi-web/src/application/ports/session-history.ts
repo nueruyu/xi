@@ -20,7 +20,7 @@ export interface SessionSnapshot {
 }
 
 export interface SessionHistoryGateway {
-  getSnapshot(id: string): Promise<SessionSnapshot>
+  getSnapshot(id: string, detail?: 'compact' | 'full'): Promise<SessionSnapshot>
   getActivityPage(id: string, after: number): Promise<readonly Activity[] | null>
   getToolPage(
     id: string,
