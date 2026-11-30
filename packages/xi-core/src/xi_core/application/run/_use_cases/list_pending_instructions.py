@@ -1,12 +1,17 @@
-from ....domain.run import Instruction, RunId, RunRepository
+from collections.abc import Awaitable, Callable
+
+from ....domain.run import Instruction, RunId
 
 
 class ListPendingInstructions:
-    def __init__(self, runs: RunRepository) -> None:
-        self._runs = runs
+    def __init__(
+        self,
+        pending_instructions: Callable[[RunId], Awaitable[list[Instruction] | None]],
+    ) -> None:
+        self._pending_instructions = pending_instructions
 
     async def execute(self, run_id: RunId) -> list[Instruction]:
-        run = await self._runs.get(run_id)
-        if run is None:
+        pending = await self._pending_instructions(run_id)
+        if pending is None:
             raise RuntimeError("An executing run must still exist.")
-        return run.pending_instructions() if run.status == "running" else []
+        return pending

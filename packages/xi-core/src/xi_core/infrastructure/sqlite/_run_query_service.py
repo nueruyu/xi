@@ -1,19 +1,28 @@
+import json
+from collections.abc import Collection
 from typing import cast
 
 from aiosqlite import Connection
 
 from ...application.run import (
     InstructionDeliveryView,
+    RecordedToolCall,
     RunQueryService,
     RunView,
     SessionRunPage,
     SessionUsage,
 )
-from ...domain.run import InstructionId, RunId, RunStatus
+from ...domain.run import (
+    Instruction,
+    InstructionId,
+    RunId,
+    RunStatus,
+)
 from ...domain.session import SessionId
+from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import usage_json
-from ._rows import session_exists
+from ._rows import instruction_from_row, session_exists
 
 
 async def read_run_views(
@@ -94,6 +103,95 @@ async def read_run_views(
 class SqliteRunQueryService(RunQueryService):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
+
+    async def is_running(self, run_id: RunId) -> bool:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                "SELECT 1 FROM runs WHERE id = ? AND status = 'running'",
+                (run_id.value,),
+            )
+            return bool(rows)
+
+    async def tool_calls(
+        self,
+        run_id: RunId,
+        execution_ids: Collection[ToolExecutionId] | None = None,
+        call_id: str | None = None,
+    ) -> list[RecordedToolCall]:
+        selection = ""
+        values: list[str] = []
+        if execution_ids is not None:
+            if not execution_ids:
+                return []
+            selection += (
+                " AND launch.tool_execution_id IN (SELECT value FROM json_each(?))"
+            )
+            values.append(
+                json.dumps([execution_id.value for execution_id in execution_ids])
+            )
+        if call_id is not None:
+            selection += " AND launch.tool_call_id = ?"
+            values.append(call_id)
+        return await self._tool_calls(
+            run_id, selection, values, by_execution_id=execution_ids is not None
+        )
+
+    async def unfinished_tool_calls(self, run_id: RunId) -> list[RecordedToolCall]:
+        return await self._tool_calls(
+            run_id,
+            """ AND NOT EXISTS (
+                SELECT 1 FROM run_events outcome
+                WHERE outcome.run_id = launch.run_id AND outcome.tool_call_id = launch.tool_call_id
+                  AND outcome.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
+            )""",
+            [],
+        )
+
+    async def _tool_calls(
+        self,
+        run_id: RunId,
+        selection: str,
+        values: list[str],
+        *,
+        by_execution_id: bool = False,
+    ) -> list[RecordedToolCall]:
+        # Ordering by cursor would otherwise favor scanning every event in the run.
+        index = "tool_launch_by_execution" if by_execution_id else "tool_launch_by_call"
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                f"""SELECT launch.tool_call_id, launch.text, launch.tool_execution_id
+                   FROM run_events launch INDEXED BY {index}
+                   WHERE launch.run_id = ? AND launch.tool_execution_id IS NOT NULL"""
+                + selection
+                + " ORDER BY launch.id",
+                (run_id.value, *values),
+            )
+        return [
+            RecordedToolCall(
+                row["tool_call_id"],
+                row["text"],
+                ToolExecutionId(row["tool_execution_id"]),
+            )
+            for row in rows
+        ]
+
+    async def pending_instructions(self, run_id: RunId) -> list[Instruction] | None:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at
+                   FROM runs r LEFT JOIN run_follow_ups f
+                     ON f.run_id = r.id AND f.delivered = 0 AND r.status = 'running'
+                   LEFT JOIN instructions i ON i.id = f.instruction_id
+                   WHERE r.id = ? ORDER BY f.rowid""",
+                (run_id.value,),
+            )
+            if not rows:
+                return None
+            return [
+                instruction_from_row(row)
+                for row in rows
+                if row["instruction_id"] is not None
+            ]
 
     async def runs(
         self, session_id: SessionId, after: int | None = None

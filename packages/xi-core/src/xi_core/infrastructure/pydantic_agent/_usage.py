@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 from pydantic_ai import RunContext, RunUsage
@@ -6,7 +7,7 @@ from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models import ModelRequestContext
 
-from ...application.run import ModelUsage, Observe
+from ...application.run import ModelUsage
 
 
 def _price(response: ModelResponse) -> Decimal | None:
@@ -25,10 +26,12 @@ def _price(response: ModelResponse) -> Decimal | None:
 
 
 class RunMeter:
-    def __init__(self, observe: Observe) -> None:
+    def __init__(self, observe: Callable[[ModelUsage], Awaitable[None]]) -> None:
         self.usage = RunUsage()
         self._observe = observe
-        self._responses: list[ModelResponse] = []
+        self._pending_prices: list[ModelResponse] = []
+        self._response_count = 0
+        self._cost: Decimal | None = Decimal(0)
         self._last: ModelUsage | None = None
 
     def hooks(self) -> Hooks:
@@ -41,7 +44,7 @@ class RunMeter:
         request_context: ModelRequestContext,
         response: ModelResponse,
     ) -> ModelResponse:
-        self._responses.append(response)
+        self._pending_prices.append(response)
         return response
 
     async def _step(
@@ -54,8 +57,13 @@ class RunMeter:
         usage = self.usage
         if not usage.requests and not usage.has_values():
             return
-        prices = [_price(response) for response in self._responses]
-        known = [price for price in prices if price is not None]
+        # The SDK finalizes response prices by the end of the graph node.
+        for response in self._pending_prices:
+            price = _price(response)
+            self._response_count += 1
+            if self._cost is not None:
+                self._cost = None if price is None else self._cost + price
+        self._pending_prices.clear()
         summary = ModelUsage(
             usage.requests,
             usage.tool_calls,
@@ -64,8 +72,8 @@ class RunMeter:
             usage.cache_read_tokens,
             usage.cache_write_tokens,
             usage.output_reasoning_tokens,
-            sum(known, Decimal(0))
-            if usage.requests and len(known) == len(prices) == usage.requests
+            self._cost
+            if usage.requests and self._response_count == usage.requests
             else None,
             usage.unmeasured_requests,
         )

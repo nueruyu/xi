@@ -77,9 +77,10 @@ async def read_public_page(url: str, hosts: tuple[str, ...]) -> tuple[str, str]:
                     "Choose an HTTPS URL on one of the session's permitted hosts."
                 )
             async with client.get(url, allow_redirects=False) as response:
-                if response.status in _REDIRECTS and (
-                    location := response.headers.get("Location")
-                ):
+                if response.status in _REDIRECTS:
+                    location = response.headers.get("Location")
+                    if not location:
+                        raise ValueError("The page redirected without a destination.")
                     url = urljoin(str(response.url), location)
                     continue
                 response.raise_for_status()

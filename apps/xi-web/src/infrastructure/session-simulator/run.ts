@@ -2,7 +2,7 @@ import { publicationScript } from './publication-script'
 import type { RunGateway } from '@/application/ports'
 import type { MockSessionStore, NewActivity } from './store'
 import type { MockRepositoryAccess } from './repository-access'
-import { Run } from '@/domain/run'
+import { instructionText, Run } from '@/domain/run'
 import type { PublicationProposal } from '@/domain/publication'
 
 const simulatedRunDelayMs = 550
@@ -28,6 +28,7 @@ export class MockRunGateway implements RunGateway {
 
   async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
     const model = this.store.get(id)
+    prompt = instructionText(prompt)
     const key = submissionId ? `${id}:${submissionId}` : undefined
     const prior = key ? this.submissions.get(key) : undefined
     if (prior) {
@@ -59,6 +60,7 @@ export class MockRunGateway implements RunGateway {
     prompt: string,
     submissionId?: string,
   ): Promise<void> {
+    prompt = instructionText(prompt)
     const key = submissionId ? `${id}:${submissionId}` : undefined
     const prior = key ? this.submissions.get(key) : undefined
     if (prior) {
@@ -70,8 +72,7 @@ export class MockRunGateway implements RunGateway {
     const run = this.store.get(id).runs.find((item) => item.id === runId)
     if (!run) throw new Error('Run not found in this session.')
     if (run.status !== 'running') throw new Error('This run no longer accepts live instructions.')
-    if (!prompt.trim()) throw new Error('Enter a follow-up instruction.')
-    const instruction = { id: crypto.randomUUID(), prompt: prompt.trim(), delivered: false }
+    const instruction = { id: crypto.randomUUID(), prompt, delivered: false }
     if (key) this.submissions.set(key, { kind: 'follow-up', runId, prompt })
     this.recordRunChange(
       id,
@@ -128,9 +129,18 @@ export class MockRunGateway implements RunGateway {
     this.store.record(id, {
       runId: run.id,
       kind: 'tool_call',
+      toolState: 'queued',
       text: 'shell',
       repository,
       detail: JSON.stringify({ command: 'git status --short', repository }),
+      toolCallId: shellCallId,
+    })
+    this.store.record(id, {
+      runId: run.id,
+      kind: 'tool_started',
+      toolState: 'running',
+      text: 'shell',
+      repository,
       toolCallId: shellCallId,
     })
     window.setTimeout(() => {
@@ -152,6 +162,7 @@ export class MockRunGateway implements RunGateway {
       this.store.record(id, {
         runId: run.id,
         kind: 'tool_result',
+        toolState: 'completed',
         text: 'shell',
         repository,
         detail: JSON.stringify({ exit_code: 0, stdout: '', stderr: '' }),

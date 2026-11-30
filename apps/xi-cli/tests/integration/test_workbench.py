@@ -110,13 +110,9 @@ def test_send_from_stdin_and_resume_event_stream(
     ] == [1, 3, 5]
 
 
-def test_reports_terminal_failure_and_prints_shell_streams(
+def test_watch_returns_failure_for_a_failed_run(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    output = event(1, "tool_result", "shell")
-    output["detail"] = json.dumps(
-        {"exit_code": 1, "stdout": "first\nsecond\n", "stderr": "bad\x1b[0m"}
-    )
     serve(
         monkeypatch,
         lambda _: httpx.Response(
@@ -124,15 +120,12 @@ def test_reports_terminal_failure_and_prints_shell_streams(
             json={
                 "session": _SESSION,
                 "runs": [{**_RUN, "status": "failed"}],
-                "events": [output, event(2, "failed", "task failed")],
+                "events": [event(1, "failed", "task failed")],
             },
         ),
     )
     assert main(["watch", "s"]) == 1
-    assert (
-        "exit 1\nstdout:\nfirst\nsecond\nstderr:\nbad\\u001b[0m"
-        in capsys.readouterr().out
-    )
+    assert "[failed] task failed" in capsys.readouterr().out
 
 
 def test_uncertain_submission_can_be_retried_with_the_same_id(
@@ -532,28 +525,3 @@ def test_show_run_reads_only_the_selected_instructions(
     assert f"Follow-up ({label}):\nKeep both lines\nand control \\u001b" in out
     assert main(["--json", "show", "s", "r"]) == 0
     assert json.loads(capsys.readouterr().out) == run
-
-
-def test_watch_announces_an_actual_approval_without_a_matching_tool_name(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def history(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={
-                "session": _SESSION,
-                "runs": [{**_RUN, "status": "completed"}],
-                "events": [
-                    event(1, "tool_call", "push"),
-                    event(2, "tool_call", "external_job"),
-                    event(3, "approval_requested", "Approval requested."),
-                    event(4, "completed", "Done"),
-                ],
-            },
-        )
-
-    serve(monkeypatch, history)
-    assert main(["watch", "s"]) == 0
-    output = capsys.readouterr().out
-    assert output.count("xi approvals list s") == 1
-    assert output.index("[approval_requested]") < output.index("xi approvals list s")

@@ -15,18 +15,21 @@ from ._observations import (
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
-    Observe,
+    ModelToolResponse,
+    RecordedToolCall,
     RecordObservation,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolError,
-    ToolOutput,
+    ToolFinished,
     ToolProgress,
+    ToolStarted,
     WorkspaceDiff,
+    WorkspaceObservation,
     WorkspacePreparation,
 )
 from ._query_service import RunQueryService
+from ._run_observation_service import RunObservationService
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.begin_next_run import BeginNextRun, StartedRun
@@ -36,14 +39,19 @@ from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
 from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.perform_run import PerformRun
-from ._use_cases.record_run_observation import RecordRunObservation
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
-from ._view import InstructionDeliveryView, RunView, SessionRunPage
+from ._view import (
+    InstructionDeliveryView,
+    RunView,
+    SessionRunPage,
+)
 
 __all__ = [
+    "RecordedToolCall",
+    "ToolFinished",
     "ModelUsage",
     "SessionRunPage",
     "SessionUsage",
@@ -54,7 +62,7 @@ __all__ = [
     "AcknowledgeInstructionDelivery",
     "InferenceRequest",
     "ListPendingInstructions",
-    "RecordRunObservation",
+    "RunObservationService",
     "AgentText",
     "BeginNextRun",
     "CancelQueuedRun",
@@ -67,7 +75,6 @@ __all__ = [
     "InstructionSubmissions",
     "SubmittedInstruction",
     "LocalCommit",
-    "Observe",
     "PerformRun",
     "RecordObservation",
     "RecoverInterruptedRuns",
@@ -85,9 +92,10 @@ __all__ = [
     "StartedRun",
     "StopRun",
     "ToolCall",
-    "ToolError",
-    "ToolOutput",
+    "ModelToolResponse",
+    "ToolStarted",
     "WorkspaceDiff",
+    "WorkspaceObservation",
     "WorkspacePreparation",
     "run_dto",
 ]

@@ -1,8 +1,7 @@
-from collections.abc import AsyncIterable, Callable
+from collections.abc import AsyncIterable, Awaitable, Callable
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
-from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelResponse,
@@ -12,16 +11,23 @@ from pydantic_ai.models import Model, ModelRequestContext
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
+    AgentText,
     CodingAgent,
-    ExecutionObservation,
     InferenceRequest,
     ListPendingInstructions,
-    RecordRunObservation,
-    ToolError,
+    ModelToolResponse,
+    ModelUsage,
+)
+from ...application.tool_execution import (
+    ListToolExecutions,
+    SubmitToolExecution,
+    ToolTaskService,
+    WaitForToolExecutions,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
+from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
 from ._web_research import web_research_tools
 
@@ -72,6 +78,7 @@ class _LiveFollowUps:
         instruction_id = self._enqueued.get(enqueue_id)
         if instruction_id is not None:
             await self._acknowledge.execute(self._run_id, instruction_id)
+            self._enqueued.pop(enqueue_id, None)
 
 
 class PydanticCodingAgent(CodingAgent):
@@ -82,14 +89,25 @@ class PydanticCodingAgent(CodingAgent):
         tools: Callable[[RunId], FunctionToolset[object]],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
-        observations: RecordRunObservation,
+        record: Callable[
+            [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
+        ],
+        *,
+        submit_tool: SubmitToolExecution,
+        list_tools: ListToolExecutions,
+        wait_tools: WaitForToolExecutions,
+        tasks: ToolTaskService,
     ) -> None:
         self._history = history
         self._model = model
+        self._submit_tool = submit_tool
+        self._list_tools = list_tools
+        self._wait_tools = wait_tools
+        self._tasks = tasks
         self._tools = tools
         self._pending = pending
         self._acknowledge = acknowledge
-        self._observations = observations
+        self._record = record
 
     async def infer(self, request: InferenceRequest) -> str:
         history, checkpoint = await self._history.resume(
@@ -97,31 +115,30 @@ class PydanticCodingAgent(CodingAgent):
         )
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
-        async def observe(observation: ExecutionObservation) -> None:
-            await self._observations.execute(request.run_id, observation)
+        async def observe(
+            observation: AgentText | ModelToolResponse | ModelUsage,
+        ) -> None:
+            await self._record(request.run_id, observation)
+
+        accepted: set[str] = set()
+        proposed: dict[str, ToolCallPart] = {}
 
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
         ) -> None:
-            await observe_stream(events, observe, delivered=live.delivered)
-
-        async def record_tool_error(
-            _ctx: RunContext, *, call: ToolCallPart, error: Exception, **_: object
-        ) -> None:
-            if isinstance(error, ToolFailed):
-                # The SDK emits this as a failed tool result on the stream.
-                raise error
-            await observe(
-                ToolError(
-                    call.tool_name,
-                    str(error) or type(error).__name__,
-                    call.tool_call_id,
-                )
+            await observe_stream(
+                events,
+                observe,
+                delivered=live.delivered,
+                accepted=accepted,
+                proposed=proposed,
             )
-            raise error
 
         meter = RunMeter(observe)
-        toolsets = [self._tools(request.run_id)]
+        toolsets = [
+            self._tools(request.run_id),
+            execution_controls(request.run_id, self._list_tools, self._wait_tools),
+        ]
         if request.https_hosts:
             toolsets.append(web_research_tools(request.https_hosts))
         agent = Agent(
@@ -131,9 +148,15 @@ class PydanticCodingAgent(CodingAgent):
             name="xi_coding",
             capabilities=[
                 checkpoint,
+                TimedToolExecution(
+                    run_id=request.run_id,
+                    submit=self._submit_tool,
+                    tasks=self._tasks,
+                    accepted=accepted,
+                    tools="all",
+                ),
                 live.hooks(),
                 meter.hooks(),
-                Hooks(tool_execute_error=record_tool_error),
             ],
             defer_model_check=True,
             max_concurrency=1,

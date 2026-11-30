@@ -74,9 +74,7 @@ def _tool_detail(event: SessionTimelineEntryDTO) -> str:
     return detail
 
 
-def _print_event(
-    event: SessionTimelineEntryDTO, as_json: bool, session_id: str
-) -> None:
+def print_event(event: SessionTimelineEntryDTO, as_json: bool, session_id: str) -> None:
     if as_json:
         print(json.dumps(event.model_dump()), flush=True)
         return
@@ -90,12 +88,7 @@ def _print_event(
             event.diff_lines if event.diff_lines is not None else len(text.splitlines())
         )
         text = f"{event.repository or ''} ({lines} diff lines)"
-    if event.detail and event.kind in {
-        "tool_call",
-        "tool_result",
-        "tool_error",
-        "tool_progress",
-    }:
+    if event.detail and event.kind.startswith("tool_"):
         text += "\n" + _tool_detail(event)
     if event.kind == "approval_requested":
         command = shlex.join(["xi", "approvals", "list", session_id])
@@ -232,13 +225,13 @@ def watch(
         for event in snapshot.events:
             if event.id > cursor:
                 if event.run_id == run.id:
-                    _print_event(event, as_json, session_id)
+                    print_event(event, as_json, session_id)
                 cursor = event.id
         if snapshot.history_through is not None:
             for event in _follow(
                 client, path, run.id, cursor, as_json, snapshot.history_through
             ):
-                _print_event(event, as_json, session_id)
+                print_event(event, as_json, session_id)
                 cursor = event.id
             cursor = snapshot.history_through
         if run.status in _TERMINAL:
@@ -246,7 +239,7 @@ def watch(
 
         for event in _follow(client, path, run.id, cursor, as_json):
             if event.run_id == run.id:
-                _print_event(event, as_json, session_id)
+                print_event(event, as_json, session_id)
                 if event.kind in _TERMINAL:
                     return int(event.kind != "completed")
             cursor = event.id

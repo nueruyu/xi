@@ -1,5 +1,6 @@
-import type { Run } from '@/domain/run'
-import type { Activity } from './models'
+import { toolOutcome, toolUpdateField } from './activity'
+import type { Run, RunStatus } from '@/domain/run'
+import type { Activity, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: Activity) {
   return event.kind === 'text' || event.kind === 'completed'
@@ -11,15 +12,24 @@ export function acceptedFollowUp(run: Run, event: Activity) {
 }
 
 export interface TranscriptEntry extends Activity {
+  started?: Activity
   progress?: Activity
   result?: Activity
 }
 
-const toolUpdates = new Map<string, 'progress' | 'result'>([
-  ['tool_progress', 'progress'],
-  ['tool_result', 'result'],
-  ['tool_error', 'result'],
-])
+export type TranscriptToolState = ToolOutcome | 'waiting' | 'running' | 'stopping' | 'unknown'
+
+export function transcriptToolState(
+  entry: TranscriptEntry,
+  runStatus: RunStatus,
+): TranscriptToolState {
+  const outcome = entry.result && toolOutcome(entry.result)
+  if (outcome) return outcome
+  if (runStatus !== 'running' && runStatus !== 'stopping') return 'unknown'
+  // A partial or older timeline may not include admission or a terminal event.
+  if (!entry.started && !entry.progress) return 'waiting'
+  return runStatus
+}
 
 export function activityByRun(
   events: readonly Activity[],
@@ -46,7 +56,7 @@ export function activityByRun(
         entries.push(call)
         continue
       }
-      const field = toolUpdates.get(event.kind)
+      const field = toolUpdateField(event)
       if (callId && field) {
         const call = calls.get(callId)
         if (call?.text === event.text) {

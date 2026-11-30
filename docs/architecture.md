@@ -16,6 +16,12 @@
   cleanup. Runs in the same session execute in order. A queued run can be
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
+- **Tool execution** is an independent aggregate with an ID issued by xi. Its
+  repository holds live state in memory for the lifetime of the workspace attachment.
+  The run history records which SDK tool call launched each execution, its
+  arguments and its outcome. At teardown the application looks up that run's
+  launches and stops any unfinished work. After a worker restart, recovery marks
+  launches without an outcome interrupted and releases the workspace.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
@@ -39,6 +45,12 @@ are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
 
+Each accepted tool execution records one terminal outcome. Model-only responses, including rejected
+calls and waits, record a separate exchange. They cannot finish an execution
+even when the model reuses a call ID. Tool acceptance and actual start have
+distinct timeline entries. The history API includes the typed execution state
+on lifecycle entries and retains the event kind for existing clients.
+
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as
 tool calls and workspace diffs. A run ID ties each entry to its source. The
@@ -57,12 +69,30 @@ application use the same singular feature names, such as `session`,
 private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
-Use cases are the entry points and never invoke each other directly. The run
-feature owns execution and passes only inference inputs through the coding
-agent port. The Pydantic AI adapter presents workspace and publication use
+Use cases are the entry points and never invoke each other directly.
+
+`application.tool_execution` owns live tool execution. `application.run` owns
+Run lifecycle and the durable observations that associate calls with a Run.
+The composition root passes each Run use case the cleanup operation it needs.
+The coding agent receives the tool submission, listing and waiting use cases at
+construction. Shell reports progress through its own use case. They share the
+live execution repository. The task service owns task handles, result delivery
+and workspace scheduling. The execution recorder serializes progress and terminal
+observations for each execution. Run cleanup stops outstanding tasks before the
+workspace detaches and coordinates final workspace release with new submissions. The SDK binds the
+trusted run ID when submitting work. Submission waits up to ten seconds. A slow
+call returns a receipt with the xi execution ID and current state. Status,
+listing and waiting use recorded launch IDs to scope access to the current run.
+The SDK delivers the original result to the model's original call ID.
+SDK tool metadata preserves each tool’s registered name and concurrency policy.
+Workspace writers in the same run execute in submission order. Independent
+tools can run alongside them.
+Running commands can report a bounded preview to the live execution and timeline.
+The Pydantic AI adapter delivers results
+to the original model calls and presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
-stream observations through separate run use cases. The workspace port resolves
+stream observations through the run observation service. The workspace port resolves
 only a workspace attached to that run. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
@@ -107,8 +137,8 @@ for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
 configuration, relay framing and publication. Run change tracking consumes
 workspace baselines, snapshots and diffs.
 
-The inference loop receives a per-run Pydantic AI toolset. The tool catalog
-defines the names, instructions and compact history formats for its tools.
+The agent builds a Pydantic AI toolset with the handlers and instructions for
+each run.
 Activity associates progress with its invocation, and an approval request
 emits a timeline event when it enters the confirmation inbox.
 

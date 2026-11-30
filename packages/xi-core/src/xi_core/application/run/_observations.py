@@ -1,7 +1,13 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from ...domain.run import RunId
+from ...domain.tool_execution import (
+    ProcessOutput,
+    ToolExecutionId,
+    ToolExecutionOutcome,
+)
 from ._usage import ModelUsage
 
 
@@ -19,21 +25,38 @@ class AgentText:
 class ToolCall:
     name: str
     arguments: str
-    call_id: str | None = None
+    call_id: str
+    execution_id: ToolExecutionId
 
 
 @dataclass(frozen=True, slots=True)
-class ToolOutput:
+class RecordedToolCall:
+    """The durable association between a model call and its tool execution."""
+
+    call_id: str
     name: str
-    output: str
-    call_id: str | None = None
+    execution_id: ToolExecutionId
+
+
+@dataclass(frozen=True, slots=True)
+class ToolFinished:
+    call_id: str
+    name: str
+    outcome: ToolExecutionOutcome
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolStarted:
+    name: str
+    call_id: str
 
 
 @dataclass(frozen=True, slots=True)
 class ToolProgress:
     name: str
     call_id: str
-    detail: str
+    preview: ProcessOutput
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +65,14 @@ class ApprovalRequested:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolError:
+class ModelToolResponse:
+    """A model exchange that did not create an execution (e.g. wait or rejected arguments)."""
+
     name: str
-    message: str
-    call_id: str | None = None
+    call_id: str
+    arguments: str
+    outcome: Literal["success", "failed"]
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,22 +109,22 @@ class DiffUnavailable:
     run_only: bool = False
 
 
+WorkspaceObservation = (
+    WorkspacePreparation | WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
+)
+
 ExecutionObservation = (
-    WorkspacePreparation
+    WorkspaceObservation
     | AgentText
     | ToolCall
-    | ToolOutput
+    | ToolStarted
+    | ToolFinished
     | ToolProgress
     | ApprovalRequested
-    | ToolError
+    | ModelToolResponse
     | LocalCommit
-    | WorkspaceDiff
-    | RunDiff
-    | DiffSummary
-    | DiffUnavailable
     | ModelUsage
 )
-Observe = Callable[[ExecutionObservation], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)

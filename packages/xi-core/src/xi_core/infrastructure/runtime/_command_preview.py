@@ -37,14 +37,14 @@ async def command_preview(
         return prefix + tails[name].decode("utf-8", errors="replace")
 
     async def publish() -> None:
-        try:
-            while True:
-                await changed.wait()
-                await asyncio.sleep(_INTERVAL)
-                changed.clear()
+        while True:
+            await changed.wait()
+            await asyncio.sleep(_INTERVAL)
+            changed.clear()
+            try:
                 await report(render("stdout"), render("stderr"))
-        except Exception:
-            _log.exception("Could not update the shell output preview")
+            except Exception:
+                _log.exception("Could not update the shell output preview")
 
     task = asyncio.create_task(publish())
     try:

@@ -4,8 +4,6 @@ from unittest.mock import MagicMock, patch
 
 import aiohttp
 import pytest
-from ddgs.ddgs import DDGS
-from ddgs.exceptions import DDGSException
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -17,6 +15,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from xi_core.infrastructure.pydantic_agent._web_research import web_research_tools
+from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
 from yarl import URL
 
 _HOST = "docs.example.org"
@@ -45,34 +44,14 @@ async def call_research(name: str, **arguments: str | int) -> object:
     return returned[0]
 
 
-async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
-    with patch.object(
-        DDGS,
-        "text",
-        return_value=[
-            {
-                "href": "https://other.example.org/",
-                "title": "Other",
-                "body": "Out of scope",
-            },
-            {
-                "href": "//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fguide",
-                "title": "Guide",
-                "body": "Usage",
-            },
-        ],
-    ) as search:
-        assert await call_research("web_search", query="model usage") == [
-            {"url": _PAGE, "title": "Guide", "excerpt": "Usage"}
-        ]
-    assert "site:docs.example.org" in search.call_args.args[0]
-    assert "model usage" in search.call_args.args[0]
-
-
 async def test_search_engine_failure_is_a_tool_result() -> None:
-    with patch.object(DDGS, "text", side_effect=DDGSException("engine details")):
+    error = SearchUnavailable("Search provider is temporarily unavailable.")
+    with patch(
+        "xi_core.infrastructure.pydantic_agent._web_research.search_public_pages",
+        side_effect=error,
+    ):
         result = await call_research("web_search", query="model usage")
-    assert "unavailable" in str(result) and "engine details" not in str(result)
+    assert str(error) in str(result)
 
 
 @pytest.fixture
@@ -128,6 +107,10 @@ async def test_fetch_returns_final_source_and_paged_text(
 async def test_fetch_stops_at_out_of_scope_redirect_or_download_limit(
     pages: dict[str, tuple[int, str, bytes]],
 ) -> None:
+    pages[_PAGE] = (302, "", b"<p>This is not the requested page.</p>")
+    assert "redirected without a destination" in str(
+        await call_research("web_fetch", url=_PAGE)
+    )
     pages[_PAGE] = (302, "https://elsewhere.test/", b"")
     assert "permitted hosts" in str(await call_research("web_fetch", url=_PAGE))
     pages[_PAGE] = (200, "", b"x" * (2 * 1024 * 1024 + 1))

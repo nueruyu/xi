@@ -2,7 +2,7 @@ import asyncio
 import logging
 
 from xi_core.application.run import FinishRun, StartedRun
-from xi_core.domain.run import RunId
+from xi_core.domain.run import ExecutionResult, RunId
 
 from ._composition import AppContainer
 
@@ -36,30 +36,30 @@ class _RunExecution:
                 self._closing_workspace = True
 
 
+def _task_outcome(
+    run_id: RunId, task: asyncio.Task[str | None]
+) -> tuple[ExecutionResult, str]:
+    try:
+        output = task.result()
+    except asyncio.CancelledError:
+        return "interrupted", "Execution was interrupted."
+    except Exception as error:
+        _logger.exception("Run %s failed", run_id.value)
+        return "failed", str(error)
+    if output is None:
+        return "interrupted", "Stopped before execution."
+    return "completed", output
+
+
 async def _settle_completed(
     tasks: dict[RunId, _RunExecution], finish: FinishRun
 ) -> None:
     for run_id, execution in tuple(tasks.items()):
-        task = execution.result
-        if not task.done():
+        if not execution.result.done():
             continue
+        result, text = _task_outcome(run_id, execution.result)
         try:
-            try:
-                output = task.result()
-            except asyncio.CancelledError:
-                await finish.execute(
-                    run_id, "interrupted", "Execution was interrupted."
-                )
-            except Exception as error:
-                _logger.exception("Run %s failed", run_id.value)
-                await finish.execute(run_id, "failed", str(error))
-            else:
-                if output is None:
-                    await finish.execute(
-                        run_id, "interrupted", "Stopped before execution."
-                    )
-                else:
-                    await finish.execute(run_id, "completed", output)
+            await finish.execute(run_id, result, text)
         except Exception:
             _logger.exception("Could not settle run %s", run_id.value)
         else:

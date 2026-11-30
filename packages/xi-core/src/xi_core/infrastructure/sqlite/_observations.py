@@ -1,7 +1,9 @@
+import json
 from typing import assert_never
 
 from pydantic import TypeAdapter
 
+from ...application.history import tool_event_kind
 from ...application.run import (
     AgentText,
     ApprovalRequested,
@@ -9,19 +11,23 @@ from ...application.run import (
     DiffUnavailable,
     ExecutionObservation,
     LocalCommit,
+    ModelToolResponse,
     ModelUsage,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolError,
-    ToolOutput,
+    ToolFinished,
     ToolProgress,
+    ToolStarted,
     WorkspaceDiff,
     WorkspacePreparation,
 )
+from ...domain.exceptions import ConflictError
+from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
+preview_json = TypeAdapter(ProcessOutput)
 
 
 def _activity_columns(
@@ -37,16 +43,31 @@ def _activity_columns(
             return "workspace", text, None, None
         case AgentText(text):
             return "text", text, None, None
+        case ToolFinished(_, name, outcome, detail):
+            return tool_event_kind(outcome), name, detail, None
         case ToolCall(name, arguments):
-            return "tool_call", name, arguments, None
-        case ToolOutput(name, output):
-            return "tool_result", name, output, None
-        case ToolProgress(name, _, detail):
-            return "tool_progress", name, detail, None
+            return tool_event_kind("queued"), name, arguments, None
+        case ToolStarted(name):
+            return tool_event_kind("running"), name, None, None
+        case ToolProgress(name, _, preview):
+            return (
+                "tool_progress",
+                name,
+                preview_json.dump_json(preview, exclude_none=True).decode(),
+                None,
+            )
         case ApprovalRequested():
             return "approval_requested", "Approval requested.", None, None
-        case ToolError(name, message):
-            return "tool_error", name, message, None
+        case ModelToolResponse(name, _, arguments, response, detail):
+            kind = "tool_reply" if response == "success" else "tool_rejected"
+            return (
+                kind,
+                name,
+                json.dumps(
+                    {"arguments": arguments, "response": detail}, ensure_ascii=False
+                ),
+                None,
+            )
         case LocalCommit(repository, commit, message):
             return "commit", commit, message, repository
         case WorkspaceDiff(repository, patch):
@@ -79,11 +100,12 @@ def patch_line_count(patch: str) -> int:
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
-    call_id = (
-        observed.call_id
-        if isinstance(observed, (ToolCall, ToolOutput, ToolError, ToolProgress))
-        else None
-    )
+    call_id = None
+    if isinstance(
+        observed,
+        (ToolCall, ToolStarted, ToolFinished, ModelToolResponse, ToolProgress),
+    ):
+        call_id = observed.call_id
     lines = (
         patch_line_count(observed.patch)
         if isinstance(observed, (WorkspaceDiff, RunDiff)) and observed.patch is not None
@@ -100,14 +122,25 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
                 (observation.run_id.value, usage_json.dump_json(observed).decode()),
             )
-        if isinstance(observed, (ToolProgress, ToolOutput)) and call_id:
+        if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
                 (observation.run_id.value, call_id),
             )
-        await connection.execute(
-            """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, patch_lines, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
-            (observation.run_id.value, *_activity_columns(observed), call_id, lines),
+        launch = isinstance(observed, ToolCall)
+        cursor = await connection.execute(
+            """INSERT INTO run_events
+               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
+            + (" ON CONFLICT DO NOTHING" if launch else ""),
+            (
+                observation.run_id.value,
+                *_activity_columns(observed),
+                call_id,
+                observed.execution_id.value if isinstance(observed, ToolCall) else None,
+                lines,
+            ),
         )
+        if launch and cursor.rowcount == 0:
+            raise ConflictError("This tool call or execution ID was already used.")

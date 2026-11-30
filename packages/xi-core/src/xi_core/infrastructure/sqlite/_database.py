@@ -1,6 +1,6 @@
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from contextvars import ContextVar
 from pathlib import Path
 
 import aiosqlite
@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS run_events (
     detail TEXT,
     repository TEXT,
     tool_call_id TEXT,
+    tool_execution_id TEXT,
     observed_at TEXT,
     patch_lines INTEGER
 );
@@ -142,12 +143,55 @@ COMMIT;
 """
 
 
+# The old mutable rows identify accepted executions. Unrelated historical model
+# exchanges can have call IDs too, so only attach IDs to these tracked launches.
+_move_tool_executions = """
+UPDATE run_events SET tool_execution_id = lower(hex(randomblob(16)))
+WHERE id IN (
+    SELECT (SELECT max(e.id) FROM run_events e WHERE e.run_id = t.run_id
+        AND e.tool_call_id = t.call_id AND e.kind = 'tool_call' AND e.text = t.name)
+    FROM run_tool_executions t
+);
+INSERT INTO run_events (run_id,kind,text,tool_call_id,tool_execution_id)
+SELECT t.run_id,'tool_call',t.name,t.call_id,lower(hex(randomblob(16)))
+FROM run_tool_executions t
+WHERE NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = t.run_id
+    AND e.tool_call_id = t.call_id AND e.tool_execution_id IS NOT NULL)
+ORDER BY t.run_id,t.position;
+INSERT INTO run_events (run_id,kind,text,tool_call_id)
+SELECT t.run_id,'tool_started',t.name,t.call_id FROM run_tool_executions t
+WHERE t.state = 'running' AND NOT EXISTS (SELECT 1 FROM run_events e
+    WHERE e.run_id = t.run_id AND e.tool_call_id = t.call_id AND e.kind = 'tool_started')
+ORDER BY t.run_id,t.position;
+INSERT INTO run_events (run_id,kind,text,tool_call_id)
+SELECT t.run_id, CASE t.state WHEN 'completed' THEN 'tool_result'
+    WHEN 'failed' THEN 'tool_error' WHEN 'cancelled' THEN 'tool_cancelled'
+    WHEN 'interrupted' THEN 'tool_interrupted' END, t.name, t.call_id
+FROM run_tool_executions t
+WHERE t.state IN ('completed','failed','cancelled','interrupted')
+    AND NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = t.run_id AND e.tool_call_id = t.call_id
+        AND e.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted'))
+ORDER BY t.run_id,t.position;
+"""
+
+_move_tool_previews = """
+INSERT INTO run_events (run_id,kind,text,detail,tool_call_id)
+SELECT t.run_id,'tool_progress',t.name,t.preview,t.call_id FROM run_tool_executions t
+WHERE t.state = 'running' AND t.preview IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM run_events e WHERE e.run_id = t.run_id
+        AND e.tool_call_id = t.call_id AND e.kind = 'tool_progress')
+ORDER BY t.run_id,t.position;
+"""
+
+
 class SqliteDatabase:
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._active = ContextVar[aiosqlite.Connection | None](
-            "sqlite_transaction", default=None
-        )
+        self._transactions: dict[asyncio.Task[object], aiosqlite.Connection] = {}
+
+    def _active_connection(self) -> aiosqlite.Connection | None:
+        owner = asyncio.current_task()
+        return self._transactions.get(owner) if owner is not None else None
 
     @asynccontextmanager
     async def _open(self) -> AsyncGenerator[aiosqlite.Connection]:
@@ -173,7 +217,7 @@ class SqliteDatabase:
                     "PRAGMA table_info(run_events)"
                 )
             }
-            for name in ("tool_call_id", "observed_at"):
+            for name in ("tool_call_id", "tool_execution_id", "observed_at"):
                 if name not in event_columns:
                     await connection.execute(
                         f"ALTER TABLE run_events ADD COLUMN {name} TEXT"
@@ -182,10 +226,26 @@ class SqliteDatabase:
                 await connection.execute(
                     "ALTER TABLE run_events ADD COLUMN patch_lines INTEGER"
                 )
-            await connection.execute(
-                "CREATE INDEX IF NOT EXISTS shell_progress_by_call ON run_events(run_id, tool_call_id) "
-                "WHERE kind = 'tool_progress'"
+            await connection.executescript("""
+                CREATE INDEX IF NOT EXISTS tool_events_by_call
+                    ON run_events(run_id,tool_call_id,kind) WHERE tool_call_id IS NOT NULL;
+                DROP INDEX IF EXISTS shell_progress_by_call;
+                CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call
+                    ON run_events(run_id,tool_call_id) WHERE tool_execution_id IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_execution
+                    ON run_events(tool_execution_id) WHERE tool_execution_id IS NOT NULL;
+            """)
+            tool_columns = await connection.execute_fetchall(
+                "PRAGMA table_info(run_tool_executions)"
             )
+            if tool_columns:
+                has_preview = any(row["name"] == "preview" for row in tool_columns)
+                await connection.executescript(
+                    "BEGIN IMMEDIATE;\n"
+                    + _move_tool_executions
+                    + (_move_tool_previews if has_preview else "")
+                    + "DROP TABLE run_tool_executions; COMMIT;"
+                )
             for table in ("environments", "sessions"):
                 columns = await connection.execute_fetchall(
                     f"PRAGMA table_info({table})"
@@ -224,7 +284,7 @@ class SqliteDatabase:
 
     @asynccontextmanager
     async def connection(self) -> AsyncGenerator[aiosqlite.Connection]:
-        connection = self._active.get()
+        connection = self._active_connection()
         if connection is None:
             async with self._open() as reader:
                 yield reader
@@ -233,11 +293,14 @@ class SqliteDatabase:
 
     @asynccontextmanager
     async def transaction_scope(self) -> AsyncGenerator[None]:
-        if self._active.get() is not None:
+        owner = asyncio.current_task()
+        if owner is None:
+            raise RuntimeError("A transaction must run in an asyncio task.")
+        if owner in self._transactions:
             raise RuntimeError("Transaction scopes must not overlap in the same task.")
         async with self._open() as connection:
             await connection.execute("BEGIN IMMEDIATE")
-            token = self._active.set(connection)
+            self._transactions[owner] = connection
             try:
                 yield
             except BaseException:
@@ -246,11 +309,11 @@ class SqliteDatabase:
             else:
                 await connection.commit()
             finally:
-                self._active.reset(token)
+                del self._transactions[owner]
 
     @asynccontextmanager
     async def write_connection(self) -> AsyncGenerator[aiosqlite.Connection]:
-        connection = self._active.get()
+        connection = self._active_connection()
         if connection is None:
             raise RuntimeError("Database writes require a transaction scope.")
         yield connection
