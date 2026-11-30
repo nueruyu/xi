@@ -20,3 +20,36 @@ def test_session_usage_distinguishes_unknown_zero_and_partial_cost() -> None:
     ) == SessionUsage(unpriced, 1)
     mixed = SessionUsage.from_runs([("failed", unpriced), ("stopped", usage)])
     assert mixed and mixed.recorded and mixed.recorded.cost_usd is None
+
+
+def test_session_usage_keeps_peak_context_window_instead_of_summing() -> None:
+    first = ModelUsage(
+        1,
+        0,
+        40,
+        8,
+        0,
+        0,
+        0,
+        Decimal(0),
+        peak_context_window_used=0.25,
+        history_tokens_estimate=300,
+    )
+    second = ModelUsage(
+        1,
+        0,
+        60,
+        12,
+        0,
+        0,
+        0,
+        Decimal(0),
+        peak_context_window_used=0.6,
+        history_tokens_estimate=250,
+    )
+
+    result = SessionUsage.from_runs([("completed", first), ("completed", second)])
+
+    assert result and result.recorded
+    assert result.recorded.peak_context_window_used == 0.6
+    assert result.recorded.history_tokens_estimate == 250

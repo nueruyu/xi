@@ -110,9 +110,6 @@ class PydanticCodingAgent(CodingAgent):
         self._record = record
 
     async def infer(self, request: InferenceRequest) -> str:
-        history, checkpoint = await self._history.resume(
-            request.session_id, request.previous_runs
-        )
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
         async def observe(
@@ -135,6 +132,9 @@ class PydanticCodingAgent(CodingAgent):
             )
 
         meter = RunMeter(observe)
+        history, checkpoint = await self._history.resume(
+            request.session_id, request.previous_runs, on_snapshot=meter.record_history
+        )
         toolsets = [
             self._tools(request.run_id),
             execution_controls(request.run_id, self._list_tools, self._wait_tools),
