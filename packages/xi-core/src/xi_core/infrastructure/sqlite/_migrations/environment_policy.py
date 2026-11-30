@@ -1,0 +1,52 @@
+import json
+
+from aiosqlite import Connection
+
+from ...legacy_environment_policy import legacy_environment_policy
+from ._columns import column_names
+
+
+async def migrate_environment_policies(connection: Connection) -> None:
+    # Update the environment and every independent session snapshot together.
+    await connection.execute("BEGIN IMMEDIATE")
+    try:
+        for table in ("environments", "sessions"):
+            await _migrate_policy_table(connection, table)
+    except BaseException:
+        await connection.rollback()
+        raise
+    await connection.commit()
+
+
+async def _migrate_policy_table(connection: Connection, table: str) -> None:
+    columns = await column_names(connection, table)
+    if "environment_policy" not in columns:
+        await connection.execute(
+            f"ALTER TABLE {table} ADD COLUMN environment_policy TEXT NOT NULL DEFAULT ''"
+        )
+    if table == "sessions":
+        if "session_policy" not in columns:
+            await connection.execute(
+                "ALTER TABLE sessions ADD COLUMN session_policy TEXT NOT NULL DEFAULT ''"
+            )
+        if "default_https_hosts" not in columns:
+            await connection.execute(
+                "ALTER TABLE sessions ADD COLUMN default_https_hosts TEXT NOT NULL DEFAULT '[]'"
+            )
+    if "https_hosts" not in columns and "environment_policy" in columns:
+        return
+    # Databases older than the host-list column were offline.
+    host_column = "https_hosts" if "https_hosts" in columns else "'[]'"
+    rows = await connection.execute_fetchall(
+        f"SELECT id, environment_policy, {host_column} AS hosts FROM {table}"
+    )
+    for row in rows:
+        policy = legacy_environment_policy(
+            row["environment_policy"], json.loads(row["hosts"])
+        )
+        await connection.execute(
+            f"UPDATE {table} SET environment_policy = ? WHERE id = ?",
+            (policy, row["id"]),
+        )
+    if "https_hosts" in columns:
+        await connection.execute(f"ALTER TABLE {table} DROP COLUMN https_hosts")

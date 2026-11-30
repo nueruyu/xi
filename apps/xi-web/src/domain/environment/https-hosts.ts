@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml'
-import defaults from '../../../../../packages/xi-core/src/xi_core/domain/environment-defaults.json'
+import defaults from '@xi/core/environment-defaults'
 
 const maxHttpsHosts = 64
 const maxHostnameLength = 253
@@ -56,15 +56,5 @@ export function allowedHttpsHosts(text: string, parent: readonly string[] = defa
     throw new Error('A host cannot appear in both add and remove.')
   return normalizeHttpsHosts(
     [...(hosts.inherit === false ? [] : parent), ...add].filter((host) => !remove.has(host)),
-  )
-}
-
-export function legacyPolicy(text: string, hosts: readonly string[]) {
-  return (
-    text +
-    (text ? '\n' : '') +
-    '[network.allowed_https_hosts]\ninherit = false\nadd = ' +
-    JSON.stringify(hosts) +
-    '\n'
   )
 }

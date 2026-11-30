@@ -1,4 +1,5 @@
-import type { SessionSnapshot, SessionConnection } from '@/application/ports'
+import type { SessionSnapshot, SessionConnection, SessionPolicy } from '@/application/ports'
+import { allowedHttpsHosts } from '@/domain/environment'
 import { Run } from '@/domain/run'
 import type { Activity } from '@/domain/history'
 import type { MockRepositoryContext } from './repository-access'
@@ -10,6 +11,17 @@ export type NewActivity = Pick<Activity, 'runId' | 'kind' | 'text'> &
 type Listener = (event: Activity) => void
 type StoredSessionSnapshot = SessionSnapshot & MockRepositoryContext
 
+type SavedSession = Omit<StoredSessionSnapshot, 'policy'> & { policy?: Partial<SessionPolicy> }
+
+function restorePolicy(saved?: Partial<SessionPolicy>): SessionPolicy {
+  const environment = saved?.environment ?? ''
+  return {
+    environment,
+    session: saved?.session ?? '',
+    inheritedHosts: saved?.inheritedHosts ?? allowedHttpsHosts(environment, []),
+  }
+}
+
 export class MockSessionStore {
   private details = new Map<string, StoredSessionSnapshot>()
 
@@ -18,13 +30,13 @@ export class MockSessionStore {
   constructor() {
     const saved = localStorage.getItem(storageKey)
     if (!saved) return
-    for (const detail of JSON.parse(saved) as StoredSessionSnapshot[]) {
+    for (const detail of JSON.parse(saved) as SavedSession[]) {
       const runs = detail.runs.map((run): Run => ({
         ...run,
         followUps: run.followUps ?? [],
         status: Run.isInProgress(run) ? 'interrupted' : run.status,
       }))
-      this.details.set(detail.session.id, { ...detail, runs })
+      this.details.set(detail.session.id, { ...detail, policy: restorePolicy(detail.policy), runs })
     }
     this.save()
   }

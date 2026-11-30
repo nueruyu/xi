@@ -13,7 +13,6 @@ export {
   defaultHttpsHosts,
   defaultEnvironmentImage,
   allowedHttpsHosts,
-  legacyPolicy,
 } from './https-hosts'
 
 export const environmentNameLimit = 100

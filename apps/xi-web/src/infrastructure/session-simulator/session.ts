@@ -21,23 +21,14 @@ export class MockSessionGateway implements SessionGateway {
   ) {}
 
   async getSessionPolicy(id: string) {
-    const detail = this.store.get(id)
-    const policy = detail.policy ?? { environment: '', session: '' }
-    return {
-      ...policy,
-      inheritedHosts: policy.inheritedHosts ?? allowedHttpsHosts(policy.environment, []),
-    }
+    return this.store.get(id).policy
   }
 
   async saveSessionPolicy(id: string, text: string) {
     const detail = this.store.get(id)
     parsePolicy(text, detail.session.repositories)
-    const policy = {
-      ...detail.policy,
-      environment: detail.policy?.environment ?? '',
-      session: text,
-    }
-    allowedHttpsHosts(text, policy.inheritedHosts ?? allowedHttpsHosts(policy.environment, []))
+    const policy = { ...detail.policy, session: text }
+    allowedHttpsHosts(text, policy.inheritedHosts)
     this.store.put({ ...detail, policy })
     return policy
   }

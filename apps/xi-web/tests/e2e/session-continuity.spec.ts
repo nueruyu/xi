@@ -775,3 +775,32 @@ test('finds a line past the displayed diff and restores the previous reading pos
   await expect.poll(() => pane.evaluate((element) => element.scrollTop)).toBe(350)
   await expect(page.getByRole('button', { name: 'Show more lines' })).toBeVisible()
 })
+
+test('restores an older environment draft with its explicit host list', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'xi.environment-drafts',
+      JSON.stringify({
+        version: 0,
+        state: {
+          drafts: {
+            new: {
+              name: 'Saved draft',
+              image: 'python:3.11',
+              repositories: 'example/tools',
+              repositoryPolicy: '[repositories."example/tools"]\nread = "deny"',
+              httpsHosts: 'mirror.example.org',
+            },
+          },
+        },
+      }),
+    )
+  })
+  await page.goto('/environments')
+  await page.getByRole('button', { name: 'New environment · Draft' }).click()
+  await expect(page.getByLabel('Environment name')).toHaveValue('Saved draft')
+  await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(/read = "deny"/)
+  await expect(page.getByText(/Effective HTTPS hosts:/)).toHaveText(
+    'Effective HTTPS hosts: mirror.example.org',
+  )
+})

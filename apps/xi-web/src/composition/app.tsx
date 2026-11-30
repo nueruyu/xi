@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { GatewayProvider } from '@/application/gateway-context'
-import { HttpEnvironmentGateway, MockEnvironmentGateway } from '@/infrastructure/environments'
+import {
+  browserEnvironmentDrafts,
+  HttpEnvironmentGateway,
+  MockEnvironmentGateway,
+} from '@/infrastructure/environments'
 import {
   HttpSessionGateway,
   HttpSessionHistoryGateway,
@@ -21,7 +25,11 @@ const sessionGateways = mock
       history: new HttpSessionHistoryGateway(),
       publications: new HttpPublicationGateway(),
     }
-const gateways = { environments: environmentGateway, ...sessionGateways }
+const gateways = {
+  environmentDrafts: browserEnvironmentDrafts(),
+  environments: environmentGateway,
+  ...sessionGateways,
+}
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function App() {

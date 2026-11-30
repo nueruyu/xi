@@ -3,11 +3,11 @@ import {
   defaultEnvironmentImage,
   allowedHttpsHosts,
   defaultHttpsHosts,
-  legacyPolicy,
   repositorySlug,
   type Environment,
 } from '@/domain/environment'
 
+import { legacyPolicy } from './legacy-policy'
 import { parsePolicy } from './mock-policy'
 
 const storageKey = 'xi.mock.environments'

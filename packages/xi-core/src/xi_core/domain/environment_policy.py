@@ -20,7 +20,7 @@ DEFAULT_IMAGE: str = _defaults["image"]
 _label = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
-def _hosts(value: object) -> tuple[str, ...]:
+def normalize_https_hosts(value: object) -> tuple[str, ...]:
     if not isinstance(value, list):
         raise ValueError("Expected an array of exact HTTPS hostnames.")
     entries: list[str] = []
@@ -72,7 +72,10 @@ class EnvironmentPolicy:
         inherit = hosts.get("inherit", True)
         if not isinstance(inherit, bool):
             raise ValueError("network.allowed_https_hosts.inherit: expected a boolean.")
-        add, remove = _hosts(hosts.get("add", [])), _hosts(hosts.get("remove", []))
+        add, remove = (
+            normalize_https_hosts(hosts.get("add", [])),
+            normalize_https_hosts(hosts.get("remove", [])),
+        )
         if set(add).intersection(remove):
             raise ValueError("A host cannot appear in both add and remove.")
         return cls(
@@ -92,42 +95,3 @@ class EnvironmentPolicy:
         if len(hosts) > 64:
             raise ValueError("At most 64 effective HTTPS hosts are supported.")
         return hosts
-
-
-def repository_policy_text(text: str) -> str:
-    """Project a combined policy for clients that still write a separate host list."""
-    root = tomllib.loads(text)
-    if "network" not in root:
-        return text
-    # A legacy round trip can retain all original repository comments and formatting.
-    prefix, separator, tail = text.rpartition(
-        "[network.allowed_https_hosts]\ninherit = false\nadd = "
-    )
-    if separator and len(tail.splitlines()) == 1:
-        return prefix.removesuffix("\n")
-    sections: list[str] = []
-    for slug, rules in root.get("repositories", {}).items():
-        sections.append(f"[repositories.{json.dumps(slug)}]")
-        for key, value in rules.items():
-            if isinstance(value, dict):
-                sections.extend(
-                    f"{key}.{scope} = {json.dumps(decision)}"
-                    for scope, decision in cast(dict[str, str], value).items()
-                )
-            else:
-                sections.append(f"{key} = {json.dumps(value)}")
-    return "\n".join(sections)
-
-
-def legacy_environment_policy(text: str, hosts: list[str]) -> str:
-    if "network" in tomllib.loads(text):
-        raise ValueError(
-            "Set HTTPS hosts in either the TOML policy or the legacy host list."
-        )
-    return (
-        text
-        + ("\n" if text else "")
-        + "[network.allowed_https_hosts]\ninherit = false\nadd = "
-        + json.dumps(_hosts(hosts))
-        + "\n"
-    )

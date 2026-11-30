@@ -1,85 +1,72 @@
-"""Keep the stopped guest's OCI upper disk across changes to its boot configuration."""
+"""Own the writable session disk independently of the VM's boot configuration."""
 
 import asyncio
 import json
-import re
 import shutil
-import tarfile
 from pathlib import Path
 
 from microsandbox import Image, ImageSource, RootDisk, Snapshot
 
+from ._disk_snapshot import LAYERS_DIRECTORY, DiskImage, extract_disk
 
-def _import_disk(archive: Path, directory: Path) -> None:
-    # The SDK's portable disk snapshot contains a pinned OCI base and its ordered
-    # writable layers. Keep layer basenames intact for relative qcow2 backing files.
-    with tarfile.open(archive, "r:") as source:
-        descriptors = [
-            member
-            for member in source.getmembers()
-            if re.fullmatch(
-                r"snapshots/snap_[a-zA-Z0-9_-]+/snapshot\.json", member.name
+_DISK_DIRECTORY = "disk"
+_IMPORT_DIRECTORY = "disk.pending"
+_SNAPSHOT_ARCHIVE = "disk.tar"
+_IMAGE_METADATA = "image.json"
+_SOURCE_SANDBOX_ID = "original-id"
+_NETWORK_CHANGE_SNAPSHOT = "network-change"
+
+
+class SessionDisk:
+    def __init__(self, workspace: Path) -> None:
+        self.directory = workspace / _DISK_DIRECTORY
+        self._staging = workspace / _IMPORT_DIRECTORY
+        self._source_marker = self.directory / _SOURCE_SANDBOX_ID
+
+    @property
+    def exists(self) -> bool:
+        return self.directory.is_dir()
+
+    @property
+    def original_id(self) -> str | None:
+        if self._source_marker.exists():
+            return self._source_marker.read_text()
+        return None
+
+    def forget_original(self) -> None:
+        self._source_marker.unlink(missing_ok=True)
+
+    def image(self) -> ImageSource:
+        metadata = DiskImage(
+            *json.loads((self.directory / _IMAGE_METADATA).read_text())
+        )
+        head = (self.directory / LAYERS_DIRECTORY / metadata.head_file).resolve(
+            strict=True
+        )
+        return Image.oci(
+            metadata.reference,
+            root_disk=RootDisk.disk(str(head), fstype=metadata.filesystem),
+        )
+
+    async def capture(self, sandbox_name: str, sandbox_id: str) -> None:
+        # Publish the disk and its source ID together. An interrupted import can
+        # be retried from the stopped original until the replacement has booted.
+        if self._staging.exists():
+            await asyncio.to_thread(shutil.rmtree, self._staging)
+        self._staging.mkdir()
+        try:
+            archive = self._staging / _SNAPSHOT_ARCHIVE
+            await Snapshot.create_archive(
+                _NETWORK_CHANGE_SNAPSHOT,
+                archive,
+                from_sandbox=sandbox_name,
+                plain_tar=True,
             )
-        ]
-        if len(descriptors) != 1 or not descriptors[0].isfile():
-            raise ValueError("Expected one Microsandbox disk snapshot.")
-        stream = source.extractfile(descriptors[0])
-        if stream is None:
-            raise ValueError("Missing disk snapshot descriptor.")
-        manifest = json.load(stream)
-        state = manifest["state"]
-        if (
-            manifest["schema"] != "microsandbox.snapshot/1"
-            or state["kind"] != "file"
-            or manifest.get("root_disk", {"layout": "managed"})["layout"] != "managed"
-        ):
-            raise ValueError("Unsupported session disk snapshot format.")
-        head = None
-        for layer in state["layers"]:
-            name = f"{layer['layer_id']}.{layer['format']}"
-            if not re.fullmatch(r"layer_[a-zA-Z0-9_-]+\.(raw|qcow2)", name):
-                raise ValueError("Invalid disk snapshot layer.")
-            member = source.getmember("layers/" + name)
-            if not member.isfile():
-                raise ValueError("Missing disk snapshot layer.")
-            source.extract(member, directory, filter="data")
-            if layer["layer_id"] == state["head"]:
-                head = name
-        if not head:
-            raise ValueError("Missing disk snapshot head.")
-        image = manifest["image"]
-        reference = image["reference"].split("@", 1)[0] + "@" + image["manifest_digest"]
-        (directory / "image.json").write_text(
-            json.dumps([reference, head, state["filesystem"]])
-        )
-
-
-async def preserve_disk(name: str, identity: str, path: Path) -> None:
-    # Publish only a complete disk. The original named VM stays intact on failure.
-    stage = path / "disk.pending"
-    if stage.exists():
-        await asyncio.to_thread(shutil.rmtree, stage)
-    stage.mkdir()
-    try:
-        archive = stage / "disk.tar"
-        await Snapshot.create_archive(
-            "network-change", archive, from_sandbox=name, plain_tar=True
-        )
-        disk = stage / "disk"
-        disk.mkdir()
-        await asyncio.to_thread(_import_disk, archive, disk)
-        (disk / "original-id").write_text(identity)
-        disk.rename(path / "disk")
-    finally:
-        await asyncio.to_thread(shutil.rmtree, stage)
-
-
-def session_disk(path: Path) -> ImageSource:
-    disk = path / "disk"
-    reference, head, fstype = json.loads((disk / "image.json").read_text())
-    return Image.oci(
-        reference,
-        root_disk=RootDisk.disk(
-            str((disk / "layers" / head).resolve(strict=True)), fstype=fstype
-        ),
-    )
+            staged_disk = self._staging / _DISK_DIRECTORY
+            staged_disk.mkdir()
+            metadata = await asyncio.to_thread(extract_disk, archive, staged_disk)
+            (staged_disk / _IMAGE_METADATA).write_text(json.dumps(metadata))
+            (staged_disk / _SOURCE_SANDBOX_ID).write_text(sandbox_id)
+            staged_disk.rename(self.directory)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, self._staging)
