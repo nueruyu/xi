@@ -11,8 +11,11 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
 from ...application.run import (
-    ToolExecutionService,
+    ListToolExecutions,
+    SubmitToolExecution,
     ToolRegistration,
+    ToolTaskService,
+    WaitForToolExecutions,
 )
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
@@ -45,7 +48,7 @@ def register_tool(
 
 
 def execution_controls(
-    run_id: RunId, executions: ToolExecutionService
+    run_id: RunId, listing: ListToolExecutions, wait: WaitForToolExecutions
 ) -> FunctionToolset[object]:
     tools: FunctionToolset[object] = FunctionToolset()
 
@@ -53,7 +56,7 @@ def execution_controls(
     async def get_tool_status(execution_id: str) -> dict[str, object]:
         """Return the current status and available progress for one execution in this run."""
         try:
-            [tool] = await executions.wait_for_any(run_id, [execution_id], 0)
+            [tool] = await wait.execute(run_id, [execution_id], 0)
         except ConflictError as error:
             raise ToolFailed(str(error)) from error
         return _receipt(tool)
@@ -61,7 +64,7 @@ def execution_controls(
     @tools.tool_plain(metadata={"xi_control": True})
     async def list_tool_executions() -> list[dict[str, object]]:
         """List this run's tool executions with their IDs, statuses and available progress."""
-        return [_receipt(tool) for tool in await executions.list_executions(run_id)]
+        return [_receipt(tool) for tool in await listing.execute(run_id)]
 
     @tools.tool_plain(metadata={"xi_control": True})
     async def wait_tools(
@@ -73,9 +76,7 @@ def execution_controls(
         try:
             return [
                 _receipt(tool)
-                for tool in await executions.wait_for_any(
-                    run_id, execution_ids, timeout_seconds
-                )
+                for tool in await wait.execute(run_id, execution_ids, timeout_seconds)
             ]
         except ConflictError as error:
             raise ToolFailed(str(error)) from error
@@ -86,7 +87,8 @@ def execution_controls(
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
     run_id: RunId
-    executions: ToolExecutionService
+    submit: SubmitToolExecution
+    tasks: ToolTaskService
     accepted: set[str]
 
     def get_instructions(self) -> str:
@@ -115,7 +117,7 @@ class TimedToolExecution(BackgroundTools[object]):
             raise ToolFailed("The tool has no xi registration.")
 
         try:
-            execution = await self.executions.submit(
+            execution = await self.submit.execute(
                 self.run_id,
                 call.tool_call_id,
                 registration,
@@ -127,7 +129,7 @@ class TimedToolExecution(BackgroundTools[object]):
             raise ToolFailed(str(error)) from error
         self.accepted.add(call.tool_call_id)
         if not execution.pending:
-            return await self.executions.take_result(execution.id)
+            return await self.tasks.take_result(execution.id)
 
         # Hand off the original task. The harness owns result delivery, retries
         # and waiting for live tools if the model tries to finish the run.
@@ -137,7 +139,7 @@ class TimedToolExecution(BackgroundTools[object]):
         async def resume(_: dict[str, Any]) -> object:
             nonlocal inline
             inline = asyncio.current_task() is caller
-            return await self.executions.take_result(execution.id)
+            return await self.tasks.take_result(execution.id)
 
         result = await super().wrap_tool_execute(
             ctx, call=call, tool_def=tool_def, args=args, handler=resume

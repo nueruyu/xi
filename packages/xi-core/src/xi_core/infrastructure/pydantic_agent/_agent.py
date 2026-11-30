@@ -15,9 +15,12 @@ from ...application.run import (
     CodingAgent,
     InferenceRequest,
     ListPendingInstructions,
+    ListToolExecutions,
     ModelToolResponse,
     ModelUsage,
-    ToolExecutionService,
+    SubmitToolExecution,
+    ToolTaskService,
+    WaitForToolExecutions,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
@@ -81,17 +84,24 @@ class PydanticCodingAgent(CodingAgent):
         self,
         history: PydanticStepHistory,
         model: str | Model,
-        executions: ToolExecutionService,
         tools: Callable[[RunId], FunctionToolset[object]],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         record: Callable[
             [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
         ],
+        *,
+        submit_tool: SubmitToolExecution,
+        list_tools: ListToolExecutions,
+        wait_tools: WaitForToolExecutions,
+        tasks: ToolTaskService,
     ) -> None:
         self._history = history
         self._model = model
-        self._executions = executions
+        self._submit_tool = submit_tool
+        self._list_tools = list_tools
+        self._wait_tools = wait_tools
+        self._tasks = tasks
         self._tools = tools
         self._pending = pending
         self._acknowledge = acknowledge
@@ -125,7 +135,7 @@ class PydanticCodingAgent(CodingAgent):
         meter = RunMeter(observe)
         toolsets = [
             self._tools(request.run_id),
-            execution_controls(request.run_id, self._executions),
+            execution_controls(request.run_id, self._list_tools, self._wait_tools),
         ]
         if request.https_hosts:
             toolsets.append(web_research_tools(request.https_hosts))
@@ -138,7 +148,8 @@ class PydanticCodingAgent(CodingAgent):
                 checkpoint,
                 TimedToolExecution(
                     run_id=request.run_id,
-                    executions=self._executions,
+                    submit=self._submit_tool,
+                    tasks=self._tasks,
                     accepted=accepted,
                     tools="all",
                 ),
@@ -152,7 +163,6 @@ class PydanticCodingAgent(CodingAgent):
         try:
             result = await agent.run(
                 request.instruction,
-                deps=self._executions,
                 conversation_id=request.session_id.value,
                 run_id=request.run_id.value,
                 message_history=history,

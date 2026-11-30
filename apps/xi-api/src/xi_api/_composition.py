@@ -243,7 +243,6 @@ class AppContainer:
         return PydanticCodingAgent(
             self.step_history,
             self.settings.model,
-            self.tool_execution_service,
             CodingTools(
                 self.execute_workspace_command,
                 self.commit_changes,
@@ -252,11 +251,16 @@ class AppContainer:
                 workspace.ApplyWorkspacePatch(self.workspaces.attached),
                 workspace.ListWorkspaceFiles(self.workspaces.attached),
                 workspace.ReadProjectInstructions(self.workspaces.attached),
+                self.report_tool_progress,
                 self.publish_changes,
             ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.run_observations.record,
+            submit_tool=self.submit_tool,
+            list_tools=self.list_tools,
+            wait_tools=self.wait_tools,
+            tasks=self.tool_tasks,
         )
 
     @cached_property
@@ -391,13 +395,55 @@ class AppContainer:
         )
 
     @cached_property
-    def tool_execution_service(self) -> run.ToolExecutionService:
-        return run.ToolExecutionService(
-            InMemoryToolExecutionRepository(),
-            run.ToolTaskRunner(),
+    def tool_execution_repository(self) -> InMemoryToolExecutionRepository:
+        return InMemoryToolExecutionRepository()
+
+    @cached_property
+    def tool_tasks(self) -> run.ToolTaskService:
+        return run.ToolTaskService()
+
+    @cached_property
+    def tool_execution_recorder(self) -> run.ToolExecutionRecorder:
+        return run.ToolExecutionRecorder(
+            self.tool_execution_repository,
             self.transaction_scope,
             self.record_observation,
             self.run_query_service,
+        )
+
+    @cached_property
+    def run_tool_cleanup(self) -> run.RunToolCleanup:
+        return run.RunToolCleanup(
+            self.run_query_service,
+            self.tool_execution_repository,
+            self.tool_tasks,
+            self.tool_execution_recorder,
+        )
+
+    @cached_property
+    def submit_tool(self) -> run.SubmitToolExecution:
+        return run.SubmitToolExecution(
+            self.tool_execution_repository,
+            self.tool_tasks,
+            self.tool_execution_recorder,
+        )
+
+    @cached_property
+    def list_tools(self) -> run.ListToolExecutions:
+        return run.ListToolExecutions(
+            self.run_query_service, self.tool_execution_repository
+        )
+
+    @cached_property
+    def wait_tools(self) -> run.WaitForToolExecutions:
+        return run.WaitForToolExecutions(
+            self.run_query_service, self.tool_execution_repository, self.tool_tasks
+        )
+
+    @cached_property
+    def report_tool_progress(self) -> run.ReportToolProgress:
+        return run.ReportToolProgress(
+            self.run_query_service, self.tool_execution_recorder
         )
 
     @cached_property
@@ -405,7 +451,7 @@ class AppContainer:
         return run.PerformRun(
             self.run_repository,
             self.coding_agent,
-            self.tool_execution_service,
+            self.run_tool_cleanup,
         )
 
     @cached_property
@@ -414,5 +460,5 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
-            self.tool_execution_service,
+            self.run_tool_cleanup,
         )

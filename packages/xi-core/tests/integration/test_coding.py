@@ -26,17 +26,22 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
+    ListToolExecutions,
     ModelToolResponse,
+    ReportToolProgress,
     RunObservation,
     RunObservationService,
+    RunToolCleanup,
     SendFollowUp,
     SendFollowUpRequest,
     StopRun,
+    SubmitToolExecution,
     ToolCall,
-    ToolExecutionService,
+    ToolExecutionRecorder,
     ToolFinished,
     ToolProgress,
-    ToolTaskRunner,
+    ToolTaskService,
+    WaitForToolExecutions,
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
@@ -109,13 +114,20 @@ class _Workbench:
         self.transaction = SqliteTransactionScope(self.db)
         self.runs = SqliteRuns(self.db)
         self.queries = SqliteRunQueryService(self.db)
-        self.executions = ToolExecutionService(
-            InMemoryToolExecutionRepository(),
-            ToolTaskRunner(),
-            self.transaction,
-            self.record,
-            self.queries,
+        repository = InMemoryToolExecutionRepository()
+        self.tool_tasks = ToolTaskService()
+        recorder = ToolExecutionRecorder(
+            repository, self.transaction, self.record, self.queries
         )
+        self.cleanup = RunToolCleanup(
+            self.queries, repository, self.tool_tasks, recorder
+        )
+        self.submit_tool = SubmitToolExecution(repository, self.tool_tasks, recorder)
+        self.list_tools = ListToolExecutions(self.queries, repository)
+        self.wait_tools = WaitForToolExecutions(
+            self.queries, repository, self.tool_tasks
+        )
+        self.report_progress = ReportToolProgress(self.queries, recorder)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
             GitHubWorkspaceSetup(author_name="xi", author_email="xi@example.test").open,
@@ -168,7 +180,7 @@ class _Workbench:
         try:
             return await agent.infer(request)
         finally:
-            await self.executions.stop(request.run_id)
+            await self.cleanup.stop(request.run_id)
 
     def agent(
         self, model: Model, publication: PublishChanges | None = None
@@ -176,7 +188,6 @@ class _Workbench:
         return PydanticCodingAgent(
             self.history,
             model,
-            self.executions,
             CodingTools(
                 ExecuteWorkspaceCommand(self.workspace.attached),
                 CommitChanges(self.workspace.attached, self.observations.record),
@@ -185,11 +196,16 @@ class _Workbench:
                 ApplyWorkspacePatch(self.workspace.attached),
                 ListWorkspaceFiles(self.workspace.attached),
                 ReadProjectInstructions(self.workspace.attached),
+                self.report_progress,
                 publication,
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations.record,
+            submit_tool=self.submit_tool,
+            list_tools=self.list_tools,
+            wait_tools=self.wait_tools,
+            tasks=self.tool_tasks,
         )
 
 
@@ -836,11 +852,14 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
     agent = PydanticCodingAgent(
         workbench.history,
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
-        workbench.executions,
         for_run,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
+        submit_tool=workbench.submit_tool,
+        list_tools=workbench.list_tools,
+        wait_tools=workbench.wait_tools,
+        tasks=workbench.tool_tasks,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
@@ -965,7 +984,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     from pydantic_ai.messages import TextContent
 
     monkeypatch.setattr(
-        "xi_core.application.run._tool_execution_service._INITIAL_WAIT_SECONDS",
+        "xi_core.application.run._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
         0.02,
     )
     workbench = _Workbench(tmp_path)
@@ -1075,11 +1094,14 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        workbench.executions,
         lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
+        submit_tool=workbench.submit_tool,
+        list_tools=workbench.list_tools,
+        wait_tools=workbench.wait_tools,
+        tasks=workbench.tool_tasks,
     )
     async with asyncio.timeout(5):
         assert await workbench.infer(agent, request) == "Done"
@@ -1107,7 +1129,7 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "xi_core.application.run._tool_execution_service._INITIAL_WAIT_SECONDS",
+        "xi_core.application.run._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
         0.1,
     )
     workbench = _Workbench(tmp_path)
@@ -1242,11 +1264,14 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        workbench.executions,
         lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
+        submit_tool=workbench.submit_tool,
+        list_tools=workbench.list_tools,
+        wait_tools=workbench.wait_tools,
+        tasks=workbench.tool_tasks,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert executed == [0]

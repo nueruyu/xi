@@ -70,8 +70,12 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly.
-The coding agent and `PerformRun` receive the same tool execution service at
-construction. `PerformRun` stops outstanding executions before the workspace detaches. The SDK binds the
+The coding agent receives the tool submission, listing and waiting use cases at
+construction. Shell reports progress through its own use case. They share the
+live execution repository. The task service owns task handles, result delivery
+and workspace scheduling. The execution recorder serializes progress and terminal
+observations for each execution. Run cleanup stops outstanding tasks before the
+workspace detaches and coordinates final workspace release with new submissions. The SDK binds the
 trusted run ID when submitting work. Submission waits up to ten seconds. A slow
 call returns a receipt with the xi execution ID and current state. Status,
 listing and waiting use recorded launch IDs to scope access to the current run.

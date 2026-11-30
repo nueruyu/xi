@@ -1,7 +1,7 @@
 from ....domain.run import RunRepository
 from ..._cancellation import complete_before_cancellation
 from .._agent import CodingAgent, InferenceRequest
-from .._tool_execution_service import ToolExecutionService
+from .._run_tool_cleanup import RunToolCleanup
 from .begin_next_run import StartedRun
 
 
@@ -10,11 +10,11 @@ class PerformRun:
         self,
         runs: RunRepository,
         agent: CodingAgent,
-        executions: ToolExecutionService,
+        cleanup: RunToolCleanup,
     ) -> None:
         self._runs = runs
         self._agent = agent
-        self._executions = executions
+        self._cleanup = cleanup
 
     async def execute(self, started: StartedRun) -> str | None:
         run = await self._runs.get(started.run.id)
@@ -36,4 +36,4 @@ class PerformRun:
                 )
             )
         finally:
-            await complete_before_cancellation(self._executions.stop(run.id))
+            await complete_before_cancellation(self._cleanup.stop(run.id))

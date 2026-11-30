@@ -10,10 +10,15 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
+    ListToolExecutions,
+    ReportToolProgress,
     RunObservation,
     RunObservationService,
-    ToolExecutionService,
-    ToolTaskRunner,
+    RunToolCleanup,
+    SubmitToolExecution,
+    ToolExecutionRecorder,
+    ToolTaskService,
+    WaitForToolExecutions,
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
@@ -148,17 +153,18 @@ async def test_llm_creates_and_verifies_calculator(
 
     observations = RunObservationService(record, transaction)
     host = ObserveWorkspaceChanges(runtime.attach, observations.record)
-    executions = ToolExecutionService(
-        InMemoryToolExecutionRepository(),
-        ToolTaskRunner(),
-        transaction,
-        record,
-        SqliteRunQueryService(database),
-    )
+    queries = SqliteRunQueryService(database)
+    repository = InMemoryToolExecutionRepository()
+    tool_tasks = ToolTaskService()
+    recorder = ToolExecutionRecorder(repository, transaction, record, queries)
+    cleanup = RunToolCleanup(queries, repository, tool_tasks, recorder)
+    submit_tool = SubmitToolExecution(repository, tool_tasks, recorder)
+    list_tools = ListToolExecutions(queries, repository)
+    wait_tools = WaitForToolExecutions(queries, repository, tool_tasks)
+    report_progress = ReportToolProgress(queries, recorder)
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
-        executions,
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached),
             CommitChanges(runtime.attached, observations.record),
@@ -167,10 +173,15 @@ async def test_llm_creates_and_verifies_calculator(
             ApplyWorkspacePatch(runtime.attached),
             ListWorkspaceFiles(runtime.attached),
             ReadProjectInstructions(runtime.attached),
+            report_progress,
         ).for_run,
-        ListPendingInstructions(SqliteRunQueryService(database).pending_instructions),
+        ListPendingInstructions(queries.pending_instructions),
         AcknowledgeInstructionDelivery(runs, transaction),
         observations.record,
+        submit_tool=submit_tool,
+        list_tools=list_tools,
+        wait_tools=wait_tools,
+        tasks=tool_tasks,
     )
     try:
         async with host.open(run.id, session):
@@ -180,7 +191,7 @@ async def test_llm_creates_and_verifies_calculator(
                 )
                 assert answer.strip()
             finally:
-                await executions.stop(run.id)
+                await cleanup.stop(run.id)
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch

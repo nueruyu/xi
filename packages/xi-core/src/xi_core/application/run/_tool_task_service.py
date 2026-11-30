@@ -8,14 +8,11 @@ from ...domain.run import RunId
 from ...domain.tool_execution import ToolConcurrency, ToolExecutionId
 
 
-class ToolTaskRunner:
+class ToolTaskService:
     """Live task handles and FIFO workspace access on this event loop."""
 
     def __init__(self) -> None:
         self._registration: WeakValueDictionary[RunId, asyncio.Lock] = (
-            WeakValueDictionary()
-        )
-        self._transitions: WeakValueDictionary[ToolExecutionId, asyncio.Lock] = (
             WeakValueDictionary()
         )
         self._writers: dict[RunId, asyncio.Lock] = {}
@@ -24,9 +21,6 @@ class ToolTaskRunner:
 
     def registration(self, run_id: RunId) -> asyncio.Lock:
         return self._registration.setdefault(run_id, asyncio.Lock())
-
-    def transition(self, id: ToolExecutionId) -> asyncio.Lock:
-        return self._transitions.setdefault(id, asyncio.Lock())
 
     def workspace_access(
         self, run_id: RunId, concurrency: ToolConcurrency
@@ -47,7 +41,7 @@ class ToolTaskRunner:
         task.add_done_callback(observe)
         return task
 
-    async def result(self, id: ToolExecutionId) -> object:
+    async def take_result(self, id: ToolExecutionId) -> object:
         task = self._tasks.get(id)
         if task is None or id in self._claimed:
             raise ConflictError("No undelivered result for this execution.")

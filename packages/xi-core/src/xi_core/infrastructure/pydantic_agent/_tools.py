@@ -8,7 +8,7 @@ from pydantic_ai import FunctionToolset, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolExecutionService
+from ...application.run import ReportToolProgress
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -56,6 +56,7 @@ class CodingTools:
     apply_patch: ApplyWorkspacePatch
     list_files: ListWorkspaceFiles
     project_instructions: ReadProjectInstructions
+    report_progress: ReportToolProgress
     publication: PublishChanges | None = None
 
     def for_run(self, run_id: RunId) -> FunctionToolset[object]:
@@ -99,7 +100,7 @@ class _RunTools:
 
     async def shell(
         self,
-        ctx: RunContext[ToolExecutionService],
+        ctx: RunContext,
         command: str,
         repository: str | None = None,
     ) -> dict[str, str | int]:
@@ -107,7 +108,7 @@ class _RunTools:
 
         async def progress(stdout: str, stderr: str) -> None:
             assert ctx.tool_call_id is not None
-            await ctx.deps.report_progress(
+            await self._tools.report_progress.execute(
                 self._run_id, ctx.tool_call_id, ProcessOutput(stdout, stderr)
             )
 
