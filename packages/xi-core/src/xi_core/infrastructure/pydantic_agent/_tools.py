@@ -8,7 +8,7 @@ from pydantic_ai import FunctionToolset, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ReportToolProgress
+from ...application.tool_execution import ReportToolProgress
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,

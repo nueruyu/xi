@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import UserError
-from xi_core.application.run import ToolRegistration
+from xi_core.application.tool_execution import ToolRegistration
 from xi_core.domain.tool_execution import ToolConcurrency
 from xi_core.infrastructure.pydantic_agent._tool_execution import register_tool
 

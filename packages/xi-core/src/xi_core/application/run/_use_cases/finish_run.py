@@ -1,7 +1,9 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+
 from ....domain.run import ExecutionResult, RunId, RunRepository
 from ....domain.session import SessionRepository
 from ... import TransactionScope
-from .._run_tool_cleanup import RunToolCleanup
 
 
 class FinishRun:
@@ -10,16 +12,16 @@ class FinishRun:
         sessions: SessionRepository,
         runs: RunRepository,
         transaction_scope: TransactionScope,
-        cleanup: RunToolCleanup,
+        after_stopping_tools: Callable[[RunId], AbstractAsyncContextManager[None]],
     ) -> None:
         self._sessions = sessions
         self._runs = runs
-        self._cleanup = cleanup
+        self._after_stopping_tools = after_stopping_tools
         self._transaction_scope = transaction_scope
 
     async def execute(self, run_id: RunId, result: ExecutionResult, text: str) -> None:
         async with (
-            self._cleanup.after_stopping_tools(run_id),
+            self._after_stopping_tools(run_id),
             self._transaction_scope(),
         ):
             run = await self._runs.get(run_id)

@@ -6,7 +6,6 @@ from xi_api._composition import Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     AgentText,
-    ProcessOutput,
     RunDiff,
     RunObservation,
     ToolCall,
@@ -15,7 +14,7 @@ from xi_core.application.run import (
     WorkspaceDiff,
 )
 from xi_core.domain.run import RunId
-from xi_core.domain.tool_execution import ToolExecutionId
+from xi_core.domain.tool_execution import ProcessOutput, ToolExecutionId
 
 from .support import (
     DeletionLog,

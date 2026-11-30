@@ -13,7 +13,6 @@ from ...application.run import (
     LocalCommit,
     ModelToolResponse,
     ModelUsage,
-    ProcessOutput,
     RunDiff,
     RunObservation,
     ToolCall,
@@ -24,6 +23,7 @@ from ...application.run import (
     WorkspacePreparation,
 )
 from ...domain.exceptions import ConflictError
+from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)

@@ -8,7 +8,8 @@ from ....domain.tool_execution import (
     ToolExecutionId,
     ToolExecutionRepository,
 )
-from .._query_service import RunQueryService, live_run_executions
+from ...run import RunQueryService
+from .._queries import live_run_executions
 from .._tool_task_service import ToolTaskService
 
 

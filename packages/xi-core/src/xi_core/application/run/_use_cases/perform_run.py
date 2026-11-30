@@ -1,7 +1,9 @@
-from ....domain.run import RunRepository
+from collections.abc import Callable, Coroutine
+from typing import Any
+
+from ....domain.run import RunId, RunRepository
 from ..._cancellation import complete_before_cancellation
 from .._agent import CodingAgent, InferenceRequest
-from .._run_tool_cleanup import RunToolCleanup
 from .begin_next_run import StartedRun
 
 
@@ -10,11 +12,11 @@ class PerformRun:
         self,
         runs: RunRepository,
         agent: CodingAgent,
-        cleanup: RunToolCleanup,
+        stop_tools: Callable[[RunId], Coroutine[Any, Any, None]],
     ) -> None:
         self._runs = runs
         self._agent = agent
-        self._cleanup = cleanup
+        self._stop_tools = stop_tools
 
     async def execute(self, started: StartedRun) -> str | None:
         run = await self._runs.get(started.run.id)
@@ -36,4 +38,4 @@ class PerformRun:
                 )
             )
         finally:
-            await complete_before_cancellation(self._cleanup.stop(run.id))
+            await complete_before_cancellation(self._stop_tools(run.id))

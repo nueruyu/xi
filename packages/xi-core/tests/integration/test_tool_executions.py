@@ -9,16 +9,17 @@ import pytest
 from xi_core.application import TransactionScope
 from xi_core.application.run import (
     FinishRun,
-    ListToolExecutions,
-    ProcessOutput,
     RecordObservation,
     RecoverInterruptedRuns,
-    ReportToolProgress,
     RunObservation,
+    ToolFinished,
+)
+from xi_core.application.tool_execution import (
+    ListToolExecutions,
+    ReportToolProgress,
     RunToolCleanup,
     SubmitToolExecution,
     ToolExecutionRecorder,
-    ToolFinished,
     ToolRegistration,
     ToolTaskService,
     WaitForToolExecutions,
@@ -32,7 +33,7 @@ from xi_core.domain.environment import (
 from xi_core.domain.exceptions import ConflictError
 from xi_core.domain.run import Instruction, InstructionId, Run, RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.domain.tool_execution import ToolConcurrency
+from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
 from xi_core.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
@@ -150,7 +151,7 @@ async def tool_events(
 @pytest.fixture(autouse=True)
 def yield_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "xi_core.application.run._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
+        "xi_core.application.tool_execution._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
         0,
     )
 
@@ -357,7 +358,7 @@ async def test_finish_settles_calls_before_releasing_workspace(
         sessions,
         SqliteRuns(database),
         SqliteTransactionScope(database),
-        tools.cleanup,
+        tools.cleanup.after_stopping_tools,
     )
     async with asyncio.timeout(5):
         await tools.submit.execute(owner, "test", shell, "{}", work)

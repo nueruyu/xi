@@ -11,16 +11,16 @@ from ...domain.tool_execution import (
     ToolExecutionRepository,
 )
 from .. import TransactionScope
-from ._observations import (
+from ..run import (
     RecordedToolCall,
     RecordObservation,
     RunObservation,
+    RunQueryService,
     ToolCall,
     ToolFinished,
     ToolProgress,
     ToolStarted,
 )
-from ._query_service import RunQueryService
 
 
 class ToolExecutionRecorder:

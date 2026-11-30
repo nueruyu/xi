@@ -13,7 +13,7 @@ from ....domain.tool_execution import (
     ToolExecutionRepository,
 )
 from ..._cancellation import complete_before_cancellation
-from .._observations import RecordedToolCall
+from ...run import RecordedToolCall
 from .._tool_execution_recorder import ToolExecutionRecorder
 from .._tool_task_service import ToolTaskService
 

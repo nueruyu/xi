@@ -70,6 +70,10 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly.
+
+`application.tool_execution` owns live tool execution. `application.run` owns
+Run lifecycle and the durable observations that associate calls with a Run.
+The composition root passes each Run use case the cleanup operation it needs.
 The coding agent receives the tool submission, listing and waiting use cases at
 construction. Shell reports progress through its own use case. They share the
 live execution repository. The task service owns task handles, result delivery

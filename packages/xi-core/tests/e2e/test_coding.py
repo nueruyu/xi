@@ -10,16 +10,18 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
-    ListToolExecutions,
-    ReportToolProgress,
     RunObservation,
     RunObservationService,
+    WorkspaceDiff,
+)
+from xi_core.application.tool_execution import (
+    ListToolExecutions,
+    ReportToolProgress,
     RunToolCleanup,
     SubmitToolExecution,
     ToolExecutionRecorder,
     ToolTaskService,
     WaitForToolExecutions,
-    WorkspaceDiff,
 )
 from xi_core.application.workspace import (
     ApplyWorkspacePatch,

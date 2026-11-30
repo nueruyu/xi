@@ -11,6 +11,7 @@ from xi_core.application import (
     publication,
     run,
     session,
+    tool_execution,
     workspace,
 )
 from xi_core.domain.run import RunId
@@ -399,12 +400,12 @@ class AppContainer:
         return InMemoryToolExecutionRepository()
 
     @cached_property
-    def tool_tasks(self) -> run.ToolTaskService:
-        return run.ToolTaskService()
+    def tool_tasks(self) -> tool_execution.ToolTaskService:
+        return tool_execution.ToolTaskService()
 
     @cached_property
-    def tool_execution_recorder(self) -> run.ToolExecutionRecorder:
-        return run.ToolExecutionRecorder(
+    def tool_execution_recorder(self) -> tool_execution.ToolExecutionRecorder:
+        return tool_execution.ToolExecutionRecorder(
             self.tool_execution_repository,
             self.transaction_scope,
             self.record_observation,
@@ -412,8 +413,8 @@ class AppContainer:
         )
 
     @cached_property
-    def run_tool_cleanup(self) -> run.RunToolCleanup:
-        return run.RunToolCleanup(
+    def run_tool_cleanup(self) -> tool_execution.RunToolCleanup:
+        return tool_execution.RunToolCleanup(
             self.run_query_service,
             self.tool_execution_repository,
             self.tool_tasks,
@@ -421,28 +422,28 @@ class AppContainer:
         )
 
     @cached_property
-    def submit_tool(self) -> run.SubmitToolExecution:
-        return run.SubmitToolExecution(
+    def submit_tool(self) -> tool_execution.SubmitToolExecution:
+        return tool_execution.SubmitToolExecution(
             self.tool_execution_repository,
             self.tool_tasks,
             self.tool_execution_recorder,
         )
 
     @cached_property
-    def list_tools(self) -> run.ListToolExecutions:
-        return run.ListToolExecutions(
+    def list_tools(self) -> tool_execution.ListToolExecutions:
+        return tool_execution.ListToolExecutions(
             self.run_query_service, self.tool_execution_repository
         )
 
     @cached_property
-    def wait_tools(self) -> run.WaitForToolExecutions:
-        return run.WaitForToolExecutions(
+    def wait_tools(self) -> tool_execution.WaitForToolExecutions:
+        return tool_execution.WaitForToolExecutions(
             self.run_query_service, self.tool_execution_repository, self.tool_tasks
         )
 
     @cached_property
-    def report_tool_progress(self) -> run.ReportToolProgress:
-        return run.ReportToolProgress(
+    def report_tool_progress(self) -> tool_execution.ReportToolProgress:
+        return tool_execution.ReportToolProgress(
             self.run_query_service, self.tool_execution_recorder
         )
 
@@ -451,7 +452,7 @@ class AppContainer:
         return run.PerformRun(
             self.run_repository,
             self.coding_agent,
-            self.run_tool_cleanup,
+            self.run_tool_cleanup.stop,
         )
 
     @cached_property
@@ -460,5 +461,5 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
-            self.run_tool_cleanup,
+            self.run_tool_cleanup.after_stopping_tools,
         )

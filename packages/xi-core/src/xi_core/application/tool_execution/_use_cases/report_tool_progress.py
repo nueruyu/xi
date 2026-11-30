@@ -1,7 +1,7 @@
 from ....domain.exceptions import ConflictError
 from ....domain.run import RunId
 from ....domain.tool_execution import ProcessOutput
-from .._query_service import RunQueryService
+from ...run import RunQueryService
 from .._tool_execution_recorder import ToolExecutionRecorder
 
 

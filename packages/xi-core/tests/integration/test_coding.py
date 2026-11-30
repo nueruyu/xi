@@ -26,23 +26,25 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
-    ListToolExecutions,
     ModelToolResponse,
-    ReportToolProgress,
     RunObservation,
     RunObservationService,
-    RunToolCleanup,
     SendFollowUp,
     SendFollowUpRequest,
     StopRun,
-    SubmitToolExecution,
     ToolCall,
-    ToolExecutionRecorder,
     ToolFinished,
     ToolProgress,
+    WorkspaceDiff,
+)
+from xi_core.application.tool_execution import (
+    ListToolExecutions,
+    ReportToolProgress,
+    RunToolCleanup,
+    SubmitToolExecution,
+    ToolExecutionRecorder,
     ToolTaskService,
     WaitForToolExecutions,
-    WorkspaceDiff,
 )
 from xi_core.application.workspace import (
     ApplyWorkspacePatch,
@@ -984,7 +986,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     from pydantic_ai.messages import TextContent
 
     monkeypatch.setattr(
-        "xi_core.application.run._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
+        "xi_core.application.tool_execution._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
         0.02,
     )
     workbench = _Workbench(tmp_path)
@@ -1129,7 +1131,7 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "xi_core.application.run._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
+        "xi_core.application.tool_execution._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
         0.1,
     )
     workbench = _Workbench(tmp_path)

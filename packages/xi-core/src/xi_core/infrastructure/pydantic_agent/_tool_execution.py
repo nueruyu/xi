@@ -10,7 +10,7 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
-from ...application.run import (
+from ...application.tool_execution import (
     ListToolExecutions,
     SubmitToolExecution,
     ToolRegistration,
