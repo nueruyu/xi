@@ -1,16 +1,27 @@
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, computed_field
+
+from ...domain.environment_policy import DEFAULT_IMAGE, repository_policy_text
 
 
 class SaveEnvironmentRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    image: str = Field(default="python:3.11", min_length=1, max_length=300)
+    image: str = Field(default=DEFAULT_IMAGE, min_length=1, max_length=300)
     repositories: list[str] = Field(min_length=1)
-    repository_policy: str | None = None
-    https_hosts: list[str] = Field(default_factory=list, max_length=64)
+    environment_policy: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("environment_policy", "repository_policy"),
+    )
+    https_hosts: list[str] | None = Field(default=None, max_length=64)
 
 
 class EnvironmentDTO(BaseModel):
-    repository_policy: str = ""
+    environment_policy: str
+
+    @computed_field
+    @property
+    def repository_policy(self) -> str:
+        return repository_policy_text(self.environment_policy)
+
     id: str
     name: str
     image: str

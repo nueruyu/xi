@@ -1,11 +1,6 @@
 import { useState } from 'react'
 import { useEnvironmentDrafts } from './draft'
-import {
-  environmentDraft,
-  environmentInput,
-  withPyPIHosts,
-  type EnvironmentDraft,
-} from './environment-form'
+import { environmentDraft, environmentInput, type EnvironmentDraft } from './environment-form'
 import { useEnvironments, useSaveEnvironment } from './hooks'
 
 export function useEnvironmentEditor() {
@@ -31,9 +26,6 @@ export function useEnvironmentEditor() {
   }
   function edit(field: keyof EnvironmentDraft, value: string) {
     if (key) setDraft(key, { ...draft, [field]: value })
-  }
-  function addPyPIHosts() {
-    edit('httpsHosts', withPyPIHosts(draft.httpsHosts))
   }
   function discardEdits() {
     if (!key) return
@@ -62,13 +54,12 @@ export function useEnvironmentEditor() {
     key,
     draft,
     repositories: input.repositories,
-    policy: input.repositoryPolicy,
+    policy: input.environmentPolicy,
     open,
     notice,
     show,
     changeOpen,
     edit,
-    addPyPIHosts,
     discardEdits,
     submit,
     canSave,

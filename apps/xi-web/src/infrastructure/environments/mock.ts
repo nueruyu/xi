@@ -1,7 +1,9 @@
 import type { EnvironmentGateway, EnvironmentInput } from '@/application/ports'
 import {
   defaultEnvironmentImage,
-  normalizeHttpsHosts,
+  allowedHttpsHosts,
+  defaultHttpsHosts,
+  legacyPolicy,
   repositorySlug,
   type Environment,
 } from '@/domain/environment'
@@ -10,7 +12,8 @@ import { parsePolicy } from './mock-policy'
 
 const storageKey = 'xi.mock.environments'
 const sample: Environment = {
-  httpsHosts: [],
+  environmentPolicy: '',
+  httpsHosts: defaultHttpsHosts,
   id: 'preview',
   name: 'Example workspace',
   image: defaultEnvironmentImage,
@@ -21,8 +24,11 @@ export class MockEnvironmentGateway implements EnvironmentGateway {
   async listEnvironments(): Promise<readonly Environment[]> {
     const saved = localStorage.getItem(storageKey)
     return saved
-      ? (JSON.parse(saved) as Environment[]).map((item) => ({
+      ? (JSON.parse(saved) as (Environment & { repositoryPolicy?: string })[]).map((item) => ({
           ...item,
+          environmentPolicy:
+            item.environmentPolicy ??
+            legacyPolicy(item.repositoryPolicy ?? '', item.httpsHosts ?? []),
           httpsHosts: item.httpsHosts ?? [],
         }))
       : [sample]
@@ -40,15 +46,14 @@ export class MockEnvironmentGateway implements EnvironmentGateway {
       throw new Error('Enter a name, image and unique GitHub repositories.')
     }
     const repositories = parsed.filter((repo) => repo !== null)
-    const httpsHosts = normalizeHttpsHosts(input.httpsHosts)
     const existing = await this.listEnvironments()
-    const repositoryPolicy =
-      input.repositoryPolicy ?? existing.find((env) => env.id === id)?.repositoryPolicy ?? ''
-    parsePolicy(repositoryPolicy, repositories)
+    const environmentPolicy =
+      input.environmentPolicy ?? existing.find((env) => env.id === id)?.environmentPolicy ?? ''
+    parsePolicy(environmentPolicy, repositories)
     const env = {
       ...input,
-      repositoryPolicy,
-      httpsHosts,
+      environmentPolicy,
+      httpsHosts: allowedHttpsHosts(environmentPolicy),
       id: id ?? crypto.randomUUID(),
       repositories,
     }

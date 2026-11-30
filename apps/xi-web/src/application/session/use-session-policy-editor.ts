@@ -6,7 +6,7 @@ import { useSessionGateway } from '@/application/gateway-context'
 export function useSessionPolicyEditor(sessionId: string) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string>()
-  const { query, save } = useRepositoryPolicy(sessionId, open)
+  const { query, save } = useSessionPolicy(sessionId, open)
 
   function changeOpen(next: boolean) {
     if (save.isPending) return
@@ -39,13 +39,13 @@ export function useSessionPolicyEditor(sessionId: string) {
   }
 }
 
-function useRepositoryPolicy(id: string, open: boolean) {
+function useSessionPolicy(id: string, open: boolean) {
   const gateway = useSessionGateway()
   const client = useQueryClient()
   const queryKey = queryKeys.policy(id)
   const query = useQuery({ ...sessionQueries.policy(gateway, id), enabled: open })
   const save = useMutation({
-    mutationFn: (text: string) => gateway.saveRepositoryPolicy(id, text),
+    mutationFn: (text: string) => gateway.saveSessionPolicy(id, text),
     onSuccess: (data) => client.setQueryData(queryKey, data),
   })
   return { query, save }

@@ -209,16 +209,17 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   const name = page.getByLabel('Environment name')
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await name.fill('Unsaved name')
-  await page.getByRole('button', { name: 'Add PyPI hosts' }).click()
+  const policy = '[network.allowed_https_hosts]\nadd = ["docs.example.org"]'
+  await page.getByLabel('Environment policy (TOML)').fill(policy)
+  await expect(page.getByText(/Effective HTTPS hosts:/)).toContainText('registry.npmjs.org')
   await name.press('Escape')
   await page.getByRole('button', { name: 'New environment', exact: true }).click()
   await name.fill('Separate draft')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await expect(name).toHaveValue('Unsaved name')
-  await expect(page.getByLabel('Allowed HTTPS hosts')).toHaveValue(
-    'pypi.org\nfiles.pythonhosted.org',
-  )
+  await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(policy)
+  await expect(page.getByText(/Effective HTTPS hosts:/)).toContainText('docs.example.org')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toContainText('Saved Unsaved name.')
   await expect(page.getByRole('dialog')).toBeHidden()

@@ -44,7 +44,10 @@ def test_repository_access_resolves_by_operation(
             operation,
             session_branch=session_branch,
             repositories=_REPOS,
-            policies=(_OVERRIDE, _ENVIRONMENT),
+            policies=(
+                RepositoryPolicy.parse(_OVERRIDE, _REPOS),
+                RepositoryPolicy.parse(_ENVIRONMENT, _REPOS),
+            ),
         )
         == expected
     )

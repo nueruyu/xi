@@ -34,7 +34,7 @@ class PerformRun:
                         repo.slug for repo in started.session.environment.repositories
                     ),
                     tuple(await self._runs.previous(run)),
-                    started.session.environment.https_hosts,
+                    started.session.https_hosts,
                 )
             )
         finally:

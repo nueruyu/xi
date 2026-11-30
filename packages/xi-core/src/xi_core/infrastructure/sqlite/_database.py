@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import aiosqlite
 
 from ...application import TransactionScope
+from ...domain.environment_policy import legacy_environment_policy
 from ._activity_projection import activity_projection
 
 _instruction_table = """
@@ -35,7 +37,7 @@ CREATE TABLE IF NOT EXISTS environments (
     name TEXT NOT NULL,
     image TEXT NOT NULL,
     repositories TEXT NOT NULL,
-    https_hosts TEXT NOT NULL DEFAULT '[]'
+    environment_policy TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -47,7 +49,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TEXT NOT NULL,
     deleting INTEGER NOT NULL DEFAULT 0,
     active_run_id TEXT REFERENCES runs(id),
-    https_hosts TEXT NOT NULL DEFAULT '[]'
+    environment_policy TEXT NOT NULL DEFAULT '',
+    session_policy TEXT NOT NULL DEFAULT ''
 );
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
@@ -246,22 +249,39 @@ class SqliteDatabase:
                     + (_move_tool_previews if has_preview else "")
                     + "DROP TABLE run_tool_executions; COMMIT;"
                 )
+            await connection.execute("BEGIN IMMEDIATE")
             for table in ("environments", "sessions"):
-                columns = await connection.execute_fetchall(
-                    f"PRAGMA table_info({table})"
-                )
-                if not any(column["name"] == "https_hosts" for column in columns):
-                    await connection.execute(
-                        f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"
+                columns = {
+                    row["name"]
+                    for row in await connection.execute_fetchall(
+                        f"PRAGMA table_info({table})"
                     )
-                policy_columns = ["environment_policy"]
-                if table == "sessions":
-                    policy_columns.append("session_policy")
-                for name in policy_columns:
-                    if not any(column["name"] == name for column in columns):
-                        await connection.execute(
-                            f"ALTER TABLE {table} ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
+                }
+                if "environment_policy" not in columns:
+                    await connection.execute(
+                        f"ALTER TABLE {table} ADD COLUMN environment_policy TEXT NOT NULL DEFAULT ''"
+                    )
+                if table == "sessions" and "session_policy" not in columns:
+                    await connection.execute(
+                        "ALTER TABLE sessions ADD COLUMN session_policy TEXT NOT NULL DEFAULT ''"
+                    )
+                if "https_hosts" in columns or "environment_policy" not in columns:
+                    host_column = "https_hosts" if "https_hosts" in columns else "'[]'"
+                    for row in await connection.execute_fetchall(
+                        f"SELECT id, environment_policy, {host_column} AS hosts FROM {table}"
+                    ):
+                        text = legacy_environment_policy(
+                            row["environment_policy"], json.loads(row["hosts"])
                         )
+                        await connection.execute(
+                            f"UPDATE {table} SET environment_policy = ? WHERE id = ?",
+                            (text, row["id"]),
+                        )
+                    if "https_hosts" in columns:
+                        await connection.execute(
+                            f"ALTER TABLE {table} DROP COLUMN https_hosts"
+                        )
+            await connection.commit()
             instruction_columns = await connection.execute_fetchall(
                 "PRAGMA table_info(instructions)"
             )

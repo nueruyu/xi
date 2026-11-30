@@ -1,18 +1,13 @@
 import { expect, it } from 'vitest'
-import {
-  environmentDraft,
-  environmentInput,
-  withPyPIHosts,
-} from '@/application/environment/environment-form'
+import { environmentDraft, environmentInput } from '@/application/environment/environment-form'
 
-it('parses one repository per line and whitespace-separated hosts', () => {
+it('parses one repository per line and leaves the policy empty by default', () => {
   const draft = environmentDraft()
   draft.repositories = ' Owner/Repo \r\n\n  other/repo  '
-  draft.httpsHosts = withPyPIHosts('example.org\t pypi.org')
   expect(environmentInput(draft)).toMatchObject({
-    image: 'python:3.11',
+    image: 'nikolaik/python-nodejs:python3.11-nodejs24-bookworm',
     repositories: ['Owner/Repo', 'other/repo'],
-    httpsHosts: ['example.org', 'pypi.org', 'files.pythonhosted.org'],
+    environmentPolicy: '',
   })
 })
 
@@ -23,10 +18,10 @@ it('preserves the saved policy for legacy drafts and allows it to be cleared exp
     image: 'node',
     repositories: [],
     httpsHosts: [],
-    repositoryPolicy: '# saved',
+    environmentPolicy: '# saved',
   }
   const draft = environmentDraft(selected)
-  delete draft.repositoryPolicy
-  expect(environmentInput(draft, selected).repositoryPolicy).toBe('# saved')
-  expect(environmentInput({ ...draft, repositoryPolicy: '' }, selected).repositoryPolicy).toBe('')
+  delete draft.environmentPolicy
+  expect(environmentInput(draft, selected).environmentPolicy).toBe('# saved')
+  expect(environmentInput({ ...draft, environmentPolicy: '' }, selected).environmentPolicy).toBe('')
 })

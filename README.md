@@ -78,13 +78,30 @@ Each run records model requests, successful tool calls, and token usage as respo
 
 Each tool execution gets an ID from xi. The agent waits up to 10 seconds for the initial result. A slow call continues in the background and delivers its result to the original model call. The agent can perform independent work, report progress, inspect one execution with `get_tool_status`, list the run’s executions with `list_tool_executions`, or use `wait_tools` to wait for a completion. A running command supplies a bounded preview of stdout and stderr. Commands and workspace mutations run one at a time because they share the checkout and GitHub relay. Wait for a write to complete before reading its effects. The guest shell has a 10-minute execution deadline.
 
-For public web research, add documentation hosts such as `ai.pydantic.dev` to the environment's HTTPS host list and create a session. No search account or API key is required. `web_search` uses DDGS to query DuckDuckGo for sources on those sites. `web_fetch` reads a page directly and returns its text and source URL. Redirects must also point to a permitted HTTPS host. Search returns up to five distinct sources on the permitted hosts. A search challenge or service failure is reported to the agent, which can use `web_fetch` for a known source URL. An empty host list keeps both tools disabled.
+For public web research, add documentation hosts such as `ai.pydantic.dev` to the environment or session policy. No search account or API key is required. `web_search` uses DDGS to query DuckDuckGo for sources on those sites. `web_fetch` reads a page directly and returns its text and source URL. Redirects must also point to a permitted HTTPS host. Search returns up to five distinct sources on the permitted hosts. A search challenge or service failure is reported to the agent, which can use `web_fetch` for a known source URL. An empty host list keeps both tools disabled.
 
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
-To install Python tools inside the VM, open **Environments**, edit the environment, choose **Add PyPI hosts**, save, and create a **new session**. The session keeps its own copy of the network settings. Existing VMs keep their boot configuration. An empty host list creates an offline VM.
+New environments use Python 3.11 and Node.js 24 together. Select the Python-only
+image or enter any OCI image reference in the VM image field.
 
-For a project with a committed `uv.lock` and pytest in its dev dependencies, run these commands in the guest repository with the default Python image:
+Set HTTPS access in **Environment policy (TOML)**. New environments allow
+`pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, and `api.nuget.org`.
+The session inherits the environment at creation. Both editors preview the
+effective list. Session network edits apply to the next run, including the guest
+and both web tools. Files on the session disk survive network changes.
+
+```toml
+[network.allowed_https_hosts]
+add = ["docs.pydantic.dev"]
+remove = ["api.nuget.org"]
+```
+
+An empty override inherits all hosts. Set `inherit = false` to start from an
+empty list. Adding a host then allows only that host. Existing configurations
+retain their saved host lists, including offline sessions.
+
+For a project with a committed `uv.lock` and pytest in its dev dependencies, run these commands in the guest repository with the default image:
 
 ```sh
 python3 -m pip install --user uv
@@ -94,9 +111,9 @@ python3 -m uv run --locked python -m pytest
 
 Using `python3 -m uv` also works when the user install directory is outside `PATH`. PyPI needs `pypi.org` and `files.pythonhosted.org` on port 443. Other indexes and dependencies with external URLs need their own allowed hosts. Choose an image with a Python version supported by the project.
 
-Set repository access in **Environments → Repository policy (TOML)**. Each session
-inherits the environment text at creation. Open **Session repository policy**
-to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/presentation/repository-policy/repository-policy.toml). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
+Set repository access in **Environments → Environment policy (TOML)**. Each session
+inherits the environment text at creation. Open **Session environment policy**
+to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/application/environment-policy/). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
 repository names, keys and decisions on save.
 
 ```toml

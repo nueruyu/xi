@@ -1,6 +1,6 @@
 import { Settings2 } from 'lucide-react'
 import { useSessionPolicyEditor } from '@/application/session'
-import { RepositoryPolicyInput } from '@/presentation/repository-policy'
+import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
 import {
   Button,
   Dialog,
@@ -26,7 +26,7 @@ export function SessionPolicyEditor({
       <Button
         size="sm"
         variant="ghost"
-        aria-label="Session repository policy"
+        aria-label="Session environment policy"
         onClick={() => changeOpen(true)}
       >
         <Settings2 size={16} />
@@ -34,10 +34,8 @@ export function SessionPolicyEditor({
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent className="workbench-dialog environment-dialog">
           <DialogHeader>
-            <DialogTitle>Repository policy</DialogTitle>
-            <DialogDescription>
-              Session settings override matching entries from the environment.
-            </DialogDescription>
+            <DialogTitle>Environment policy</DialogTitle>
+            <DialogDescription>HTTPS changes take effect on the next run.</DialogDescription>
           </DialogHeader>
           {query.isPending && <p role="status">Loading settings…</p>}
           {query.error && <p role="alert">{query.error.message}</p>}
@@ -58,10 +56,11 @@ export function SessionPolicyEditor({
                   placeholder="Using xi defaults"
                 />
               </label>
-              <RepositoryPolicyInput
+              <EnvironmentPolicyInput
                 label="Session overrides (TOML)"
                 repositories={repositories}
                 value={text}
+                parentPolicy={query.data.environment}
                 disabled={saving}
                 onChange={setDraft}
               />

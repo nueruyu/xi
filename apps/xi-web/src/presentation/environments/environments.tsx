@@ -1,9 +1,9 @@
-import { environmentNameLimit } from '@/domain/environment'
+import { defaultEnvironmentImage, environmentNameLimit } from '@/domain/environment'
 import { codePointLimitPattern } from '@/lib/text-length'
 import { Boxes, ChevronRight, Plus } from 'lucide-react'
 import { useRef } from 'react'
 import { useEnvironmentEditor } from '@/application/environment'
-import { RepositoryPolicyInput } from '@/presentation/repository-policy'
+import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
 import {
   Button,
   Dialog,
@@ -105,12 +105,17 @@ export function EnvironmentPage() {
               VM image
               <input
                 name="image"
+                list="vm-image-presets"
                 required
                 value={draft.image}
                 disabled={saving}
                 onChange={(event) => edit('image', event.target.value)}
               />
             </label>
+            <datalist id="vm-image-presets">
+              <option value={defaultEnvironmentImage}>Python 3.11 + Node.js 24</option>
+              <option value="python:3.11">Python 3.11</option>
+            </datalist>
             <label>
               GitHub repositories
               <textarea
@@ -123,37 +128,12 @@ export function EnvironmentPage() {
                 placeholder={'owner/repository\nowner/another-repository'}
               />
             </label>
-            <label>
-              Allowed HTTPS hosts
-              <textarea
-                name="httpsHosts"
-                rows={2}
-                value={draft.httpsHosts ?? ''}
-                disabled={saving}
-                placeholder="One hostname per line"
-                onChange={(event) => edit('httpsHosts', event.target.value)}
-              />
-            </label>
-            <div className="network-setting">
-              <Button
-                size="sm"
-                type="button"
-                variant="outline"
-                disabled={saving}
-                onClick={editor.addPyPIHosts}
-              >
-                Add PyPI hosts
-              </Button>
-              <p className="quiet">
-                Leave empty for an offline VM. PyPI enables Python package downloads.
-              </p>
-            </div>
-            <RepositoryPolicyInput
-              label="Repository policy (TOML)"
+            <EnvironmentPolicyInput
+              label="Environment policy (TOML)"
               repositories={editor.repositories}
               value={editor.policy}
               disabled={saving}
-              onChange={(value) => edit('repositoryPolicy', value)}
+              onChange={(value) => edit('environmentPolicy', value)}
             />
             {editor.saveError && <p role="alert">{editor.saveError}</p>}
             <DialogFooter>

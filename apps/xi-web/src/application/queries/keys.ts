@@ -6,7 +6,7 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
   runs: (id: string) => ['session-runs', id] as const,
-  policy: (id: string) => ['repository-policy', id] as const,
+  policy: (id: string) => ['environment-policy', id] as const,
   catchUp: (id: string) => ['session-catch-up', id] as const,
   tools: (id: string, runId: string, eventId: number) => ['run-tools', id, runId, eventId] as const,
   messageText: (id: string, refs: readonly MessageRef[], part: MessageTextPart) =>

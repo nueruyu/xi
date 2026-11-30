@@ -8,6 +8,10 @@ from ....domain.environment import (
     EnvironmentSpec,
     RepositorySource,
 )
+from ....domain.environment_policy import (
+    legacy_environment_policy,
+    repository_policy_text,
+)
 from ... import TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import SaveEnvironmentRequest, SaveEnvironmentResponse
@@ -34,16 +38,17 @@ class SaveEnvironment:
                 current = await self._environments.get(EnvironmentId(environment_id))
                 if current is None:
                     raise NotFoundError("Environment not found.")
-            text = request.repository_policy
+            text = request.environment_policy
             if text is None:
-                text = current.spec.repository_policy if current else ""
+                text = current.spec.policy if current else ""
+            if request.https_hosts is not None:
+                if request.environment_policy is None:
+                    text = repository_policy_text(text)
+                text = legacy_environment_policy(text, request.https_hosts)
             spec = EnvironmentSpec(
                 request.name.strip(),
                 request.image.strip(),
                 tuple(self._parse_repository(value) for value in request.repositories),
-                tuple(
-                    dict.fromkeys(host.strip().lower() for host in request.https_hosts)
-                ),
                 text,
             )
             environment = (

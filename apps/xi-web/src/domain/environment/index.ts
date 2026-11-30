@@ -1,5 +1,5 @@
 export interface Environment {
-  readonly repositoryPolicy?: string
+  readonly environmentPolicy?: string
   readonly id: string
   readonly name: string
   readonly httpsHosts: readonly string[]
@@ -8,7 +8,12 @@ export interface Environment {
 }
 
 export { repositorySlug } from './repository-slug'
-export { normalizeHttpsHosts } from './https-hosts'
+export {
+  normalizeHttpsHosts,
+  defaultHttpsHosts,
+  allowedHttpsHosts,
+  legacyPolicy,
+} from './https-hosts'
 
 export const environmentNameLimit = 100
-export const defaultEnvironmentImage = 'python:3.11'
+export const defaultEnvironmentImage = 'nikolaik/python-nodejs:python3.11-nodejs24-bookworm'

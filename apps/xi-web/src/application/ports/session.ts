@@ -6,8 +6,8 @@ export interface SessionPolicy {
 }
 
 export interface SessionGateway {
-  getRepositoryPolicy(id: string): Promise<SessionPolicy>
-  saveRepositoryPolicy(id: string, text: string): Promise<SessionPolicy>
+  getSessionPolicy(id: string): Promise<SessionPolicy>
+  saveSessionPolicy(id: string, text: string): Promise<SessionPolicy>
   listSessions(): Promise<readonly SessionListItem[]>
   createSession(environmentId: string, title: string): Promise<Session>
   renameSession(id: string, title: string): Promise<Session>

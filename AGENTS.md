@@ -17,8 +17,8 @@ package boundaries.
   Pydantic AI's coding-agent loop or change the Sefia-based concept benchmark
   to migrate the coding agent.
 - Never expose VM lifecycle, host-transfer operations, or GitHub credentials
-  to the model. Model shell commands run only inside Microsandbox. Disable
-  guest networking by default. A working directory is not VM confinement.
+  to the model. Model shell commands run only inside Microsandbox. Use the resolved HTTPS allowlist for workbench VMs and disable networking
+  by default in standalone environments. A working directory is not VM confinement.
 - Host GitHub operations must use an explicit publication grant, the session
   repository and branch, and the server's Git authentication. Never mount or
   apply edits to the host checkout. Use Git bundles at the VM boundary.

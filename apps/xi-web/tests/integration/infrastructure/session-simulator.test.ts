@@ -21,10 +21,10 @@ afterEach(() => {
 it('keeps a run queued while a repository policy is saved', async () => {
   const gateway = createSessionSimulator(new MockEnvironmentGateway())
   const { id } = await gateway.sessions.createSession('preview', 'Concurrent writes')
-  const policy = gateway.sessions.saveRepositoryPolicy(id, '# changed')
+  const policy = gateway.sessions.saveSessionPolicy(id, '# changed')
   const run = await gateway.runs.sendMessage(id, 'Inspect the repository')
   await policy
-  expect((await gateway.sessions.getRepositoryPolicy(id)).session).toBe('# changed')
+  expect((await gateway.sessions.getSessionPolicy(id)).session).toBe('# changed')
   expect((await gateway.history.getSnapshot(id)).runs.map((item) => item.id)).toContain(run.id)
 })
 

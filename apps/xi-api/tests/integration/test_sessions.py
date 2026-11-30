@@ -267,7 +267,7 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
         env = create_environment(client)
-        offline = create_session(client, env)
+        inherited_session = create_session(client, env)
         fields = {"name": "Python tools", "repositories": ["example/one"]}
         invalid = client.put(
             f"/api/environments/{env}",
@@ -283,9 +283,9 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
             "files.pythonhosted.org",
         ]
         online = create_session(client, env)
-    first = await container.session_repository.get(SessionId(offline))
+    first = await container.session_repository.get(SessionId(inherited_session))
     second = await container.session_repository.get(SessionId(online))
-    assert first and first.environment.https_hosts == ()
+    assert first and "registry.npmjs.org" in first.environment.https_hosts
     assert second and second.environment.https_hosts == (
         "pypi.org",
         "files.pythonhosted.org",

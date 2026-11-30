@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
+import { legacyPolicy } from '@/domain/environment'
 import type { EnvironmentDraft } from './environment-form'
 
 interface EnvironmentDrafts {
@@ -32,6 +33,29 @@ export const useEnvironmentDrafts = create<EnvironmentDrafts>()(
     }),
     {
       name: 'xi.environment-drafts',
+      version: 1,
+      migrate: (state) => {
+        const { drafts } = state as {
+          drafts: Record<
+            string,
+            EnvironmentDraft & { httpsHosts?: string; repositoryPolicy?: string }
+          >
+        }
+        return {
+          drafts: Object.fromEntries(
+            Object.entries(drafts).map(([key, { httpsHosts, repositoryPolicy, ...draft }]) => [
+              key,
+              {
+                ...draft,
+                environmentPolicy:
+                  httpsHosts === undefined
+                    ? repositoryPolicy
+                    : legacyPolicy(repositoryPolicy ?? '', httpsHosts.split(/\s+/).filter(Boolean)),
+              },
+            ]),
+          ),
+        }
+      },
       storage: createJSONStorage(() => window.sessionStorage),
       partialize: ({ drafts }) => ({ drafts }),
     },

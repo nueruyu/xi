@@ -12,6 +12,6 @@ class GetRepositoryPolicy:
         if session is None:
             raise NotFoundError("Session not found.")
         return SessionPolicyDTO(
-            environment=session.environment.repository_policy,
-            session=session.repository_policy,
+            environment=session.environment.policy,
+            session=session.policy,
         )

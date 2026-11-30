@@ -14,7 +14,7 @@ export function parsePolicy(text: string, repositories: readonly string[]) {
   const result = new Map<string, Map<string, Decision>>()
   const root = parse(text)
   for (const key of Object.keys(root))
-    if (key !== 'repositories') throw new Error('Unknown policy key: ' + key)
+    if (key !== 'repositories' && key !== 'network') throw new Error('Unknown policy key: ' + key)
   for (const [slug, value] of Object.entries(table(root.repositories ?? {}, 'repositories'))) {
     if (!repositories.includes(slug)) throw new Error('Repository is not registered: ' + slug)
     const rules = new Map<string, Decision>()

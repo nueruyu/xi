@@ -171,7 +171,11 @@ checks read access before the independent PR creation decision. It verifies the
 remote head before and after approval, then forwards the REST or GraphQL
 request using PR write permission.
 
-The environment and session store verbatim TOML. The repository access policy
+The environment and session store verbatim TOML. The run captures the session's
+effective HTTPS hosts once for both VM egress and web tools. Changing the list
+stops the old VM and preserves its entire writable OCI disk before switching
+boot configurations. Later switches reuse that session-owned disk with the
+original image digest. An unchanged list reuses the named VM. The repository access policy
 resolves each operation from the session, its environment snapshot, then the
 defaults. `toml-policy` handles validation and precedence across named TOML
 rules. xi owns the repository operation schema, the meaning of an owned
@@ -237,7 +241,7 @@ async def run_task(image: str) -> None:
 NetworkPolicy's default egress is deny. Additional registries, redirects, or
 artifact hosts require explicit policy entries. Microsandbox enforces HTTPS hostname
 rules by inspecting the request authority. Workbench VMs with allowed hosts enable
-TLS inspection and configure pip and uv to trust the guest interception CA.
+TLS inspection and configure pip, uv and Node.js to trust the guest interception CA.
 Microsandbox verifies the upstream certificate. The default E2E
 fixture keeps networking disabled. No host mounts, environment variables,
 credentials, SSH agent, or Docker socket are supplied to the VM. The host runtime

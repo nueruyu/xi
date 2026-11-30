@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 
-from ..repository_access import RepositoryPolicy
+from ..environment_policy import DEFAULT_HTTPS_HOSTS, EnvironmentPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,29 +29,22 @@ class EnvironmentSpec:
     name: str
     image: str
     repositories: tuple[RepositorySource, ...]
-    https_hosts: tuple[str, ...] = ()
-    repository_policy: str = ""
+    policy: str = ""
+
+    @property
+    def parsed_policy(self) -> EnvironmentPolicy:
+        return EnvironmentPolicy.parse(
+            self.policy, [repo.slug for repo in self.repositories]
+        )
+
+    @property
+    def https_hosts(self) -> tuple[str, ...]:
+        return self.parsed_policy.allowed_hosts(DEFAULT_HTTPS_HOSTS)
 
     def __post_init__(self) -> None:
-        RepositoryPolicy.parse(
-            self.repository_policy, [repo.slug for repo in self.repositories]
-        )
+        self.parsed_policy.allowed_hosts(DEFAULT_HTTPS_HOSTS)
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
-        for host in self.https_hosts:
-            labels = host.split(".")
-            if (
-                len(host) > 253
-                or len(labels) < 2
-                or labels[-1].isdigit()
-                or not all(
-                    re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-                    for label in labels
-                )
-            ):
-                raise ValueError(
-                    "Enter exact HTTPS hostnames such as pypi.org, without URLs or wildcards."
-                )
         if not self.repositories:
             raise ValueError("At least one repository is required.")
         if len(set(self.repositories)) != len(self.repositories):

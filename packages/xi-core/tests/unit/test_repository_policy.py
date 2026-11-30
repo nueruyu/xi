@@ -10,11 +10,11 @@ def test_session_policy_matches_only_the_owned_push_branch() -> None:
         "Test",
         "python:3.11",
         (repo,),
-        repository_policy='[repositories."xi/project"]\npush.other_branches="ask"',
+        policy='[repositories."xi/project"]\npush.other_branches="ask"',
     )
     session = Session(
         SessionId("abc"), EnvironmentId("env"), env, "Test", ""
-    ).with_repository_policy('[repositories."xi/project"]\npush.session_branch="allow"')
+    ).with_policy('[repositories."xi/project"]\npush.session_branch="allow"')
     assert session.repository_decision(repo.slug, "push", "xi/session-abc") == "allow"
     assert (
         session.repository_decision(repo.slug, "push", "xi/session-abc-extra") == "ask"
@@ -33,3 +33,32 @@ def test_session_policy_matches_only_the_owned_push_branch() -> None:
 def test_rejects_invalid_repository_policy(text: str) -> None:
     with pytest.raises(ValueError):
         RepositoryPolicy.parse(text, ("example/one",))
+
+
+def test_session_network_overrides_preserve_repository_decisions() -> None:
+    repo = RepositorySource("xi/project")
+    text = '[network.allowed_https_hosts]\nadd=["docs.example.org"]\nremove=["api.nuget.org"]\n[repositories."xi/project"]\nread="deny"'
+    env = EnvironmentSpec("Test", "local", (repo,), text)
+    session = Session(SessionId("s"), EnvironmentId("e"), env, "Test", "")
+    assert (
+        session.with_policy("[network.allowed_https_hosts]\nadd=[]").https_hosts
+        == env.https_hosts
+    )
+    limited = session.with_policy(
+        '[network.allowed_https_hosts]\ninherit=false\nadd=["Mirror.Example.org"]'
+    )
+    assert limited.https_hosts == ("mirror.example.org",)
+    assert limited.repository_decision(repo.slug, "read", "") == "deny"
+    assert (
+        session.with_policy("[network.allowed_https_hosts]\ninherit=false").https_hosts
+        == ()
+    )
+    for rule in (
+        'add="pypi.org"',
+        'inherit="false"',
+        'add=["*.example.org"]',
+        'add=["x.example"]\nremove=["X.example"]',
+        "unknown=[]",
+    ):
+        with pytest.raises(ValueError):
+            session.with_policy("[network.allowed_https_hosts]\n" + rule)

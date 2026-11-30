@@ -5,12 +5,12 @@ import { request } from '@/infrastructure/http'
 import { sessionPath } from './path'
 
 export class HttpSessionGateway implements SessionGateway {
-  getRepositoryPolicy(id: string) {
-    return request<SessionPolicy>(sessionPath(id) + '/repository-policy')
+  getSessionPolicy(id: string) {
+    return request<SessionPolicy>(sessionPath(id) + '/environment-policy')
   }
 
-  saveRepositoryPolicy(id: string, text: string) {
-    return request<SessionPolicy>(sessionPath(id) + '/repository-policy', 'PUT', { session: text })
+  saveSessionPolicy(id: string, text: string) {
+    return request<SessionPolicy>(sessionPath(id) + '/environment-policy', 'PUT', { session: text })
   }
 
   async listSessions(): Promise<readonly SessionListItem[]> {

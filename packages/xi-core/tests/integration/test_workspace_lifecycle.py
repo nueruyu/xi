@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,6 +14,7 @@ from microsandbox import (
     NetworkPolicy,
     Protocol,
     Rule,
+    SandboxNotFoundError,
     TlsConfig,
 )
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
@@ -43,7 +45,10 @@ async def test_named_workspace_awaits_native_stop_future(
         SessionId("session"),
         EnvironmentId("env"),
         EnvironmentSpec(
-            "Testing", "python:3.11", (RepositorySource("example/one"),), hosts
+            "Testing",
+            "python:3.11",
+            (RepositorySource("example/one"),),
+            "[network.allowed_https_hosts]\ninherit=false\nadd=" + json.dumps(hosts),
         ),
         "Workspace",
         "2026-01-01T00:00:00Z",
@@ -96,7 +101,12 @@ async def test_named_workspace_awaits_native_stop_future(
         "xi_core.infrastructure.microsandbox._workspaces.Sandbox",
         SimpleNamespace(
             connect_or_create=boot,
-            get=AsyncMock(return_value=SimpleNamespace(id="vm-id")),
+            get=AsyncMock(
+                side_effect=[
+                    SandboxNotFoundError("not created"),
+                    SimpleNamespace(id="vm-id"),
+                ]
+            ),
         ),
     )
 
@@ -123,5 +133,8 @@ async def test_named_workspace_awaits_native_stop_future(
 
     sandbox.stop.assert_called_once_with(timeout=30)
     assert stopped.done() and not stopped.cancelled()
-    assert (tmp_path / session.id.value / "sandbox-id").read_text() == "vm-id"
+    assert (
+        json.loads((tmp_path / session.id.value / "boot.json").read_text())[1]
+        == "vm-id"
+    )
     assert prepared.call_count == (0 if phase == "boot" else 1)

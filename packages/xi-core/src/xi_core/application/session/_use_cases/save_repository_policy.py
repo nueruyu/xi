@@ -18,9 +18,9 @@ class SaveRepositoryPolicy:
             current = await self._sessions.get(SessionId(session_id))
             if current is None:
                 raise NotFoundError("Session not found.")
-            session = current.with_repository_policy(request.session)
+            session = current.with_policy(request.session)
             await self._sessions.save(session)
         return SessionPolicyDTO(
-            environment=session.environment.repository_policy,
-            session=session.repository_policy,
+            environment=session.environment.policy,
+            session=session.policy,
         )
