@@ -1,28 +1,27 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Collection
 from typing import cast
 
 from aiosqlite import Connection
 
 from ...application.run import (
     InstructionDeliveryView,
+    RecordedToolCall,
     RunQueryService,
     RunView,
     SessionRunPage,
     SessionUsage,
-    ToolExecutionView,
 )
 from ...domain.run import (
-    PENDING_TOOL_STATES,
     Instruction,
     InstructionId,
     RunId,
     RunStatus,
-    ToolExecutionId,
 )
 from ...domain.session import SessionId
+from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
-from ._observations import preview_json, usage_json
+from ._observations import usage_json
 from ._rows import instruction_from_row, session_exists
 
 
@@ -105,33 +104,73 @@ class SqliteRunQueryService(RunQueryService):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    async def tool_executions(
-        self, run_id: RunId, call_ids: Sequence[str] | None
-    ) -> list[ToolExecutionView]:
-        if call_ids is None:
-            selection, values = "t.state", PENDING_TOOL_STATES
-        elif call_ids:
-            selection, values = "t.call_id", call_ids
-        else:
-            return []
+    async def is_running(self, run_id: RunId) -> bool:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                """SELECT t.call_id, t.name, t.state, e.detail FROM run_tool_executions t
-                   LEFT JOIN run_events e ON t.state='running' AND e.kind='tool_progress'
-                     AND e.run_id=t.run_id AND e.tool_call_id=t.call_id
-                   WHERE t.run_id=? AND """
+                "SELECT 1 FROM runs WHERE id = ? AND status = 'running'",
+                (run_id.value,),
+            )
+            return bool(rows)
+
+    async def tool_calls(
+        self,
+        run_id: RunId,
+        execution_ids: Collection[ToolExecutionId] | None = None,
+        call_id: str | None = None,
+    ) -> list[RecordedToolCall]:
+        selection = ""
+        values: list[str] = []
+        if execution_ids is not None:
+            if not execution_ids:
+                return []
+            selection += (
+                " AND launch.tool_execution_id IN (SELECT value FROM json_each(?))"
+            )
+            values.append(
+                json.dumps([execution_id.value for execution_id in execution_ids])
+            )
+        if call_id is not None:
+            selection += " AND launch.tool_call_id = ?"
+            values.append(call_id)
+        return await self._tool_calls(
+            run_id, selection, values, by_execution_id=execution_ids is not None
+        )
+
+    async def unfinished_tool_calls(self, run_id: RunId) -> list[RecordedToolCall]:
+        return await self._tool_calls(
+            run_id,
+            """ AND NOT EXISTS (
+                SELECT 1 FROM run_events outcome
+                WHERE outcome.run_id = launch.run_id AND outcome.tool_call_id = launch.tool_call_id
+                  AND outcome.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
+            )""",
+            [],
+        )
+
+    async def _tool_calls(
+        self,
+        run_id: RunId,
+        selection: str,
+        values: list[str],
+        *,
+        by_execution_id: bool = False,
+    ) -> list[RecordedToolCall]:
+        # Ordering by cursor would otherwise favor scanning every event in the run.
+        index = "tool_launch_by_execution" if by_execution_id else "tool_launch_by_call"
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                f"""SELECT launch.tool_call_id, launch.text, launch.tool_execution_id
+                   FROM run_events launch INDEXED BY {index}
+                   WHERE launch.run_id = ? AND launch.tool_execution_id IS NOT NULL"""
                 + selection
-                + " IN (SELECT value FROM json_each(?)) ORDER BY t.position",
-                (run_id.value, json.dumps(list(values))),
+                + " ORDER BY launch.id",
+                (run_id.value, *values),
             )
         return [
-            ToolExecutionView(
-                ToolExecutionId(run_id, row["call_id"]),
-                row["name"],
-                row["state"],
-                preview_json.validate_json(row["detail"])
-                if row["detail"] is not None
-                else None,
+            RecordedToolCall(
+                row["tool_call_id"],
+                row["text"],
+                ToolExecutionId(row["tool_execution_id"]),
             )
             for row in rows
         ]

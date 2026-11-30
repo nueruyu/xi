@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from ...domain.run import ToolAccess
+from ...domain.tool_execution import ToolAccess
 
 
 @dataclass(frozen=True, slots=True)

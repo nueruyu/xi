@@ -7,7 +7,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolCatalog, ToolExecutor, ToolOutputPreview
+from ...application.run import ToolCatalog, ToolExecutionService
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -17,7 +17,8 @@ from ...application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from ...domain.run import RunId, ToolAccess
+from ...domain.run import RunId
+from ...domain.tool_execution import ToolAccess, ToolOutputPreview
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -102,7 +103,7 @@ class _RunTools:
 
     async def shell(
         self,
-        ctx: RunContext[ToolExecutor],
+        ctx: RunContext[ToolExecutionService],
         command: str,
         repository: str | None = None,
     ) -> dict[str, str | int]:
@@ -111,7 +112,7 @@ class _RunTools:
         async def progress(stdout: str, stderr: str) -> None:
             assert ctx.tool_call_id is not None
             await ctx.deps.report_progress(
-                ctx.tool_call_id, ToolOutputPreview(stdout, stderr)
+                self._run_id, ctx.tool_call_id, ToolOutputPreview(stdout, stderr)
             )
 
         with _tool_failure():

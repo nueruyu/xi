@@ -30,7 +30,10 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import InMemoryPublicationConfirmationInbox
+from xi_core.infrastructure.runtime import (
+    InMemoryPublicationConfirmationInbox,
+    InMemoryToolExecutionRepository,
+)
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -377,6 +380,7 @@ class AppContainer:
             self.run_repository,
             self.transaction_scope,
             self.record_observation,
+            self.run_query_service.unfinished_tool_calls,
         )
 
     @cached_property
@@ -386,13 +390,21 @@ class AppContainer:
         )
 
     @cached_property
+    def tool_execution_service(self) -> run.ToolExecutionService:
+        return run.ToolExecutionService(
+            InMemoryToolExecutionRepository(),
+            run.ToolTaskRunner(),
+            self.transaction_scope,
+            self.record_observation,
+            self.run_query_service,
+        )
+
+    @cached_property
     def perform_run(self) -> run.PerformRun:
         return run.PerformRun(
             self.run_repository,
             self.coding_agent,
-            self.transaction_scope,
-            self.record_observation,
-            self.run_query_service.tool_executions,
+            self.tool_execution_service,
         )
 
     @cached_property
@@ -401,5 +413,5 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
-            self.record_observation,
+            self.tool_execution_service,
         )

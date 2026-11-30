@@ -8,7 +8,7 @@ from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     InferenceRequest,
-    ToolExecutor,
+    ToolExecutionService,
     WorkspaceDiff,
 )
 from xi_core.domain.run import RunId
@@ -80,7 +80,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
 
     class BlockingAgent(RecordingAgent):
         async def infer(
-            self, request: InferenceRequest, executions: ToolExecutor
+            self, request: InferenceRequest, executions: ToolExecutionService
         ) -> str:
             if not self.runs:
                 started.set()
@@ -161,7 +161,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     assert all(run.status == "completed" for run in detail.runs)
     assert (
         await container.run_repository.get(first_start.run.id)
-    ) == first_start.run.close("completed", output).run
+    ) == first_start.run.finish("completed", output)
     idle = await container.session_repository.get(SessionId(session_id))
     assert idle is not None and idle.active_run_id is None
 
@@ -175,7 +175,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
 
     class StoppableAgent(RecordingAgent):
         async def infer(
-            self, request: InferenceRequest, executions: ToolExecutor
+            self, request: InferenceRequest, executions: ToolExecutionService
         ) -> str:
             if request.instruction == "Start long work":
                 started.set()
@@ -539,7 +539,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
 
     class MeteredAgent(RecordingAgent):
         async def infer(
-            self, request: InferenceRequest, executions: ToolExecutor
+            self, request: InferenceRequest, executions: ToolExecutionService
         ) -> str:
             for n in (1, 2):
                 await container.run_observations.record(

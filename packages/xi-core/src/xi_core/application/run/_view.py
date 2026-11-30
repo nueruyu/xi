@@ -5,9 +5,6 @@ from ...domain.run import (
     Run,
     RunId,
     RunStatus,
-    ToolExecutionId,
-    ToolExecutionState,
-    is_tool_pending,
 )
 from ._usage import ModelUsage, SessionUsage
 
@@ -50,21 +47,3 @@ def run_view(run: Run) -> RunView:
 class SessionRunPage:
     runs: tuple[RunView, ...]
     session_usage: SessionUsage | None
-
-
-@dataclass(frozen=True, slots=True)
-class ToolOutputPreview:
-    stdout: str | None = None
-    stderr: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ToolExecutionView:
-    id: ToolExecutionId
-    name: str
-    state: ToolExecutionState
-    preview: ToolOutputPreview | None = None
-
-    @property
-    def pending(self) -> bool:
-        return is_tool_pending(self.state)

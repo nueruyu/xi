@@ -16,13 +16,12 @@
   cleanup. Runs in the same session execute in order. A queued run can be
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
-- **Tool execution** belongs to one run. The run accepts each call ID once,
-  admits workspace writers in acceptance order, and allows independent work
-  alongside them. A stop request closes admission. Successful completion
-  requires all accepted tools to have settled. After a process exit, recovery
-  marks outstanding tools interrupted and preserves results already recorded.
-  SQLite commits each tool transition and its timeline entry together. Result
-  bodies live in the timeline. Only the task handles live in the worker.
+- **Tool execution** is an independent aggregate with an ID issued by xi. Its
+  repository holds live state in memory for the lifetime of the workspace attachment.
+  The run history records which SDK tool call launched each execution, its
+  arguments and its outcome. At teardown the application looks up that run's
+  launches and stops any unfinished work. After a worker restart, recovery marks
+  launches without an outcome interrupted and releases the workspace.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
@@ -71,15 +70,15 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly.
-`PerformRun` owns the lifetime of its tool tasks. The coding agent receives a run-scoped
-`ToolExecutor`. Submission waits up to ten seconds and returns a typed
-execution view. Providers register a handler and its required workspace access
-together in the tool catalog. The SDK carries that registration through argument
-validation and renaming. The Run admits exclusive operations in submission order.
-Shell, patch, commit, push and PR creation each declare exclusive access. A tool's output preview is a replaceable observation. Waiting reads
-the same current preview as the timeline, even when the wait expires. Receiving the original result is a separate operation; cancelling a
-waiter leaves the execution running. The application service owns the live
-tasks and joins or cancels them before the worker releases the workspace.
+`PerformRun` supplies the shared tool execution service to the coding agent and
+stops outstanding executions before the workspace detaches. The SDK binds the
+trusted run ID when submitting work. Submission waits up to ten seconds. A slow
+call returns a receipt with the xi execution ID and current state. Status,
+listing and waiting use recorded launch IDs to scope access to the current run.
+The SDK delivers the original result to the model's original call ID.
+The tool catalog associates handlers with their required workspace access.
+Workspace writers run in submission order. Independent tools can run concurrently.
+Running commands can report a bounded preview to the live execution and timeline.
 The Pydantic AI adapter delivers results
 to the original model calls and presents workspace and publication use
 cases as model tools. It binds them to the trusted run ID, which is never a

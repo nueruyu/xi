@@ -2,9 +2,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from ...domain.run import RunId, ToolSettlement
+from ...domain.run import RunId
+from ...domain.tool_execution import (
+    ToolExecutionId,
+    ToolExecutionOutcome,
+    ToolOutputPreview,
+)
 from ._usage import ModelUsage
-from ._view import ToolOutputPreview
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +26,24 @@ class ToolCall:
     name: str
     arguments: str
     call_id: str
+    execution_id: ToolExecutionId
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedToolCall:
+    """The durable association between a model call and its tool execution."""
+
+    call_id: str
+    name: str
+    execution_id: ToolExecutionId
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSettlement:
+    call_id: str
+    name: str
+    outcome: ToolExecutionOutcome
+    detail: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,10 +134,3 @@ class RunObservation:
 
 
 RecordObservation = Callable[[RunObservation], Awaitable[None]]
-
-
-async def record_settlements(
-    record: RecordObservation, settlements: tuple[ToolSettlement, ...]
-) -> None:
-    for settlement in settlements:
-        await record(RunObservation(settlement.id.run_id, settlement))

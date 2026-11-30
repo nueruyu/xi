@@ -4,7 +4,7 @@ import aiohttp
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.run import ToolCatalog
-from ...domain.run import ToolAccess
+from ...domain.tool_execution import ToolAccess
 from ..web_research import read_public_page, search_public_pages
 from ..web_research.exceptions import SearchUnavailable
 

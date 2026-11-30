@@ -1,164 +1,134 @@
 import asyncio
 import logging
 import math
-from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
-from typing import Self
+from typing import TypeVar
+from uuid import uuid4
 
-from ...domain.exceptions import ConflictError, RunStoppingError
-from ...domain.run import (
-    Run,
-    RunId,
-    RunRepository,
+from ...domain.exceptions import ConflictError
+from ...domain.run import RunId
+from ...domain.tool_execution import (
+    ToolExecution,
     ToolExecutionId,
     ToolExecutionOutcome,
+    ToolExecutionRepository,
+    ToolOutputPreview,
 )
 from .. import TransactionScope
 from .._cancellation import complete_before_cancellation
-from ..exceptions import NotFoundError
 from ._observations import (
+    RecordedToolCall,
     RecordObservation,
     RunObservation,
     ToolCall,
     ToolProgress,
+    ToolSettlement,
     ToolStarted,
-    record_settlements,
 )
-from ._query_service import ReadToolExecutions
+from ._query_service import RunQueryService
 from ._tool_catalog import ToolOperation
-from ._tool_executor import ToolExecutor, ToolResult
 from ._tool_task_runner import ToolTaskRunner
-from ._view import ToolExecutionView, ToolOutputPreview
+
+ToolResult = TypeVar("ToolResult")
 
 _INITIAL_WAIT_SECONDS = 10.0
 _log = logging.getLogger(__name__)
 
 
-class ToolExecutionService(ToolExecutor):
+class ToolExecutionService:
     def __init__(
         self,
-        run_id: RunId,
-        runs: RunRepository,
+        repository: ToolExecutionRepository,
+        tasks: ToolTaskRunner,
         transaction: TransactionScope,
         record: RecordObservation,
-        read_tools: ReadToolExecutions,
+        queries: RunQueryService,
     ) -> None:
-        self._run_id = run_id
-        self._runs = runs
+        self._repository = repository
+        self._tasks = tasks
         self._transaction = transaction
         self._record = record
-        self._read_tools = read_tools
-        self._runner = ToolTaskRunner()
-        self._submission_order = asyncio.Lock()
-        self._accepting = True
-
-    @classmethod
-    @asynccontextmanager
-    async def open(
-        cls,
-        run_id: RunId,
-        runs: RunRepository,
-        transaction: TransactionScope,
-        record: RecordObservation,
-        read_tools: ReadToolExecutions,
-    ) -> AsyncGenerator[Self]:
-        service = cls(run_id, runs, transaction, record, read_tools)
-        try:
-            yield service
-            await service._drain(cancel=False)
-            if (await service._read()).pending_tools():
-                raise ConflictError("The run still has unfinished tool executions.")
-        except BaseException:
-            await complete_before_cancellation(service._drain(cancel=True))
-            raise
-
-    async def _drain(self, *, cancel: bool) -> None:
-        # Finish any in-flight registration before taking the task snapshot.
-        async with self._submission_order:
-            self._accepting = False
-        cancelled = (
-            await self._runner.cancel_all() if cancel else await self._runner.join_all()
-        )
-        await self._record_cancellations(cancelled)
-
-    async def _record_cancellations(self, ids: Collection[ToolExecutionId]) -> None:
-        if not ids:
-            return
-        async with self._transaction():
-            run = await self._read()
-            updated, facts = run.abandon_tools("cancelled", ids)
-            if facts:
-                await self._runs.save(updated)
-                await record_settlements(self._record, facts)
-
-    async def _read(self) -> Run:
-        run = await self._runs.get(self._run_id)
-        if run is None:
-            raise NotFoundError("Run not found.")
-        return run
+        self._queries = queries
 
     async def submit(
         self,
+        run_id: RunId,
         call_id: str,
         operation: ToolOperation,
         arguments: str,
         action: Callable[[], Awaitable[ToolResult]],
         *,
         describe_result: Callable[[ToolResult], str] = str,
-    ) -> ToolExecutionView:
-        id = ToolExecutionId(self._run_id, call_id)
-        async with self._submission_order:
-            if not self._accepting:
-                raise ConflictError("The tool execution scope has closed.")
+    ) -> ToolExecution:
+        execution = ToolExecution(
+            ToolExecutionId(uuid4().hex), operation.name, operation.access
+        )
+        call = RecordedToolCall(
+            call_id=call_id, name=operation.name, execution_id=execution.id
+        )
+        async with self._tasks.registration(run_id):
             try:
                 await complete_before_cancellation(
-                    self._accept(id, operation, arguments)
+                    self._launch(run_id, call, arguments, execution)
                 )
             except asyncio.CancelledError:
-                # The call may already be durable, but its action has never started.
-                await complete_before_cancellation(self._record_cancellations((id,)))
+                if self._repository.get(execution.id) is not None:
+                    await complete_before_cancellation(
+                        self._settle(
+                            run_id, call, "cancelled", "Tool execution was cancelled."
+                        )
+                    )
                 raise
-            work = self._execute(id, action, describe_result)
+            work = self._execute(run_id, call, execution, action, describe_result)
             try:
-                task = self._runner.submit(id, work)
+                task = self._tasks.submit(execution.id, work)
             except Exception as error:
                 work.close()
                 await complete_before_cancellation(
-                    self._settle(id, "failed", str(error) or type(error).__name__)
+                    self._settle(run_id, call, "failed", str(error))
                 )
                 raise
-        # A foreground wait must never cancel or restart the underlying task.
         await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
-        return (await self._selected((id.call_id,)))[0]
+        return self._get(execution.id)
 
-    async def _accept(
-        self, id: ToolExecutionId, operation: ToolOperation, arguments: str
+    async def _launch(
+        self,
+        run_id: RunId,
+        call: RecordedToolCall,
+        arguments: str,
+        execution: ToolExecution,
     ) -> None:
         async with self._transaction():
-            run = await self._read()
-            updated = run.accept_tool(id.call_id, operation.name, operation.access)
-            await self._runs.save(updated)
+            if not await self._queries.is_running(run_id):
+                raise ConflictError("Tools can only be launched by a running run.")
             await self._record(
-                RunObservation(run.id, ToolCall(operation.name, arguments, id.call_id))
+                RunObservation(
+                    run_id, ToolCall(call.name, arguments, call.call_id, execution.id)
+                )
             )
+        self._repository.save(execution)
 
     async def _execute(
         self,
-        id: ToolExecutionId,
+        run_id: RunId,
+        call: RecordedToolCall,
+        execution: ToolExecution,
         action: Callable[[], Awaitable[ToolResult]],
         describe_result: Callable[[ToolResult], str],
     ) -> object:
         try:
-            await self._await_admission(id)
-            result = await action()
+            async with self._tasks.workspace_access(run_id, execution.access):
+                await self._start(run_id, call, execution)
+                result = await action()
         except asyncio.CancelledError:
             await complete_before_cancellation(
-                self._settle(id, "cancelled", "Tool execution was cancelled.")
+                self._settle(run_id, call, "cancelled", "Tool execution was cancelled.")
             )
             raise
         except Exception as error:
             await complete_before_cancellation(
-                self._settle(id, "failed", str(error) or type(error).__name__)
+                self._settle(run_id, call, "failed", str(error) or type(error).__name__)
             )
             raise
         try:
@@ -166,79 +136,125 @@ class ToolExecutionService(ToolExecutor):
         except Exception as error:
             _log.warning("Tool result formatting failed (%s)", type(error).__name__)
             detail = "Tool completed. Result details were unavailable."
-        await complete_before_cancellation(self._settle(id, "completed", detail))
+        await complete_before_cancellation(
+            self._settle(run_id, call, "completed", detail)
+        )
         return result
 
-    async def _await_admission(self, id: ToolExecutionId) -> None:
-        previous_blocker = None
-        while True:
+    async def _start(
+        self, run_id: RunId, call: RecordedToolCall, execution: ToolExecution
+    ) -> None:
+        async with self._tasks.transition(execution.id):
             async with self._transaction():
-                run = await self._read()
-                try:
-                    admission = run.admit_tool(id)
-                except RunStoppingError as stopped:
-                    raise asyncio.CancelledError() from stopped
-                if isinstance(admission, Run):
-                    await self._runs.save(admission)
-                    await self._record(
-                        RunObservation(
-                            run.id, ToolStarted(admission.tool(id).name, id.call_id)
-                        )
-                    )
-                    return
-            blocker = admission
-            if blocker == previous_blocker:
-                raise ConflictError("The blocking tool has no live task to wait for.")
-            await self._runner.wait_first([blocker], None)
-            previous_blocker = blocker
+                if not await self._queries.is_running(run_id):
+                    raise asyncio.CancelledError
+                started = execution.start()
+                await self._record(
+                    RunObservation(run_id, ToolStarted(call.name, call.call_id))
+                )
+            self._repository.save(started)
 
     async def _settle(
-        self, id: ToolExecutionId, outcome: ToolExecutionOutcome, detail: str
+        self,
+        run_id: RunId,
+        call: RecordedToolCall,
+        outcome: ToolExecutionOutcome,
+        detail: str,
     ) -> None:
-        async with self._transaction():
-            run = await self._read()
-            updated, fact = run.settle_tool(id, outcome, detail)
-            await self._runs.save(updated)
-            await record_settlements(self._record, (fact,))
+        async with self._tasks.transition(call.execution_id):
+            async with self._transaction():
+                finished = self._get(call.execution_id).finish(outcome)
+                await self._record(
+                    RunObservation(
+                        run_id, ToolSettlement(call.call_id, call.name, outcome, detail)
+                    )
+                )
+            self._repository.save(finished)
 
-    async def take_result(self, call_id: str) -> object:
-        return await self._runner.result(ToolExecutionId(self._run_id, call_id))
+    async def stop(self, run_id: RunId) -> None:
+        async with self._tasks.registration(run_id):
+            await self._stop(run_id)
 
-    async def report_progress(self, call_id: str, preview: ToolOutputPreview) -> None:
-        async with self._transaction():
-            [tool] = await self._selected((call_id,))
-            if tool.state != "running":
-                raise ConflictError("Only a running tool can report progress.")
-            await self._record(
-                RunObservation(self._run_id, ToolProgress(tool.name, call_id, preview))
-            )
+    @asynccontextmanager
+    async def after_stopping_tools(self, run_id: RunId) -> AsyncGenerator[None]:
+        """Drain calls and serialize the workspace release with concurrent launches."""
+        async with self._tasks.registration(run_id):
+            await self._stop(run_id)
+            yield
 
-    async def _selected(
-        self, call_ids: tuple[str, ...] | None
-    ) -> list[ToolExecutionView]:
-        snapshots = await self._read_tools(self._run_id, call_ids)
-        if call_ids is None:
-            return snapshots
-        by_id = {tool.id.call_id: tool for tool in snapshots}
-        try:
-            return [by_id[id] for id in call_ids]
-        except KeyError as error:
-            raise ConflictError("Unknown tool execution ID in this run.") from error
+    async def _stop(self, run_id: RunId) -> None:
+        calls = await self._queries.tool_calls(run_id)
+        ids = [call.execution_id for call in calls]
+        cancelled = await self._tasks.stop(ids)
+        for call in calls:
+            execution = self._repository.get(call.execution_id)
+            if execution and execution.pending:
+                if call.execution_id in cancelled:
+                    # A task cancelled before its coroutine ran cannot record an outcome.
+                    await self._settle(
+                        run_id, call, "cancelled", "Tool execution was cancelled."
+                    )
+                else:
+                    # The action may have taken effect before its outcome could be recorded.
+                    await self._settle(
+                        run_id, call, "interrupted", "Tool execution was interrupted."
+                    )
+        for id in ids:
+            self._repository.remove(id)
+        self._tasks.forget(run_id, ids)
+
+    async def take_result(self, id: ToolExecutionId) -> object:
+        return await self._tasks.result(id)
+
+    def _get(self, id: ToolExecutionId) -> ToolExecution:
+        execution = self._repository.get(id)
+        if execution is None:
+            raise ConflictError("Unknown tool execution ID.")
+        return execution
+
+    async def report_progress(
+        self, run_id: RunId, call_id: str, preview: ToolOutputPreview
+    ) -> None:
+        calls = await self._queries.tool_calls(run_id, call_id=call_id)
+        if not calls:
+            raise ConflictError("Unknown tool call ID in this run.")
+        call = calls[0]
+        async with self._tasks.transition(call.execution_id):
+            updated = self._get(call.execution_id).report_progress(preview)
+            async with self._transaction():
+                await self._record(
+                    RunObservation(run_id, ToolProgress(call.name, call_id, preview))
+                )
+            self._repository.save(updated)
+
+    async def list_executions(self, run_id: RunId) -> list[ToolExecution]:
+        calls = await self._queries.tool_calls(run_id)
+        return [
+            tool
+            for call in calls
+            if (tool := self._repository.get(call.execution_id)) is not None
+        ]
 
     async def wait_for_any(
-        self, call_ids: Iterable[str] | None, timeout_seconds: float | None
-    ) -> list[ToolExecutionView]:
+        self,
+        run_id: RunId,
+        execution_ids: Iterable[str] | None,
+        timeout_seconds: float | None,
+    ) -> list[ToolExecution]:
         if timeout_seconds is not None and (
             not math.isfinite(timeout_seconds) or timeout_seconds < 0
         ):
             raise ValueError("Wait timeout must be finite and nonnegative.")
-        ids = None if call_ids is None else tuple(dict.fromkeys(call_ids))
-        selected = await self._selected(ids)
-        if (
-            not selected
-            or timeout_seconds == 0
-            or any(not tool.pending for tool in selected)
-        ):
-            return selected
-        await self._runner.wait_first([tool.id for tool in selected], timeout_seconds)
-        return await self._selected(tuple(tool.id.call_id for tool in selected))
+        if execution_ids is None:
+            ids = [
+                tool.id for tool in await self.list_executions(run_id) if tool.pending
+            ]
+        else:
+            ids = list(dict.fromkeys(ToolExecutionId(value) for value in execution_ids))
+            calls = await self._queries.tool_calls(run_id, execution_ids=ids)
+            if len(calls) != len(ids):
+                raise ConflictError("Unknown tool execution ID in this run.")
+        selected = [self._get(id) for id in ids]
+        if selected and timeout_seconds != 0 and all(tool.pending for tool in selected):
+            await self._tasks.wait_first(ids, timeout_seconds)
+        return [self._get(id) for id in ids]

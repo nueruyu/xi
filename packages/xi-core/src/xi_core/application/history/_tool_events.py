@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ...domain.run import ToolExecutionState
+from ...domain.tool_execution import ToolExecutionState
 
 _TOOL_EVENT_KINDS: dict[ToolExecutionState, str] = {
     "queued": "tool_call",

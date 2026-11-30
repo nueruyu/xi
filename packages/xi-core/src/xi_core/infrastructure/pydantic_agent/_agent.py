@@ -18,12 +18,12 @@ from ...application.run import (
     ModelToolResponse,
     ModelUsage,
     ToolCatalog,
-    ToolExecutor,
+    ToolExecutionService,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
-from ._tool_execution import TimedToolExecution, function_toolset, wait_toolset
+from ._tool_execution import TimedToolExecution, execution_controls, function_toolset
 from ._usage import RunMeter
 from ._web_research import web_research_tools
 
@@ -96,7 +96,9 @@ class PydanticCodingAgent(CodingAgent):
         self._acknowledge = acknowledge
         self._record = record
 
-    async def infer(self, request: InferenceRequest, executions: ToolExecutor) -> str:
+    async def infer(
+        self, request: InferenceRequest, executions: ToolExecutionService
+    ) -> str:
         history, checkpoint = await self._history.resume(
             request.session_id, request.previous_runs
         )
@@ -124,7 +126,7 @@ class PydanticCodingAgent(CodingAgent):
         meter = RunMeter(observe)
         toolsets = [
             function_toolset(self._tools(request.run_id)),
-            wait_toolset(executions),
+            execution_controls(request.run_id, executions),
         ]
         if request.https_hosts:
             toolsets.append(function_toolset(web_research_tools(request.https_hosts)))
@@ -136,7 +138,10 @@ class PydanticCodingAgent(CodingAgent):
             capabilities=[
                 checkpoint,
                 TimedToolExecution(
-                    executions=executions, accepted=accepted, tools="all"
+                    run_id=request.run_id,
+                    executions=executions,
+                    accepted=accepted,
+                    tools="all",
                 ),
                 live.hooks(),
                 meter.hooks(),

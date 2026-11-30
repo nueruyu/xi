@@ -18,11 +18,12 @@ from ...application.run import (
     ToolCall,
     ToolOutputPreview,
     ToolProgress,
+    ToolSettlement,
     ToolStarted,
     WorkspaceDiff,
     WorkspacePreparation,
 )
-from ...domain.run import ToolSettlement
+from ...domain.exceptions import ConflictError
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
@@ -100,9 +101,10 @@ def patch_line_count(patch: str) -> int:
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
     call_id = None
-    if isinstance(observed, ToolSettlement):
-        call_id = observed.id.call_id
-    elif isinstance(observed, (ToolCall, ToolStarted, ModelToolResponse, ToolProgress)):
+    if isinstance(
+        observed,
+        (ToolCall, ToolStarted, ToolSettlement, ModelToolResponse, ToolProgress),
+    ):
         call_id = observed.call_id
     lines = (
         patch_line_count(observed.patch)
@@ -126,8 +128,19 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
                 (observation.run_id.value, call_id),
             )
-        await connection.execute(
-            """INSERT INTO run_events (run_id, kind, text, detail, repository, tool_call_id, patch_lines, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))""",
-            (observation.run_id.value, *_activity_columns(observed), call_id, lines),
+        launch = isinstance(observed, ToolCall)
+        cursor = await connection.execute(
+            """INSERT INTO run_events
+               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
+            + (" ON CONFLICT DO NOTHING" if launch else ""),
+            (
+                observation.run_id.value,
+                *_activity_columns(observed),
+                call_id,
+                observed.execution_id.value if isinstance(observed, ToolCall) else None,
+                lines,
+            ),
         )
+        if launch and cursor.rowcount == 0:
+            raise ConflictError("This tool call or execution ID was already used.")

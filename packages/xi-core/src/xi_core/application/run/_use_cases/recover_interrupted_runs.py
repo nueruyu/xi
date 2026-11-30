@@ -1,7 +1,14 @@
-from ....domain.run import RunRepository
+from collections.abc import Awaitable, Callable
+
+from ....domain.run import RunId, RunRepository
 from ....domain.session import SessionRepository
 from ... import TransactionScope
-from .._observations import RecordObservation, record_settlements
+from .._observations import (
+    RecordedToolCall,
+    RecordObservation,
+    RunObservation,
+    ToolSettlement,
+)
 
 
 class RecoverInterruptedRuns:
@@ -11,10 +18,12 @@ class RecoverInterruptedRuns:
         runs: RunRepository,
         transaction_scope: TransactionScope,
         record: RecordObservation,
+        unfinished_tool_calls: Callable[[RunId], Awaitable[list[RecordedToolCall]]],
     ) -> None:
         self._sessions = sessions
         self._runs = runs
         self._record = record
+        self._unfinished_tool_calls = unfinished_tool_calls
         self._transaction_scope = transaction_scope
 
     async def execute(self) -> None:
@@ -26,9 +35,21 @@ class RecoverInterruptedRuns:
                 session = await self._sessions.get(run.session_id)
                 if session is None:
                     raise RuntimeError("An executing run must have a session.")
-                closure = run.close(
-                    "process_lost", "The previous process stopped during this run."
+                for call in await self._unfinished_tool_calls(run_id):
+                    await self._record(
+                        RunObservation(
+                            run_id,
+                            ToolSettlement(
+                                call.call_id,
+                                call.name,
+                                "interrupted",
+                                "Tool execution was interrupted.",
+                            ),
+                        )
+                    )
+                await self._runs.save(
+                    run.finish(
+                        "process_lost", "The previous process stopped during this run."
+                    )
                 )
-                await record_settlements(self._record, closure.settlements)
-                await self._runs.save(closure.run)
                 await self._sessions.save(session.release_workspace(run.id))

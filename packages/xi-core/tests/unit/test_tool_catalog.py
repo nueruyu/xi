@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 from xi_core.application.run import ToolCatalog
-from xi_core.domain.run import ToolAccess
+from xi_core.domain.tool_execution import ToolAccess
 
 
 def test_registration_requires_an_explicit_access_classification() -> None:

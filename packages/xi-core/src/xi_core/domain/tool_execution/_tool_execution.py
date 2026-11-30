@@ -2,7 +2,6 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Literal
 
-from .._ids import RunId
 from ..exceptions import ConflictError
 
 ToolExecutionOutcome = Literal["completed", "failed", "cancelled", "interrupted"]
@@ -16,17 +15,15 @@ class ToolAccess(StrEnum):
 ToolExecutionState = Literal["queued", "running"] | ToolExecutionOutcome
 
 
-PENDING_TOOL_STATES: tuple[ToolExecutionState, ...] = ("queued", "running")
-
-
-def is_tool_pending(state: ToolExecutionState) -> bool:
-    return state in PENDING_TOOL_STATES
+@dataclass(frozen=True, slots=True)
+class ToolExecutionId:
+    value: str
 
 
 @dataclass(frozen=True, slots=True)
-class ToolExecutionId:
-    run_id: RunId
-    call_id: str
+class ToolOutputPreview:
+    stdout: str | None = None
+    stderr: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,15 +32,21 @@ class ToolExecution:
     name: str
     access: ToolAccess
     state: ToolExecutionState = "queued"
+    preview: ToolOutputPreview | None = None
 
     @property
     def pending(self) -> bool:
-        return is_tool_pending(self.state)
+        return self.state in {"queued", "running"}
 
     def start(self) -> "ToolExecution":
         if self.state != "queued":
             raise ConflictError("Only a queued tool execution can start.")
         return replace(self, state="running")
+
+    def report_progress(self, preview: ToolOutputPreview) -> "ToolExecution":
+        if self.state != "running":
+            raise ConflictError("Only a running tool can report progress.")
+        return replace(self, preview=preview)
 
     def finish(self, outcome: ToolExecutionOutcome) -> "ToolExecution":
         if not self.pending:
@@ -52,12 +55,4 @@ class ToolExecution:
             raise ConflictError(
                 "A tool must start before it can complete successfully."
             )
-        return replace(self, state=outcome)
-
-
-@dataclass(frozen=True, slots=True)
-class ToolSettlement:
-    id: ToolExecutionId
-    name: str
-    outcome: ToolExecutionOutcome
-    detail: str
+        return replace(self, state=outcome, preview=None)

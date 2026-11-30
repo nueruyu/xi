@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
-from ...domain.run import ToolExecutionState
+from ...domain.tool_execution import ToolExecutionState
 
 
 class InstructionTextRequest(BaseModel):

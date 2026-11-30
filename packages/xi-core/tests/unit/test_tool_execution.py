@@ -1,7 +1,6 @@
 import pytest
 from xi_core.domain.exceptions import ConflictError
-from xi_core.domain.run import (
-    RunId,
+from xi_core.domain.tool_execution import (
     ToolAccess,
     ToolExecution,
     ToolExecutionId,
@@ -9,12 +8,12 @@ from xi_core.domain.run import (
 )
 
 
-def test_call_identity_is_scoped_to_the_run() -> None:
+def test_execution_identity_survives_state_changes() -> None:
     first = ToolExecution(
-        ToolExecutionId(RunId("first"), "lookup"), "web_search", ToolAccess.INDEPENDENT
+        ToolExecutionId("first-lookup"), "web_search", ToolAccess.INDEPENDENT
     )
     second = ToolExecution(
-        ToolExecutionId(RunId("second"), "lookup"), "web_search", ToolAccess.INDEPENDENT
+        ToolExecutionId("second-lookup"), "web_search", ToolAccess.INDEPENDENT
     )
     assert first.id != second.id
     running = first.start()
@@ -25,7 +24,7 @@ def test_call_identity_is_scoped_to_the_run() -> None:
 @pytest.mark.parametrize("outcome", ["completed", "failed", "cancelled"])
 def test_running_tool_finishes_once(outcome: ToolExecutionOutcome) -> None:
     queued = ToolExecution(
-        ToolExecutionId(RunId("run"), "check"), "shell", ToolAccess.EXCLUSIVE_WORKSPACE
+        ToolExecutionId("run-check"), "shell", ToolAccess.EXCLUSIVE_WORKSPACE
     )
     running = queued.start()
     assert queued.pending and running.pending
@@ -41,7 +40,7 @@ def test_running_tool_finishes_once(outcome: ToolExecutionOutcome) -> None:
 
 def test_cancel_before_start() -> None:
     queued = ToolExecution(
-        ToolExecutionId(RunId("run"), "edit"),
+        ToolExecutionId("run-edit"),
         "apply_patch",
         ToolAccess.EXCLUSIVE_WORKSPACE,
     )

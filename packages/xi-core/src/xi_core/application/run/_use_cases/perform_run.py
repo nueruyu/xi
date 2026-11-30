@@ -1,8 +1,6 @@
 from ....domain.run import RunRepository
-from ... import TransactionScope
+from ..._cancellation import complete_before_cancellation
 from .._agent import CodingAgent, InferenceRequest
-from .._observations import RecordObservation
-from .._query_service import ReadToolExecutions
 from .._tool_execution_service import ToolExecutionService
 from .begin_next_run import StartedRun
 
@@ -12,15 +10,11 @@ class PerformRun:
         self,
         runs: RunRepository,
         agent: CodingAgent,
-        transaction: TransactionScope,
-        record: RecordObservation,
-        read_tools: ReadToolExecutions,
+        executions: ToolExecutionService,
     ) -> None:
         self._runs = runs
         self._agent = agent
-        self._transaction = transaction
-        self._record = record
-        self._read_tools = read_tools
+        self._executions = executions
 
     async def execute(self, started: StartedRun) -> str | None:
         run = await self._runs.get(started.run.id)
@@ -28,9 +22,7 @@ class PerformRun:
             raise RuntimeError("An executing run must still exist.")
         if run.status != "running":
             return None
-        async with ToolExecutionService.open(
-            run.id, self._runs, self._transaction, self._record, self._read_tools
-        ) as executions:
+        try:
             return await self._agent.infer(
                 InferenceRequest(
                     run.id,
@@ -42,5 +34,7 @@ class PerformRun:
                     tuple(await self._runs.previous(run)),
                     started.session.environment.https_hosts,
                 ),
-                executions,
+                self._executions,
             )
+        finally:
+            await complete_before_cancellation(self._executions.stop(run.id))

@@ -13,6 +13,7 @@ from xi_core.application.run import (
     RunObservation,
     RunObservationService,
     ToolExecutionService,
+    ToolTaskRunner,
     WorkspaceDiff,
 )
 from xi_core.application.workspace import (
@@ -46,6 +47,7 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
+from xi_core.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -53,6 +55,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
+    record_observation,
 )
 
 pytestmark = pytest.mark.coding_e2e
@@ -140,6 +143,7 @@ async def test_llm_creates_and_verifies_calculator(
     events: list[RunObservation] = []
 
     async def record(event: RunObservation) -> None:
+        await record_observation(database, event)
         events.append(event)
 
     observations = RunObservationService(record, transaction)
@@ -160,23 +164,23 @@ async def test_llm_creates_and_verifies_calculator(
         AcknowledgeInstructionDelivery(runs, transaction),
         observations.record,
     )
+    executions = ToolExecutionService(
+        InMemoryToolExecutionRepository(),
+        ToolTaskRunner(),
+        transaction,
+        record,
+        SqliteRunQueryService(database),
+    )
     try:
-        async with (
-            host.open(run.id, session),
-            ToolExecutionService.open(
-                run.id,
-                runs,
-                transaction,
-                record,
-                SqliteRunQueryService(database).tool_executions,
-            ) as executions,
-        ):
-            assert (
-                await agent.infer(
+        async with host.open(run.id, session):
+            try:
+                answer = await agent.infer(
                     InferenceRequest(run.id, session.id, _task, (source.slug,)),
                     executions,
                 )
-            ).strip()
+                assert answer.strip()
+            finally:
+                await executions.stop(run.id)
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch

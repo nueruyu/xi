@@ -1,17 +1,23 @@
 import asyncio
 import sqlite3
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 
 import pytest
+from xi_core.application import TransactionScope
 from xi_core.application.run import (
     FinishRun,
+    RecordObservation,
     RecoverInterruptedRuns,
     RunObservation,
     ToolExecutionService,
     ToolOperation,
     ToolOutputPreview,
+    ToolSettlement,
 )
+from xi_core.application.run._tool_task_runner import ToolTaskRunner
 from xi_core.domain.environment import (
     Environment,
     EnvironmentId,
@@ -19,15 +25,10 @@ from xi_core.domain.environment import (
     RepositorySource,
 )
 from xi_core.domain.exceptions import ConflictError
-from xi_core.domain.run import (
-    Instruction,
-    InstructionId,
-    Run,
-    RunId,
-    ToolAccess,
-    ToolSettlement,
-)
+from xi_core.domain.run import Instruction, InstructionId, Run, RunId
 from xi_core.domain.session import Session, SessionId
+from xi_core.domain.tool_execution import ToolAccess
+from xi_core.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
@@ -38,46 +39,98 @@ from xi_core.infrastructure.sqlite import (
     record_observation,
 )
 
+owner = RunId("run")
 shell = ToolOperation("shell", ToolAccess.EXCLUSIVE_WORKSPACE)
 apply_patch = ToolOperation("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE)
 read_file = ToolOperation("read_file", ToolAccess.INDEPENDENT)
 web_search = ToolOperation("web_search", ToolAccess.INDEPENDENT)
 
 
+async def add_running_run(
+    db: SqliteDatabase, run_id: RunId, session_id: SessionId
+) -> None:
+    spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("test/repo"),))
+    session = Session(session_id, EnvironmentId("env"), spec, "Test", "now")
+    run = Run.queue(
+        run_id,
+        session_id,
+        Instruction(InstructionId(f"in-{run_id.value}"), "Test", "now"),
+    ).start()
+    async with db.transaction_scope():
+        await SqliteEnvironments(db).save(Environment(session.environment_id, spec))
+        await SqliteSessions(db).add(session)
+        await SqliteRuns(db).add(run)
+        await SqliteSessions(db).save(session.reserve_workspace(run_id))
+
+
 @pytest.fixture
 async def database(tmp_path: Path) -> SqliteDatabase:
     db = SqliteDatabase(tmp_path / "state.sqlite3")
     await db.initialize()
-    env = Environment(
-        EnvironmentId("env"),
-        EnvironmentSpec("Test", "python:3.11", (RepositorySource("test/repo"),)),
-    )
-    session = Session(SessionId("session"), env.id, env.spec, "Test", "now")
-    run = Run.queue(
-        RunId("run"), session.id, Instruction(InstructionId("initial"), "Test", "now")
-    ).start()
-    async with db.transaction_scope():
-        await SqliteEnvironments(db).save(env)
-        await SqliteSessions(db).add(session)
-        await SqliteRuns(db).add(run)
-        await SqliteSessions(db).save(session.reserve_workspace(run.id))
+    await add_running_run(db, owner, SessionId("session"))
     return db
 
 
-def open_tools(db: SqliteDatabase):
-    return ToolExecutionService.open(
-        RunId("run"),
-        SqliteRuns(db),
-        SqliteTransactionScope(db),
-        partial(record_observation, db),
-        SqliteRunQueryService(db).tool_executions,
+def tool_service(
+    db: SqliteDatabase,
+    record: RecordObservation | None = None,
+    transaction: TransactionScope | None = None,
+) -> ToolExecutionService:
+    return ToolExecutionService(
+        InMemoryToolExecutionRepository(),
+        ToolTaskRunner(),
+        transaction or SqliteTransactionScope(db),
+        record or partial(record_observation, db),
+        SqliteRunQueryService(db),
     )
 
 
-async def read_run(db: SqliteDatabase) -> Run:
-    run = await SqliteRuns(db).get(RunId("run"))
-    assert run is not None
-    return run
+class PauseNextCommit(TransactionScope):
+    def __init__(self, db: SqliteDatabase) -> None:
+        self.db = db
+        self.pause = False
+        self.committed = asyncio.Event()
+        self.resume = asyncio.Event()
+
+    @asynccontextmanager
+    async def __call__(self) -> AsyncGenerator[None]:
+        async with self.db.transaction_scope():
+            yield
+        if self.pause:
+            self.pause = False
+            self.committed.set()
+            await self.resume.wait()
+
+
+@pytest.fixture
+async def service(database: SqliteDatabase) -> AsyncGenerator[ToolExecutionService]:
+    tools = tool_service(database)
+    try:
+        yield tools
+    finally:
+        await tools.stop(owner)
+
+
+def recovery(db: SqliteDatabase) -> RecoverInterruptedRuns:
+    return RecoverInterruptedRuns(
+        SqliteSessions(db),
+        SqliteRuns(db),
+        SqliteTransactionScope(db),
+        partial(record_observation, db),
+        SqliteRunQueryService(db).unfinished_tool_calls,
+    )
+
+
+async def tool_events(
+    db: SqliteDatabase, run_id: RunId = owner
+) -> list[tuple[str, str, str | None]]:
+    async with db.connection() as connection:
+        rows = await connection.execute_fetchall(
+            """SELECT tool_call_id, kind, detail FROM run_events
+               WHERE run_id = ? AND tool_call_id IS NOT NULL ORDER BY id""",
+            (run_id.value,),
+        )
+    return [(row["tool_call_id"], row["kind"], row["detail"]) for row in rows]
 
 
 @pytest.fixture(autouse=True)
@@ -87,58 +140,103 @@ def yield_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-async def test_wait_for_any_selected_execution(database: SqliteDatabase) -> None:
+async def test_wait_for_any_selected_execution(service: ToolExecutionService) -> None:
     slow, fast = asyncio.Event(), asyncio.Event()
-    async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("one", read_file, "{}", slow.wait)
-        await tools.submit("two", web_search, "{}", fast.wait)
-        assert [r.id.call_id for r in await tools.wait_for_any(None, 0)] == [
-            "one",
-            "two",
+    async with asyncio.timeout(5):
+        one = await service.submit(owner, "one", read_file, "{}", slow.wait)
+        two = await service.submit(owner, "two", web_search, "{}", fast.wait)
+        assert len({one.id.value, two.id.value, "one", "two"}) == 4
+        assert [r.id for r in await service.wait_for_any(owner, None, 0)] == [
+            one.id,
+            two.id,
         ]
-        assert await tools.wait_for_any([], None) == []
+        assert await service.wait_for_any(owner, [], None) == []
         for invalid in (-1.0, float("inf"), float("nan")):
             with pytest.raises(ValueError, match="finite and nonnegative"):
-                await tools.wait_for_any([], invalid)
-        timed = await tools.wait_for_any(["two", "one", "two"], 0.001)
-        assert [r.id.call_id for r in timed] == ["two", "one"]
+                await service.wait_for_any(owner, [], invalid)
+        ids = [two.id.value, one.id.value, two.id.value]
+        timed = await service.wait_for_any(owner, ids, 0.001)
+        assert [r.id for r in timed] == [two.id, one.id]
         assert all(r.pending for r in timed)
-        selected = asyncio.create_task(tools.wait_for_any(["one", "one"], None))
-        next_completion = asyncio.create_task(tools.wait_for_any(["one", "two"], None))
+        selected = asyncio.create_task(
+            service.wait_for_any(owner, [one.id.value], None)
+        )
+        next_completion = asyncio.create_task(service.wait_for_any(owner, ids, None))
         fast.set()
         statuses = await next_completion
-        assert statuses[1].state == "completed" and not selected.done()
+        assert statuses[0].state == "completed" and not selected.done()
         slow.set()
         [completed] = await selected
-        assert (completed.id.call_id, completed.name, completed.state) == (
-            "one",
+        assert (completed.id, completed.name, completed.state) == (
+            one.id,
             "read_file",
             "completed",
         )
-        assert await tools.wait_for_any(None, None) == []
-        with pytest.raises(ConflictError, match="Unknown"):
-            await tools.wait_for_any(["missing"], 0)
+        assert await service.wait_for_any(owner, None, None) == []
+        with pytest.raises(ConflictError):
+            await service.wait_for_any(owner, ["one"], 0)
 
 
-async def test_scope_failure_cancels_work_and_rejects_late_submissions(
-    database: SqliteDatabase,
+async def test_stop_is_scoped_to_executions_launched_by_the_run(
+    database: SqliteDatabase, service: ToolExecutionService
 ) -> None:
-    service: ToolExecutionService | None = None
-    with pytest.raises(RuntimeError, match="inference failed"):
-        async with open_tools(database) as tools:
-            service = tools
-            await tools.submit("three", shell, "{}", asyncio.Event().wait)
-            raise RuntimeError("inference failed")
-    assert service is not None
-    with pytest.raises(ConflictError, match="closed"):
-        await service.submit("late", shell, "{}", asyncio.Event().wait)
-    with pytest.raises(ConflictError, match="No undelivered result"):
-        await service.take_result("three")
-    assert [e.state for e in (await read_run(database)).tools] == ["cancelled"]
+    other = RunId("other")
+    await add_running_run(database, other, SessionId("other-session"))
+    entered, other_entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    queued_started = False
+
+    async def block() -> None:
+        entered.set()
+        await asyncio.Event().wait()
+
+    async def queued_action() -> None:
+        nonlocal queued_started
+        queued_started = True
+
+    async def other_action() -> str:
+        other_entered.set()
+        await release.wait()
+        return "other run finished"
+
+    async with asyncio.timeout(5):
+        first = await service.submit(owner, "shared-call", shell, "{}", block)
+        await entered.wait()
+        queued = await service.submit(owner, "queued", apply_patch, "{}", queued_action)
+        try:
+            second = await service.submit(
+                other, "shared-call", shell, "{}", other_action
+            )
+            await other_entered.wait()
+            assert first.id != second.id
+            with pytest.raises(ConflictError):
+                await service.wait_for_any(owner, [second.id.value], 0)
+            with pytest.raises(ConflictError):
+                await service.submit(
+                    owner, "shared-call", read_file, "{}", queued_action
+                )
+            await service.stop(owner)
+            await service.stop(owner)
+            assert not queued_started
+            for tool in (first, queued):
+                with pytest.raises(ConflictError):
+                    await service.take_result(tool.id)
+            [live] = await service.list_executions(other)
+            assert live.id == second.id and live.state == "running"
+            release.set()
+            assert await service.take_result(second.id) == "other run finished"
+        finally:
+            release.set()
+            await service.stop(other)
+
+    assert sorted(
+        call
+        for call, kind, _ in await tool_events(database)
+        if kind == "tool_cancelled"
+    ) == ["queued", "shared-call"]
 
 
-async def test_restart_settles_unfinished_calls_and_preserves_results(
-    database: SqliteDatabase, tmp_path: Path
+async def test_restart_settles_only_unfinished_calls(
+    database: SqliteDatabase, service: ToolExecutionService, tmp_path: Path
 ) -> None:
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -149,15 +247,16 @@ async def test_restart_settles_unfinished_calls_and_preserves_results(
     async def first_action() -> str:
         return "kept output"
 
-    # Capture exactly the SQLite state another worker sees after process loss.
     snapshot = tmp_path / "reopened.sqlite3"
-    async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("first", shell, "{}", first_action)
-        assert await tools.take_result("first") == "kept output"
-        await tools.submit("second", shell, "{}", slow_action)
+    async with asyncio.timeout(5):
+        first = await service.submit(owner, "first", shell, "{}", first_action)
+        assert await service.take_result(first.id) == "kept output"
+        second = await service.submit(owner, "second", shell, "{}", slow_action)
         await started.wait()
-        await tools.report_progress("second", ToolOutputPreview(stdout="working"))
-        await tools.submit("third", shell, "{}", first_action)
+        await service.report_progress(
+            owner, "second", ToolOutputPreview(stdout="working")
+        )
+        third = await service.submit(owner, "third", shell, "{}", first_action)
         try:
             with (
                 sqlite3.connect(tmp_path / "state.sqlite3") as live,
@@ -168,111 +267,114 @@ async def test_restart_settles_unfinished_calls_and_preserves_results(
             release.set()
     db = SqliteDatabase(snapshot)
     await db.initialize()
-    assert [t.state for t in (await read_run(db)).tools] == [
-        "completed",
-        "running",
-        "queued",
-    ]
-    recover = RecoverInterruptedRuns(
-        SqliteSessions(db),
-        SqliteRuns(db),
-        SqliteTransactionScope(db),
-        partial(record_observation, db),
-    )
+    query = SqliteRunQueryService(db)
+    assert [
+        (call.call_id, call.execution_id)
+        for call in await query.unfinished_tool_calls(owner)
+    ] == [("second", second.id), ("third", third.id)]
+    recover = recovery(db)
     await recover.execute()
     await recover.execute()
-    recovered = await read_run(db)
-    assert recovered.status == "interrupted" and not recovered.pending_tools()
-    assert [t.state for t in recovered.tools] == [
-        "completed",
-        "interrupted",
-        "interrupted",
-    ]
-    async with db.connection() as connection:
-        rows = await connection.execute_fetchall(
-            "SELECT tool_call_id,kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted','tool_progress') ORDER BY id"
-        )
-    assert [tuple(row) for row in rows] == [
+    run = await SqliteRuns(db).get(owner)
+    assert run is not None and run.status == "interrupted"
+    assert await query.unfinished_tool_calls(owner) == []
+    assert [
+        row
+        for row in await tool_events(db)
+        if row[1] not in ("tool_call", "tool_started")
+    ] == [
         ("first", "tool_result", "kept output"),
         ("second", "tool_interrupted", "Tool execution was interrupted."),
         ("third", "tool_interrupted", "Tool execution was interrupted."),
     ]
 
 
-async def test_outcome_and_history_commit_together(database: SqliteDatabase) -> None:
+@pytest.mark.parametrize("restart", [False, True], ids=["cleanup", "restart"])
+async def test_failed_history_write_leaves_the_call_recoverable(
+    database: SqliteDatabase,
+    restart: bool,
+) -> None:
     async def broken_projection(event: RunObservation) -> None:
         await record_observation(database, event)
-        if isinstance(event.observed, ToolSettlement):
+        if (
+            isinstance(event.observed, ToolSettlement)
+            and event.observed.outcome == "completed"
+        ):
             raise RuntimeError("write failed")
 
     async def action() -> str:
         return "applied"
 
+    service = tool_service(database, broken_projection)
+    edit = await service.submit(owner, "edit", apply_patch, "{}", action)
     with pytest.raises(RuntimeError, match="write failed"):
-        async with ToolExecutionService.open(
-            RunId("run"),
-            SqliteRuns(database),
-            SqliteTransactionScope(database),
-            broken_projection,
-            SqliteRunQueryService(database).tool_executions,
-        ) as tools:
-            await tools.submit("edit", apply_patch, "{}", action)
-            await tools.take_result("edit")
-    assert (await read_run(database)).tools[0].state == "running"
-    await RecoverInterruptedRuns(
-        SqliteSessions(database),
-        SqliteRuns(database),
-        SqliteTransactionScope(database),
-        partial(record_observation, database),
-    ).execute()
-    async with database.connection() as connection:
-        rows = await connection.execute_fetchall(
-            "SELECT kind,detail FROM run_events WHERE kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')"
-        )
-    assert [tuple(row) for row in rows] == [
-        ("tool_interrupted", "Tool execution was interrupted.")
+        await service.take_result(edit.id)
+    [unsettled] = await SqliteRunQueryService(database).unfinished_tool_calls(owner)
+    assert unsettled.call_id == "edit" and unsettled.execution_id == edit.id
+    if restart:
+        await recovery(database).execute()
+    else:
+        await service.stop(owner)
+    assert await tool_events(database) == [
+        ("edit", "tool_call", "{}"),
+        ("edit", "tool_started", None),
+        ("edit", "tool_interrupted", "Tool execution was interrupted."),
     ]
 
 
-async def test_scope_joins_work_and_finish_releases_the_workspace_only_afterwards(
-    database: SqliteDatabase,
+async def test_finish_settles_calls_before_releasing_workspace(
+    database: SqliteDatabase, service: ToolExecutionService
 ) -> None:
-    owner = RunId("run")
-    returned, release = asyncio.Event(), asyncio.Event()
-    finish = FinishRun(
-        SqliteSessions(database),
-        SqliteRuns(database),
-        SqliteTransactionScope(database),
-        partial(record_observation, database),
-    )
+    entered, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    late_started = asyncio.Event()
 
-    async def inference() -> None:
-        async with open_tools(database) as tools:
-            await tools.submit("test", shell, "{}", release.wait)
-            returned.set()
-
-    async with asyncio.timeout(5):
-        task = asyncio.create_task(inference())
+    async def work() -> None:
         try:
-            await returned.wait()
-            with pytest.raises(ConflictError, match="pending"):
-                await finish.execute(owner, "completed", "Done")
-            session = await SqliteSessions(database).get(SessionId("session"))
+            entered.set()
+            await asyncio.Event().wait()
+        finally:
+            cleaning.set()
+            await release.wait()
+
+    async def late_work() -> None:
+        late_started.set()
+
+    sessions = SqliteSessions(database)
+    finish = FinishRun(
+        sessions, SqliteRuns(database), SqliteTransactionScope(database), service
+    )
+    async with asyncio.timeout(5):
+        await service.submit(owner, "test", shell, "{}", work)
+        await entered.wait()
+        task = asyncio.create_task(finish.execute(owner, "completed", "Done"))
+        try:
+            await cleaning.wait()
+            session = await sessions.get(SessionId("session"))
             assert session and session.active_run_id == owner and not task.done()
+            late = asyncio.create_task(
+                service.submit(owner, "late", read_file, "{}", late_work)
+            )
+            await asyncio.wait({late}, timeout=0.2)
         finally:
             release.set()
             await task
+        with pytest.raises(ConflictError):
+            await late
+        assert not late_started.is_set()
     await finish.execute(owner, "completed", "Done")
-    session = await SqliteSessions(database).get(SessionId("session"))
+    session = await sessions.get(SessionId("session"))
     assert session and session.active_run_id is None
-    assert (await read_run(database)).tools[0].state == "completed"
+    assert await tool_events(database) == [
+        ("test", "tool_call", "{}"),
+        ("test", "tool_started", None),
+        ("test", "tool_cancelled", "Tool execution was cancelled."),
+    ]
 
 
 @pytest.mark.parametrize("failed", [False, True])
-async def test_cancel_during_outcome_commit_preserves_the_finished_action(
+async def test_stop_during_outcome_commit_preserves_the_finished_action(
     database: SqliteDatabase, failed: bool
 ) -> None:
-
     writing, release = asyncio.Event(), asyncio.Event()
 
     async def pause_outcome(event: RunObservation) -> None:
@@ -286,89 +388,54 @@ async def test_cancel_during_outcome_commit_preserves_the_finished_action(
             raise ValueError("action failed")
         return "action completed"
 
-    async def inference() -> None:
-        async with ToolExecutionService.open(
-            RunId("run"),
-            SqliteRuns(database),
-            SqliteTransactionScope(database),
-            pause_outcome,
-            SqliteRunQueryService(database).tool_executions,
-        ) as tools:
-            await tools.submit("edit", apply_patch, "{}", action)
-            await tools.take_result("edit")
-
+    service = tool_service(database, pause_outcome)
     async with asyncio.timeout(5):
-        owner = asyncio.create_task(inference())
+        await service.submit(owner, "edit", apply_patch, "{}", action)
         await writing.wait()
-        owner.cancel()
+        stopper = asyncio.create_task(service.stop(owner))
         await asyncio.sleep(0)
-        owner.cancel()
+        assert not stopper.done()
         release.set()
-        with pytest.raises(asyncio.CancelledError):
-            await owner
-    assert (await read_run(database)).tools[0].state == (
-        "failed" if failed else "completed"
-    )
-    async with database.connection() as connection:
-        rows = await connection.execute_fetchall(
-            "SELECT kind,detail FROM run_events WHERE tool_call_id='edit' ORDER BY id"
-        )
-    assert [tuple(row) for row in rows] == [
-        ("tool_call", "{}"),
-        ("tool_started", None),
-        ("tool_error", "action failed")
+        await stopper
+    assert await tool_events(database) == [
+        ("edit", "tool_call", "{}"),
+        ("edit", "tool_started", None),
+        ("edit", "tool_error", "action failed")
         if failed
-        else ("tool_result", "action completed"),
+        else ("edit", "tool_result", "action completed"),
     ]
 
 
 async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
     database: SqliteDatabase,
 ) -> None:
-    from collections.abc import AsyncGenerator
-    from contextlib import asynccontextmanager
-
-    from xi_core.application import TransactionScope
-
-    committed, release, invoked = asyncio.Event(), asyncio.Event(), asyncio.Event()
-
-    class PauseAfterFirstCommit(TransactionScope):
-        @asynccontextmanager
-        async def __call__(self) -> AsyncGenerator[None]:
-            async with database.transaction_scope():
-                yield
-            if not committed.is_set():
-                committed.set()
-                await release.wait()
+    invoked = asyncio.Event()
+    transaction = PauseNextCommit(database)
+    transaction.pause = True
 
     async def action() -> None:
         invoked.set()
 
-    async with (
-        asyncio.timeout(5),
-        ToolExecutionService.open(
-            RunId("run"),
-            SqliteRuns(database),
-            PauseAfterFirstCommit(),
-            partial(record_observation, database),
-            SqliteRunQueryService(database).tool_executions,
-        ) as service,
-    ):
+    service = tool_service(database, transaction=transaction)
+    async with asyncio.timeout(5):
         registration = asyncio.create_task(
-            service.submit("edit", apply_patch, "{}", action)
+            service.submit(owner, "edit", apply_patch, "{}", action)
         )
-        await committed.wait()
+        await transaction.committed.wait()
         registration.cancel()
-        release.set()
+        transaction.resume.set()
         with pytest.raises(asyncio.CancelledError):
             await registration
         assert not invoked.is_set()
-        [cancelled] = await service.wait_for_any(["edit"], 0)
-        assert cancelled.state == "cancelled"
+        assert await SqliteRunQueryService(database).unfinished_tool_calls(owner) == []
+        assert await tool_events(database) == [
+            ("edit", "tool_call", "{}"),
+            ("edit", "tool_cancelled", "Tool execution was cancelled."),
+        ]
 
 
 async def test_history_formatting_failure_preserves_a_successful_action(
-    database: SqliteDatabase,
+    database: SqliteDatabase, service: ToolExecutionService
 ) -> None:
     result = object()
     calls = 0
@@ -381,23 +448,21 @@ async def test_history_formatting_failure_preserves_a_successful_action(
     def describe(_: object) -> str:
         raise ValueError("unrepresentable value")
 
-    async with open_tools(database) as service:
-        await service.submit("edit", apply_patch, "{}", apply, describe_result=describe)
-        assert await service.take_result("edit") is result
-    assert calls == 1 and (await read_run(database)).tools[0].state == "completed"
-    async with database.connection() as connection:
-        rows = await connection.execute_fetchall(
-            "SELECT kind,detail FROM run_events WHERE tool_call_id='edit' ORDER BY id"
-        )
-    assert [tuple(row) for row in rows] == [
-        ("tool_call", "{}"),
-        ("tool_started", None),
-        ("tool_result", "Tool completed. Result details were unavailable."),
-    ]
+    edit = await service.submit(
+        owner, "edit", apply_patch, "{}", apply, describe_result=describe
+    )
+    assert await service.take_result(edit.id) is result
+    [finished] = await service.list_executions(owner)
+    assert calls == 1 and finished.state == "completed"
+    assert (await tool_events(database))[-1] == (
+        "edit",
+        "tool_result",
+        "Tool completed. Result details were unavailable.",
+    )
 
 
-async def test_cancelling_the_result_waiter_keeps_the_execution_and_its_result(
-    database: SqliteDatabase,
+async def test_cancelling_a_result_waiter_preserves_progress_and_delivery(
+    database: SqliteDatabase, service: ToolExecutionService
 ) -> None:
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -406,103 +471,84 @@ async def test_cancelling_the_result_waiter_keeps_the_execution_and_its_result(
         await release.wait()
         return "finished once"
 
-    async with asyncio.timeout(5), open_tools(database) as tools:
-        submission = await tools.submit("slow", shell, "{}", action)
-        assert submission.pending
+    async with asyncio.timeout(5):
+        slow = await service.submit(owner, "slow", shell, "{}", action)
+        assert slow.pending
         await started.wait()
-        waiter = asyncio.create_task(tools.take_result("slow"))
+        await service.report_progress(owner, "slow", ToolOutputPreview(stdout="first"))
+        preview = ToolOutputPreview(stdout="latest", stderr="")
+        await service.report_progress(owner, "slow", preview)
+        waiter = asyncio.create_task(service.take_result(slow.id))
         await asyncio.sleep(0)
         waiter.cancel()
         with pytest.raises(asyncio.CancelledError):
             await waiter
-        [execution] = await tools.wait_for_any(["slow"], 0)
-        assert execution.state == "running"
+        [running] = await service.wait_for_any(owner, [slow.id.value], 0)
+        assert running.state == "running" and running.preview == preview
         release.set()
-        assert await tools.take_result("slow") == "finished once"
-        with pytest.raises(ConflictError, match="No undelivered result"):
-            await tools.take_result("slow")
-
-
-async def test_old_aggregate_cannot_erase_progress_or_reopen_a_finished_tool(
-    database: SqliteDatabase,
-) -> None:
-    release, started = asyncio.Event(), asyncio.Event()
-
-    async def action() -> None:
-        started.set()
-        await release.wait()
-
-    runs = SqliteRuns(database)
-    async with asyncio.timeout(5), open_tools(database) as tools:
-        await tools.submit("slow", shell, "{}", action)
-        await started.wait()
-        await tools.report_progress("slow", ToolOutputPreview(stdout="first"))
-        stale = await read_run(database)
-        await tools.report_progress(
-            "slow", ToolOutputPreview(stdout="latest", stderr="")
-        )
-        async with database.transaction_scope():
-            await runs.save(stale)
-        [running] = await tools.wait_for_any(["slow"], 0)
-        assert running.preview == ToolOutputPreview(stdout="latest", stderr="")
-        release.set()
-        await tools.take_result("slow")
-        async with database.transaction_scope():
-            await runs.save(stale)
-        with pytest.raises(ConflictError, match="running"):
-            await tools.report_progress("slow", ToolOutputPreview(stdout="late"))
-        [finished] = await tools.wait_for_any(["slow"], 0)
+        assert await service.take_result(slow.id) == "finished once"
+        with pytest.raises(ConflictError):
+            await service.take_result(slow.id)
+        with pytest.raises(ConflictError):
+            await service.report_progress(
+                owner, "slow", ToolOutputPreview(stdout="late")
+            )
+        [finished] = await service.list_executions(owner)
         assert finished.state == "completed" and finished.preview is None
+        assert [kind for _, kind, _ in await tool_events(database)] == [
+            "tool_call",
+            "tool_started",
+            "tool_result",
+        ]
 
 
-async def test_upgrade_preserves_latest_running_preview_and_event_cursor(
+async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
     database: SqliteDatabase,
 ) -> None:
-    async with database.transaction_scope(), database.write_connection() as conn:
-        await conn.execute("ALTER TABLE run_tool_executions ADD COLUMN preview TEXT")
-        await conn.executemany(
-            """INSERT INTO run_tool_executions (run_id,call_id,name,access,position,state,preview)
-               VALUES ('run',?,'shell','exclusive_workspace',?,?,?)""",
-            [
-                ("old", 0, "running", '{"stdout":"old snapshot"}'),
-                ("live", 1, "running", '{"stdout":"older copy"}'),
-                ("done", 2, "completed", '{"stdout":"stale"}'),
-            ],
-        )
-        cursor = await conn.execute(
-            """INSERT INTO run_events(run_id,kind,text,tool_call_id,detail)
-               VALUES ('run','tool_progress','shell','live','{"stdout":"event"}')"""
-        )
-        event_id = cursor.lastrowid
-        assert event_id is not None
+    started, finish = asyncio.Event(), asyncio.Event()
+    transaction = PauseNextCommit(database)
 
-    await database.initialize()
-    await database.initialize()
+    async def action() -> str:
+        started.set()
+        await finish.wait()
+        return "done"
 
-    reads = SqliteRunQueryService(database)
-    views = await reads.tool_executions(RunId("run"), None)
-    assert [(v.id.call_id, v.preview) for v in views] == [
-        ("old", ToolOutputPreview(stdout="old snapshot")),
-        ("live", ToolOutputPreview(stdout="event")),
-    ]
-    async with database.connection() as conn:
-        rows = await conn.execute_fetchall(
-            "SELECT id, tool_call_id FROM run_events WHERE kind='tool_progress' ORDER BY id"
+    tools = tool_service(database, transaction=transaction)
+    async with asyncio.timeout(5):
+        tool = await tools.submit(owner, "slow", shell, "{}", action)
+        await started.wait()
+        transaction.pause = True
+        progress = asyncio.create_task(
+            tools.report_progress(owner, "slow", ToolOutputPreview(stdout="working"))
         )
-        assert [tuple(r) for r in rows] == [(event_id, "live"), (event_id + 1, "old")]
+        await transaction.committed.wait()
+        result = asyncio.create_task(tools.take_result(tool.id))
+        finish.set()
+        try:
+            # The result may wait for the progress transaction to fully exit.
+            await asyncio.wait({result}, timeout=0.2)
+        finally:
+            transaction.resume.set()
+        await progress
+        assert await result == "done"
+        [completed] = await tools.list_executions(owner)
+        assert completed.state == "completed" and completed.preview is None
+        assert (await tool_events(database))[-1] == ("slow", "tool_result", "done")
 
 
 async def test_sdk_alias_waits_for_the_same_workspace_writer(
-    database: SqliteDatabase,
+    service: ToolExecutionService,
 ) -> None:
     from pydantic_ai import Agent
     from pydantic_ai.messages import (
         ModelMessage,
         ModelRequest,
         ModelResponse,
+        TextContent,
         TextPart,
         ToolCallPart,
         ToolReturnPart,
+        UserPromptPart,
     )
     from pydantic_ai.models.function import AgentInfo, FunctionModel
     from xi_core.application.run import ToolCatalog
@@ -513,6 +559,7 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
 
     entered, release = asyncio.Event(), asyncio.Event()
     order: list[str] = []
+    delivered: list[str] = []
 
     async def write(label: str) -> str:
         order.append(label)
@@ -528,6 +575,15 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
 
     async def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         assert {tool.name for tool in info.function_tools} == {"edit", "apply_patch"}
+        delivered[:] = [
+            item.content
+            for message in messages
+            if isinstance(message, ModelRequest)
+            for part in message.parts
+            if isinstance(part, UserPromptPart) and not isinstance(part.content, str)
+            for item in part.content
+            if isinstance(item, TextContent)
+        ]
         replies = [
             part
             for message in messages
@@ -545,8 +601,10 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
                 parts=[ToolCallPart("edit", {"label": "second"}, "second")]
             )
         if not release.is_set():
+            [_, queued] = await service.list_executions(owner)
+            assert queued.id.value != "second"
             assert replies[1].content == {
-                "execution_id": "second",
+                "execution_id": queued.id.value,
                 "tool": "apply_patch",
                 "status": "queued",
             }
@@ -554,12 +612,14 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
             release.set()
         return ModelResponse(parts=[TextPart("Done")])
 
-    async with asyncio.timeout(5), open_tools(database) as service:
+    async with asyncio.timeout(5):
         agent = Agent(
             FunctionModel(model),
             toolsets=[tools, renamed],
             capabilities=[
-                TimedToolExecution(executions=service, accepted=set(), tools="all")
+                TimedToolExecution(
+                    run_id=owner, executions=service, accepted=set(), tools="all"
+                )
             ],
         )
         try:
@@ -569,9 +629,11 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
 
     assert order == ["first", "second"]
     assert [
-        (tool.name, tool.access, tool.state)
-        for tool in (await read_run(database)).tools
+        (tool.name, tool.state) for tool in await service.list_executions(owner)
     ] == [
-        ("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE, "completed"),
-        ("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE, "completed"),
+        ("apply_patch", "completed"),
+        ("apply_patch", "completed"),
     ]
+    for call_id in ("first", "second"):
+        assert delivered.count(call_id) == 1
+        assert f'tool_call_id="{call_id}"' in delivered[delivered.index(call_id) - 1]

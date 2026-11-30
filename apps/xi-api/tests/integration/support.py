@@ -4,7 +4,7 @@ from time import monotonic, sleep
 
 from fastapi.testclient import TestClient
 from xi_api._composition import AppContainer, Settings
-from xi_core.application.run import CodingAgent, InferenceRequest, ToolExecutor
+from xi_core.application.run import CodingAgent, InferenceRequest, ToolExecutionService
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 
@@ -13,7 +13,9 @@ class RecordingAgent(CodingAgent):
     def __init__(self) -> None:
         self.runs: list[InferenceRequest] = []
 
-    async def infer(self, request: InferenceRequest, executions: ToolExecutor) -> str:
+    async def infer(
+        self, request: InferenceRequest, executions: ToolExecutionService
+    ) -> str:
         self.runs.append(request)
         return f"Completed with {len(request.previous_runs)} previous runs."
 

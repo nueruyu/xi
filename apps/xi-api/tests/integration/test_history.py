@@ -11,9 +11,11 @@ from xi_core.application.run import (
     ToolCall,
     ToolOutputPreview,
     ToolProgress,
+    ToolSettlement,
     WorkspaceDiff,
 )
-from xi_core.domain.run import RunId, ToolExecutionId, ToolSettlement
+from xi_core.domain.run import RunId
+from xi_core.domain.tool_execution import ToolExecutionId
 
 from .support import (
     DeletionLog,
@@ -65,12 +67,16 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 run = await container.send_message.execute(
                     identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
                 )
+                await container.begin_next_run.execute()
                 queue = await container.list_session_events.execute(identifier, 0)
-                cursor = queue.events[0].id
+                cursor = queue.events[-1].id
                 async with container.database.transaction_scope():
                     await container.record_observation(
                         RunObservation(
-                            RunId(run.run.id), ToolCall("shell", "{}", "call-one")
+                            RunId(run.run.id),
+                            ToolCall(
+                                "shell", "{}", "call-one", ToolExecutionId("exec-one")
+                            ),
                         )
                     )
 
@@ -113,7 +119,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         await container.run_observations.record(
                             RunId(run.run.id),
                             ToolSettlement(
-                                ToolExecutionId(RunId(run.run.id), "call-one"),
+                                "call-one",
                                 "shell",
                                 "completed",
                                 "done",

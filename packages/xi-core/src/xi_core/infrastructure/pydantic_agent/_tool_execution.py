@@ -12,23 +12,20 @@ from pydantic_ai_harness.background_tools import BackgroundTools
 
 from ...application.run import (
     ToolCatalog,
-    ToolExecutionView,
-    ToolExecutor,
+    ToolExecutionService,
     ToolOperation,
-    ToolOutputPreview,
 )
 from ...domain.exceptions import ConflictError
+from ...domain.run import RunId
+from ...domain.tool_execution import ToolExecution, ToolOutputPreview
 from ._tool_detail import tool_detail
-
-WAIT_TOOL = "wait_tools"
-
 
 _preview = TypeAdapter(ToolOutputPreview)
 
 
-def _receipt(tool: ToolExecutionView) -> dict[str, object]:
+def _receipt(tool: ToolExecution) -> dict[str, object]:
     receipt: dict[str, object] = {
-        "execution_id": tool.id.call_id,
+        "execution_id": tool.id.value,
         "tool": tool.name,
         "status": tool.state,
     }
@@ -48,10 +45,26 @@ def function_toolset(catalog: ToolCatalog) -> FunctionToolset[object]:
     return toolset
 
 
-def wait_toolset(executions: ToolExecutor) -> FunctionToolset[object]:
+def execution_controls(
+    run_id: RunId, executions: ToolExecutionService
+) -> FunctionToolset[object]:
     tools: FunctionToolset[object] = FunctionToolset()
 
-    @tools.tool_plain(name=WAIT_TOOL, metadata={"xi_wait": True})
+    @tools.tool_plain(metadata={"xi_control": True})
+    async def get_tool_status(execution_id: str) -> dict[str, object]:
+        """Return the current status and available progress for one execution in this run."""
+        try:
+            [tool] = await executions.wait_for_any(run_id, [execution_id], 0)
+        except ConflictError as error:
+            raise ToolFailed(str(error)) from error
+        return _receipt(tool)
+
+    @tools.tool_plain(metadata={"xi_control": True})
+    async def list_tool_executions() -> list[dict[str, object]]:
+        """List this run's tool executions with their IDs, statuses and available progress."""
+        return [_receipt(tool) for tool in await executions.list_executions(run_id)]
+
+    @tools.tool_plain(metadata={"xi_control": True})
     async def wait_tools(
         execution_ids: list[str] | None = None,
         timeout_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)]
@@ -62,7 +75,7 @@ def wait_toolset(executions: ToolExecutor) -> FunctionToolset[object]:
             return [
                 _receipt(tool)
                 for tool in await executions.wait_for_any(
-                    execution_ids, timeout_seconds
+                    run_id, execution_ids, timeout_seconds
                 )
             ]
         except ConflictError as error:
@@ -73,14 +86,17 @@ def wait_toolset(executions: ToolExecutor) -> FunctionToolset[object]:
 
 @dataclass(kw_only=True)
 class TimedToolExecution(BackgroundTools[object]):
-    executions: ToolExecutor
+    run_id: RunId
+    executions: ToolExecutionService
     accepted: set[str]
 
     def get_instructions(self) -> str:
         return (
-            "Each tool call has an execution ID (its tool call ID). A slow tool returns its execution ID and status. "
-            "Its result arrives automatically with the same ID. Continue independent work, report progress, "
-            "or use wait_tools to wait for any selected execution. Do not restart a pending operation."
+            "A slow tool returns a receipt with an execution_id and its current status. "
+            "Use that execution_id with get_tool_status or wait_tools. "
+            "Use list_tool_executions to see the executions in this run. "
+            "Continue independent work while a tool runs. Its result arrives automatically "
+            "for the original tool call. Do not restart a pending operation."
         )
 
     async def wrap_tool_execute(
@@ -93,7 +109,7 @@ class TimedToolExecution(BackgroundTools[object]):
         handler: Callable[[dict[str, Any]], Awaitable[Any]],
     ) -> Any:
         metadata = tool_def.metadata or {}
-        if metadata.get("xi_wait") is True:
+        if metadata.get("xi_control") is True:
             return await handler(args)
         operation = metadata.get("xi_operation")
         if not isinstance(operation, ToolOperation):
@@ -101,6 +117,7 @@ class TimedToolExecution(BackgroundTools[object]):
 
         try:
             execution = await self.executions.submit(
+                self.run_id,
                 call.tool_call_id,
                 operation,
                 tool_detail(call.args),
@@ -111,7 +128,7 @@ class TimedToolExecution(BackgroundTools[object]):
             raise ToolFailed(str(error)) from error
         self.accepted.add(call.tool_call_id)
         if not execution.pending:
-            return await self.executions.take_result(call.tool_call_id)
+            return await self.executions.take_result(execution.id)
 
         # Hand off the original task. The harness owns result delivery, retries
         # and waiting for live tools if the model tries to finish the run.
@@ -121,7 +138,7 @@ class TimedToolExecution(BackgroundTools[object]):
         async def resume(_: dict[str, Any]) -> object:
             nonlocal inline
             inline = asyncio.current_task() is caller
-            return await self.executions.take_result(call.tool_call_id)
+            return await self.executions.take_result(execution.id)
 
         result = await super().wrap_tool_execute(
             ctx, call=call, tool_def=tool_def, args=args, handler=resume

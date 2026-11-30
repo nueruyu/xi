@@ -1,17 +1,9 @@
-from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from .._ids import InstructionId, RunId, SessionId
-from ..exceptions import ConflictError, RunStoppingError
+from ..exceptions import ConflictError
 from ._instruction import Instruction
-from ._tool_execution import (
-    ToolAccess,
-    ToolExecution,
-    ToolExecutionId,
-    ToolExecutionOutcome,
-    ToolSettlement,
-)
 
 ExecutionResult = Literal["completed", "failed", "interrupted"]
 RunStatus = Literal[
@@ -26,19 +18,15 @@ RunStatus = Literal[
 ]
 
 RunClosureReason = ExecutionResult | Literal["process_lost"]
-ToolAbandonment = Literal["cancelled", "interrupted"]
-# Current run state and closure reason determine the run and unfinished tool outcomes.
-_CLOSURE_OUTCOMES: dict[
-    tuple[RunStatus, RunClosureReason], tuple[RunStatus, ToolAbandonment | None]
-] = {
-    ("running", "completed"): ("completed", None),
-    ("running", "failed"): ("failed", "interrupted"),
-    ("running", "interrupted"): ("interrupted", "interrupted"),
-    ("running", "process_lost"): ("interrupted", "interrupted"),
-    ("stopping", "completed"): ("stopped", "cancelled"),
-    ("stopping", "failed"): ("failed", "cancelled"),
-    ("stopping", "interrupted"): ("stopped", "cancelled"),
-    ("stopping", "process_lost"): ("interrupted", "interrupted"),
+_FINAL_STATUS: dict[tuple[RunStatus, RunClosureReason], RunStatus] = {
+    ("running", "completed"): "completed",
+    ("running", "failed"): "failed",
+    ("running", "interrupted"): "interrupted",
+    ("running", "process_lost"): "interrupted",
+    ("stopping", "completed"): "stopped",
+    ("stopping", "failed"): "failed",
+    ("stopping", "interrupted"): "stopped",
+    ("stopping", "process_lost"): "interrupted",
 }
 
 
@@ -59,7 +47,6 @@ class Run:
     created_at: str
     live_inputs: tuple[RunInput, ...] = ()
     outcome_text: str | None = None
-    tools: tuple[ToolExecution, ...] = ()
 
     @classmethod
     def queue(
@@ -129,103 +116,12 @@ class Run:
                 return replace(self, live_inputs=entries)
         return self
 
-    def tool(self, id: ToolExecutionId) -> ToolExecution:
-        for tool in self.tools:
-            if tool.id == id:
-                return tool
-        raise ConflictError("Unknown tool execution ID in this run.")
-
-    def accept_tool(self, call_id: str, name: str, access: ToolAccess) -> "Run":
-        if self.status != "running":
-            raise ConflictError("This run no longer accepts tools.")
-        id = ToolExecutionId(self.id, call_id)
-        if any(tool.id == id for tool in self.tools):
-            raise ConflictError("This execution ID was already used in this run.")
-        return replace(
-            self, tools=(*self.tools, ToolExecution(id, name, access=access))
-        )
-
-    def _with_tool(self, changed: ToolExecution) -> "Run":
-        return replace(
-            self,
-            tools=tuple(
-                changed if item.id == changed.id else item for item in self.tools
-            ),
-        )
-
-    def admit_tool(self, id: ToolExecutionId) -> "Run | ToolExecutionId":
-        """Start the tool or identify the earlier execution it must wait for."""
-        if self.stop_requested:
-            raise RunStoppingError("This run is stopping.")
-        if self.status != "running":
-            raise ConflictError("This run no longer starts tools.")
-        tool = self.tool(id)
-        started = tool.start()
-        if tool.access == ToolAccess.EXCLUSIVE_WORKSPACE:
-            blocker = None
-            for earlier in self.tools:
-                if earlier.id == id:
-                    break
-                if earlier.access == ToolAccess.EXCLUSIVE_WORKSPACE and earlier.pending:
-                    blocker = earlier.id
-            if blocker is not None:
-                return blocker
-        return self._with_tool(started)
-
-    def settle_tool(
-        self, id: ToolExecutionId, outcome: ToolExecutionOutcome, detail: str
-    ) -> tuple["Run", ToolSettlement]:
-        finished = self.tool(id).finish(outcome)
-        return self._with_tool(finished), ToolSettlement(
-            id, finished.name, outcome, detail
-        )
-
-    def pending_tools(self) -> tuple[ToolExecution, ...]:
-        return tuple(tool for tool in self.tools if tool.pending)
-
-    def abandon_tools(
-        self,
-        outcome: ToolAbandonment,
-        ids: Collection[ToolExecutionId] | None = None,
-    ) -> tuple["Run", tuple[ToolSettlement, ...]]:
-        detail = (
-            "Tool execution was cancelled."
-            if outcome == "cancelled"
-            else "Tool execution was interrupted."
-        )
-        changes = {
-            tool.id: tool.finish(outcome)
-            for tool in self.pending_tools()
-            if ids is None or tool.id in ids
-        }
-        if not changes:
-            return self, ()
-        updated = replace(
-            self, tools=tuple(changes.get(tool.id, tool) for tool in self.tools)
-        )
-        return updated, tuple(
-            ToolSettlement(tool.id, tool.name, outcome, detail)
-            for tool in changes.values()
-        )
-
-    def close(self, result: RunClosureReason, text: str | None = None) -> "RunClosure":
+    def finish(self, result: RunClosureReason, text: str | None = None) -> "Run":
         self._require_executing()
-        status, abandonment = _CLOSURE_OUTCOMES[self.status, result]
-        if abandonment is None:
-            if self.pending_tools():
-                raise ConflictError("The run still has pending tool executions.")
-            run, facts = self, ()
-        else:
-            run, facts = self.abandon_tools(abandonment)
+        status = _FINAL_STATUS[self.status, result]
         outcome = self.outcome_text if status == "stopped" else text
-        return RunClosure(replace(run, status=status, outcome_text=outcome), facts)
+        return replace(self, status=status, outcome_text=outcome)
 
     def _require_executing(self) -> None:
         if self.status not in {"running", "stopping"}:
             raise ConflictError("Only an executing run can finish or record delivery.")
-
-
-@dataclass(frozen=True, slots=True)
-class RunClosure:
-    run: Run
-    settlements: tuple[ToolSettlement, ...]

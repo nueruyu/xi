@@ -1,27 +1,11 @@
 from weakref import WeakKeyDictionary
 
-from aiosqlite import Connection, Row
+from aiosqlite import Connection
 
-from ...domain.run import (
-    Run,
-    RunId,
-    RunRepository,
-    ToolAccess,
-    ToolExecution,
-    ToolExecutionId,
-)
+from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import input_from_row, run_details, run_from_row, run_inputs
-
-
-def _tool_from_row(row: Row) -> ToolExecution:
-    return ToolExecution(
-        ToolExecutionId(RunId(row["run_id"]), row["call_id"]),
-        row["name"],
-        access=ToolAccess(row["access"]),
-        state=row["state"],
-    )
 
 
 class SqliteRuns(RunRepository):
@@ -57,40 +41,6 @@ class SqliteRuns(RunRepository):
                 ),
             )
 
-            await self._save_tools(connection, run, None)
-
-    @staticmethod
-    async def _save_tools(
-        connection: Connection, run: Run, previous: Run | None
-    ) -> None:
-        if not run.tools or (previous is not None and previous.tools is run.tools):
-            return
-        originals = {tool.id: tool for tool in previous.tools} if previous else {}
-        changed = [
-            (position, tool)
-            for position, tool in enumerate(run.tools)
-            if originals.get(tool.id) != tool
-        ]
-        if changed:
-            await connection.executemany(
-                """INSERT INTO run_tool_executions (run_id,call_id,name,access,state,position)
-                   VALUES (?,?,?,?,?,?) ON CONFLICT(run_id,call_id) DO UPDATE
-                   SET state=excluded.state
-                   WHERE (state = 'queued' OR (state = 'running' AND excluded.state != 'queued'))
-                     AND state != excluded.state""",
-                [
-                    (
-                        run.id.value,
-                        t.id.call_id,
-                        t.name,
-                        t.access,
-                        t.state,
-                        position,
-                    )
-                    for position, t in changed
-                ],
-            )
-
     async def save(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
             originals = self._originals.setdefault(connection, {})
@@ -100,7 +50,6 @@ class SqliteRuns(RunRepository):
     async def _save_changes(
         self, connection: Connection, run: Run, previous: Run | None
     ) -> None:
-        await self._save_tools(connection, run, previous)
         if previous is None or (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
@@ -159,14 +108,9 @@ class SqliteRuns(RunRepository):
                 run_inputs + " WHERE f.run_id = ? ORDER BY f.rowid",
                 (row["id"],),
             )
-            tools = await connection.execute_fetchall(
-                "SELECT * FROM run_tool_executions WHERE run_id = ? ORDER BY position",
-                (row["id"],),
-            )
             run = run_from_row(
                 row,
                 tuple(input_from_row(item) for item in inputs),
-                tuple(_tool_from_row(t) for t in tools),
             )
             self._originals.setdefault(connection, {})[run.id] = run
             return run
