@@ -31,17 +31,24 @@ export function transcriptToolState(
   return runStatus
 }
 
-export function activityByRun(
+export function transcriptEventsByRun(
   events: readonly Activity[],
-): ReadonlyMap<string, readonly TranscriptEntry[]> {
-  const groups = new Map<string, TranscriptEntry[]>()
+): ReadonlyMap<string, readonly Activity[]> {
+  const groups = new Map<string, Activity[]>()
   for (const event of events) {
     if (event.kind === 'usage_updated') continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])
   }
-  for (const [id, group] of groups) {
+  return groups
+}
+
+export function activityByRun(
+  events: readonly Activity[],
+): ReadonlyMap<string, readonly TranscriptEntry[]> {
+  const transcript = new Map<string, TranscriptEntry[]>()
+  for (const [id, group] of transcriptEventsByRun(events)) {
     const finalText = new Set(
       group.filter((event) => event.kind === 'completed').map((event) => event.text),
     )
@@ -67,9 +74,9 @@ export function activityByRun(
       }
       entries.push(event)
     }
-    groups.set(id, entries)
+    transcript.set(id, entries)
   }
-  return groups
+  return transcript
 }
 
 export function conversationActivity(

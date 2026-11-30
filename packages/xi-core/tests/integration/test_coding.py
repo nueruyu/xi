@@ -10,6 +10,7 @@ from microsandbox import ExecTimeoutError
 from pydantic_ai import FunctionToolset
 from pydantic_ai.messages import (
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ToolReturnPart,
     UserPromptPart,
@@ -24,10 +25,13 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentText,
+    ExecutionObservation,
     GenerationPreview,
     InferenceRequest,
     ListPendingInstructions,
     ModelToolResponse,
+    ModelUsage,
     RunObservation,
     RunObservationService,
     SendFollowUp,
@@ -761,7 +765,11 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     try:
         await asyncio.wait_for(cleanup.wait(), timeout=5)
         assert not task.done()
-        failure = workbench.events[-1].observed
+        failure = next(
+            event.observed
+            for event in reversed(workbench.events)
+            if not isinstance(event.observed, ModelUsage)
+        )
         assert isinstance(failure, ToolFinished) and failure.outcome == "failed"
         assert (failure.name, failure.detail) == (
             "shell",
@@ -889,7 +897,7 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
     def for_run(run_id: RunId) -> FunctionToolset[object]:
         def inspect_fixture() -> str:
             called.append(run_id)
-            return "ready"
+            return "x" * 30_000
 
         toolset: FunctionToolset[object] = FunctionToolset(
             instructions="Use inspect_fixture."
@@ -922,17 +930,28 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
+    store = SqliteStepStore(database=tmp_path / "history" / "session" / "steps.sqlite3")
+    snapshots = await store.list_snapshots(run_id=request.run_id.value)
+    tool_history_size = len(ModelMessagesTypeAdapter.dump_json(snapshots[0].messages))
+    assert tool_history_size >= 30_000
+    assert any(
+        isinstance(e.observed, ModelUsage)
+        and e.observed.requests == 1
+        and e.observed.history_tokens_estimate == (tool_history_size + 2) // 3
+        for e in workbench.events
+    )
 
 
 async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     tmp_path: Path,
 ) -> None:
-    from xi_core.application.run import ModelUsage
-
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     model = AgentTestModel(
-        call_tools=[], custom_output_text="Done", model_name="gpt-4o-mini"
+        call_tools=[],
+        custom_output_text="Done",
+        model_name="gpt-4o-mini",
+        profile={"context_window": 100_000},
     )
     model._system = "openai"
     agent = workbench.agent(model)
@@ -948,6 +967,51 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     assert usage.requests == 1 and usage.tool_calls == 0
     assert usage.input_tokens > 0 and usage.output_tokens > 0
     assert usage.cost_usd is not None and usage.cost_usd > 0
+    assert usage.peak_context_window_used is not None
+    assert 0 < usage.peak_context_window_used < 1
+    assert usage.history_tokens_estimate is not None
+    assert usage.history_tokens_estimate > 0
+
+
+async def test_interrupted_stream_records_partial_context_window_usage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    model = AgentTestModel(
+        call_tools=[],
+        custom_output_text="A partial streamed response with enough content to record usage.",
+        model_name="gpt-4o-mini",
+        profile={"context_window": 100_000},
+    )
+    model._system = "openai"
+    request = await workbench.start("interrupted", "Stream and stop")
+    task: asyncio.Task[str] | None = None
+    record = workbench.observations.record
+
+    async def cancel_after_text(
+        run_id: RunId, observation: ExecutionObservation
+    ) -> None:
+        await record(run_id, observation)
+        if isinstance(observation, AgentText) and task is not None:
+            task.cancel()
+            await asyncio.sleep(0)
+
+    monkeypatch.setattr(workbench.observations, "record", cancel_after_text)
+    task = asyncio.create_task(workbench.agent(model).infer(request))
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    recorded = [
+        event.observed
+        for event in workbench.events
+        if isinstance(event.observed, ModelUsage)
+    ]
+    assert recorded
+    usage = recorded[-1]
+    assert usage.input_tokens > 0 and usage.output_tokens > 0
+    assert usage.peak_context_window_used is not None
+    assert 0 < usage.peak_context_window_used < 1
 
 
 @pytest.mark.parametrize(

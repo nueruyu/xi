@@ -18,17 +18,32 @@ export function UsageDetails({
   missing?: number
 }) {
   const price = usage?.costUsd
+  const peakContextWindow = usage?.peakContextWindowUsed
+  const historyTokensEstimate = usage?.historyTokensEstimate
+  const peakContextWindowPercent =
+    peakContextWindow == null
+      ? undefined
+      : new Intl.NumberFormat('en-US', {
+          style: 'percent',
+          maximumFractionDigits: 1,
+        }).format(peakContextWindow)
   const rows =
     usage &&
     ([
       ['Total tokens', usage.inputTokens + usage.outputTokens],
       ['Input tokens', usage.inputTokens],
+      ...(historyTokensEstimate == null
+        ? []
+        : [['History tokens (estimated)', historyTokensEstimate] as const]),
       ['Output tokens', usage.outputTokens],
       ['Cache read tokens', usage.cacheReadTokens],
       ['Cache write tokens', usage.cacheWriteTokens],
       ['Reasoning tokens', usage.reasoningTokens],
       ['Model requests', usage.requests],
       ['Successful tool calls', usage.toolCalls],
+      ...(peakContextWindowPercent === undefined
+        ? []
+        : [['Peak context window', peakContextWindowPercent] as const]),
     ] as const)
   let amount = 'Unavailable'
   if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
@@ -44,7 +59,7 @@ export function UsageDetails({
             {rows.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{count.format(value)}</dd>
+                <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
               </div>
             ))}
           </dl>
@@ -57,6 +72,18 @@ export function UsageDetails({
           </p>
         )}
         {usage && price == null && <p>Pricing is incomplete.</p>}
+        {usage && peakContextWindow != null && (
+          <p>
+            Peak context window is estimated from model responses and the model&apos;s known context
+            limit.
+          </p>
+        )}
+        {usage && historyTokensEstimate != null && (
+          <p>
+            History tokens are a rough size-based estimate of saved conversation messages, distinct
+            from cumulative input tokens.
+          </p>
+        )}
         {missing > 0 && (
           <p>
             Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.

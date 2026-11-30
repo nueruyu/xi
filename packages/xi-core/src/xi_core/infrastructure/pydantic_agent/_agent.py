@@ -120,9 +120,6 @@ class PydanticCodingAgent(CodingAgent):
         return preview.read() if preview is not None else None
 
     async def infer(self, request: InferenceRequest) -> str:
-        history, checkpoint = await self._history.resume(
-            request.session_id, request.previous_runs
-        )
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
         async def observe(
@@ -155,6 +152,9 @@ class PydanticCodingAgent(CodingAgent):
                     self._previews.pop(request.session_id, None)
 
         meter = RunMeter(observe)
+        history, checkpoint = await self._history.resume(
+            request.session_id, request.previous_runs, on_snapshot=meter.record_history
+        )
         toolsets = [
             self._tools(request.run_id),
             execution_controls(request.run_id, self._list_tools, self._wait_tools),
