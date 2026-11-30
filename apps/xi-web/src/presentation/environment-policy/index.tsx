@@ -20,20 +20,22 @@ export function EnvironmentPolicyInput({
   onChange: (text: string) => void
 }) {
   const example = environmentPolicyTemplate(repositories)
-  let hostsPreview: string
-  let researchPreview: string | undefined
+  let preview: { hosts: string; research: string } | undefined
+  let previewError: string | undefined
   try {
     const hosts = allowedHttpsHosts(value, inheritedHosts)
     const research = webResearchPolicy(value, inheritedPolicy)
-    hostsPreview = hosts.join(', ') || 'None (offline)'
-    researchPreview =
-      research.mode === 'allowlist'
-        ? research.allowedHosts.join(', ')
-        : research.mode === 'public'
-          ? 'Public HTTPS'
-          : 'Disabled'
+    preview = {
+      hosts: hosts.join(', ') || 'None (offline)',
+      research:
+        research.mode === 'allowlist'
+          ? research.allowedHosts.join(', ')
+          : research.mode === 'public'
+            ? 'Public HTTPS'
+            : 'Disabled',
+    }
   } catch (error) {
-    hostsPreview = error instanceof Error ? error.message : 'Invalid policy'
+    previewError = error instanceof Error ? error.message : 'Invalid policy'
   }
   return (
     <div className="repository-policy-input">
@@ -47,8 +49,14 @@ export function EnvironmentPolicyInput({
           onChange={(event) => onChange(event.target.value)}
         />
       </label>
-      <p className="quiet">VM HTTPS hosts: {hostsPreview}</p>
-      {researchPreview && <p className="quiet">Web research: {researchPreview}</p>}
+      {preview ? (
+        <>
+          <p className="quiet">VM HTTPS hosts: {preview.hosts}</p>
+          <p className="quiet">Web research: {preview.research}</p>
+        </>
+      ) : (
+        <p className="quiet">{previewError}</p>
+      )}
       <div className="network-setting">
         {!value.trim() && (
           <Button
