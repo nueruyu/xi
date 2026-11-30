@@ -55,3 +55,68 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', async
   }
   expect(markdown.match(/Final answer/g)).toHaveLength(1)
 })
+
+it('renders shell output and repository patches as literal blocks in the export', async () => {
+  const ticks = '```'
+  const getSnapshot = vi.fn<SessionHistoryGateway['getSnapshot']>().mockResolvedValue({
+    session,
+    runs: [{ ...run('r', 'completed'), prompt: 'Run tests' }],
+    events: [
+      {
+        ...activity(1, 'tool_result'),
+        text: 'shell',
+        toolCallId: 'shell-1',
+        detail: JSON.stringify({
+          exit_code: 2,
+          stdout: ticks + '\n[Output truncated]',
+          stderr: '',
+        }),
+      },
+      { ...activity(2, 'diff'), repository: 'example/xi', text: '+changed' },
+    ],
+  })
+
+  const { markdown } = await exportSession({ getSnapshot }, session.id)
+  expect(markdown).toBe(`# Session
+
+- Session: s
+- Created: today
+- Environment: Tools
+- Repository: example/xi
+
+## Run 1 · completed
+
+r · today
+
+### User
+
+Run tests
+
+### Tool result · shell
+
+Call: shell-1
+
+Exit code: 2
+
+**stdout**
+
+${ticks + '`'}
+${ticks}
+[Output truncated]
+${ticks + '`'}
+
+**stderr**
+
+${ticks}
+
+${ticks}
+
+### Diff
+
+Repository: example/xi
+
+${ticks}
++changed
+${ticks}
+`)
+})
