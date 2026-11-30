@@ -67,7 +67,7 @@ export class MockSessionHistoryGateway implements SessionHistoryGateway {
     return event.text
   }
 
-  subscribe(...args: Parameters<SessionHistoryGateway['subscribe']>) {
+  subscribe(...args: Parameters<MockSessionStore['subscribe']>) {
     return this.store.subscribe(...args)
   }
 }

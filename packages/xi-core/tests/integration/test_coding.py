@@ -24,6 +24,7 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
+    GenerationPreview,
     InferenceRequest,
     ListPendingInstructions,
     ModelToolResponse,
@@ -209,6 +210,56 @@ class _Workbench:
             wait_tools=self.wait_tools,
             tasks=self.tool_tasks,
         )
+
+
+async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("preview", "Edit a file")
+    finish_arguments = asyncio.Event()
+    finish_text = asyncio.Event()
+    response = "Answer " * 1000
+
+    async def stream(
+        messages: list[ModelMessage], _: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        if len(messages) == 1:
+            yield {0: DeltaToolCall(name="apply_patch", json_args='{"patch":"--- a')}
+            yield {0: DeltaToolCall(json_args="\\n+++ b")}
+            await finish_arguments.wait()
+            yield {0: DeltaToolCall(json_args='"}')}
+        else:
+            yield response
+            yield "so far"
+            await finish_text.wait()
+            yield "."
+
+    agent = workbench.agent(FunctionModel(stream_function=stream))
+
+    async def wait_for_preview(expected: GenerationPreview) -> None:
+        async with asyncio.timeout(5):
+            while agent.generation_preview(request.session_id) != expected:
+                await asyncio.sleep(0.01)
+        assert agent.generation_preview(SessionId("other")) is None
+
+    task = asyncio.create_task(workbench.infer(agent, request))
+    try:
+        await wait_for_preview(
+            GenerationPreview("preview", "patch: --- a\n+++ b", "apply_patch")
+        )
+        assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
+        finish_arguments.set()
+        await wait_for_preview(
+            GenerationPreview("preview", "…" + (response + "so far")[-4096:])
+        )
+    finally:
+        finish_arguments.set()
+        finish_text.set()
+        result = await task
+    assert result == response + "so far."
+    assert agent.generation_preview(request.session_id) is None
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

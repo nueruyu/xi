@@ -11,6 +11,12 @@ export type RunStatus =
   | 'failed'
   | 'interrupted'
 
+export interface GenerationPreview {
+  readonly runId: string
+  readonly text: string
+  readonly toolName: string | null
+}
+
 export interface InstructionText {
   readonly prompt: string
   readonly promptRef?: string

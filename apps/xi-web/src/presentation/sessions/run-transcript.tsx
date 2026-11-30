@@ -5,7 +5,7 @@ import {
   type TranscriptEntry,
   type useConversationBodies,
 } from '@/application/history'
-import { Run, type InstructionText } from '@/domain/run'
+import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
 import { UsageDetails } from './model-usage'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
@@ -40,6 +40,7 @@ export function RunTranscript({
   sessionId,
   run,
   number,
+  preview,
   entries,
   tools,
   bodies,
@@ -48,6 +49,7 @@ export function RunTranscript({
   sessionId: string
   run: Run
   number: number
+  preview: GenerationPreview | null
   entries: readonly TranscriptEntry[]
   tools?: { marker: Activity; expanded: boolean; change: (steps?: readonly Activity[]) => void }
   bodies: ReturnType<typeof useConversationBodies>
@@ -155,6 +157,12 @@ export function RunTranscript({
             </div>
           )
         })}
+        {preview && (
+          <div className="generation-preview">
+            {preview.toolName && <span className="quiet">Preparing {preview.toolName}</span>}
+            {preview.toolName ? <pre>{preview.text}</pre> : <div>{preview.text}</div>}
+          </div>
+        )}
       </div>
     </article>
   )

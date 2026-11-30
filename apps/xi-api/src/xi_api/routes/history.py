@@ -4,8 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter
 from xi_core.application import history, session
 from xi_core.application.exceptions import NotFoundError
+from xi_core.application.run import GenerationPreview
+from xi_core.domain.session import SessionId
 
 from .._composition import AppContainer
 from ._event_id import (
@@ -15,6 +18,8 @@ from ._event_id import (
     PathEventId,
     QueryEventId,
 )
+
+_preview_json = TypeAdapter(GenerationPreview | None)
 
 
 def history_routes(container: AppContainer) -> APIRouter:
@@ -119,6 +124,7 @@ def history_routes(container: AppContainer) -> APIRouter:
         request: Request,
         cursor: HistoryCursor = 0,
         defer_patches: bool = False,
+        include_preview: bool = False,
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
@@ -149,6 +155,7 @@ def history_routes(container: AppContainer) -> APIRouter:
         ) -> AsyncIterator[str]:
             nonlocal cursor
             idle = 0
+            last_preview = None
             while not await request.is_disconnected():
                 for event in result.events:
                     cursor = event.id
@@ -157,6 +164,16 @@ def history_routes(container: AppContainer) -> APIRouter:
                     # The last preview in a snapshot can be replaced while reading it.
                     yield f"event: replay_end\ndata: {through}\n\n"
                     return
+                if include_preview and through is None:
+                    preview = container.coding_agent.generation_preview(
+                        SessionId(session_id)
+                    )
+                    if preview and run_id is not None and preview.run_id != run_id:
+                        preview = None
+                    if preview != last_preview:
+                        last_preview = preview
+                        payload = _preview_json.dump_json(preview).decode()
+                        yield f"event: generation_preview\ndata: {payload}\n\n"
                 if result.events:
                     idle = 0
                 else:

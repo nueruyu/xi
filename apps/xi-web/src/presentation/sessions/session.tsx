@@ -38,7 +38,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(runs, query.data?.events ?? noEvents)
   const review = useReviewSelection(runs, history.changes)
-  const viewport = useConversationViewport(history, tab === 'conversation')
+  const viewport = useConversationViewport(history, tab === 'conversation', query.preview)
   const bodies = useConversationBodies(
     sessionId,
     tab === 'conversation',
@@ -133,7 +133,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               <span className="queued-count">{queuedCount} queued</span>
             )}
             {workState && (
-              <span className="run-flag" role="status">
+              <span
+                className="run-flag"
+                role="status"
+                data-working={workState === 'running' && query.connection === 'live'}
+              >
                 <span /> {workStateLabels[workState]}
               </span>
             )}
@@ -191,6 +195,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       <SessionConversation
         sessionId={sessionId}
         history={history}
+        preview={query.preview}
         viewport={viewport}
         bodies={bodies}
         controls={controls}

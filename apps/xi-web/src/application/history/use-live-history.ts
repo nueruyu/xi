@@ -1,6 +1,7 @@
 import { historyQueries, queryKeys, sessionQueries } from '@/application/queries'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { GenerationPreview } from '@/domain/run'
 import { appendActivity } from '@/domain/history'
 import {
   useSessionHistoryGateway,
@@ -19,6 +20,7 @@ export function useLiveHistory(id: string) {
   const sessions = useSessionGateway()
   const runs = useRunGateway()
   const client = useQueryClient()
+  const [preview, setPreview] = useState<GenerationPreview | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
   // The frame already refreshes the lightweight session list. Observe its cache
@@ -70,10 +72,12 @@ export function useLiveHistory(id: string) {
         }
       },
       setConnection,
+      setPreview,
     )
     return () => {
       alive = false
       unsubscribe()
+      setPreview(null)
     }
   }, [client, history, runs, id, ready, streamAttempt])
 
@@ -104,5 +108,5 @@ export function useLiveHistory(id: string) {
     detail && summary && detail.session.title !== summary.title
       ? { ...detail, session: { ...detail.session, title: summary.title } }
       : detail
-  return { ...query, data, connection }
+  return { ...query, data, connection, preview }
 }

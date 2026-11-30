@@ -1,3 +1,4 @@
+import type { GenerationPreview } from '@/domain/run'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
@@ -8,6 +9,7 @@ import type { useConversationViewport } from './use-conversation-viewport'
 export function SessionConversation({
   sessionId,
   history,
+  preview,
   viewport,
   bodies,
   controls,
@@ -15,6 +17,7 @@ export function SessionConversation({
   review,
 }: {
   sessionId: string
+  preview: GenerationPreview | null
   history: ReturnType<typeof useSessionConversation>
   viewport: ReturnType<typeof useConversationViewport>
   bodies: ReturnType<typeof useConversationBodies>
@@ -58,6 +61,7 @@ export function SessionConversation({
             key={run.id}
             sessionId={sessionId}
             run={run}
+            preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
             number={history.firstVisible + offset + 1}
             entries={history.byRun.get(run.id) ?? []}
             bodies={bodies}

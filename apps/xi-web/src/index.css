@@ -146,6 +146,12 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .activity-row[open] { display: block; }
 .activity-row summary svg { flex: none; }
 .activity-row[open] .activity-chevron { transform: rotate(90deg); }
+.generation-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.generation-preview pre { max-height: none; background: var(--secondary); border-radius: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .run-flag[data-working="true"] span { animation: working-pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes working-pulse { to { opacity: .3; } }
+}
 .activity-row pre, .diff pre { background: var(--secondary); border-radius: 6px; }
 .result-link { color: var(--primary); text-decoration: underline; }
 .diff h2 { margin-bottom: 7px; }
