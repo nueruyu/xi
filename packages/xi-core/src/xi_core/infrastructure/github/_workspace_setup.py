@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import (
     AsyncExitStack,
@@ -67,26 +66,23 @@ class GitHubWorkspaceSetup:
                     else offline_command
                 )
 
-            lock = asyncio.Lock()
-
             async def prepare(slug: str) -> PreparedRepository | None:
                 source = sources.get(slug)
                 if source is None:
                     raise ValueError("Select a repository registered for this session.")
-                async with lock:
-                    if slug in repositories:
-                        return repositories[slug]
-                    directory = path / "repositories" / slug
-                    repo = await self._prepare(
-                        env,
-                        source,
-                        session.id.value,
-                        directory,
-                        authorize,
-                    )
-                    if repo is not None:
-                        repositories[slug] = repo
-                    return repo
+                if slug in repositories:
+                    return repositories[slug]
+                directory = path / "repositories" / slug
+                repo = await self._prepare(
+                    env,
+                    source,
+                    session.id.value,
+                    directory,
+                    authorize,
+                )
+                if repo is not None:
+                    repositories[slug] = repo
+                return repo
 
             for slug in sources:
                 await prepare(slug)

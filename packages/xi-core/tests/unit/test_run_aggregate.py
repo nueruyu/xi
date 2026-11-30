@@ -62,7 +62,7 @@ def test_stop_is_a_request_until_execution_has_settled() -> None:
     assert stopped.status == "stopped"
     assert stopped.request_stop() is stopped
     assert stopping.finish("failed").status == "failed"
-    assert stopping.recover_interruption().status == "interrupted"
+    assert stopping.finish("process_lost").status == "interrupted"
     assert running.finish("completed").status == "completed"
     with pytest.raises(ConflictError, match="queued"):
         stopped.start()

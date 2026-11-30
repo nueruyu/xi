@@ -49,7 +49,7 @@ class SendMessage:
                     if (
                         prior_run is None
                         or prior_run.initial_instruction.id != prior.instruction_id
-                        or prior_run.initial_instruction.prompt != request.prompt
+                        or prior_run.initial_instruction.prompt != instruction.prompt
                     ):
                         raise ConflictError(
                             "This submission was already used for a different instruction."

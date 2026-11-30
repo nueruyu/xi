@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ActivityRow } from '@/presentation/sessions/activity-row'
-import { toolActivity } from '@/application/history/tool-activity'
+import { toolActivity } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -26,7 +26,7 @@ it('shows the shell error immediately while the run is still running', () => {
   expect(html).toContain('role="status"')
   expect(html).toContain('Tool failed · shell')
   expect(html).toContain(timeout.detail)
-  expect(toolActivity(call, 'running', timeout)).toMatchObject({
+  expect(toolActivity({ ...call, result: timeout }, 'running')).toMatchObject({
     running: false,
     failed: true,
     state: 'Failed',
@@ -35,10 +35,10 @@ it('shows the shell error immediately while the run is still running', () => {
 })
 
 it.each<[RunStatus, string]>([
-  ['running', 'Running'],
-  ['stopping', 'Stopping'],
-  ['stopped', 'Stopped'],
-  ['interrupted', 'Interrupted'],
+  ['running', 'Waiting'],
+  ['stopping', 'Waiting'],
+  ['stopped', 'No result'],
+  ['interrupted', 'No result'],
   ['queued', 'No result'],
   ['cancelled', 'No result'],
   ['completed', 'No result'],
@@ -52,7 +52,7 @@ it('uses the exit result ahead of run status and progress', () => {
     ...activity(2, 'tool_progress'),
     detail: '{"stdout":"working","stderr":"waiting"}',
   }
-  expect(toolActivity(call, 'interrupted', undefined, progress)).toMatchObject({
+  expect(toolActivity({ ...call, progress }, 'interrupted')).toMatchObject({
     latestStdout: 'working',
     latestStderr: 'waiting',
   })
@@ -60,7 +60,7 @@ it('uses the exit result ahead of run status and progress', () => {
     ...activity(3, 'tool_result'),
     detail: '{"exit_code":1,"stdout":"out","stderr":"err"}',
   }
-  expect(toolActivity(call, 'stopping', result, progress)).toMatchObject({
+  expect(toolActivity({ ...call, result, progress }, 'stopping')).toMatchObject({
     state: 'Exit 1',
     failed: true,
     command: 'git status',
@@ -68,4 +68,30 @@ it('uses the exit result ahead of run status and progress', () => {
     latestStdout: undefined,
   })
   expect(elapsedLabel('2026-01-01T00:00:00Z', Date.parse('2026-01-01T00:01:09Z'))).toBe('1m 9s')
+})
+
+it.each([
+  ['tool_cancelled', 'Cancelled'],
+  ['tool_interrupted', 'Interrupted'],
+])('preserves %s as the tool outcome', (kind, state) => {
+  const outcome = { ...timeout, kind }
+  expect(toolActivity({ ...call, result: outcome }, 'running')).toMatchObject({
+    state,
+    running: false,
+    failed: false,
+  })
+})
+
+it('distinguishes acceptance from the start of an individual tool', () => {
+  const started = { ...call, kind: 'tool_started', toolState: 'running' as const }
+  expect(toolActivity(call, 'running')).toMatchObject({ state: 'Waiting', running: false })
+  expect(toolActivity({ ...call, started }, 'running')).toMatchObject({
+    state: 'Running',
+    running: true,
+  })
+  const result = { ...call, kind: 'future_terminal_event', toolState: 'cancelled' as const }
+  expect(toolActivity({ ...call, result }, 'running')).toMatchObject({
+    state: 'Cancelled',
+    running: false,
+  })
 })

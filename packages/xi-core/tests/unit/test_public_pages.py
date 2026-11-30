@@ -1,7 +1,7 @@
 import socket
 
 import pytest
-from xi_core.infrastructure.pydantic_agent._public_pages import (
+from xi_core.infrastructure.web_research._pages import (
     _public_socket,
     permitted_url,
 )

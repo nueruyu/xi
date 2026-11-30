@@ -17,6 +17,18 @@ RunStatus = Literal[
     "interrupted",
 ]
 
+RunClosureReason = ExecutionResult | Literal["process_lost"]
+_FINAL_STATUS: dict[tuple[RunStatus, RunClosureReason], RunStatus] = {
+    ("running", "completed"): "completed",
+    ("running", "failed"): "failed",
+    ("running", "interrupted"): "interrupted",
+    ("running", "process_lost"): "interrupted",
+    ("stopping", "completed"): "stopped",
+    ("stopping", "failed"): "failed",
+    ("stopping", "interrupted"): "stopped",
+    ("stopping", "process_lost"): "interrupted",
+}
+
 
 @dataclass(frozen=True, slots=True)
 class RunInput:
@@ -104,15 +116,11 @@ class Run:
                 return replace(self, live_inputs=entries)
         return self
 
-    def finish(self, result: ExecutionResult, text: str | None = None) -> "Run":
+    def finish(self, result: RunClosureReason, text: str | None = None) -> "Run":
         self._require_executing()
-        if self.stop_requested and result != "failed":
-            return replace(self, status="stopped")
-        return replace(self, status=result, outcome_text=text)
-
-    def recover_interruption(self, reason: str | None = None) -> "Run":
-        self._require_executing()
-        return replace(self, status="interrupted", outcome_text=reason)
+        status = _FINAL_STATUS[self.status, result]
+        outcome = self.outcome_text if status == "stopped" else text
+        return replace(self, status=status, outcome_text=outcome)
 
     def _require_executing(self) -> None:
         if self.status not in {"running", "stopping"}:

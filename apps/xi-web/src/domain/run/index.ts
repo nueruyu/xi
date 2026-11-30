@@ -46,3 +46,9 @@ export function runQueue(runs: readonly Run[]) {
 }
 
 export const instructionLimit = 100_000
+
+export function instructionText(value: string) {
+  const prompt = value.trim()
+  if (!prompt) throw new Error('Enter an instruction.')
+  return prompt
+}

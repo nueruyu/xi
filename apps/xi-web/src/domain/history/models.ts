@@ -1,3 +1,6 @@
+export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export type ToolExecutionState = 'queued' | 'running' | ToolOutcome
+
 export interface Activity {
   readonly id: number
   readonly runId: string
@@ -6,6 +9,7 @@ export interface Activity {
   readonly searchCharacters?: string | null
   readonly textDeferred?: boolean
   readonly detailDeferred?: boolean
+  readonly toolState?: ToolExecutionState
   readonly toolCallId?: string | null
   readonly observedAt?: string | null
   readonly detail: string | null

@@ -1,4 +1,5 @@
 from ._dto import SessionTimelineEntryDTO
+from ._tool_events import TOOL_EVENT_STATES
 from ._view import SessionTimelineEntry
 
 
@@ -7,6 +8,7 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         id=entry.cursor,
         run_id=entry.run_id.value,
         kind=entry.kind,
+        tool_state=TOOL_EVENT_STATES.get(entry.kind),
         text=entry.text,
         diff_lines=entry.diff_lines,
         detail=entry.detail,

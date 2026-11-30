@@ -1,6 +1,4 @@
-import json
 from collections.abc import AsyncIterable, Awaitable, Callable
-from typing import cast
 
 from pydantic_ai.messages import (
     AgentStreamEvent,
@@ -9,58 +7,43 @@ from pydantic_ai.messages import (
     FunctionToolResultEvent,
     PartEndEvent,
     TextPart,
+    ToolCallPart,
 )
 
-from ...application.run import AgentText, Observe, ToolCall, ToolError, ToolOutput
-
-
-def _tool_detail(value: object) -> str:
-    def excerpt(text: str, limit: int) -> str:
-        if len(text) <= limit:
-            return text
-        return text[: limit - 4096] + "\n[Output truncated]\n" + text[-4096:]
-
-    if isinstance(value, str):
-        return excerpt(value, 120_000)
-    if isinstance(value, dict) and {"exit_code", "stdout", "stderr"} <= value.keys():
-        streams = cast(dict[str, object], value)
-        return json.dumps(
-            {
-                "exit_code": streams["exit_code"],
-                "stdout": excerpt(str(streams["stdout"]), 58_000),
-                "stderr": excerpt(str(streams["stderr"]), 58_000),
-            },
-            ensure_ascii=False,
-        )
-    return excerpt(json.dumps(value, ensure_ascii=False, default=str), 120_000)
+from ...application.run import AgentText, ModelToolResponse
+from ._tool_detail import tool_detail
 
 
 async def observe_stream(
     events: AsyncIterable[AgentStreamEvent],
-    observe: Observe,
+    observe: Callable[[AgentText | ModelToolResponse], Awaitable[None]],
     *,
     delivered: Callable[[str], Awaitable[None]] | None,
+    accepted: set[str],
+    proposed: dict[str, ToolCallPart],
 ) -> None:
     async for event in events:
         if isinstance(event, EnqueuedMessagesEvent):
             if delivered is not None:
                 await delivered(event.enqueue_id)
         elif isinstance(event, FunctionToolCallEvent):
-            arguments = event.part.args
-            await observe(
-                ToolCall(
-                    event.part.tool_name,
-                    _tool_detail(arguments),
-                    event.part.tool_call_id,
-                )
-            )
+            part = event.part
+            proposed[part.tool_call_id] = part
         elif isinstance(event, FunctionToolResultEvent):
             part = event.part
-            detail = _tool_detail(part.content)
-            if part.outcome == "success":
-                await observe(ToolOutput(part.tool_name, detail, part.tool_call_id))
-            else:
-                await observe(ToolError(part.tool_name, detail, part.tool_call_id))
+            call = proposed.pop(part.tool_call_id, None)
+            if part.tool_call_id in accepted:
+                accepted.remove(part.tool_call_id)
+            elif call is not None:
+                await observe(
+                    ModelToolResponse(
+                        call.tool_name,
+                        call.tool_call_id,
+                        tool_detail(call.args),
+                        "success" if part.outcome == "success" else "failed",
+                        tool_detail(part.content),
+                    )
+                )
         elif isinstance(event, PartEndEvent) and isinstance(event.part, TextPart):
             if event.part.content.strip():
                 await observe(AgentText(event.part.content))

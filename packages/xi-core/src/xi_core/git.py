@@ -16,6 +16,11 @@ from .workspace import DiffStat, Workspace
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 
 
+def is_full_object_id(value: str) -> bool:
+    """Git emits lowercase hexadecimal SHA-1 or SHA-256 object IDs."""
+    return re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value) is not None
+
+
 class GitError(RuntimeError):
     """A Git repository could not be prepared or its changes collected."""
 
@@ -63,12 +68,13 @@ async def prepare_repository(
     # Committed files can match ignore rules; the baseline must still track them.
     await setup("git", "add", "--force", "-A")
     await setup("git", "commit", "--allow-empty", "-m", "sandbox baseline")
-    raw_baseline = (
-        await setup("git", "rev-parse", "--verify", "HEAD^{commit}")
-    ).stdout.strip()
-    if re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", raw_baseline) is None:
+    baseline = (
+        (await setup("git", "rev-parse", "--verify", "HEAD^{commit}"))
+        .stdout.strip()
+        .decode("ascii", errors="replace")
+    )
+    if not is_full_object_id(baseline):
         raise GitError("guest returned an invalid baseline commit ID")
-    baseline = raw_baseline.decode("ascii")
     # This ref protects normal amend/rebase + GC; the trusted ID lives outside the VM.
     await setup("git", "update-ref", "refs/xi/baseline", baseline)
     return GitRepository(workspace), baseline
@@ -113,17 +119,17 @@ async def snapshot_worktree(
         cwd=repository.workspace.path,
     )
     _require_guest_success(result)
-    oid = result.stdout.strip()
-    if re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) is None:
+    oid = result.stdout.strip().decode("ascii", errors="replace")
+    if not is_full_object_id(oid):
         raise GitError("guest returned an invalid worktree snapshot ID")
-    return oid.decode("ascii")
+    return oid
 
 
 async def compare_trees(
     environment: Environment, repository: GitRepository, before: str, after: str
 ) -> str | DiffStat:
     for oid in (before, after):
-        if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) is None:
+        if not is_full_object_id(oid):
             raise GitError("comparison requires a full Git object ID")
     command = ["git", "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv"]
     trees = [f"{before}^{{tree}}", f"{after}^{{tree}}", "--"]
@@ -148,7 +154,7 @@ async def collect_diff(
     environment: Environment, repository: GitRepository, *, base_commit: str
 ) -> bytes:
     """Observe current file contents against a commit without changing the index."""
-    if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", base_commit) is None:
+    if not is_full_object_id(base_commit):
         raise GitError("base commit must be a full commit ID")
     checked = await environment.execute(
         ["git", "--no-replace-objects", "cat-file", "-e", f"{base_commit}^{{commit}}"],

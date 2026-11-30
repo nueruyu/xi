@@ -1,5 +1,5 @@
 import type { FollowUp, Run, RunStatus, SessionUsage, ModelUsage } from '@/domain/run'
-import type { Activity } from '@/domain/history'
+import type { Activity, ToolExecutionState } from '@/domain/history'
 import type { PublicationProposal } from '@/domain/publication'
 import type { Session, SessionWorkState } from '@/domain/session'
 
@@ -80,6 +80,7 @@ export interface RunEventDTO {
   text: string
   text_deferred?: boolean
   detail_deferred?: boolean
+  tool_state?: ToolExecutionState | null
   tool_call_id?: string | null
   observed_at?: string | null
   detail: string | null
@@ -123,6 +124,7 @@ export function toActivity(dto: RunEventDTO): Activity {
     text: dto.text,
     textDeferred: dto.text_deferred,
     toolCallId: dto.tool_call_id,
+    toolState: dto.tool_state ?? undefined,
     detailDeferred: dto.detail_deferred,
     observedAt: dto.observed_at,
     detail: dto.detail,

@@ -11,6 +11,7 @@ from xi_core.application import (
     publication,
     run,
     session,
+    tool_execution,
     workspace,
 )
 from xi_core.domain.run import RunId
@@ -32,7 +33,7 @@ from xi_core.infrastructure.pydantic_agent import (
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
-    ObserveWorkspaceChanges,
+    InMemoryToolExecutionRepository,
 )
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
@@ -157,7 +158,7 @@ class AppContainer:
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
         async def on_pending(run_id: RunId) -> None:
-            await self.observe_run.execute(run_id, run.ApprovalRequested())
+            await self.run_observations.record(run_id, run.ApprovalRequested())
 
         return publication.PublicationAuthorizationService(
             InMemoryPublicationConfirmationInbox(on_pending), self.session_repository
@@ -185,15 +186,19 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return ObserveWorkspaceChanges(self.workspaces.attach, self.observe_run).open
+        return workspace.ObserveWorkspaceChanges(
+            self.workspaces.attach, self.run_observations.record
+        ).open
 
     @cached_property
-    def observe_run(self) -> run.RecordRunObservation:
-        return run.RecordRunObservation(self.record_observation, self.transaction_scope)
+    def run_observations(self) -> run.RunObservationService:
+        return run.RunObservationService(
+            self.record_observation, self.transaction_scope
+        )
 
     @cached_property
     def list_pending_instructions(self) -> run.ListPendingInstructions:
-        return run.ListPendingInstructions(self.run_repository)
+        return run.ListPendingInstructions(self.run_query_service.pending_instructions)
 
     @cached_property
     def acknowledge_instruction_delivery(self) -> run.AcknowledgeInstructionDelivery:
@@ -203,14 +208,12 @@ class AppContainer:
 
     @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
-        return workspace.ExecuteWorkspaceCommand(
-            self.workspaces.attached, self.observe_run
-        )
+        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
 
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
         return workspace.CommitChanges(
-            self.workspaces.attached, self.record_observation, self.transaction_scope
+            self.workspaces.attached, self.run_observations.record
         )
 
     @cached_property
@@ -249,11 +252,16 @@ class AppContainer:
                 workspace.ApplyWorkspacePatch(self.workspaces.attached),
                 workspace.ListWorkspaceFiles(self.workspaces.attached),
                 workspace.ReadProjectInstructions(self.workspaces.attached),
+                self.report_tool_progress,
                 self.publish_changes,
             ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
-            self.observe_run,
+            self.run_observations.record,
+            submit_tool=self.submit_tool,
+            list_tools=self.list_tools,
+            wait_tools=self.wait_tools,
+            tasks=self.tool_tasks,
         )
 
     @cached_property
@@ -377,6 +385,8 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
+            self.record_observation,
+            self.run_query_service.unfinished_tool_calls,
         )
 
     @cached_property
@@ -386,11 +396,70 @@ class AppContainer:
         )
 
     @cached_property
+    def tool_execution_repository(self) -> InMemoryToolExecutionRepository:
+        return InMemoryToolExecutionRepository()
+
+    @cached_property
+    def tool_tasks(self) -> tool_execution.ToolTaskService:
+        return tool_execution.ToolTaskService()
+
+    @cached_property
+    def tool_execution_recorder(self) -> tool_execution.ToolExecutionRecorder:
+        return tool_execution.ToolExecutionRecorder(
+            self.tool_execution_repository,
+            self.transaction_scope,
+            self.record_observation,
+            self.run_query_service,
+        )
+
+    @cached_property
+    def run_tool_cleanup(self) -> tool_execution.RunToolCleanup:
+        return tool_execution.RunToolCleanup(
+            self.run_query_service,
+            self.tool_execution_repository,
+            self.tool_tasks,
+            self.tool_execution_recorder,
+        )
+
+    @cached_property
+    def submit_tool(self) -> tool_execution.SubmitToolExecution:
+        return tool_execution.SubmitToolExecution(
+            self.tool_execution_repository,
+            self.tool_tasks,
+            self.tool_execution_recorder,
+        )
+
+    @cached_property
+    def list_tools(self) -> tool_execution.ListToolExecutions:
+        return tool_execution.ListToolExecutions(
+            self.run_query_service, self.tool_execution_repository
+        )
+
+    @cached_property
+    def wait_tools(self) -> tool_execution.WaitForToolExecutions:
+        return tool_execution.WaitForToolExecutions(
+            self.run_query_service, self.tool_execution_repository, self.tool_tasks
+        )
+
+    @cached_property
+    def report_tool_progress(self) -> tool_execution.ReportToolProgress:
+        return tool_execution.ReportToolProgress(
+            self.run_query_service, self.tool_execution_recorder
+        )
+
+    @cached_property
     def perform_run(self) -> run.PerformRun:
-        return run.PerformRun(self.run_repository, self.coding_agent)
+        return run.PerformRun(
+            self.run_repository,
+            self.coding_agent,
+            self.run_tool_cleanup.stop,
+        )
 
     @cached_property
     def finish_run(self) -> run.FinishRun:
         return run.FinishRun(
-            self.session_repository, self.run_repository, self.transaction_scope
+            self.session_repository,
+            self.run_repository,
+            self.transaction_scope,
+            self.run_tool_cleanup.after_stopping_tools,
         )

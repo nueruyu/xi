@@ -1,6 +1,11 @@
 from dataclasses import dataclass
 
-from ...domain.run import InstructionId, Run, RunId, RunStatus
+from ...domain.run import (
+    InstructionId,
+    Run,
+    RunId,
+    RunStatus,
+)
 from ._usage import ModelUsage, SessionUsage
 
 

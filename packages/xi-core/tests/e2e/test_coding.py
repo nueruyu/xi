@@ -10,15 +10,25 @@ from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
     ListPendingInstructions,
-    RecordRunObservation,
     RunObservation,
+    RunObservationService,
     WorkspaceDiff,
+)
+from xi_core.application.tool_execution import (
+    ListToolExecutions,
+    ReportToolProgress,
+    RunToolCleanup,
+    SubmitToolExecution,
+    ToolExecutionRecorder,
+    ToolTaskService,
+    WaitForToolExecutions,
 )
 from xi_core.application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
+    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
@@ -44,13 +54,15 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticStepHistory,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
-from xi_core.infrastructure.runtime import ObserveWorkspaceChanges
+from xi_core.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
+    record_observation,
 )
 
 pytestmark = pytest.mark.coding_e2e
@@ -138,33 +150,50 @@ async def test_llm_creates_and_verifies_calculator(
     events: list[RunObservation] = []
 
     async def record(event: RunObservation) -> None:
+        await record_observation(database, event)
         events.append(event)
 
-    observations = RecordRunObservation(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, observations)
+    observations = RunObservationService(record, transaction)
+    host = ObserveWorkspaceChanges(runtime.attach, observations.record)
+    queries = SqliteRunQueryService(database)
+    repository = InMemoryToolExecutionRepository()
+    tool_tasks = ToolTaskService()
+    recorder = ToolExecutionRecorder(repository, transaction, record, queries)
+    cleanup = RunToolCleanup(queries, repository, tool_tasks, recorder)
+    submit_tool = SubmitToolExecution(repository, tool_tasks, recorder)
+    list_tools = ListToolExecutions(queries, repository)
+    wait_tools = WaitForToolExecutions(queries, repository, tool_tasks)
+    report_progress = ReportToolProgress(queries, recorder)
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached, observations),
-            CommitChanges(runtime.attached, record, transaction),
+            ExecuteWorkspaceCommand(runtime.attached),
+            CommitChanges(runtime.attached, observations.record),
             ReadWorkspaceFile(runtime.attached),
             SearchWorkspaceFiles(runtime.attached),
             ApplyWorkspacePatch(runtime.attached),
             ListWorkspaceFiles(runtime.attached),
             ReadProjectInstructions(runtime.attached),
+            report_progress,
         ).for_run,
-        ListPendingInstructions(runs),
+        ListPendingInstructions(queries.pending_instructions),
         AcknowledgeInstructionDelivery(runs, transaction),
-        observations,
+        observations.record,
+        submit_tool=submit_tool,
+        list_tools=list_tools,
+        wait_tools=wait_tools,
+        tasks=tool_tasks,
     )
     try:
         async with host.open(run.id, session):
-            assert (
-                await agent.infer(
+            try:
+                answer = await agent.infer(
                     InferenceRequest(run.id, session.id, _task, (source.slug,))
                 )
-            ).strip()
+                assert answer.strip()
+            finally:
+                await cleanup.stop(run.id)
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch
