@@ -3,7 +3,7 @@ from decimal import Decimal
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
-from pydantic_ai.messages import ModelResponse
+from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import ModelRequestContext
 
 from ...application.run import ModelUsage, Observe
@@ -24,6 +24,13 @@ def _price(response: ModelResponse) -> Decimal | None:
     return price if price is not None and price.is_finite() and price >= 0 else None
 
 
+def _estimate_history_tokens(messages: list[ModelMessage]) -> int:
+    """Roughly estimate tokens from the UTF-8 size of saved model messages."""
+    if not messages:
+        return 0
+    return (len(repr(messages).encode("utf-8")) + 2) // 3
+
+
 class RunMeter:
     def __init__(self, observe: Observe) -> None:
         self.usage = RunUsage()
@@ -31,6 +38,7 @@ class RunMeter:
         self._responses: list[ModelResponse] = []
         self._last: ModelUsage | None = None
         self._peak_context_window_used: float | None = None
+        self._history_tokens_estimate: int | None = None
         self._request_usage_start: tuple[int, int] | None = None
         self._request_context_window: int | None = None
 
@@ -61,6 +69,7 @@ class RunMeter:
     async def _step(
         self, ctx: RunContext, *, node: AgentNode, result: NodeResult
     ) -> NodeResult:
+        self._history_tokens_estimate = _estimate_history_tokens(ctx.messages)
         latest_response = next(
             (
                 message
@@ -100,6 +109,7 @@ class RunMeter:
             else None,
             usage.unmeasured_requests,
             self._peak_context_window_used,
+            self._history_tokens_estimate,
         )
         if summary != self._last:
             await self._observe(summary)

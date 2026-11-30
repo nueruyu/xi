@@ -865,6 +865,8 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     assert usage.cost_usd is not None and usage.cost_usd > 0
     assert usage.peak_context_window_used is not None
     assert 0 < usage.peak_context_window_used < 1
+    assert usage.history_tokens_estimate is not None
+    assert usage.history_tokens_estimate > 0
 
 
 async def test_interrupted_stream_records_partial_context_window_usage(

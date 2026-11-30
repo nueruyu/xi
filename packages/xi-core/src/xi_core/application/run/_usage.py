@@ -19,10 +19,16 @@ class ModelUsage:
     cost_usd: Decimal | None
     unmeasured_requests: int = 0
     peak_context_window_used: float | None = None
+    history_tokens_estimate: int | None = None
 
     @classmethod
     def total(cls, items: list["ModelUsage"], *, missing_runs: int = 0) -> "ModelUsage":
         prices = [item.cost_usd for item in items if item.cost_usd is not None]
+        history_estimates = [
+            item.history_tokens_estimate
+            for item in items
+            if item.history_tokens_estimate is not None
+        ]
         return cls(
             sum(item.requests for item in items),
             sum(item.tool_calls for item in items),
@@ -43,6 +49,7 @@ class ModelUsage:
                 ),
                 default=None,
             ),
+            history_estimates[-1] if history_estimates else None,
         )
 
 

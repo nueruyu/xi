@@ -109,7 +109,7 @@ class SqliteRunQueryService(RunQueryService):
             else:
                 # A delta carries totals for the whole session, without loading older instructions.
                 rows = await connection.execute_fetchall(
-                    "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ?",
+                    "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ? ORDER BY r.rowid",
                     params,
                 )
                 usage = SessionUsage.from_runs(

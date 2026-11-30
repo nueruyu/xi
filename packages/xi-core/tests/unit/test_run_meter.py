@@ -53,6 +53,8 @@ async def test_run_meter_ignores_context_from_previous_run() -> None:
     )
 
     assert observed[-1].peak_context_window_used == pytest.approx(0.2)
+    assert observed[-1].history_tokens_estimate is not None
+    assert observed[-1].history_tokens_estimate > 0
 
 
 @pytest.mark.asyncio

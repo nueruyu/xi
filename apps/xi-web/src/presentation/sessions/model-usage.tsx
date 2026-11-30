@@ -19,6 +19,7 @@ export function UsageDetails({
 }) {
   const price = usage?.costUsd
   const peakContextWindow = usage?.peakContextWindowUsed
+  const historyTokensEstimate = usage?.historyTokensEstimate
   const peakContextWindowPercent =
     peakContextWindow == null
       ? undefined
@@ -31,6 +32,9 @@ export function UsageDetails({
     ([
       ['Total tokens', usage.inputTokens + usage.outputTokens],
       ['Input tokens', usage.inputTokens],
+      ...(historyTokensEstimate == null
+        ? []
+        : [['History tokens (estimated)', historyTokensEstimate] as const]),
       ['Output tokens', usage.outputTokens],
       ['Cache read tokens', usage.cacheReadTokens],
       ['Cache write tokens', usage.cacheWriteTokens],
@@ -72,6 +76,12 @@ export function UsageDetails({
           <p>
             Peak context window is estimated from model responses and the model&apos;s known context
             limit.
+          </p>
+        )}
+        {usage && historyTokensEstimate != null && (
+          <p>
+            History tokens are a rough size-based estimate of saved conversation messages, distinct
+            from cumulative input tokens.
           </p>
         )}
         {missing > 0 && (

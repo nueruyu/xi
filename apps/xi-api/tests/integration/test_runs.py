@@ -547,6 +547,10 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
                         n,
                         Decimal("0.00003") * n,
                         peak_context_window_used=n / 10,
+                        history_tokens_estimate=(
+                            0 if request.instruction == "one" else 1_000
+                        )
+                        + n * 100,
                     ),
                 )
             return "Done"
@@ -572,10 +576,12 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
             "0.00006"
         )
         assert usage["peak_context_window_used"] == 0.2
+        assert usage["history_tokens_estimate"] == 1_200
         assert delta["session_usage"]["missing_runs"] == 0
         totals = delta["session_usage"]["recorded"]
         assert totals["requests"] == 4 and totals["input_tokens"] == 48
         assert totals["peak_context_window_used"] == 0.2
+        assert totals["history_tokens_estimate"] == 1_200
         assert Decimal(totals["cost_usd"]) == Decimal("0.00012")
 
     with TestClient(

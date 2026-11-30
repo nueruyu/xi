@@ -14,6 +14,7 @@ const usage: ModelUsage = {
   reasoningTokens: 4,
   costUsd: 0.000003,
   peakContextWindowUsed: 0.125,
+  historyTokensEstimate: 250,
 }
 
 it('shows fractional USD and counts cache and reasoning tokens within the total', () => {
@@ -21,6 +22,7 @@ it('shows fractional USD and counts cache and reasoning tokens within the total'
   expect(view).toContain('Run cost · $0.000003')
   expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
   expect(view).toContain('<dt>Peak context window</dt><dd>12.5%</dd>')
+  expect(view).toContain('<dt>History tokens (estimated)</dt><dd>250</dd>')
   expect(view).toContain('estimated from model responses')
 })
 
