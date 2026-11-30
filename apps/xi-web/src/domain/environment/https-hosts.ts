@@ -1,4 +1,5 @@
 import { parse } from 'smol-toml'
+import defaults from '../../../../../packages/xi-core/src/xi_core/domain/environment-defaults.json'
 
 const maxHttpsHosts = 64
 const maxHostnameLength = 253
@@ -22,12 +23,8 @@ export function normalizeHttpsHosts(input: readonly string[]) {
   return hosts
 }
 
-export const defaultHttpsHosts = [
-  'pypi.org',
-  'files.pythonhosted.org',
-  'registry.npmjs.org',
-  'api.nuget.org',
-] as const
+export const defaultHttpsHosts: readonly string[] = defaults.httpsHosts
+export const defaultEnvironmentImage = defaults.image
 
 function table(value: unknown, keys: string[], path: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Date)

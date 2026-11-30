@@ -3,19 +3,20 @@ import re
 import tomllib
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from importlib.resources import files
 from typing import cast
 
 from toml_policy import Policy
 
 from .repository_access import repository_schema
 
-DEFAULT_HTTPS_HOSTS = (
-    "pypi.org",
-    "files.pythonhosted.org",
-    "registry.npmjs.org",
-    "api.nuget.org",
+_defaults = json.loads(
+    files("xi_core.domain")
+    .joinpath("environment-defaults.json")
+    .read_text(encoding="utf-8")
 )
-DEFAULT_IMAGE = "nikolaik/python-nodejs:python3.11-nodejs24-bookworm"
+DEFAULT_HTTPS_HOSTS: tuple[str, ...] = tuple(_defaults["httpsHosts"])
+DEFAULT_IMAGE: str = _defaults["image"]
 _label = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -111,7 +112,7 @@ def repository_policy_text(text: str) -> str:
             if isinstance(value, dict):
                 sections.extend(
                     f"{key}.{scope} = {json.dumps(decision)}"
-                    for scope, decision in value.items()
+                    for scope, decision in cast(dict[str, str], value).items()
                 )
             else:
                 sections.append(f"{key} = {json.dumps(value)}")

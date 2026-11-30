@@ -30,6 +30,7 @@ class EnvironmentSpec:
     image: str
     repositories: tuple[RepositorySource, ...]
     policy: str = ""
+    default_https_hosts: tuple[str, ...] = DEFAULT_HTTPS_HOSTS
 
     @property
     def parsed_policy(self) -> EnvironmentPolicy:
@@ -39,10 +40,10 @@ class EnvironmentSpec:
 
     @property
     def https_hosts(self) -> tuple[str, ...]:
-        return self.parsed_policy.allowed_hosts(DEFAULT_HTTPS_HOSTS)
+        return self.parsed_policy.allowed_hosts(self.default_https_hosts)
 
     def __post_init__(self) -> None:
-        self.parsed_policy.allowed_hosts(DEFAULT_HTTPS_HOSTS)
+        self.parsed_policy.allowed_hosts(self.default_https_hosts)
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
         if not self.repositories:

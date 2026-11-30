@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     deleting INTEGER NOT NULL DEFAULT 0,
     active_run_id TEXT REFERENCES runs(id),
     environment_policy TEXT NOT NULL DEFAULT '',
-    session_policy TEXT NOT NULL DEFAULT ''
+    session_policy TEXT NOT NULL DEFAULT '',
+    default_https_hosts TEXT NOT NULL DEFAULT '[]'
 );
 {_instruction_table}
 CREATE TABLE IF NOT EXISTS runs ({_run_columns});
@@ -264,6 +265,11 @@ class SqliteDatabase:
                 if table == "sessions" and "session_policy" not in columns:
                     await connection.execute(
                         "ALTER TABLE sessions ADD COLUMN session_policy TEXT NOT NULL DEFAULT ''"
+                    )
+                if table == "sessions" and "default_https_hosts" not in columns:
+                    # Legacy sessions had an explicit list and no built-in hosts.
+                    await connection.execute(
+                        "ALTER TABLE sessions ADD COLUMN default_https_hosts TEXT NOT NULL DEFAULT '[]'"
                     )
                 if "https_hosts" in columns or "environment_policy" not in columns:
                     host_column = "https_hosts" if "https_hosts" in columns else "'[]'"

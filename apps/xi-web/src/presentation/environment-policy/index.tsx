@@ -6,13 +6,13 @@ export function EnvironmentPolicyInput({
   label,
   repositories,
   value,
-  parentPolicy = '',
+  inheritedHosts,
   disabled,
   onChange,
 }: {
   label: string
   repositories: readonly string[]
-  parentPolicy?: string
+  inheritedHosts?: readonly string[]
   value: string
   disabled: boolean
   onChange: (text: string) => void
@@ -20,7 +20,7 @@ export function EnvironmentPolicyInput({
   const example = environmentPolicyTemplate(repositories)
   let preview: string
   try {
-    const hosts = allowedHttpsHosts(value, allowedHttpsHosts(parentPolicy))
+    const hosts = allowedHttpsHosts(value, inheritedHosts)
     preview = hosts.join(', ') || 'None (offline)'
   } catch (error) {
     preview = error instanceof Error ? error.message : 'Invalid policy'

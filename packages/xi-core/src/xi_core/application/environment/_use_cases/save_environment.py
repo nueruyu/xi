@@ -47,7 +47,9 @@ class SaveEnvironment:
                 text = legacy_environment_policy(text, request.https_hosts)
             spec = EnvironmentSpec(
                 request.name.strip(),
-                request.image.strip(),
+                current.spec.image
+                if current and "image" not in request.model_fields_set
+                else request.image.strip(),
                 tuple(self._parse_repository(value) for value in request.repositories),
                 text,
             )

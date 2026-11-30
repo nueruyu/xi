@@ -4,7 +4,7 @@ from ...exceptions import NotFoundError
 from .._dto import SaveSessionPolicyRequest, SessionPolicyDTO
 
 
-class SaveRepositoryPolicy:
+class SaveSessionPolicy:
     def __init__(
         self, sessions: SessionRepository, transaction_scope: TransactionScope
     ) -> None:
@@ -22,5 +22,6 @@ class SaveRepositoryPolicy:
             await self._sessions.save(session)
         return SessionPolicyDTO(
             environment=session.environment.policy,
+            inherited_https_hosts=session.environment.https_hosts,
             session=session.policy,
         )

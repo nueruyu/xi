@@ -455,7 +455,10 @@ def _recovery_session(identifier: str) -> Session:
         SessionId(identifier),
         EnvironmentId("recovery"),
         EnvironmentSpec(
-            "Recovery", "python:3.11", (RepositorySource("example/recovery"),)
+            "Recovery",
+            "python:3.11",
+            (RepositorySource("example/recovery"),),
+            "[network.allowed_https_hosts]\ninherit = false",
         ),
         "Resume work",
         "2026-01-01T00:00:00Z",
@@ -543,7 +546,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     import httpx
     from xi_core.application.publication import PublicationAuthorizationService
     from xi_core.application.session import (
-        SaveRepositoryPolicy,
+        SaveSessionPolicy,
         SaveSessionPolicyRequest,
     )
     from xi_core.domain.environment import Environment as SavedEnvironment
@@ -580,7 +583,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             SavedEnvironment(session.environment_id, session.environment)
         )
         await sessions.add(session)
-    save = SaveRepositoryPolicy(sessions, transaction)
+    save = SaveSessionPolicy(sessions, transaction)
 
     async def policy(read_line: str, pr: str = "deny") -> None:
         text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'

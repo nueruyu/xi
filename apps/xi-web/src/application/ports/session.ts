@@ -2,6 +2,7 @@ import type { Session, SessionListItem } from '@/domain/session'
 
 export interface SessionPolicy {
   environment: string
+  inheritedHosts?: readonly string[]
   session: string
 }
 

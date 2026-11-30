@@ -1,0 +1,4 @@
+{
+  "image": "nikolaik/python-nodejs:python3.11-nodejs24-bookworm",
+  "httpsHosts": ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "api.nuget.org"]
+}

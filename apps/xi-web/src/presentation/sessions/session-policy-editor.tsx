@@ -60,7 +60,7 @@ export function SessionPolicyEditor({
                 label="Session overrides (TOML)"
                 repositories={repositories}
                 value={text}
-                parentPolicy={query.data.environment}
+                inheritedHosts={query.data.inheritedHosts}
                 disabled={saving}
                 onChange={setDraft}
               />

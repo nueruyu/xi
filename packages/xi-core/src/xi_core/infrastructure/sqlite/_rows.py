@@ -4,6 +4,7 @@ from typing import cast
 from aiosqlite import Connection, Row
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from ...domain.environment_policy import DEFAULT_HTTPS_HOSTS
 from ...domain.run import (
     Instruction,
     InstructionId,
@@ -22,6 +23,9 @@ def environment_spec(row: Row) -> EnvironmentSpec:
         row["image"],
         tuple(RepositorySource(slug) for slug in repositories),
         row["environment_policy"],
+        tuple(json.loads(row["default_https_hosts"]))
+        if "default_https_hosts" in row.keys()
+        else DEFAULT_HTTPS_HOSTS,
     )
 
 

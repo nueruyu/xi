@@ -11,9 +11,9 @@ export { repositorySlug } from './repository-slug'
 export {
   normalizeHttpsHosts,
   defaultHttpsHosts,
+  defaultEnvironmentImage,
   allowedHttpsHosts,
   legacyPolicy,
 } from './https-hosts'
 
 export const environmentNameLimit = 100
-export const defaultEnvironmentImage = 'nikolaik/python-nodejs:python3.11-nodejs24-bookworm'
