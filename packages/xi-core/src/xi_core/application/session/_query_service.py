@@ -21,6 +21,7 @@ class SessionQueryService(ABC):
         run_previews: bool = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
+        limit_activity: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None: ...
 

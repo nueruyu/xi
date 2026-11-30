@@ -4,11 +4,21 @@ import { type Activity, conversationActivity, reviewChanges } from '@/domain/his
 import type { Match } from './conversation-search'
 import { recentRunWindowSize } from '@/application/ports'
 import { firstVisibleRun, pageEnd, windowAroundMatch, deferredBodyIds } from './conversation-window'
+import { useRunActivity } from './use-run-activity'
 
-export function useSessionConversation(runs: readonly Run[], events: readonly Activity[]) {
+export function useSessionConversation(
+  id: string,
+  runs: readonly Run[],
+  events: readonly Activity[],
+) {
+  const archive = useRunActivity(id)
   const [oldestShown, setOldestShown] = useState<string | null>(null)
   const [historyEnd, setHistoryEnd] = useState<number | null>(null)
-  const [searchTarget, setSearchTarget] = useState<{ id: string; query: string } | null>(null)
+  const [searchTarget, setSearchTarget] = useState<{
+    id: string
+    runId: string
+    query: string
+  } | null>(null)
   const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(
     new Map(),
   )
@@ -22,22 +32,39 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
   )
   const deferred = useMemo(() => deferredBodyIds(visibleRuns, events), [visibleRuns, events])
 
-  function showEarlier() {
-    if (firstVisible) setOldestShown(runs[Math.max(0, firstVisible - recentRunWindowSize)].id)
+  function showEarlier(beforeReveal?: () => void) {
+    if (!firstVisible) return
+    const earlier = runs.slice(Math.max(0, firstVisible - recentRunWindowSize), firstVisible)
+    void archive.open(earlier, () => {
+      beforeReveal?.()
+      setOldestShown(earlier[0].id)
+    })
   }
   function showLater() {
-    if (historyEnd !== null) setHistoryEnd(pageEnd(historyEnd, runs.length))
+    if (historyEnd === null) return
+    const end = pageEnd(historyEnd, runs.length)
+    void archive.open(runs.slice(historyEnd, end ?? undefined), () => setHistoryEnd(end))
   }
   function showLatest() {
+    archive.cancel()
     setSearchTarget(null)
     setHistoryEnd(null)
     setOldestShown(null)
   }
   function showMatch(match: Match) {
+    const run = runs[match.runIndex]
+    if (!run) return
     const { oldest, end } = windowAroundMatch(match.runIndex, runs)
-    setOldestShown(oldest)
-    setHistoryEnd(end)
-    setSearchTarget({ id: match.target, query: match.query })
+    const start = runs.findIndex((item) => item.id === oldest)
+    void archive.open(
+      runs.slice(start, end ?? undefined),
+      () => {
+        setOldestShown(oldest)
+        setHistoryEnd(end)
+        setSearchTarget({ id: match.target, runId: run.id, query: match.query })
+      },
+      true,
+    )
   }
   function pinWindow() {
     if (oldestShown === null && runs[firstVisible]) setOldestShown(runs[firstVisible].id)
@@ -61,10 +88,12 @@ export function useSessionConversation(runs: readonly Run[], events: readonly Ac
     openedTools,
     visibleRuns,
     deferredBodyIds: deferred,
-    lastEventId: events.at(-1)?.id,
     runCount: runs.length,
     earlierCount: Math.min(firstVisible, recentRunWindowSize),
     laterCount: historyEnd === null ? 0 : Math.min(recentRunWindowSize, runs.length - historyEnd),
+    previousRunId: runs[firstVisible - 1]?.id,
+    loadingEarlier: archive.loading,
+    historyFailure: archive.failure,
     showEarlier,
     showLater,
     showLatest,

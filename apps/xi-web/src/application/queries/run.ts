@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
 import type { RunGateway } from '@/application/ports'
-import type { CachedSession } from '@/application/session-cache'
+import { sessionEventCursor, type CachedSession } from '@/application/session-cache'
 
 export const runQueries = {
   list: (
@@ -14,7 +14,7 @@ export const runQueries = {
       queryFn: async () => {
         // Events seen before this request are already committed on the server.
         const snapshot = cached()
-        const cursor = snapshot?.events.at(-1)?.id ?? 0
+        const cursor = sessionEventCursor(snapshot)
         return { ...(await gateway.getSessionRuns(id, snapshot?.runsCursor)), cursor }
       },
     }),

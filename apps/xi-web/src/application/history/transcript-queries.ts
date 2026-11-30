@@ -27,10 +27,11 @@ function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTex
   const client = useQueryClient()
   return useQuery(
     historyQueries.messageText(gateway, id, ids, part, (values) => {
-      client.setQueryData<SessionSnapshot>(
-        queryKeys.sessionSnapshot(id),
-        (data) => data && applyMessageText(data, values, part),
-      )
+      for (const key of [queryKeys.sessionSnapshot(id), queryKeys.conversationSearch(id)])
+        client.setQueryData<SessionSnapshot>(
+          key,
+          (data) => data && applyMessageText(data, values, part),
+        )
     }),
   )
 }

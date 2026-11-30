@@ -239,6 +239,7 @@ test('opens standalone tool arguments from a rendered report', async ({ page }) 
   const [seed] = history().slice(-1)
   const fixture = {
     ...seed,
+    runs: [seed.runs[0]],
     events: [
       { ...seed.events[0], kind: 'tool_call', text: 'shell', detail: 'git status' },
       {
@@ -614,24 +615,64 @@ test('opens a long conversation at the latest run and preserves the reader when 
   await page.goto('/sessions/long')
   const panel = page.getByRole('tabpanel', { name: 'Conversation' })
   await expect(panel.getByText('Task 120', { exact: true })).toBeInViewport()
-  await expect(panel.getByRole('article')).toHaveCount(50)
+  expect(await panel.getByRole('article').count()).toBeLessThan(20)
   const first = panel.getByRole('article', { name: 'Run 72', exact: true })
   await panel.evaluate((node) => {
     node.scrollTop = 0
   })
-  await expect(panel.getByRole('article')).toHaveCount(100)
+  await expect(panel.getByRole('button', { name: 'Show 21 earlier runs' })).toBeAttached()
   await expect(first).toBeInViewport()
+  expect(await panel.getByRole('article').count()).toBeLessThan(20)
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
   const older = panel.getByRole('button', { name: 'Show 21 earlier runs' })
   // Keyboard users can activate the control without a pointer or a wheel.
   await older.focus()
-  await expect(panel.getByRole('article')).toHaveCount(100)
   await page.keyboard.press('Enter')
-  await expect(panel.getByRole('article')).toHaveCount(121)
   await expect(panel.getByRole('article', { name: 'Run 21', exact: true })).toBeFocused()
   await expect(panel.getByText('Task 20', { exact: true })).toBeInViewport()
   await page.getByRole('button', { name: 'Jump to latest' }).click()
   await expect(panel.getByText('Task 120', { exact: true })).toBeInViewport()
+})
+
+test('restores an expanded tool disclosure after its run leaves the rendered window', async ({
+  page,
+}) => {
+  const seed = history().at(-1)!
+  const runs = Array.from({ length: 80 }, (_, index) => ({
+    ...seed.runs[0],
+    id: 'r' + index,
+    prompt: 'Task ' + index,
+  }))
+  const events = [
+    ...runs.map((run, index) => ({ ...seed.events[0], id: index + 1, runId: run.id })),
+    {
+      ...seed.events[0],
+      id: 81,
+      runId: 'r79',
+      kind: 'tool_call',
+      text: 'shell',
+      detail: '{"command":"Read saved output"}',
+    },
+  ]
+  await page.addInitScript(
+    (item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    { ...seed, runs, events },
+  )
+  await page.goto('/sessions/long')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const latest = panel.getByRole('article', { name: 'Run 80', exact: true })
+  const disclosure = latest.locator('details').filter({ hasText: 'Tool call · shell' })
+  await disclosure.locator('summary').click()
+  await expect(disclosure.getByText('Read saved output')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Instruction' }).focus()
+  await panel.evaluate((node) => {
+    node.scrollTop = node.scrollHeight / 2
+  })
+  await expect(latest).toHaveCount(0)
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(disclosure.getByText('Read saved output')).toBeInViewport()
+  await disclosure.locator('summary').click()
+  await expect(disclosure.getByText('Read saved output')).toHaveCount(0)
 })
 
 test('finds an unmounted answer and returns to the latest run without losing the draft', async ({
@@ -681,7 +722,7 @@ test('finds an unmounted answer and returns to the latest run without losing the
     )
     .toBe(true)
   await expect(page.locator('#event-6')).toBeFocused()
-  await expect(page.getByRole('article')).toHaveCount(50)
+  expect(await page.getByRole('article').count()).toBeLessThan(20)
   await page.getByRole('button', { name: 'Jump to latest' }).click()
   await expect(page.getByText('Task 349', { exact: true })).toBeInViewport()
   await expect(composer).toHaveValue('Unsent question')

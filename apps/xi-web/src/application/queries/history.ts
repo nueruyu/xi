@@ -18,6 +18,24 @@ export const historyQueries = {
       queryFn: async () => reconcile(await gateway.getSnapshot(id)),
     }),
 
+  conversationSearch: (
+    gateway: SessionHistoryGateway,
+    id: string,
+    reconcile: (snapshot: SessionSnapshot) => SessionSnapshot,
+  ) =>
+    queryOptions({
+      queryKey: queryKeys.conversationSearch(id),
+      queryFn: async () => reconcile(await gateway.getSnapshot(id, 'search')),
+      refetchOnWindowFocus: false,
+    }),
+
+  runActivity: (id: string, runIds: readonly string[], load: () => Promise<readonly Activity[]>) =>
+    queryOptions({
+      queryKey: queryKeys.runActivity(id, runIds),
+      queryFn: load,
+      staleTime: Infinity,
+    }),
+
   sessionExport: (id: string, load: () => Promise<SessionExportFile>) =>
     queryOptions({
       queryKey: queryKeys.sessionExport(id),

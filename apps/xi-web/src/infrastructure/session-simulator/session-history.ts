@@ -1,19 +1,38 @@
-import type { SessionHistoryGateway, SessionSnapshot } from '@/application/ports'
+import {
+  recentRunWindowSize,
+  type SessionHistoryGateway,
+  type SessionSnapshot,
+} from '@/application/ports'
+import { Run } from '@/domain/run'
 import type { MockSessionStore } from './store'
 import type { MessageRef } from '@/domain/history'
 
 export class MockSessionHistoryGateway implements SessionHistoryGateway {
   constructor(private store: MockSessionStore) {}
 
-  async getSnapshot(id: string): Promise<SessionSnapshot> {
+  async getSnapshot(
+    id: string,
+    detail: 'compact' | 'full' | 'search' = 'compact',
+  ): Promise<SessionSnapshot> {
     const { session, runs, events } = this.store.get(id)
-    return { session, runs, events }
+    if (detail !== 'compact') return { session, runs, events }
+    const included = new Set([
+      ...runs.slice(-recentRunWindowSize).map((run) => run.id),
+      ...runs.filter(Run.isActive).map((run) => run.id),
+    ])
+    return {
+      session,
+      runs,
+      events: events.filter(
+        (event) => included.has(event.runId) || /^(run_)?diff/.test(event.kind),
+      ),
+    }
   }
 
-  async getActivityPage(id: string, after: number) {
+  async getActivityPage(id: string, after: number, runIds?: readonly string[]) {
     return this.store
       .get(id)
-      .events.filter((event) => event.id > after)
+      .events.filter((event) => event.id > after && (!runIds || runIds.includes(event.runId)))
       .slice(0, 100)
   }
 

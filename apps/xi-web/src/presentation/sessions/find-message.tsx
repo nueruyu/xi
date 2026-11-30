@@ -1,7 +1,8 @@
 import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useConversationSearch, type Match, type TranscriptEntry } from '@/application/history'
+import { useConversationSearch, type Match } from '@/application/history'
+import type { Activity } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
 
@@ -16,12 +17,12 @@ function emptySearchStatus(failed: boolean, historyError: string | undefined, co
 export function FindMessage({
   sessionId,
   runs,
-  byRun,
+  events,
   onChoose,
 }: {
   sessionId: string
   runs: readonly Run[]
-  byRun: ReadonlyMap<string, readonly TranscriptEntry[]>
+  events: readonly Activity[]
   onChoose: (match: Match) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -40,7 +41,7 @@ export function FindMessage({
     historyError,
     retryHistory,
     reset,
-  } = useConversationSearch(sessionId, runs, byRun, open, term, limit)
+  } = useConversationSearch(sessionId, runs, events, open, term, limit)
   useEffect(() => {
     if (enter.current && open && current && (canChooseFirst || !needsHistory)) {
       enter.current = false

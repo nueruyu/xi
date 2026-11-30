@@ -65,7 +65,7 @@ export function RunTranscript({
   const answer = entries.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
   return (
-    <article className="run" tabIndex={-1} aria-label={`Run ${number}`}>
+    <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
         id={messageTarget.prompt(run.id)}
         tabIndex={-1}
@@ -106,7 +106,7 @@ export function RunTranscript({
           )}
         </div>
         {run.status !== 'queued' && run.status !== 'cancelled' && (
-          <UsageDetails scope="Run" usage={run.usage} />
+          <UsageDetails scope="Run" usage={run.usage} runId={run.id} />
         )}
         {entries.map((event) => {
           if (event.kind !== 'follow_up_accepted')

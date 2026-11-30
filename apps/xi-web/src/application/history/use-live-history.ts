@@ -2,14 +2,19 @@ import { historyQueries, queryKeys, sessionQueries } from '@/application/queries
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { GenerationPreview } from '@/domain/run'
-import { appendActivity } from '@/domain/history'
 import {
   useSessionHistoryGateway,
   useSessionGateway,
   useRunGateway,
 } from '@/application/gateway-context'
-import { refreshRuns, type CachedSession, reconcileSnapshot } from '@/application/session-cache'
-import type { SessionConnection, SessionSnapshot } from '@/application/ports'
+import {
+  refreshRuns,
+  receiveActivity,
+  type CachedSession,
+  reconcileSnapshot,
+  sessionEventCursor,
+} from '@/application/session-cache'
+import type { SessionConnection } from '@/application/ports'
 import { catchUpHistory, runTransitions } from './live-sync'
 
 const disconnectedSnapshotPollMs = 2000
@@ -47,7 +52,7 @@ export function useLiveHistory(id: string) {
   useEffect(() => {
     if (!ready) return
     const key = queryKeys.sessionSnapshot(id)
-    const after = client.getQueryData<SessionSnapshot>(key)?.events.at(-1)?.id ?? 0
+    const after = sessionEventCursor(client.getQueryData<CachedSession>(key))
     let alive = true
     let syncing = false
     let dirty = false
@@ -63,9 +68,7 @@ export function useLiveHistory(id: string) {
       id,
       after,
       (event) => {
-        client.setQueryData<SessionSnapshot>(key, (data) =>
-          data ? { ...data, events: appendActivity(data.events, event) } : data,
-        )
+        client.setQueryData<CachedSession>(key, (data) => data && receiveActivity(data, [event]))
         if (runTransitions.has(event.kind)) {
           dirty = true
           if (!syncing) void sync()
@@ -82,7 +85,7 @@ export function useLiveHistory(id: string) {
   }, [client, history, runs, id, ready, streamAttempt])
 
   const serverCursor = summary?.lastEventId ?? 0
-  const receivedCursor = query.data?.events.at(-1)?.id ?? 0
+  const receivedCursor = sessionEventCursor(query.data)
   useQuery({
     enabled: ready && connection === 'disconnected' && serverCursor > receivedCursor,
     ...historyQueries.catchUp(id, async (signal) => {

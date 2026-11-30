@@ -110,6 +110,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
+        run_ids: tuple[RunId, ...] | None = None,
         through: int | None = None,
         tools_only: bool = False,
         summarize_patches: bool = False,
@@ -125,18 +126,30 @@ class SqliteHistoryQueryService(HistoryQueryService):
             }
             if run_id is not None:
                 values["run"] = run_id.value
+            if run_ids is not None:
+                values["runs"] = json.dumps([run.value for run in run_ids])
             if through is not None:
                 values["through"] = through
             select = (
                 await summarized_timeline_sql(connection)
                 if summarize_patches and not (compact or defer_patches)
-                else timeline_sql(defer_patches, compact, defer_patch_inputs)
+                else timeline_sql(
+                    defer_patches,
+                    compact,
+                    defer_patch_inputs,
+                    defer_messages=compact and run_ids is not None,
+                )
             )
             rows = await connection.execute_fetchall(
                 select
                 + """
                 WHERE runs.session_id = :session AND e.id > :cursor"""
                 + (" AND e.run_id = :run" if run_id is not None else "")
+                + (
+                    " AND e.run_id IN (SELECT value FROM json_each(:runs))"
+                    if run_ids is not None
+                    else ""
+                )
                 + (" AND e.id <= :through" if through is not None else "")
                 + (f" AND {TOOL_EVENTS}" if tools_only else "")
                 + (VISIBLE_MESSAGES if compact else "")

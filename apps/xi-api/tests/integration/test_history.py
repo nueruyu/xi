@@ -433,6 +433,65 @@ def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None
         )
 
 
+def test_limited_activity_loads_older_runs_by_cursor(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path, foreign = [
+            "/api/sessions/" + create_session(client, env) for _ in range(2)
+        ]
+        older, queued, latest = [
+            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
+            for task in ("Older", "Queued", "Latest")
+        ]
+        long_answer = "An older paragraph.\n" * 100
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status='completed' WHERE id=?", (older,))
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
+                [(older, long_answer)]
+                + [(older, f"Old answer {i}") for i in range(109)]
+                + [(latest, "New answer")],
+            )
+            db.execute(
+                "INSERT INTO run_events(run_id, kind, text, repository) VALUES (?, 'diff', 'patch', 'repo')",
+                (older,),
+            )
+
+        data = client.get(
+            path, params={"compact": True, "message_window": 1, "limit_activity": True}
+        ).json()
+        assert [run["id"] for run in data["runs"]] == [older, queued, latest]
+        events = data["events"]
+        assert [event["run_id"] for event in events if event["kind"] == "queued"] == [
+            queued,
+            latest,
+        ]
+        assert [e["text"] for e in events if e["kind"] == "text"] == ["New answer"]
+        assert [e["run_id"] for e in events if e["kind"] == "diff"] == [older]
+
+        query = {"run_ids": older}
+        first = client.get(path + "/activity", params=query).json()["events"]
+        assert len(first) == 100
+        last = client.get(
+            path + "/activity", params={**query, "cursor": first[-1]["id"]}
+        ).json()["events"]
+        full = client.get(path, params={"compact": True}).json()["events"]
+        expected = [e for e in full if e["run_id"] == older]
+        assert any(event["text"] == long_answer for event in expected)
+        assert first + last == [
+            {**event, "text": "", "text_deferred": True}
+            if event["text"] == long_answer
+            else event
+            for event in expected
+        ]
+        assert client.get(foreign + "/activity", params=query).json()["events"] == []
+
+
 def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
     tmp_path: Path,
 ) -> None:

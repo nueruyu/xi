@@ -67,6 +67,12 @@ A failed run does not erase a successful push or PR. The Pydantic step history
 is separate. It supplies model context for later runs and never checkpoints
 the workspace.
 
+The web conversation keeps the run index and change references available, but
+loads only recent and active transcript activity on opening a session. Older
+runs are requested by ID in cursor-ordered pages. The viewport virtualizes run
+rows and preserves disclosure state by event ID. Search loads the archive index
+on demand, and full export is independent of the viewport and its cached pages.
+
 ### Boundaries
 
 `xi_core.domain` holds concepts and repository contracts. Application packages

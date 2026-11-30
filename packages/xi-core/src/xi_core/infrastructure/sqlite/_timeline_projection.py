@@ -31,6 +31,7 @@ def timeline_sql(
     defer_patch_inputs: bool = False,
     *,
     windowed: bool = False,
+    defer_messages: bool = False,
 ) -> str:
     if not (defer_patches or compact):
         return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
@@ -46,12 +47,16 @@ def timeline_sql(
     )
     flag = ", e.detail_deferred" if compact else ""
     text_projection = ""
-    if windowed:
-        # The subquery uses the same run insertion order as the transcript.
-        old_text = """e.kind IN ('completed','text') AND length(CAST(e.text AS BLOB)) > 1024
-            AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
-        text_projection = f"WHEN {old_text} THEN ''"
-        flag += f", ({old_text}) AS text_deferred"
+    if windowed or defer_messages:
+        deferred_text = (
+            "e.kind IN ('completed','text') AND length(CAST(e.text AS BLOB)) > 1024"
+        )
+        if windowed:
+            deferred_text += (
+                " AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"
+            )
+        text_projection = f"WHEN {deferred_text} THEN ''"
+        flag += f", ({deferred_text}) AS text_deferred"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'

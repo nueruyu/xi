@@ -60,11 +60,14 @@ async function readMessageText(id: string, refs: readonly MessageRef[], part: Me
 const closedStreamRetryMs = 3000
 
 export class HttpSessionHistoryGateway implements SessionHistoryGateway {
-  async getSnapshot(id: string, detail: 'compact' | 'full' = 'compact'): Promise<SessionSnapshot> {
+  async getSnapshot(
+    id: string,
+    detail: 'compact' | 'full' | 'search' = 'compact',
+  ): Promise<SessionSnapshot> {
     const query =
       detail === 'full'
         ? ''
-        : `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true`
+        : `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true${detail === 'compact' ? '&limit_activity=true' : ''}`
     const data = await request<{
       session: SessionDTO
       runs: RunDTO[]
@@ -79,11 +82,11 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
     }
   }
 
-  async getActivityPage(id: string, after: number) {
+  async getActivityPage(id: string, after: number, runIds?: readonly string[]) {
+    const params = new URLSearchParams({ cursor: String(after), defer_patch_inputs: 'true' })
+    for (const runId of runIds ?? []) params.append('run_ids', runId)
     try {
-      const data = await request<{ events: RunEventDTO[] }>(
-        `${sessionPath(id)}/activity?cursor=${after}&defer_patch_inputs=true`,
-      )
+      const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?${params}`)
       return data.events.map(toActivity)
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) return null

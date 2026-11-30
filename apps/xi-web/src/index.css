@@ -131,6 +131,9 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .run-flag { display: flex; align-items: center; gap: 5px; font-size: .81rem; margin-left: auto; color: var(--primary); }
 .run-flag span { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
 .feed { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 15px; padding: 17px var(--session-inset); }
+.feed:has(.transcript-window) { position: relative; overflow-anchor: none; }
+.transcript-window { position: relative; min-width: 0; }
+.transcript-item { position: absolute; inset: 0 0 auto; }
 .empty-run { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 44px 0; }
 .empty-run svg { color: var(--ring); }
 .run { display: grid; gap: 10px; }

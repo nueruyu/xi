@@ -4,6 +4,7 @@ import type { useConversationBodies, useSessionConversation } from '@/applicatio
 import type { useRunControls } from '@/application/run'
 import { Button, TabsContent } from 'coding-agent-ui'
 import { RunTranscript } from './run-transcript'
+import { TranscriptFoldouts } from './transcript-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
 
 export function SessionConversation({
@@ -32,6 +33,17 @@ export function SessionConversation({
       keepMounted
       ref={viewport.panel}
       onScroll={viewport.onScroll}
+      onFocusCapture={(event) => {
+        const article = event.target.closest<HTMLElement>('article[data-run-id]')
+        viewport.setFocusedRun(article?.dataset.runId)
+      }}
+      onBlurCapture={(event) => {
+        if (
+          !(event.relatedTarget instanceof HTMLElement) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          viewport.setFocusedRun(undefined)
+      }}
     >
       {history.earlierCount > 0 && (
         <Button
@@ -40,9 +52,12 @@ export function SessionConversation({
           variant="ghost"
           size="sm"
           className="load-history"
+          aria-disabled={history.loadingEarlier}
           onClick={() => viewport.showEarlier(true)}
         >
-          Show {history.earlierCount} earlier runs
+          {history.loadingEarlier
+            ? 'Loading history…'
+            : `Show ${history.earlierCount} earlier runs`}
         </Button>
       )}
       {history.runCount === 0 && (
@@ -54,39 +69,58 @@ export function SessionConversation({
           </p>
         </div>
       )}
-      {history.visibleRuns.map((run, offset) => {
-        const marker = history.markers.get(run.id)
-        return (
-          <RunTranscript
-            key={run.id}
-            sessionId={sessionId}
-            run={run}
-            preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
-            number={history.firstVisible + offset + 1}
-            entries={history.byRun.get(run.id) ?? []}
-            bodies={bodies}
-            tools={
-              marker && {
-                marker,
-                expanded: history.openedTools.has(marker.id),
-                change: (steps) => history.changeExpandedTools(marker.id, steps),
-              }
-            }
-            actions={{
-              ...draft,
-              review: history.changes.runs.has(run.id) ? () => review(run.id) : undefined,
-              cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,
-              cancelling: controls.cancellingId === run.id,
-            }}
-          />
-        )
-      })}
+      <TranscriptFoldouts>
+        {history.runCount > 0 && (
+          <div
+            ref={viewport.list}
+            className="transcript-window"
+            style={{ height: viewport.listHeight }}
+          >
+            {viewport.items.map((item) => {
+              const run = history.visibleRuns[item.index]
+              const marker = history.markers.get(run.id)
+              return (
+                <div
+                  className="transcript-item"
+                  key={run.id}
+                  data-index={item.index}
+                  ref={viewport.measureRun}
+                  style={{ transform: `translateY(${item.start - viewport.scrollMargin}px)` }}
+                >
+                  <RunTranscript
+                    sessionId={sessionId}
+                    run={run}
+                    preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
+                    number={history.firstVisible + item.index + 1}
+                    entries={history.byRun.get(run.id) ?? []}
+                    bodies={bodies}
+                    tools={
+                      marker && {
+                        marker,
+                        expanded: history.openedTools.has(marker.id),
+                        change: (steps) => history.changeExpandedTools(marker.id, steps),
+                      }
+                    }
+                    actions={{
+                      ...draft,
+                      review: history.changes.runs.has(run.id) ? () => review(run.id) : undefined,
+                      cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,
+                      cancelling: controls.cancellingId === run.id,
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </TranscriptFoldouts>
       {history.laterCount > 0 && (
         <Button
           type="button"
           size="sm"
           variant="ghost"
           className="load-history"
+          aria-disabled={history.loadingEarlier}
           onClick={history.showLater}
         >
           Show {history.laterCount} later runs

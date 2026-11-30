@@ -199,3 +199,76 @@ test('catches up from the last cursor while streaming is unavailable', async ({ 
   expect(details).toBe(1)
   expect(pages).toEqual([1])
 })
+
+test('follows a growing generation preview only while reading the latest run', async ({ page }) => {
+  const session = sessionResponse('Streaming history')
+  const runs = Array.from({ length: 60 }, (_, index) => ({
+    id: 'r' + index,
+    prompt: 'Task ' + index,
+    status: index === 59 ? 'running' : 'completed',
+    created_at: session.created_at,
+    follow_ups: [],
+  }))
+  await page.addInitScript(() => {
+    const NativeEventSource = window.EventSource
+    window.EventSource = class extends NativeEventSource {
+      constructor(url: string | URL, options?: EventSourceInit) {
+        super(url, options)
+        window.addEventListener('test-preview', (event) => {
+          this.dispatchEvent(
+            new MessageEvent('generation_preview', {
+              data: JSON.stringify((event as CustomEvent).detail),
+            }),
+          )
+        })
+      }
+    }
+  })
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/events')) {
+      expect(url.searchParams.get('include_preview')).toBe('true')
+      return
+    }
+    if (url.pathname.endsWith('/sessions/s'))
+      return route.fulfill({ json: { session, runs, events: [] } })
+    if (url.pathname.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+  const emit = (text: string) =>
+    page.evaluate((body) => {
+      window.dispatchEvent(
+        new CustomEvent('test-preview', {
+          detail: { run_id: 'r59', tool_name: null, text: body },
+        }),
+      )
+    }, text)
+
+  await page.goto('http://localhost:5174/sessions/s')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel.getByText('Task 59', { exact: true })).toBeInViewport()
+  const bottomGap = () =>
+    panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)
+  await emit('First streamed line')
+  await expect(panel.getByText('First streamed line', { exact: true })).toBeInViewport()
+  const initialHeight = await panel.evaluate((node) => node.scrollHeight)
+  await emit('Long preview line\n'.repeat(100))
+  await expect
+    .poll(() => panel.evaluate((node) => node.scrollHeight))
+    .toBeGreaterThan(initialHeight + 500)
+  await expect.poll(bottomGap).toBeLessThan(3)
+
+  await panel.evaluate((node) => {
+    node.scrollTop = node.scrollHeight / 3
+  })
+  const jump = page.getByRole('button', { name: 'Jump to latest' })
+  await expect(jump).toBeVisible()
+  const readingOffset = await panel.evaluate((node) => node.scrollTop)
+  await emit('Longer preview line\n'.repeat(200))
+  await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBe(readingOffset)
+  await expect(jump).toBeVisible()
+  await jump.click()
+  await expect.poll(bottomGap).toBeLessThan(3)
+  await expect(panel.locator('.generation-preview')).toContainText('Longer preview line')
+})

@@ -1,57 +1,118 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { Match, useSessionConversation } from '@/application/history'
-import type { GenerationPreview } from '@/domain/run'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { messageTarget, type Match, type useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 
 const preloadMargin = '180px 0px'
 const followLatestDistancePx = 64
 const loadEarlierDistancePx = 32
+const estimatedRunHeightPx = 220
+const runGapPx = 15
+const noNearbyMessages: ReadonlySet<MessageRef> = new Set()
 
 export function useConversationViewport(
   history: ReturnType<typeof useSessionConversation>,
   visible: boolean,
-  preview: GenerationPreview | null,
 ) {
   const panel = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const earlierButton = useRef<HTMLButtonElement>(null)
   const followLatest = useRef(true)
-  const anchor = useRef<{ article: HTMLElement; top: number; focusPrevious: boolean } | null>(null)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const [nearby, setNearby] = useState<ReadonlySet<MessageRef>>(new Set())
-  const { oldestShown, historyEnd, lastEventId, runCount, searchTarget, deferredBodyIds } = history
+  const [scrollMargin, setScrollMargin] = useState(0)
+  const [focusedRun, setFocusedRun] = useState<string>()
+  const [focusEarlier, setFocusEarlier] = useState<string>()
+  const { historyEnd, searchTarget, deferredBodyIds, visibleRuns, earlierCount } = history
+  const [revealedSearch, setRevealedSearch] = useState<typeof searchTarget>(null)
+  const searchSettled = !searchTarget || revealedSearch === searchTarget
+  const pinned = [focusedRun, focusEarlier, searchTarget?.runId].map((id) =>
+    visibleRuns.findIndex((run) => run.id === id),
+  )
+  const virtualizer = useVirtualizer({
+    count: visibleRuns.length,
+    getScrollElement: () => (visible ? panel.current : null),
+    getItemKey: useCallback((index: number) => visibleRuns[index].id, [visibleRuns]),
+    estimateSize: () => estimatedRunHeightPx,
+    gap: runGapPx,
+    overscan: 4,
+    scrollMargin,
+    scrollEndThreshold: followLatestDistancePx,
+    anchorTo: 'end',
+    followOnAppend: !awayFromLatest,
+    rangeExtractor: (range) =>
+      Array.from(
+        new Set([...defaultRangeExtractor(range), ...pinned.filter((index) => index >= 0)]),
+      ).sort((a, b) => a - b),
+  })
+  const items = virtualizer.getVirtualItems()
+  const hasRuns = visibleRuns.length > 0
+  const searchReady =
+    searchTarget &&
+    (searchTarget.id === messageTarget.prompt(searchTarget.runId) ||
+      history.byRun
+        .get(searchTarget.runId)
+        ?.some((event) => messageTarget.event(event.id) === searchTarget.id))
 
   useLayoutEffect(() => {
-    if (visible && panel.current && followLatest.current)
-      panel.current.scrollTop = panel.current.scrollHeight
-  }, [visible, lastEventId, runCount, historyEnd, oldestShown, preview])
-
-  useLayoutEffect(() => {
-    const current = anchor.current
-    const viewport = panel.current
-    if (!current || !viewport) return
-    anchor.current = null
-    const previous = current.article.previousElementSibling
-    if (current.focusPrevious && previous instanceof HTMLElement) {
-      previous.focus({ preventScroll: true })
-      viewport.scrollTop +=
-        previous.getBoundingClientRect().top - viewport.getBoundingClientRect().top
-    } else {
-      viewport.scrollTop += current.article.getBoundingClientRect().top - current.top
+    if (!visible || !list.current) return
+    function updateMargin() {
+      if (list.current) setScrollMargin(list.current.offsetTop)
     }
-  }, [oldestShown])
+    updateMargin()
+    const observer = new ResizeObserver(updateMargin)
+    if (panel.current) observer.observe(panel.current)
+    if (earlierButton.current) observer.observe(earlierButton.current)
+    return () => observer.disconnect()
+  }, [visible, hasRuns, earlierCount])
 
   useLayoutEffect(() => {
-    if (!searchTarget || !panel.current) return
-    const message = document.getElementById(searchTarget.id)
-    if (message) return revealMarkdownMatch(panel.current, message, searchTarget.query)
-  }, [searchTarget])
+    if (visible && hasRuns && followLatest.current) virtualizer.scrollToEnd()
+  }, [visible, hasRuns, scrollMargin, history.oldestShown, historyEnd, virtualizer])
+
+  useLayoutEffect(() => {
+    if (!visible || !focusEarlier || !panel.current) return
+    const article = [...panel.current.querySelectorAll<HTMLElement>('article[data-run-id]')].find(
+      (node) => node.dataset.runId === focusEarlier,
+    )
+    if (!article) return
+    article.focus({ preventScroll: true })
+    article.scrollIntoView({ block: 'start' })
+    setFocusEarlier(undefined)
+  }, [visible, focusEarlier, items])
 
   useLayoutEffect(() => {
     const viewport = panel.current
-    if (!visible || !viewport || !deferredBodyIds.length) return
+    if (!visible || !searchTarget || !searchReady || !viewport) return
+    let clear: (() => void) | undefined
+    // Reveal the text after measurements and the virtual scroll anchor settle.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const message = document.getElementById(searchTarget.id)
+        if (!message) return
+        message.focus({ preventScroll: true })
+        clear = revealMarkdownMatch(viewport, message, searchTarget.query)
+        setRevealedSearch(searchTarget)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clear?.()
+    }
+  }, [visible, searchTarget, searchReady, scrollMargin])
+
+  useLayoutEffect(() => {
+    const viewport = panel.current
+    if (!visible || !viewport || !deferredBodyIds.length || !searchSettled) return
+    const nodes = [
+      ...viewport.querySelectorAll('[data-deferred-message], [data-deferred-instruction]'),
+    ]
+    const readId = (node: Element) =>
+      node.getAttribute('data-deferred-instruction') ??
+      Number(node.getAttribute('data-deferred-message'))
     if (typeof IntersectionObserver === 'undefined') {
-      setNearby(new Set(deferredBodyIds))
+      setNearby(new Set(nodes.map(readId)))
       return
     }
     let active = true
@@ -60,9 +121,7 @@ export function useConversationViewport(
       (entries) => {
         if (!active) return
         for (const entry of entries) {
-          const id =
-            entry.target.getAttribute('data-deferred-instruction') ??
-            Number(entry.target.getAttribute('data-deferred-message'))
+          const id = readId(entry.target)
           if (entry.isIntersecting) near.add(id)
           else near.delete(id)
         }
@@ -70,38 +129,33 @@ export function useConversationViewport(
       },
       { root: viewport, rootMargin: preloadMargin },
     )
-    for (const node of viewport.querySelectorAll(
-      '[data-deferred-message], [data-deferred-instruction]',
-    ))
-      observer.observe(node)
+    for (const node of nodes) observer.observe(node)
     return () => {
       active = false
       observer.disconnect()
     }
-  }, [deferredBodyIds, visible])
+  }, [deferredBodyIds, visible, items, searchSettled])
 
   function pauseFollowing() {
     followLatest.current = false
     setAwayFromLatest(true)
   }
   function showEarlier(focusPrevious: boolean) {
-    const article = panel.current?.querySelector<HTMLElement>('article.run')
-    if (!history.firstVisible || !article || anchor.current) return
-    anchor.current = { article, top: article.getBoundingClientRect().top, focusPrevious }
+    if (history.loadingEarlier || !history.firstVisible) return
     pauseFollowing()
-    history.showEarlier()
+    history.showEarlier(() => {
+      if (focusPrevious) setFocusEarlier(history.previousRunId)
+    })
   }
   function showMatch(match: Match) {
-    anchor.current = null
     pauseFollowing()
     history.showMatch(match)
   }
   function jumpToLatest() {
-    anchor.current = null
     history.showLatest()
     followLatest.current = true
     setAwayFromLatest(false)
-    if (panel.current) panel.current.scrollTop = panel.current.scrollHeight
+    virtualizer.scrollToEnd()
   }
   function onScroll() {
     const viewport = panel.current
@@ -110,10 +164,11 @@ export function useConversationViewport(
       historyEnd === null &&
       viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < followLatestDistancePx
     setAwayFromLatest(!followLatest.current)
-    if (!followLatest.current && history.firstVisible > 0) {
+    if (!followLatest.current && earlierCount > 0) {
       if (
         viewport.scrollTop < loadEarlierDistancePx &&
-        document.activeElement !== earlierButton.current
+        document.activeElement !== earlierButton.current &&
+        !history.historyFailure
       )
         showEarlier(false)
       else history.pinWindow()
@@ -122,8 +177,14 @@ export function useConversationViewport(
 
   return {
     panel,
+    list,
     earlierButton,
-    nearby,
+    items,
+    scrollMargin,
+    measureRun: virtualizer.measureElement,
+    listHeight: virtualizer.getTotalSize(),
+    setFocusedRun,
+    nearby: searchSettled ? nearby : noNearbyMessages,
     onScroll,
     awayFromLatest,
     showEarlier,

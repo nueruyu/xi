@@ -6,6 +6,7 @@ import { formatToolDetail, processResult, toolActivity } from './tool-activity'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
 import type { Activity, TranscriptEntry } from '@/domain/history'
+import { useTranscriptFoldout } from './transcript-foldouts'
 
 function Elapsed({
   start,
@@ -97,7 +98,8 @@ export function ToolStep({
   runStatus: RunStatus
 }) {
   const { result, started } = call
-  const [open, setOpen] = useState(false)
+  const foldout = useTranscriptFoldout('event-' + call.id)
+  const { open } = foldout
   const {
     command,
     description,
@@ -113,7 +115,7 @@ export function ToolStep({
   } = useMemo(() => toolActivity(call, runStatus), [call, runStatus])
   return (
     <div className="tool-activity">
-      <details className="tool-step" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <details className="tool-step" {...foldout}>
         <summary>
           <ChevronRight size={14} className="tool-chevron" />
           <Terminal size={14} />

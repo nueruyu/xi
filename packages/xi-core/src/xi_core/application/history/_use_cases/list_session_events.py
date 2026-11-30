@@ -19,6 +19,7 @@ class ListSessionEvents:
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
+        run_ids: list[str] | None = None,
         summarize_patches: bool = False,
         through: int | None = None,
         tools_only: bool = False,
@@ -34,6 +35,7 @@ class ListSessionEvents:
             tools_only=tools_only,
             summarize_patches=summarize_patches,
             run_id=RunId(run_id) if run_id is not None else None,
+            run_ids=tuple(map(RunId, run_ids)) if run_ids is not None else None,
         )
         if events is None:
             raise NotFoundError("Session not found.")

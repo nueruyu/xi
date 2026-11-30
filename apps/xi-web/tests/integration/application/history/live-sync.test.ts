@@ -1,4 +1,9 @@
-import { refreshRuns, reconcileSnapshot, type CachedSession } from '@/application/session-cache'
+import {
+  refreshRuns,
+  reconcileSnapshot,
+  receiveActivity,
+  type CachedSession,
+} from '@/application/session-cache'
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { catchUpHistory } from '@/application/history/live-sync'
@@ -89,7 +94,7 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
   )
   client.setQueryData<CachedSession>(
     key,
-    (cache) => cache && { ...cache, events: [...cache.events, activity(2, 'cancelled')] },
+    (cache) => cache && receiveActivity(cache, [activity(2, 'cancelled')]),
   )
   const getSessionRuns = vi.fn(async () => ({ partial: true, runs: [run('r', 'cancelled')] }))
   await refreshRuns({ getSessionRuns }, client, session.id)

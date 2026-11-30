@@ -44,6 +44,7 @@ class HistoryQueryService(ABC):
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: RunId | None = None,
+        run_ids: tuple[RunId, ...] | None = None,
         through: int | None = None,
         tools_only: bool = False,
         summarize_patches: bool = False,

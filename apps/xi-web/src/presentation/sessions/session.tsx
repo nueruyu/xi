@@ -37,9 +37,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const changesTab = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const history = useSessionConversation(runs, query.data?.events ?? noEvents)
+  const history = useSessionConversation(sessionId, runs, query.data?.events ?? noEvents)
   const review = useReviewSelection(runs, history.changes)
-  const viewport = useConversationViewport(history, tab === 'conversation', query.preview)
+  const viewport = useConversationViewport(history, tab === 'conversation')
   const bodies = useConversationBodies(
     sessionId,
     tab === 'conversation',
@@ -101,7 +101,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             <FindMessage
               sessionId={sessionId}
               runs={runs}
-              byRun={history.byRun}
+              events={query.data.events}
               onChoose={(match) => {
                 viewport.showMatch(match)
                 setTab('conversation')
@@ -164,6 +164,14 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           />
         )}
         <div className="session-notices">
+          {history.historyFailure && (
+            <RetryNotice
+              className="session-notice"
+              message={history.historyFailure.message}
+              label="Retry history"
+              retry={history.historyFailure.retry}
+            />
+          )}
           {bodies.error && (
             <RetryNotice
               className="session-notice"

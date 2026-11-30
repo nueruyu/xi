@@ -30,6 +30,14 @@ from ._timeline_projection import (
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
 
 
+_recent_activity = """ AND (
+    runs.rowid >= (SELECT rowid FROM runs WHERE id = :first_recent)
+    OR runs.status IN ('queued', 'running', 'stopping')
+    OR e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
+                  'run_diff', 'run_diff_summary', 'run_diff_unavailable')
+)"""
+
+
 def _session_view(row: Row) -> SessionView:
     return SessionView(
         SessionId(row["id"]),
@@ -142,6 +150,7 @@ class SqliteSessionQueryService(SessionQueryService):
         run_previews: bool = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
+        limit_activity: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -171,12 +180,14 @@ class SqliteSessionQueryService(SessionQueryService):
             bindings = {"session": session_id.value, "formats": self._formats}
             if windowed and message_window is not None:
                 bindings["first_recent"] = runs[-message_window].id.value
-            collapse_tools = windowed and defer_old_tools
+            restrict_activity = windowed and limit_activity
+            collapse_tools = windowed and defer_old_tools and not restrict_activity
             events = await connection.execute_fetchall(
                 timeline_sql(
                     defer_patches, compact, defer_patch_inputs, windowed=windowed
                 )
                 + " WHERE runs.session_id = :session"
+                + (_recent_activity if restrict_activity else "")
                 + (f" AND NOT ({OLD_TOOLS})" if collapse_tools else "")
                 + (VISIBLE_MESSAGES if compact else "")
                 + " ORDER BY e.id",
