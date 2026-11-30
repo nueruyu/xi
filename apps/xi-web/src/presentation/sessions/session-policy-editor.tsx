@@ -35,7 +35,7 @@ export function SessionPolicyEditor({
         <DialogContent className="workbench-dialog environment-dialog">
           <DialogHeader>
             <DialogTitle>Environment policy</DialogTitle>
-            <DialogDescription>HTTPS changes take effect on the next run.</DialogDescription>
+            <DialogDescription>Policy changes take effect on the next run.</DialogDescription>
           </DialogHeader>
           {query.isPending && <p role="status">Loading settings…</p>}
           {query.error && <p role="alert">{query.error.message}</p>}
@@ -61,6 +61,7 @@ export function SessionPolicyEditor({
                 repositories={repositories}
                 value={text}
                 inheritedHosts={query.data.inheritedHosts}
+                inheritedPolicy={query.data.environment}
                 disabled={saving}
                 onChange={setDraft}
               />

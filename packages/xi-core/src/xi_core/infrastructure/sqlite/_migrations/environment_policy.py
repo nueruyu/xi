@@ -1,7 +1,10 @@
 from aiosqlite import Connection
 from pydantic import TypeAdapter
 
-from ....domain.environment_policy import append_explicit_https_hosts
+from ....domain.environment_policy import (
+    WebResearchPolicy,
+    append_explicit_https_hosts,
+)
 from ._columns import column_names
 
 _LEGACY_HTTPS_HOSTS_JSON = TypeAdapter(list[str])
@@ -44,9 +47,14 @@ async def _migrate_policy_table(connection: Connection, table: str) -> None:
     for row in rows:
         hosts = _LEGACY_HTTPS_HOSTS_JSON.validate_json(row["hosts"], strict=True)
         policy = append_explicit_https_hosts(row["environment_policy"], hosts)
+        research = WebResearchPolicy.parse(
+            {"mode": "allowlist", "allowed_hosts": hosts}
+            if hosts
+            else {"mode": "disabled"}
+        )
         await connection.execute(
             f"UPDATE {table} SET environment_policy = ? WHERE id = ?",
-            (policy, row["id"]),
+            (policy + "\n" + research.to_toml(), row["id"]),
         )
     if "https_hosts" in columns:
         await connection.execute(f"ALTER TABLE {table} DROP COLUMN https_hosts")

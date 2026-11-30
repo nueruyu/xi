@@ -1,4 +1,4 @@
-import { allowedHttpsHosts } from '@/domain/environment'
+import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
 import { Button } from 'coding-agent-ui'
 import { environmentPolicyTemplate } from '@/application/environment-policy'
 
@@ -7,23 +7,33 @@ export function EnvironmentPolicyInput({
   repositories,
   value,
   inheritedHosts,
+  inheritedPolicy,
   disabled,
   onChange,
 }: {
   label: string
   repositories: readonly string[]
   inheritedHosts?: readonly string[]
+  inheritedPolicy?: string
   value: string
   disabled: boolean
   onChange: (text: string) => void
 }) {
   const example = environmentPolicyTemplate(repositories)
-  let preview: string
+  let hostsPreview: string
+  let researchPreview: string | undefined
   try {
     const hosts = allowedHttpsHosts(value, inheritedHosts)
-    preview = hosts.join(', ') || 'None (offline)'
+    const research = webResearchPolicy(value, inheritedPolicy)
+    hostsPreview = hosts.join(', ') || 'None (offline)'
+    researchPreview =
+      research.mode === 'allowlist'
+        ? research.allowedHosts.join(', ')
+        : research.mode === 'public'
+          ? 'Public HTTPS'
+          : 'Disabled'
   } catch (error) {
-    preview = error instanceof Error ? error.message : 'Invalid policy'
+    hostsPreview = error instanceof Error ? error.message : 'Invalid policy'
   }
   return (
     <div className="repository-policy-input">
@@ -37,7 +47,8 @@ export function EnvironmentPolicyInput({
           onChange={(event) => onChange(event.target.value)}
         />
       </label>
-      <p className="quiet">Effective HTTPS hosts: {preview}</p>
+      <p className="quiet">VM HTTPS hosts: {hostsPreview}</p>
+      {researchPreview && <p className="quiet">Web research: {researchPreview}</p>}
       <div className="network-setting">
         {!value.trim() && (
           <Button

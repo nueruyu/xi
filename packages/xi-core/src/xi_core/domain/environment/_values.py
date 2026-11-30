@@ -1,7 +1,11 @@
 import re
 from dataclasses import dataclass
 
-from ..environment_policy import DEFAULT_HTTPS_HOSTS, EnvironmentPolicy
+from ..environment_policy import (
+    DEFAULT_HTTPS_HOSTS,
+    EnvironmentPolicy,
+    WebResearchPolicy,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +45,10 @@ class EnvironmentSpec:
     @property
     def https_hosts(self) -> tuple[str, ...]:
         return self.parsed_policy.allowed_hosts(self.default_https_hosts)
+
+    @property
+    def web_research(self) -> WebResearchPolicy:
+        return self.parsed_policy.web_research or WebResearchPolicy("public")
 
     def __post_init__(self) -> None:
         self.parsed_policy.allowed_hosts(self.default_https_hosts)

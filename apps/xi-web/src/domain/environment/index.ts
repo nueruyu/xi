@@ -13,6 +13,7 @@ export {
   defaultHttpsHosts,
   defaultEnvironmentImage,
   allowedHttpsHosts,
-} from './https-hosts'
+  webResearchPolicy,
+} from './network-policy'
 
 export const environmentNameLimit = 100

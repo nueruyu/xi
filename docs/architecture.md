@@ -171,8 +171,10 @@ checks read access before the independent PR creation decision. It verifies the
 remote head before and after approval, then forwards the REST or GraphQL
 request using PR write permission.
 
-The environment and session store verbatim TOML. The run captures the session's
-effective HTTPS hosts once for both VM egress and web tools. Changing the list
+The environment and session store verbatim TOML. A run gets separate VM HTTPS
+and Web research policies from its session snapshot. The Web tools use the
+host-side search and page readers; they can access public HTTPS sites, use a
+separate allowlist, or be disabled. Changing the VM's effective HTTPS list
 stops the old VM and preserves its entire writable OCI disk before switching
 boot configurations. Later switches reuse that session-owned disk with the
 original image digest. An unchanged list reuses the named VM. The repository access policy

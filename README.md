@@ -78,7 +78,7 @@ Each run records model requests, successful tool calls, and token usage as respo
 
 Each tool execution gets an ID from xi. The agent waits up to 10 seconds for the initial result. A slow call continues in the background and delivers its result to the original model call. The agent can perform independent work, report progress, inspect one execution with `get_tool_status`, list the run’s executions with `list_tool_executions`, or use `wait_tools` to wait for a completion. A running command supplies a bounded preview of stdout and stderr. Commands and workspace mutations run one at a time because they share the checkout and GitHub relay. Wait for a write to complete before reading its effects. The guest shell has a 10-minute execution deadline.
 
-For public web research, add documentation hosts such as `ai.pydantic.dev` to the environment or session policy. No search account or API key is required. `web_search` uses DDGS to query DuckDuckGo for sources on those sites. `web_fetch` reads a page directly and returns its text and source URL. Redirects must also point to a permitted HTTPS host. Search returns up to five distinct sources on the permitted hosts. A search challenge or service failure is reported to the agent, which can use `web_fetch` for a known source URL. An empty host list keeps both tools disabled.
+Web research is enabled for public HTTPS sites by default in new environments. No search account or API key is required. `web_search` sends the query to DuckDuckGo and returns up to five distinct sources. `web_fetch` reads a public HTTPS page and returns its text and source URL. The Web research policy applies to search results, fetched pages and redirects. If search is unavailable, the agent can fetch a known URL.
 
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
@@ -87,11 +87,11 @@ Use **Export session** in the session header to copy or download the conversatio
 New environments use Python 3.11 and Node.js 24 together. Select the Python-only
 image or enter any OCI image reference in the VM image field.
 
-Set HTTPS access in **Environment policy (TOML)**. New environments allow
+Set VM HTTPS access in **Environment policy (TOML)**. New environments allow
 `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, and `api.nuget.org`.
 The session inherits the environment at creation. Both editors preview the
-effective list. Session network edits apply to the next run, including the guest
-and both web tools. Files on the session disk survive network changes.
+effective VM and Web research settings. Session edits apply to the next run.
+Files on the session disk survive VM network changes.
 
 ```toml
 [network.allowed_https_hosts]
@@ -100,8 +100,21 @@ remove = ["api.nuget.org"]
 ```
 
 An empty override inherits all hosts. Set `inherit = false` to start from an
-empty list. Adding a host then allows only that host. Existing configurations
-retain their saved host lists, including offline sessions.
+empty list. Adding a host then allows only that host in the VM.
+
+Web research has its own section:
+
+```toml
+[web_research]
+mode = "allowlist"
+allowed_hosts = ["ai.pydantic.dev"]
+```
+
+Use `mode = "public"` for public HTTPS sites or `mode = "disabled"` to turn off
+both web tools. Set `allowed_hosts` only in allowlist mode. Omit the section in
+session overrides to inherit it from the environment snapshot. Web-only changes
+do not recreate the VM. When upgrading from the old stored host lists, existing
+environments and sessions keep their previous Web research scope.
 
 For a project with a committed `uv.lock` and pytest in its dev dependencies, run these commands in the guest repository with the default image:
 

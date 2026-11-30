@@ -40,8 +40,38 @@ function hostList(value: unknown): string[] {
   return normalizeHttpsHosts(value)
 }
 
+function parsePolicyDocument(text: string) {
+  return table(parse(text), ['repositories', 'network', 'web_research'], 'policy')
+}
+
+type WebResearchPolicy =
+  { mode: 'public' | 'disabled' } | { mode: 'allowlist'; allowedHosts: readonly string[] }
+
+function parseWebResearch(value: unknown): WebResearchPolicy | undefined {
+  if (value === undefined) return undefined
+  const section = table(value, ['mode', 'allowed_hosts'], 'web_research')
+  const mode = section.mode
+  if (mode === 'allowlist') {
+    const allowedHosts = hostList(section.allowed_hosts)
+    if (!allowedHosts.length) throw new Error('web_research.allowed_hosts must contain a hostname.')
+    return { mode, allowedHosts }
+  }
+  if (mode !== 'public' && mode !== 'disabled')
+    throw new Error('web_research.mode must be public, allowlist, or disabled.')
+  if ('allowed_hosts' in section)
+    throw new Error('web_research.allowed_hosts requires allowlist mode.')
+  return { mode }
+}
+
+export function webResearchPolicy(text: string, inheritedText = ''): WebResearchPolicy {
+  return (
+    parseWebResearch(parsePolicyDocument(text).web_research) ??
+    parseWebResearch(parsePolicyDocument(inheritedText).web_research) ?? { mode: 'public' }
+  )
+}
+
 export function allowedHttpsHosts(text: string, parent: readonly string[] = defaultHttpsHosts) {
-  const root = table(parse(text), ['repositories', 'network'], 'policy')
+  const root = parsePolicyDocument(text)
   const network = table(root.network ?? {}, ['allowed_https_hosts'], 'network')
   const hosts = table(
     network.allowed_https_hosts ?? {},

@@ -63,3 +63,38 @@ def test_session_network_overrides_preserve_repository_decisions() -> None:
     ):
         with pytest.raises(ValueError):
             session.with_policy("[network.allowed_https_hosts]\n" + rule)
+
+
+def test_session_web_research_inherits_and_overrides_independently() -> None:
+    repo = RepositorySource("xi/project")
+    env = EnvironmentSpec("Test", "local", (repo,), "[web_research]\nmode='disabled'")
+    session = Session(SessionId("s"), EnvironmentId("e"), env, "Test", "")
+    assert session.web_research.mode == "disabled"
+
+    restricted = session.with_policy(
+        "[web_research]\nmode='allowlist'\nallowed_hosts=['Docs.Example.org']"
+    )
+    assert restricted.https_hosts == session.https_hosts
+    assert restricted.web_research.mode == "allowlist"
+    assert restricted.web_research.allowed_hosts == ("docs.example.org",)
+
+    offline_vm = Session(
+        SessionId("s"),
+        EnvironmentId("e"),
+        EnvironmentSpec("Test", "local", (repo,)),
+        "Test",
+        "",
+    ).with_policy("[network.allowed_https_hosts]\ninherit=false")
+    assert offline_vm.https_hosts == ()
+    assert offline_vm.web_research.mode == "public"
+
+    for invalid in (
+        "",
+        "mode='unknown'",
+        "mode='allowlist'",
+        "mode='allowlist'\nallowed_hosts=[]",
+        "mode='allowlist'\nallowed_hosts=['*.example.org']",
+        "mode='disabled'\nallowed_hosts=['docs.example.org']",
+    ):
+        with pytest.raises(ValueError):
+            session.with_policy("[web_research]\n" + invalid)

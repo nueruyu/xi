@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from ...domain.environment_policy import WebResearchPolicy
 from ...domain.run import RunId
 from ...domain.session import SessionId
 
@@ -12,7 +13,7 @@ class InferenceRequest:
     instruction: str
     repositories: tuple[str, ...]
     previous_runs: tuple[RunId, ...] = ()
-    https_hosts: tuple[str, ...] = ()
+    web_research: WebResearchPolicy = WebResearchPolicy("disabled")
 
 
 class CodingAgent(ABC):

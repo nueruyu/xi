@@ -38,10 +38,21 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('alert')).toContainText('Unknown')
   await overrides.fill('[network.allowed_https_hosts]\ninherit = false')
-  await expect(page.getByText(/Effective HTTPS hosts:/)).toContainText('None (offline)')
-  await overrides.fill('[repositories."example/web"]\npush.other_branches = "deny"')
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('None (offline)')
+  await expect(page.getByText('Web research: Public HTTPS')).toBeVisible()
+  await overrides.fill(
+    '[network.allowed_https_hosts]\ninherit = false\n[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]',
+  )
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('None (offline)')
+  await expect(page.getByText('Web research: docs.example.org')).toBeVisible()
+  await overrides.fill(
+    '[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]\n[repositories."example/web"]\npush.other_branches = "deny"',
+  )
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
+  await page.getByRole('button', { name: 'Session environment policy' }).click()
+  await expect(page.getByText('Web research: docs.example.org')).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByText('2 repos', { exact: true }).click()
   await expect(page.getByText('example/api')).toBeVisible()
   await page.getByText('2 repos', { exact: true }).click()

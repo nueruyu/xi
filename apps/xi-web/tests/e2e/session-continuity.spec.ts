@@ -211,7 +211,7 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   await name.fill('Unsaved name')
   const policy = '[network.allowed_https_hosts]\nadd = ["docs.example.org"]'
   await page.getByLabel('Environment policy (TOML)').fill(policy)
-  await expect(page.getByText(/Effective HTTPS hosts:/)).toContainText('registry.npmjs.org')
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('registry.npmjs.org')
   await name.press('Escape')
   await page.getByRole('button', { name: 'New environment', exact: true }).click()
   await name.fill('Separate draft')
@@ -219,7 +219,7 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await expect(name).toHaveValue('Unsaved name')
   await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(policy)
-  await expect(page.getByText(/Effective HTTPS hosts:/)).toContainText('docs.example.org')
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('docs.example.org')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toContainText('Saved Unsaved name.')
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -800,7 +800,5 @@ test('restores an older environment draft with its explicit host list', async ({
   await page.getByRole('button', { name: 'New environment · Draft' }).click()
   await expect(page.getByLabel('Environment name')).toHaveValue('Saved draft')
   await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(/read = "deny"/)
-  await expect(page.getByText(/Effective HTTPS hosts:/)).toHaveText(
-    'Effective HTTPS hosts: mirror.example.org',
-  )
+  await expect(page.getByText(/VM HTTPS hosts:/)).toHaveText('VM HTTPS hosts: mirror.example.org')
 })

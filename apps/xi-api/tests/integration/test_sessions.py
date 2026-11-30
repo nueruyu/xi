@@ -434,11 +434,27 @@ async def test_migrates_environment_and_session_host_lists_independently(
         ) as api:
             saved = api.get("/api/environments").json()["environments"][0]
             assert saved["https_hosts"] == ["internal.example.org"]
+            assert 'mode = "allowlist"' in saved["environment_policy"]
+            assert saved["repository_policy"] == ""
+            updated = api.put(
+                f"/api/environments/{env_id}",
+                json={
+                    "name": saved["name"],
+                    "repositories": saved["repositories"],
+                    "https_hosts": ["internal.example.org"],
+                },
+            )
+            assert updated.is_success, updated.text
+            assert (
+                'mode = "allowlist"'
+                in updated.json()["environment"]["environment_policy"]
+            )
             path = f"/api/sessions/{session_id}/environment-policy"
             assert "inherit = false" in api.get(path).json()["environment"]
             assert api.put(path, json={"session": ""}).is_success
             offline = await container.session_repository.get(SessionId(session_id))
             assert offline and offline.https_hosts == ()
+            assert offline.web_research.mode == "disabled"
             assert offline.repository_decision("example/one", "read", "") == "deny"
             assert api.put(
                 path,
@@ -448,6 +464,7 @@ async def test_migrates_environment_and_session_host_lists_independently(
             ).is_success
             current = await container.session_repository.get(SessionId(session_id))
             assert current and current.https_hosts == ("only.example.org",)
+            assert current.web_research.mode == "disabled"
 
 
 def test_session_preview_uses_captured_defaults_after_restart(tmp_path: Path) -> None:

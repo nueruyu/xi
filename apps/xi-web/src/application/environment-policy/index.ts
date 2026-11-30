@@ -6,6 +6,11 @@ const networkTemplate = `[network.allowed_https_hosts]
 # add = ["docs.example.org"]
 # remove = []
 
+# Uncomment this section to override Web research.
+# [web_research]
+# mode = "allowlist" # public, allowlist, or disabled
+# allowed_hosts = ["docs.example.org"] # allowlist mode only
+
 `
 
 export function environmentPolicyTemplate(repositories: readonly string[]) {

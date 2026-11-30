@@ -4,9 +4,10 @@ import json
 import tomllib
 from typing import cast
 
-from pydantic import AliasChoices, BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field
 from xi_core.application.environment import EnvironmentDTO, SaveEnvironmentRequest
 from xi_core.domain.environment_policy import (
+    WebResearchPolicy,
     append_explicit_https_hosts,
     explicit_https_hosts_section,
 )
@@ -15,15 +16,20 @@ from xi_core.domain.environment_policy import (
 def _repository_policy_text(text: str) -> str:
     root = tomllib.loads(text)
     network = root.get("network")
-    if network is None:
+    research = root.get("web_research")
+    if network is None and research is None:
         return text
-    hosts = network.get("allowed_https_hosts", {})
     # Retain repository comments when the network section was appended verbatim.
-    section = explicit_https_hosts_section(hosts.get("add", []))
-    if text == section:
-        return ""
-    if text.endswith("\n" + section):
-        return text.removesuffix("\n" + section)
+    prefix = text
+    if research is not None:
+        prefix = _without_section(prefix, WebResearchPolicy.parse(research).to_toml())
+    if network is not None:
+        hosts = network.get("allowed_https_hosts", {})
+        prefix = _without_section(
+            prefix, explicit_https_hosts_section(hosts.get("add", []))
+        )
+    if set(tomllib.loads(prefix)) <= {"repositories"}:
+        return prefix
 
     sections: list[str] = []
     for slug, rules in root.get("repositories", {}).items():
@@ -39,22 +45,29 @@ def _repository_policy_text(text: str) -> str:
     return "\n".join(sections)
 
 
+def _without_section(text: str, section: str) -> str:
+    return "" if text == section else text.removesuffix("\n" + section)
+
+
 class EnvironmentWrite(SaveEnvironmentRequest):
-    environment_policy: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices("environment_policy", "repository_policy"),
-    )
+    repository_policy: str | None = None
     https_hosts: list[str] | None = Field(default=None, max_length=64)
 
     def policy_for(self, previous: str) -> str:
-        if self.https_hosts is None:
+        if self.https_hosts is None and self.repository_policy is None:
             return super().policy_for(previous)
-        repositories = (
-            self.environment_policy
-            if self.environment_policy is not None
-            else _repository_policy_text(previous)
-        )
-        return append_explicit_https_hosts(repositories, self.https_hosts)
+        policy = self.environment_policy
+        if policy is None:
+            policy = self.repository_policy
+        if policy is None:
+            policy = _repository_policy_text(previous)
+        if self.https_hosts is not None:
+            policy = append_explicit_https_hosts(policy, self.https_hosts)
+        if self.environment_policy is None:
+            research = tomllib.loads(previous).get("web_research")
+            if research is not None and "web_research" not in tomllib.loads(policy):
+                return policy + "\n" + WebResearchPolicy.parse(research).to_toml()
+        return policy
 
 
 class EnvironmentPayload(EnvironmentDTO):

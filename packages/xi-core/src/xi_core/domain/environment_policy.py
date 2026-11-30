@@ -4,7 +4,7 @@ import tomllib
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from importlib.resources import files
-from typing import cast
+from typing import Literal, cast
 
 from toml_policy import Policy
 
@@ -72,16 +72,48 @@ def _table(value: object, keys: set[str], path: str) -> Mapping[str, object]:
     return table
 
 
+@dataclass(frozen=True, slots=True)
+class WebResearchPolicy:
+    mode: Literal["public", "allowlist", "disabled"]
+    allowed_hosts: tuple[str, ...] = ()
+
+    def to_toml(self) -> str:
+        section = f'[web_research]\nmode = "{self.mode}"\n'
+        if self.mode == "allowlist":
+            section += f"allowed_hosts = {json.dumps(self.allowed_hosts)}\n"
+        return section
+
+    @classmethod
+    def parse(cls, value: object) -> "WebResearchPolicy":
+        section = _table(value, {"mode", "allowed_hosts"}, "web_research")
+        mode = section.get("mode")
+        if mode == "allowlist":
+            hosts = _parse_https_hosts(section.get("allowed_hosts"))
+            if not hosts:
+                raise ValueError("web_research.allowed_hosts must contain a hostname.")
+            return cls("allowlist", hosts)
+        if mode not in ("public", "disabled"):
+            raise ValueError(
+                "web_research.mode must be public, allowlist, or disabled."
+            )
+        if "allowed_hosts" in section:
+            raise ValueError("web_research.allowed_hosts requires allowlist mode.")
+        return cls("public" if mode == "public" else "disabled")
+
+
 @dataclass(frozen=True)
 class EnvironmentPolicy:
     repositories: Policy
     inherit: bool
     add: tuple[str, ...]
     remove: tuple[str, ...]
+    web_research: WebResearchPolicy | None
 
     @classmethod
     def parse(cls, text: str, repositories: Collection[str]) -> "EnvironmentPolicy":
-        root = _table(tomllib.loads(text), {"repositories", "network"}, "policy")
+        root = _table(
+            tomllib.loads(text), {"repositories", "network", "web_research"}, "policy"
+        )
         network = _table(root.get("network", {}), {"allowed_https_hosts"}, "network")
         hosts = _table(
             network.get("allowed_https_hosts", {}),
@@ -102,6 +134,9 @@ class EnvironmentPolicy:
             inherit,
             add,
             remove,
+            WebResearchPolicy.parse(root["web_research"])
+            if "web_research" in root
+            else None,
         )
 
     def allowed_hosts(self, parent: tuple[str, ...]) -> tuple[str, ...]:

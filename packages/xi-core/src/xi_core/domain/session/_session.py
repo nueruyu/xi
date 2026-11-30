@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 
 from .._ids import RunId, SessionId
 from ..environment import EnvironmentId, EnvironmentSpec
-from ..environment_policy import EnvironmentPolicy
+from ..environment_policy import EnvironmentPolicy, WebResearchPolicy
 from ..exceptions import ConflictError
 from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
 
@@ -32,6 +32,10 @@ class Session:
     @property
     def https_hosts(self) -> tuple[str, ...]:
         return self.parsed_policy.allowed_hosts(self.environment.https_hosts)
+
+    @property
+    def web_research(self) -> WebResearchPolicy:
+        return self.parsed_policy.web_research or self.environment.web_research
 
     def with_policy(self, text: str) -> "Session":
         self.require_open()
