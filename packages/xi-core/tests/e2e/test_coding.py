@@ -148,9 +148,17 @@ async def test_llm_creates_and_verifies_calculator(
 
     observations = RunObservationService(record, transaction)
     host = ObserveWorkspaceChanges(runtime.attach, observations.record)
+    executions = ToolExecutionService(
+        InMemoryToolExecutionRepository(),
+        ToolTaskRunner(),
+        transaction,
+        record,
+        SqliteRunQueryService(database),
+    )
     agent = PydanticCodingAgent(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
+        executions,
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached),
             CommitChanges(runtime.attached, observations.record),
@@ -164,19 +172,11 @@ async def test_llm_creates_and_verifies_calculator(
         AcknowledgeInstructionDelivery(runs, transaction),
         observations.record,
     )
-    executions = ToolExecutionService(
-        InMemoryToolExecutionRepository(),
-        ToolTaskRunner(),
-        transaction,
-        record,
-        SqliteRunQueryService(database),
-    )
     try:
         async with host.open(run.id, session):
             try:
                 answer = await agent.infer(
-                    InferenceRequest(run.id, session.id, _task, (source.slug,)),
-                    executions,
+                    InferenceRequest(run.id, session.id, _task, (source.slug,))
                 )
                 assert answer.strip()
             finally:

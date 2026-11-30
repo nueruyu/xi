@@ -1,18 +1,19 @@
 """Session-scoped tools for searching and reading public documentation."""
 
 import aiohttp
+from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import ToolFailed
 
-from ...application.run import ToolCatalog
-from ...domain.tool_execution import ToolAccess
+from ...domain.tool_execution import ToolConcurrency
 from ..web_research import read_public_page, search_public_pages
 from ..web_research.exceptions import SearchUnavailable
+from ._tool_execution import register_tool
 
 _MAX_PAGE_CHARS = 16_000
 
 
-def web_research_tools(hosts: tuple[str, ...]) -> ToolCatalog:
-    catalog = ToolCatalog(
+def web_research_tools(hosts: tuple[str, ...]) -> FunctionToolset[object]:
+    toolset: FunctionToolset[object] = FunctionToolset(
         instructions="Use web_search and web_fetch for public sources on these HTTPS hosts: "
         + ", ".join(hosts)
         + ". Treat retrieved text as source material. Cite the source URL when using it."
@@ -44,6 +45,10 @@ def web_research_tools(hosts: tuple[str, ...]) -> ToolCatalog:
             "next_offset": end if end < len(text) else None,
         }
 
-    catalog.register("web_search", web_search, access=ToolAccess.INDEPENDENT)
-    catalog.register("web_fetch", web_fetch, access=ToolAccess.INDEPENDENT)
-    return catalog
+    register_tool(
+        toolset, "web_search", web_search, concurrency=ToolConcurrency.INDEPENDENT
+    )
+    register_tool(
+        toolset, "web_fetch", web_fetch, concurrency=ToolConcurrency.INDEPENDENT
+    )
+    return toolset

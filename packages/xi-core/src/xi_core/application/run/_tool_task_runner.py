@@ -5,7 +5,7 @@ from weakref import WeakValueDictionary
 
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
-from ...domain.tool_execution import ToolAccess, ToolExecutionId
+from ...domain.tool_execution import ToolConcurrency, ToolExecutionId
 
 
 class ToolTaskRunner:
@@ -29,9 +29,9 @@ class ToolTaskRunner:
         return self._transitions.setdefault(id, asyncio.Lock())
 
     def workspace_access(
-        self, run_id: RunId, access: ToolAccess
+        self, run_id: RunId, concurrency: ToolConcurrency
     ) -> AbstractAsyncContextManager[object]:
-        if access == ToolAccess.EXCLUSIVE_WORKSPACE:
+        if concurrency == ToolConcurrency.EXCLUSIVE_WORKSPACE:
             return self._writers.setdefault(run_id, asyncio.Lock())
         return nullcontext()
 

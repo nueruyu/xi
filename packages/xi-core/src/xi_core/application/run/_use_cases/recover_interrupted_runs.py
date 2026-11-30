@@ -7,7 +7,7 @@ from .._observations import (
     RecordedToolCall,
     RecordObservation,
     RunObservation,
-    ToolSettlement,
+    ToolFinished,
 )
 
 
@@ -39,7 +39,7 @@ class RecoverInterruptedRuns:
                     await self._record(
                         RunObservation(
                             run_id,
-                            ToolSettlement(
+                            ToolFinished(
                                 call.call_id,
                                 call.name,
                                 "interrupted",

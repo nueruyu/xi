@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 from microsandbox import ExecTimeoutError
+from pydantic_ai import FunctionToolset
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -32,10 +33,9 @@ from xi_core.application.run import (
     SendFollowUpRequest,
     StopRun,
     ToolCall,
-    ToolCatalog,
     ToolExecutionService,
+    ToolFinished,
     ToolProgress,
-    ToolSettlement,
     ToolTaskRunner,
     WorkspaceDiff,
 )
@@ -69,7 +69,7 @@ from xi_core.domain.run import (
     RunId,
 )
 from xi_core.domain.session import Session, SessionId
-from xi_core.domain.tool_execution import ToolAccess, ToolOutputPreview
+from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
 from xi_core.environment import Environment
 from xi_core.infrastructure.github import (
     GitHubPublicationGateway,
@@ -85,6 +85,7 @@ from xi_core.infrastructure.pydantic_agent import (
     PydanticCodingAgent,
     PydanticStepHistory,
 )
+from xi_core.infrastructure.pydantic_agent._tool_execution import register_tool
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
@@ -165,7 +166,7 @@ class _Workbench:
 
     async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
         try:
-            return await agent.infer(request, self.executions)
+            return await agent.infer(request)
         finally:
             await self.executions.stop(request.run_id)
 
@@ -175,6 +176,7 @@ class _Workbench:
         return PydanticCodingAgent(
             self.history,
             model,
+            self.executions,
             CodingTools(
                 ExecuteWorkspaceCommand(self.workspace.attached),
                 CommitChanges(self.workspace.attached, self.observations.record),
@@ -435,7 +437,7 @@ async def test_model_calls_the_publication_use_case(
     if decision != "stop_during_push":
         expected_output = "PR was not opened" if decision == "deny" else "/pull/1"
         assert any(
-            isinstance(event.observed, ToolSettlement)
+            isinstance(event.observed, ToolFinished)
             and event.observed.outcome == "completed"
             and expected_output in event.observed.detail
             for event in workbench.events
@@ -633,13 +635,13 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     output = next(
         event
         for event in observed
-        if isinstance(event, ToolSettlement)
+        if isinstance(event, ToolFinished)
         and event.outcome == "completed"
         and event.name == "shell"
     )
     assert call.call_id and output.call_id == call.call_id
     assert (
-        ToolProgress("shell", call.call_id, ToolOutputPreview("in progress", ""))
+        ToolProgress("shell", call.call_id, ProcessOutput("in progress", ""))
         in observed
     )
     assert isinstance(json.loads(call.arguments), dict)
@@ -691,7 +693,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         await asyncio.wait_for(cleanup.wait(), timeout=5)
         assert not task.done()
         failure = workbench.events[-1].observed
-        assert isinstance(failure, ToolSettlement) and failure.outcome == "failed"
+        assert isinstance(failure, ToolFinished) and failure.outcome == "failed"
         assert (failure.name, failure.detail) == (
             "shell",
             "guest command exceeded 120 seconds",
@@ -809,26 +811,32 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
     assert "Withdrawn task" not in messages
 
 
-async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> None:
+async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("run", "Check the fixture")
     called: list[RunId] = []
 
-    def for_run(run_id: RunId) -> ToolCatalog:
+    def for_run(run_id: RunId) -> FunctionToolset[object]:
         def inspect_fixture() -> str:
             called.append(run_id)
             return "ready"
 
-        catalog = ToolCatalog(instructions="Use inspect_fixture.")
-        catalog.register(
-            "inspect_fixture", inspect_fixture, access=ToolAccess.INDEPENDENT
+        toolset: FunctionToolset[object] = FunctionToolset(
+            instructions="Use inspect_fixture."
         )
-        return catalog
+        register_tool(
+            toolset,
+            "inspect_fixture",
+            inspect_fixture,
+            concurrency=ToolConcurrency.INDEPENDENT,
+        )
+        return toolset
 
     agent = PydanticCodingAgent(
         workbench.history,
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
+        workbench.executions,
         for_run,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
@@ -837,7 +845,7 @@ async def test_inference_with_an_independent_tool_catalog(tmp_path: Path) -> Non
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
     assert any(
-        isinstance(e.observed, ToolSettlement)
+        isinstance(e.observed, ToolFinished)
         and e.observed.outcome == "completed"
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
@@ -936,9 +944,7 @@ async def test_workspace_tool_errors_do_not_exhaust_the_run(
     errors = [
         event.call_id
         for observation in workbench.events
-        if isinstance(
-            event := observation.observed, (ModelToolResponse, ToolSettlement)
-        )
+        if isinstance(event := observation.observed, (ModelToolResponse, ToolFinished))
         and event.outcome == "failed"
     ]
     assert errors == ["invalid", "ambiguous"]
@@ -1057,14 +1063,20 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             assert 'tool_call_id="lookup"' in framed[framed.index(expected) - 1]
             yield "Done"
 
-    catalog = ToolCatalog()
-    catalog.register("search", search, access=ToolAccess.INDEPENDENT)
-    catalog.register("inspect_fixture", inspect_fixture, access=ToolAccess.INDEPENDENT)
+    toolset: FunctionToolset[object] = FunctionToolset()
+    register_tool(toolset, "search", search, concurrency=ToolConcurrency.INDEPENDENT)
+    register_tool(
+        toolset,
+        "inspect_fixture",
+        inspect_fixture,
+        concurrency=ToolConcurrency.INDEPENDENT,
+    )
 
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        lambda _: catalog,
+        workbench.executions,
+        lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
@@ -1075,9 +1087,9 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     assert [
         e.observed
         for e in workbench.events
-        if isinstance(e.observed, ToolSettlement) and e.observed.call_id == "lookup"
+        if isinstance(e.observed, ToolFinished) and e.observed.call_id == "lookup"
     ] == [
-        ToolSettlement(
+        ToolFinished(
             "lookup",
             "search",
             "failed" if fails else "completed",
@@ -1222,13 +1234,16 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
                 )
             }
 
-    catalog = ToolCatalog()
-    catalog.register("inspect_file", inspect_file, access=ToolAccess.INDEPENDENT)
+    toolset: FunctionToolset[object] = FunctionToolset()
+    register_tool(
+        toolset, "inspect_file", inspect_file, concurrency=ToolConcurrency.INDEPENDENT
+    )
 
     agent = PydanticCodingAgent(
         workbench.history,
         FunctionModel(stream_function=stream),
-        lambda _: catalog,
+        workbench.executions,
+        lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),
         AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
         workbench.observations.record,
@@ -1236,7 +1251,7 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
     assert await workbench.infer(agent, request) == "Done"
     assert executed == [0]
     settlements = [
-        e.observed for e in workbench.events if isinstance(e.observed, ToolSettlement)
+        e.observed for e in workbench.events if isinstance(e.observed, ToolFinished)
     ]
     assert [(s.call_id, s.outcome) for s in settlements] == [("same", "completed")]
     [reply] = [

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
 
-from pydantic_ai import Agent, RunContext, UsageLimits
+from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
@@ -17,13 +17,12 @@ from ...application.run import (
     ListPendingInstructions,
     ModelToolResponse,
     ModelUsage,
-    ToolCatalog,
     ToolExecutionService,
 )
 from ...domain.run import InstructionId, RunId
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
-from ._tool_execution import TimedToolExecution, execution_controls, function_toolset
+from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
 from ._web_research import web_research_tools
 
@@ -82,7 +81,8 @@ class PydanticCodingAgent(CodingAgent):
         self,
         history: PydanticStepHistory,
         model: str | Model,
-        tools: Callable[[RunId], ToolCatalog],
+        executions: ToolExecutionService,
+        tools: Callable[[RunId], FunctionToolset[object]],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         record: Callable[
@@ -91,14 +91,13 @@ class PydanticCodingAgent(CodingAgent):
     ) -> None:
         self._history = history
         self._model = model
+        self._executions = executions
         self._tools = tools
         self._pending = pending
         self._acknowledge = acknowledge
         self._record = record
 
-    async def infer(
-        self, request: InferenceRequest, executions: ToolExecutionService
-    ) -> str:
+    async def infer(self, request: InferenceRequest) -> str:
         history, checkpoint = await self._history.resume(
             request.session_id, request.previous_runs
         )
@@ -125,11 +124,11 @@ class PydanticCodingAgent(CodingAgent):
 
         meter = RunMeter(observe)
         toolsets = [
-            function_toolset(self._tools(request.run_id)),
-            execution_controls(request.run_id, executions),
+            self._tools(request.run_id),
+            execution_controls(request.run_id, self._executions),
         ]
         if request.https_hosts:
-            toolsets.append(function_toolset(web_research_tools(request.https_hosts)))
+            toolsets.append(web_research_tools(request.https_hosts))
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",
@@ -139,7 +138,7 @@ class PydanticCodingAgent(CodingAgent):
                 checkpoint,
                 TimedToolExecution(
                     run_id=request.run_id,
-                    executions=executions,
+                    executions=self._executions,
                     accepted=accepted,
                     tools="all",
                 ),
@@ -153,7 +152,7 @@ class PydanticCodingAgent(CodingAgent):
         try:
             result = await agent.run(
                 request.instruction,
-                deps=executions,
+                deps=self._executions,
                 conversation_id=request.session_id.value,
                 run_id=request.run_id.value,
                 message_history=history,

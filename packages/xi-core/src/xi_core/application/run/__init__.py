@@ -1,4 +1,4 @@
-from ...domain.tool_execution import ToolOutputPreview
+from ...domain.tool_execution import ProcessOutput
 from ._agent import CodingAgent, InferenceRequest
 from ._dto import (
     ListSessionRunsResponse,
@@ -22,8 +22,8 @@ from ._observations import (
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolFinished,
     ToolProgress,
-    ToolSettlement,
     ToolStarted,
     WorkspaceDiff,
     WorkspaceObservation,
@@ -31,8 +31,7 @@ from ._observations import (
 )
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
-from ._tool_catalog import ToolCatalog, ToolOperation
-from ._tool_execution_service import ToolExecutionService
+from ._tool_execution_service import ToolExecutionService, ToolRegistration
 from ._tool_task_runner import ToolTaskRunner
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
@@ -57,10 +56,9 @@ __all__ = [
     "ToolExecutionService",
     "ToolTaskRunner",
     "RecordedToolCall",
-    "ToolSettlement",
-    "ToolCatalog",
-    "ToolOperation",
-    "ToolOutputPreview",
+    "ToolFinished",
+    "ToolRegistration",
+    "ProcessOutput",
     "ModelUsage",
     "SessionRunPage",
     "SessionUsage",

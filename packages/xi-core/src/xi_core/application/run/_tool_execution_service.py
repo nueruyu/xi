@@ -3,17 +3,19 @@ import logging
 import math
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import TypeVar
 from uuid import uuid4
 
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
 from ...domain.tool_execution import (
+    ProcessOutput,
+    ToolConcurrency,
     ToolExecution,
     ToolExecutionId,
     ToolExecutionOutcome,
     ToolExecutionRepository,
-    ToolOutputPreview,
 )
 from .. import TransactionScope
 from .._cancellation import complete_before_cancellation
@@ -22,18 +24,23 @@ from ._observations import (
     RecordObservation,
     RunObservation,
     ToolCall,
+    ToolFinished,
     ToolProgress,
-    ToolSettlement,
     ToolStarted,
 )
 from ._query_service import RunQueryService
-from ._tool_catalog import ToolOperation
 from ._tool_task_runner import ToolTaskRunner
 
 ToolResult = TypeVar("ToolResult")
 
 _INITIAL_WAIT_SECONDS = 10.0
 _log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolRegistration:
+    name: str
+    concurrency: ToolConcurrency
 
 
 class ToolExecutionService:
@@ -55,17 +62,17 @@ class ToolExecutionService:
         self,
         run_id: RunId,
         call_id: str,
-        operation: ToolOperation,
+        registration: ToolRegistration,
         arguments: str,
         action: Callable[[], Awaitable[ToolResult]],
         *,
         describe_result: Callable[[ToolResult], str] = str,
     ) -> ToolExecution:
         execution = ToolExecution(
-            ToolExecutionId(uuid4().hex), operation.name, operation.access
+            ToolExecutionId(uuid4().hex), registration.name, registration.concurrency
         )
         call = RecordedToolCall(
-            call_id=call_id, name=operation.name, execution_id=execution.id
+            call_id=call_id, name=registration.name, execution_id=execution.id
         )
         async with self._tasks.registration(run_id):
             try:
@@ -75,7 +82,7 @@ class ToolExecutionService:
             except asyncio.CancelledError:
                 if self._repository.get(execution.id) is not None:
                     await complete_before_cancellation(
-                        self._settle(
+                        self._finish(
                             run_id, call, "cancelled", "Tool execution was cancelled."
                         )
                     )
@@ -86,7 +93,7 @@ class ToolExecutionService:
             except Exception as error:
                 work.close()
                 await complete_before_cancellation(
-                    self._settle(run_id, call, "failed", str(error))
+                    self._finish(run_id, call, "failed", str(error))
                 )
                 raise
         await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
@@ -118,17 +125,17 @@ class ToolExecutionService:
         describe_result: Callable[[ToolResult], str],
     ) -> object:
         try:
-            async with self._tasks.workspace_access(run_id, execution.access):
+            async with self._tasks.workspace_access(run_id, execution.concurrency):
                 await self._start(run_id, call, execution)
                 result = await action()
         except asyncio.CancelledError:
             await complete_before_cancellation(
-                self._settle(run_id, call, "cancelled", "Tool execution was cancelled.")
+                self._finish(run_id, call, "cancelled", "Tool execution was cancelled.")
             )
             raise
         except Exception as error:
             await complete_before_cancellation(
-                self._settle(run_id, call, "failed", str(error) or type(error).__name__)
+                self._finish(run_id, call, "failed", str(error) or type(error).__name__)
             )
             raise
         try:
@@ -137,7 +144,7 @@ class ToolExecutionService:
             _log.warning("Tool result formatting failed (%s)", type(error).__name__)
             detail = "Tool completed. Result details were unavailable."
         await complete_before_cancellation(
-            self._settle(run_id, call, "completed", detail)
+            self._finish(run_id, call, "completed", detail)
         )
         return result
 
@@ -154,7 +161,7 @@ class ToolExecutionService:
                 )
             self._repository.save(started)
 
-    async def _settle(
+    async def _finish(
         self,
         run_id: RunId,
         call: RecordedToolCall,
@@ -166,7 +173,7 @@ class ToolExecutionService:
                 finished = self._get(call.execution_id).finish(outcome)
                 await self._record(
                     RunObservation(
-                        run_id, ToolSettlement(call.call_id, call.name, outcome, detail)
+                        run_id, ToolFinished(call.call_id, call.name, outcome, detail)
                     )
                 )
             self._repository.save(finished)
@@ -191,12 +198,12 @@ class ToolExecutionService:
             if execution and execution.pending:
                 if call.execution_id in cancelled:
                     # A task cancelled before its coroutine ran cannot record an outcome.
-                    await self._settle(
+                    await self._finish(
                         run_id, call, "cancelled", "Tool execution was cancelled."
                     )
                 else:
                     # The action may have taken effect before its outcome could be recorded.
-                    await self._settle(
+                    await self._finish(
                         run_id, call, "interrupted", "Tool execution was interrupted."
                     )
         for id in ids:
@@ -213,7 +220,7 @@ class ToolExecutionService:
         return execution
 
     async def report_progress(
-        self, run_id: RunId, call_id: str, preview: ToolOutputPreview
+        self, run_id: RunId, call_id: str, preview: ProcessOutput
     ) -> None:
         calls = await self._queries.tool_calls(run_id, call_id=call_id)
         if not calls:

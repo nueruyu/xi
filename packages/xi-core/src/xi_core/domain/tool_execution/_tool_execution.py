@@ -7,7 +7,7 @@ from ..exceptions import ConflictError
 ToolExecutionOutcome = Literal["completed", "failed", "cancelled", "interrupted"]
 
 
-class ToolAccess(StrEnum):
+class ToolConcurrency(StrEnum):
     INDEPENDENT = "independent"
     EXCLUSIVE_WORKSPACE = "exclusive_workspace"
 
@@ -21,7 +21,7 @@ class ToolExecutionId:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolOutputPreview:
+class ProcessOutput:
     stdout: str | None = None
     stderr: str | None = None
 
@@ -30,9 +30,9 @@ class ToolOutputPreview:
 class ToolExecution:
     id: ToolExecutionId
     name: str
-    access: ToolAccess
+    concurrency: ToolConcurrency
     state: ToolExecutionState = "queued"
-    preview: ToolOutputPreview | None = None
+    preview: ProcessOutput | None = None
 
     @property
     def pending(self) -> bool:
@@ -43,7 +43,7 @@ class ToolExecution:
             raise ConflictError("Only a queued tool execution can start.")
         return replace(self, state="running")
 
-    def report_progress(self, preview: ToolOutputPreview) -> "ToolExecution":
+    def report_progress(self, preview: ProcessOutput) -> "ToolExecution":
         if self.state != "running":
             raise ConflictError("Only a running tool can report progress.")
         return replace(self, preview=preview)

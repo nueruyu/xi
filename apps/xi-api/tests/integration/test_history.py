@@ -6,12 +6,12 @@ from xi_api._composition import Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     AgentText,
+    ProcessOutput,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolOutputPreview,
+    ToolFinished,
     ToolProgress,
-    ToolSettlement,
     WorkspaceDiff,
 )
 from xi_core.domain.run import RunId
@@ -101,7 +101,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                                 ToolProgress(
                                     "shell",
                                     "call-one",
-                                    ToolOutputPreview(tail, "waiting"),
+                                    ProcessOutput(tail, "waiting"),
                                 ),
                             )
                             remaining = await container.list_session_events.execute(
@@ -118,7 +118,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             assert await anext(lines) == ""
                         await container.run_observations.record(
                             RunId(run.run.id),
-                            ToolSettlement(
+                            ToolFinished(
                                 "call-one",
                                 "shell",
                                 "completed",

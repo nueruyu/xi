@@ -11,16 +11,15 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.background_tools import BackgroundTools
 
 from ...application.run import (
-    ToolCatalog,
     ToolExecutionService,
-    ToolOperation,
+    ToolRegistration,
 )
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
-from ...domain.tool_execution import ToolExecution, ToolOutputPreview
+from ...domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecution
 from ._tool_detail import tool_detail
 
-_preview = TypeAdapter(ToolOutputPreview)
+_preview = TypeAdapter(ProcessOutput)
 
 
 def _receipt(tool: ToolExecution) -> dict[str, object]:
@@ -34,15 +33,15 @@ def _receipt(tool: ToolExecution) -> dict[str, object]:
     return receipt
 
 
-def function_toolset(catalog: ToolCatalog) -> FunctionToolset[object]:
-    toolset: FunctionToolset[object] = FunctionToolset(
-        instructions=catalog.instructions
-    )
-    for operation, handler in catalog:
-        toolset.add_function(
-            handler, name=operation.name, metadata={"xi_operation": operation}
-        )
-    return toolset
+def register_tool(
+    toolset: FunctionToolset[object],
+    name: str,
+    handler: Callable[..., object],
+    *,
+    concurrency: ToolConcurrency,
+) -> None:
+    registration = ToolRegistration(name, ToolConcurrency(concurrency))
+    toolset.add_function(handler, name=name, metadata={"xi_registration": registration})
 
 
 def execution_controls(
@@ -111,15 +110,15 @@ class TimedToolExecution(BackgroundTools[object]):
         metadata = tool_def.metadata or {}
         if metadata.get("xi_control") is True:
             return await handler(args)
-        operation = metadata.get("xi_operation")
-        if not isinstance(operation, ToolOperation):
-            raise ToolFailed("The tool has no registered operation.")
+        registration = metadata.get("xi_registration")
+        if not isinstance(registration, ToolRegistration):
+            raise ToolFailed("The tool has no xi registration.")
 
         try:
             execution = await self.executions.submit(
                 self.run_id,
                 call.tool_call_id,
-                operation,
+                registration,
                 tool_detail(call.args),
                 lambda: handler(args),
                 describe_result=tool_detail,

@@ -8,7 +8,6 @@ from xi_api._composition import AppContainer, Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     InferenceRequest,
-    ToolExecutionService,
     WorkspaceDiff,
 )
 from xi_core.domain.run import RunId
@@ -79,13 +78,11 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     release = asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def infer(
-            self, request: InferenceRequest, executions: ToolExecutionService
-        ) -> str:
+        async def infer(self, request: InferenceRequest) -> str:
             if not self.runs:
                 started.set()
                 await release.wait()
-            return await super().infer(request, executions)
+            return await super().infer(request)
 
     agent = BlockingAgent()
     container = make_container(
@@ -174,9 +171,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
     deliver, delivered = Event(), Event()
 
     class StoppableAgent(RecordingAgent):
-        async def infer(
-            self, request: InferenceRequest, executions: ToolExecutionService
-        ) -> str:
+        async def infer(self, request: InferenceRequest) -> str:
             if request.instruction == "Start long work":
                 started.set()
                 assert await asyncio.to_thread(deliver.wait, 5)
@@ -195,7 +190,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
                 )
                 delivered.set()
                 await asyncio.Event().wait()
-            return await super().infer(request, executions)
+            return await super().infer(request)
 
     @asynccontextmanager
     async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
@@ -538,9 +533,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
     from xi_core.application.run import ModelUsage
 
     class MeteredAgent(RecordingAgent):
-        async def infer(
-            self, request: InferenceRequest, executions: ToolExecutionService
-        ) -> str:
+        async def infer(self, request: InferenceRequest) -> str:
             for n in (1, 2):
                 await container.run_observations.record(
                     request.run_id,

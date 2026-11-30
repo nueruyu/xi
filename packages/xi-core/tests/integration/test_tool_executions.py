@@ -9,13 +9,13 @@ import pytest
 from xi_core.application import TransactionScope
 from xi_core.application.run import (
     FinishRun,
+    ProcessOutput,
     RecordObservation,
     RecoverInterruptedRuns,
     RunObservation,
     ToolExecutionService,
-    ToolOperation,
-    ToolOutputPreview,
-    ToolSettlement,
+    ToolFinished,
+    ToolRegistration,
 )
 from xi_core.application.run._tool_task_runner import ToolTaskRunner
 from xi_core.domain.environment import (
@@ -27,7 +27,7 @@ from xi_core.domain.environment import (
 from xi_core.domain.exceptions import ConflictError
 from xi_core.domain.run import Instruction, InstructionId, Run, RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.domain.tool_execution import ToolAccess
+from xi_core.domain.tool_execution import ToolConcurrency
 from xi_core.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
@@ -40,10 +40,10 @@ from xi_core.infrastructure.sqlite import (
 )
 
 owner = RunId("run")
-shell = ToolOperation("shell", ToolAccess.EXCLUSIVE_WORKSPACE)
-apply_patch = ToolOperation("apply_patch", ToolAccess.EXCLUSIVE_WORKSPACE)
-read_file = ToolOperation("read_file", ToolAccess.INDEPENDENT)
-web_search = ToolOperation("web_search", ToolAccess.INDEPENDENT)
+shell = ToolRegistration("shell", ToolConcurrency.EXCLUSIVE_WORKSPACE)
+apply_patch = ToolRegistration("apply_patch", ToolConcurrency.EXCLUSIVE_WORKSPACE)
+read_file = ToolRegistration("read_file", ToolConcurrency.INDEPENDENT)
+web_search = ToolRegistration("web_search", ToolConcurrency.INDEPENDENT)
 
 
 async def add_running_run(
@@ -253,9 +253,7 @@ async def test_restart_settles_only_unfinished_calls(
         assert await service.take_result(first.id) == "kept output"
         second = await service.submit(owner, "second", shell, "{}", slow_action)
         await started.wait()
-        await service.report_progress(
-            owner, "second", ToolOutputPreview(stdout="working")
-        )
+        await service.report_progress(owner, "second", ProcessOutput(stdout="working"))
         third = await service.submit(owner, "third", shell, "{}", first_action)
         try:
             with (
@@ -297,7 +295,7 @@ async def test_failed_history_write_leaves_the_call_recoverable(
     async def broken_projection(event: RunObservation) -> None:
         await record_observation(database, event)
         if (
-            isinstance(event.observed, ToolSettlement)
+            isinstance(event.observed, ToolFinished)
             and event.observed.outcome == "completed"
         ):
             raise RuntimeError("write failed")
@@ -378,7 +376,7 @@ async def test_stop_during_outcome_commit_preserves_the_finished_action(
     writing, release = asyncio.Event(), asyncio.Event()
 
     async def pause_outcome(event: RunObservation) -> None:
-        if isinstance(event.observed, ToolSettlement):
+        if isinstance(event.observed, ToolFinished):
             writing.set()
             await release.wait()
         await record_observation(database, event)
@@ -475,8 +473,8 @@ async def test_cancelling_a_result_waiter_preserves_progress_and_delivery(
         slow = await service.submit(owner, "slow", shell, "{}", action)
         assert slow.pending
         await started.wait()
-        await service.report_progress(owner, "slow", ToolOutputPreview(stdout="first"))
-        preview = ToolOutputPreview(stdout="latest", stderr="")
+        await service.report_progress(owner, "slow", ProcessOutput(stdout="first"))
+        preview = ProcessOutput(stdout="latest", stderr="")
         await service.report_progress(owner, "slow", preview)
         waiter = asyncio.create_task(service.take_result(slow.id))
         await asyncio.sleep(0)
@@ -490,9 +488,7 @@ async def test_cancelling_a_result_waiter_preserves_progress_and_delivery(
         with pytest.raises(ConflictError):
             await service.take_result(slow.id)
         with pytest.raises(ConflictError):
-            await service.report_progress(
-                owner, "slow", ToolOutputPreview(stdout="late")
-            )
+            await service.report_progress(owner, "slow", ProcessOutput(stdout="late"))
         [finished] = await service.list_executions(owner)
         assert finished.state == "completed" and finished.preview is None
         assert [kind for _, kind, _ in await tool_events(database)] == [
@@ -519,7 +515,7 @@ async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
         await started.wait()
         transaction.pause = True
         progress = asyncio.create_task(
-            tools.report_progress(owner, "slow", ToolOutputPreview(stdout="working"))
+            tools.report_progress(owner, "slow", ProcessOutput(stdout="working"))
         )
         await transaction.committed.wait()
         result = asyncio.create_task(tools.take_result(tool.id))
@@ -539,7 +535,7 @@ async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
 async def test_sdk_alias_waits_for_the_same_workspace_writer(
     service: ToolExecutionService,
 ) -> None:
-    from pydantic_ai import Agent
+    from pydantic_ai import Agent, FunctionToolset
     from pydantic_ai.messages import (
         ModelMessage,
         ModelRequest,
@@ -551,10 +547,9 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
         UserPromptPart,
     )
     from pydantic_ai.models.function import AgentInfo, FunctionModel
-    from xi_core.application.run import ToolCatalog
     from xi_core.infrastructure.pydantic_agent._tool_execution import (
         TimedToolExecution,
-        function_toolset,
+        register_tool,
     )
 
     entered, release = asyncio.Event(), asyncio.Event()
@@ -568,10 +563,11 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
             await release.wait()
         return label
 
-    catalog = ToolCatalog()
-    catalog.register("apply_patch", write, access=ToolAccess.EXCLUSIVE_WORKSPACE)
-    tools = function_toolset(catalog)
-    renamed = tools.renamed({"edit": "apply_patch"})
+    toolset: FunctionToolset[object] = FunctionToolset()
+    register_tool(
+        toolset, "apply_patch", write, concurrency=ToolConcurrency.EXCLUSIVE_WORKSPACE
+    )
+    renamed = toolset.renamed({"edit": "apply_patch"})
 
     async def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         assert {tool.name for tool in info.function_tools} == {"edit", "apply_patch"}
@@ -615,7 +611,7 @@ async def test_sdk_alias_waits_for_the_same_workspace_writer(
     async with asyncio.timeout(5):
         agent = Agent(
             FunctionModel(model),
-            toolsets=[tools, renamed],
+            toolsets=[toolset, renamed],
             capabilities=[
                 TimedToolExecution(
                     run_id=owner, executions=service, accepted=set(), tools="all"

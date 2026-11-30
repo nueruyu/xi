@@ -14,7 +14,6 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from xi_core.infrastructure.pydantic_agent._tool_execution import function_toolset
 from xi_core.infrastructure.pydantic_agent._web_research import web_research_tools
 from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
 from yarl import URL
@@ -39,9 +38,9 @@ async def call_research(name: str, **arguments: str | int) -> object:
                 return ModelResponse(parts=[TextPart("Done")])
         return ModelResponse(parts=[ToolCallPart(name, arguments)])
 
-    await Agent(
-        FunctionModel(model), toolsets=[function_toolset(web_research_tools((_HOST,)))]
-    ).run("Read the documentation")
+    await Agent(FunctionModel(model), toolsets=[web_research_tools((_HOST,))]).run(
+        "Read the documentation"
+    )
     return returned[0]
 
 

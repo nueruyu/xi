@@ -45,8 +45,8 @@ are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
 
-An accepted tool has one settlement. Model-only responses, including rejected
-calls and waits, record a separate exchange. They cannot settle an execution
+Each accepted tool execution records one terminal outcome. Model-only responses, including rejected
+calls and waits, record a separate exchange. They cannot finish an execution
 even when the model reuses a call ID. Tool acceptance and actual start have
 distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
@@ -70,14 +70,15 @@ private `_use_cases/` package and DTOs, ports, and queries at the feature level.
 Each use case, aggregate, and repository is in its own file. Domain identifiers
 have distinct value types. HTTP and SQLite retain their existing string representations.
 Use cases are the entry points and never invoke each other directly.
-`PerformRun` supplies the shared tool execution service to the coding agent and
-stops outstanding executions before the workspace detaches. The SDK binds the
+The coding agent and `PerformRun` receive the same tool execution service at
+construction. `PerformRun` stops outstanding executions before the workspace detaches. The SDK binds the
 trusted run ID when submitting work. Submission waits up to ten seconds. A slow
 call returns a receipt with the xi execution ID and current state. Status,
 listing and waiting use recorded launch IDs to scope access to the current run.
 The SDK delivers the original result to the model's original call ID.
-The tool catalog associates handlers with their required workspace access.
-Workspace writers run in submission order. Independent tools can run concurrently.
+SDK tool metadata preserves each tool’s registered name and concurrency policy.
+Workspace writers in the same run execute in submission order. Independent
+tools can run alongside them.
 Running commands can report a bounded preview to the live execution and timeline.
 The Pydantic AI adapter delivers results
 to the original model calls and presents workspace and publication use
@@ -128,8 +129,8 @@ for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
 configuration, relay framing and publication. Run change tracking consumes
 workspace baselines, snapshots and diffs.
 
-The inference loop receives a per-run Pydantic AI toolset. The tool catalog
-defines the names, instructions and compact history formats for its tools.
+The agent builds a Pydantic AI toolset with the handlers and instructions for
+each run.
 Activity associates progress with its invocation, and an approval request
 emits a timeline event when it enters the confirmation inbox.
 

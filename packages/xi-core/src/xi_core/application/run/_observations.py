@@ -4,9 +4,9 @@ from typing import Literal
 
 from ...domain.run import RunId
 from ...domain.tool_execution import (
+    ProcessOutput,
     ToolExecutionId,
     ToolExecutionOutcome,
-    ToolOutputPreview,
 )
 from ._usage import ModelUsage
 
@@ -39,7 +39,7 @@ class RecordedToolCall:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolSettlement:
+class ToolFinished:
     call_id: str
     name: str
     outcome: ToolExecutionOutcome
@@ -56,7 +56,7 @@ class ToolStarted:
 class ToolProgress:
     name: str
     call_id: str
-    preview: ToolOutputPreview
+    preview: ProcessOutput
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +118,7 @@ ExecutionObservation = (
     | AgentText
     | ToolCall
     | ToolStarted
-    | ToolSettlement
+    | ToolFinished
     | ToolProgress
     | ApprovalRequested
     | ModelToolResponse

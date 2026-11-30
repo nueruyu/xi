@@ -13,12 +13,12 @@ from ...application.run import (
     LocalCommit,
     ModelToolResponse,
     ModelUsage,
+    ProcessOutput,
     RunDiff,
     RunObservation,
     ToolCall,
-    ToolOutputPreview,
+    ToolFinished,
     ToolProgress,
-    ToolSettlement,
     ToolStarted,
     WorkspaceDiff,
     WorkspacePreparation,
@@ -27,7 +27,7 @@ from ...domain.exceptions import ConflictError
 from ._database import SqliteDatabase
 
 usage_json = TypeAdapter(ModelUsage)
-preview_json = TypeAdapter(ToolOutputPreview)
+preview_json = TypeAdapter(ProcessOutput)
 
 
 def _activity_columns(
@@ -43,7 +43,7 @@ def _activity_columns(
             return "workspace", text, None, None
         case AgentText(text):
             return "text", text, None, None
-        case ToolSettlement(_, name, outcome, detail):
+        case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
         case ToolCall(name, arguments):
             return tool_event_kind("queued"), name, arguments, None
@@ -103,7 +103,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     call_id = None
     if isinstance(
         observed,
-        (ToolCall, ToolStarted, ToolSettlement, ModelToolResponse, ToolProgress),
+        (ToolCall, ToolStarted, ToolFinished, ModelToolResponse, ToolProgress),
     ):
         call_id = observed.call_id
     lines = (
@@ -122,7 +122,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
                 (observation.run_id.value, usage_json.dump_json(observed).decode()),
             )
-        if isinstance(observed, (ToolProgress, ToolSettlement)):
+        if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",

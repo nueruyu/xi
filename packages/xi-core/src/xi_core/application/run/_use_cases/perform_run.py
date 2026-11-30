@@ -33,8 +33,7 @@ class PerformRun:
                     ),
                     tuple(await self._runs.previous(run)),
                     started.session.environment.https_hosts,
-                ),
-                self._executions,
+                )
             )
         finally:
             await complete_before_cancellation(self._executions.stop(run.id))

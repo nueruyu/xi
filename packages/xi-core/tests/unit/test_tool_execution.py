@@ -1,7 +1,7 @@
 import pytest
 from xi_core.domain.exceptions import ConflictError
 from xi_core.domain.tool_execution import (
-    ToolAccess,
+    ToolConcurrency,
     ToolExecution,
     ToolExecutionId,
     ToolExecutionOutcome,
@@ -10,10 +10,10 @@ from xi_core.domain.tool_execution import (
 
 def test_execution_identity_survives_state_changes() -> None:
     first = ToolExecution(
-        ToolExecutionId("first-lookup"), "web_search", ToolAccess.INDEPENDENT
+        ToolExecutionId("first-lookup"), "web_search", ToolConcurrency.INDEPENDENT
     )
     second = ToolExecution(
-        ToolExecutionId("second-lookup"), "web_search", ToolAccess.INDEPENDENT
+        ToolExecutionId("second-lookup"), "web_search", ToolConcurrency.INDEPENDENT
     )
     assert first.id != second.id
     running = first.start()
@@ -24,7 +24,7 @@ def test_execution_identity_survives_state_changes() -> None:
 @pytest.mark.parametrize("outcome", ["completed", "failed", "cancelled"])
 def test_running_tool_finishes_once(outcome: ToolExecutionOutcome) -> None:
     queued = ToolExecution(
-        ToolExecutionId("run-check"), "shell", ToolAccess.EXCLUSIVE_WORKSPACE
+        ToolExecutionId("run-check"), "shell", ToolConcurrency.EXCLUSIVE_WORKSPACE
     )
     running = queued.start()
     assert queued.pending and running.pending
@@ -42,7 +42,7 @@ def test_cancel_before_start() -> None:
     queued = ToolExecution(
         ToolExecutionId("run-edit"),
         "apply_patch",
-        ToolAccess.EXCLUSIVE_WORKSPACE,
+        ToolConcurrency.EXCLUSIVE_WORKSPACE,
     )
     with pytest.raises(ConflictError):
         queued.finish("completed")

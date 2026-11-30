@@ -1,13 +1,14 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import ClassVar, Literal
 
-from pydantic_ai import RunContext
+from pydantic_ai import FunctionToolset, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.publication import PublishChanges
-from ...application.run import ToolCatalog, ToolExecutionService
+from ...application.run import ToolExecutionService
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -18,7 +19,8 @@ from ...application.workspace import (
     SearchWorkspaceFiles,
 )
 from ...domain.run import RunId
-from ...domain.tool_execution import ToolAccess, ToolOutputPreview
+from ...domain.tool_execution import ProcessOutput, ToolConcurrency
+from ._tool_execution import register_tool
 
 _instructions = """
 Before changing code, read project_instructions for the affected directories.
@@ -56,35 +58,29 @@ class CodingTools:
     project_instructions: ReadProjectInstructions
     publication: PublishChanges | None = None
 
-    def for_run(self, run_id: RunId) -> ToolCatalog:
+    def for_run(self, run_id: RunId) -> FunctionToolset[object]:
         tools = _RunTools(run_id, self)
         instructions = _instructions
         if self.publication is not None:
             instructions += _publication_instructions
-        catalog = ToolCatalog(instructions=instructions)
-        catalog.register("list_files", tools.list_files, access=ToolAccess.INDEPENDENT)
-        catalog.register(
-            "project_instructions",
-            tools.project_instructions,
-            access=ToolAccess.INDEPENDENT,
+        toolset: FunctionToolset[object] = FunctionToolset(instructions=instructions)
+        independent = partial(
+            register_tool, toolset, concurrency=ToolConcurrency.INDEPENDENT
         )
-        catalog.register("read_file", tools.read_file, access=ToolAccess.INDEPENDENT)
-        catalog.register(
-            "search_files", tools.search_files, access=ToolAccess.INDEPENDENT
+        exclusive = partial(
+            register_tool, toolset, concurrency=ToolConcurrency.EXCLUSIVE_WORKSPACE
         )
-        catalog.register(
-            "apply_patch", tools.apply_patch, access=ToolAccess.EXCLUSIVE_WORKSPACE
-        )
-        catalog.register("shell", tools.shell, access=ToolAccess.EXCLUSIVE_WORKSPACE)
-        catalog.register("commit", tools.commit, access=ToolAccess.EXCLUSIVE_WORKSPACE)
+        independent("list_files", tools.list_files)
+        independent("project_instructions", tools.project_instructions)
+        independent("read_file", tools.read_file)
+        independent("search_files", tools.search_files)
+        exclusive("apply_patch", tools.apply_patch)
+        exclusive("shell", tools.shell)
+        exclusive("commit", tools.commit)
         if self.publication is not None:
-            catalog.register("push", tools.push, access=ToolAccess.EXCLUSIVE_WORKSPACE)
-            catalog.register(
-                "create_pull_request",
-                tools.create_pull_request,
-                access=ToolAccess.EXCLUSIVE_WORKSPACE,
-            )
-        return catalog
+            exclusive("push", tools.push)
+            exclusive("create_pull_request", tools.create_pull_request)
+        return toolset
 
 
 @contextmanager
@@ -112,7 +108,7 @@ class _RunTools:
         async def progress(stdout: str, stderr: str) -> None:
             assert ctx.tool_call_id is not None
             await ctx.deps.report_progress(
-                self._run_id, ctx.tool_call_id, ToolOutputPreview(stdout, stderr)
+                self._run_id, ctx.tool_call_id, ProcessOutput(stdout, stderr)
             )
 
         with _tool_failure():

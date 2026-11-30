@@ -1,19 +1,19 @@
 from ._tool_execution import (
-    ToolAccess,
+    ProcessOutput,
+    ToolConcurrency,
     ToolExecution,
     ToolExecutionId,
     ToolExecutionOutcome,
     ToolExecutionState,
-    ToolOutputPreview,
 )
 from ._tool_execution_repository import ToolExecutionRepository
 
 __all__ = [
-    "ToolAccess",
+    "ToolConcurrency",
     "ToolExecution",
     "ToolExecutionId",
     "ToolExecutionOutcome",
     "ToolExecutionRepository",
     "ToolExecutionState",
-    "ToolOutputPreview",
+    "ProcessOutput",
 ]

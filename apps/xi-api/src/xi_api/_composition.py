@@ -243,6 +243,7 @@ class AppContainer:
         return PydanticCodingAgent(
             self.step_history,
             self.settings.model,
+            self.tool_execution_service,
             CodingTools(
                 self.execute_workspace_command,
                 self.commit_changes,
