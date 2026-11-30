@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Match, useSessionConversation } from '@/application/history'
+import type { GenerationPreview } from '@/domain/run'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 
@@ -10,6 +11,7 @@ const loadEarlierDistancePx = 32
 export function useConversationViewport(
   history: ReturnType<typeof useSessionConversation>,
   visible: boolean,
+  preview: GenerationPreview | null,
 ) {
   const panel = useRef<HTMLDivElement>(null)
   const earlierButton = useRef<HTMLButtonElement>(null)
@@ -22,7 +24,7 @@ export function useConversationViewport(
   useLayoutEffect(() => {
     if (visible && panel.current && followLatest.current)
       panel.current.scrollTop = panel.current.scrollHeight
-  }, [visible, lastEventId, runCount, historyEnd, oldestShown])
+  }, [visible, lastEventId, runCount, historyEnd, oldestShown, preview])
 
   useLayoutEffect(() => {
     const current = anchor.current

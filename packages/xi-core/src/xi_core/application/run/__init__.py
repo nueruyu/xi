@@ -1,4 +1,4 @@
-from ._agent import CodingAgent, InferenceRequest
+from ._agent import CodingAgent, GenerationPreview, InferenceRequest
 from ._dto import (
     ListSessionRunsResponse,
     RunDTO,
@@ -67,6 +67,7 @@ __all__ = [
     "BeginNextRun",
     "CancelQueuedRun",
     "CodingAgent",
+    "GenerationPreview",
     "DiffUnavailable",
     "DiffSummary",
     "ExecutionObservation",

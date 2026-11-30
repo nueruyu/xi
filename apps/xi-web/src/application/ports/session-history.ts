@@ -1,5 +1,5 @@
 import type { Activity, MessageRef } from '@/domain/history'
-import type { Run, SessionUsage } from '@/domain/run'
+import type { GenerationPreview, Run, SessionUsage } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
 // A compact snapshot includes full messages for the initial conversation page.
@@ -43,5 +43,6 @@ export interface SessionHistoryGateway {
     after: number,
     onEvent: (event: Activity) => void,
     onConnection?: (status: SessionConnection) => void,
+    onPreview?: (preview: GenerationPreview | null) => void,
   ): () => void
 }

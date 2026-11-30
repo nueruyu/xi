@@ -51,6 +51,13 @@ even when the model reuses a call ID. Tool acceptance and actual start have
 distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
 
+While a model response is streaming, the live session feed shows the latest
+text or tool arguments being generated. The API samples the current SDK part on
+the existing SSE polling interval and sends up to 4,096 trailing characters.
+Previews are transient and carry no history cursor. Reconnecting clients can
+see the current preview, and completed text and tool calls follow the usual
+timeline and replay paths.
+
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as
 tool calls and workspace diffs. A run ID ties each entry to its source. The

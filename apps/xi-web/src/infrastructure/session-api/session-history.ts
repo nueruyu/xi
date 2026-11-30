@@ -5,6 +5,7 @@ import {
   recentRunWindowSize,
   type SessionHistoryGateway,
 } from '@/application/ports'
+import type { GenerationPreview } from '@/domain/run'
 import type { Activity, MessageRef } from '@/domain/history'
 import {
   toActivity,
@@ -117,21 +118,32 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
     after: number,
     onEvent: (event: Activity) => void,
     onConnection?: (status: SessionConnection) => void,
+    onPreview?: (preview: GenerationPreview | null) => void,
   ): () => void {
     let source: EventSource
     let retry: number | undefined
     let cursor = after
     function connect() {
+      const previews = onPreview ? '&include_preview=true' : ''
       source = new EventSource(
-        `/api${sessionPath(id)}/events?cursor=${cursor}&compact=true&defer_patch_inputs=true`,
+        `/api${sessionPath(id)}/events?cursor=${cursor}&compact=true&defer_patch_inputs=true${previews}`,
       )
       source.onopen = () => onConnection?.('live')
       source.onerror = () => {
+        onPreview?.(null)
         onConnection?.('disconnected')
         // Browsers retry dropped streams, but close permanently on some HTTP errors.
         if (source.readyState === EventSource.CLOSED)
           retry = window.setTimeout(connect, closedStreamRetryMs)
       }
+      source.addEventListener('generation_preview', (event: MessageEvent<string>) => {
+        const data = JSON.parse(event.data) as {
+          run_id: string
+          text: string
+          tool_name: string | null
+        } | null
+        onPreview?.(data && { runId: data.run_id, text: data.text, toolName: data.tool_name })
+      })
       source.addEventListener('activity', (event: MessageEvent<string>) => {
         const entry = toActivity(JSON.parse(event.data) as RunEventDTO)
         cursor = Math.max(cursor, entry.id)

@@ -6,6 +6,7 @@ from xi_api._composition import Settings
 from xi_api.main import create_app
 from xi_core.application.run import (
     AgentText,
+    GenerationPreview,
     RunDiff,
     RunObservation,
     ToolCall,
@@ -14,6 +15,7 @@ from xi_core.application.run import (
     WorkspaceDiff,
 )
 from xi_core.domain.run import RunId
+from xi_core.domain.session import SessionId
 from xi_core.domain.tool_execution import ProcessOutput, ToolExecutionId
 
 from .support import (
@@ -35,9 +37,17 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
     from xi_core.application import run as run_app
     from xi_core.application import session as session_app
 
+    class PreviewAgent(RecordingAgent):
+        preview: GenerationPreview | None = None
+
+        def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
+            assert session_id.value == identifier
+            return self.preview
+
+    agent = PreviewAgent()
     container = make_container(
         Settings(tmp_path),
-        agent=RecordingAgent(),
+        agent=agent,
         delete_workspace=DeletionLog().delete,
     )
     with socket.socket() as bound:
@@ -82,7 +92,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 async with httpx.AsyncClient(trust_env=False) as client:
                     async with client.stream(
                         "GET",
-                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events",
+                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events?include_preview=true",
                         headers={"last-event-id": str(cursor)},
                     ) as response:
                         assert response.status_code == 200
@@ -93,6 +103,20 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         assert '"kind":"tool_call"' in activity
                         assert '"tool_call_id":"call-one"' in activity
                         assert '"observed_at":"' in activity
+                        assert await anext(lines) == ""
+                        agent.preview = GenerationPreview(run.run.id, "part one")
+                        assert await anext(lines) == "event: generation_preview"
+                        assert json.loads(
+                            (await anext(lines)).removeprefix("data: ")
+                        ) == {
+                            "run_id": run.run.id,
+                            "text": "part one",
+                            "tool_name": None,
+                        }
+                        assert await anext(lines) == ""
+                        agent.preview = None
+                        assert await anext(lines) == "event: generation_preview"
+                        assert await anext(lines) == "data: null"
                         assert await anext(lines) == ""
                         for tail in ("first line", "latest line"):
                             await container.run_observations.record(

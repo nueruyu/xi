@@ -15,6 +15,16 @@ class InferenceRequest:
     https_hosts: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class GenerationPreview:
+    run_id: str
+    text: str
+    tool_name: str | None = None
+
+
 class CodingAgent(ABC):
+    def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
+        return None
+
     @abstractmethod
     async def infer(self, request: InferenceRequest) -> str: ...
