@@ -82,6 +82,8 @@ For public web research, add documentation hosts such as `ai.pydantic.dev` to th
 
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
+Use **Export session** in the session header to copy or download the conversation as Markdown. The export includes all runs and their recorded tool arguments and results, including archived activity. Large outputs retain any truncation markers from the stored history.
+
 To install Python tools inside the VM, open **Environments**, edit the environment, choose **Add PyPI hosts**, save, and create a **new session**. The session keeps its own copy of the network settings. Existing VMs keep their boot configuration. An empty host list creates an offline VM.
 
 For a project with a committed `uv.lock` and pytest in its dev dependencies, run these commands in the guest repository with the default Python image:

@@ -18,6 +18,7 @@ import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
+import { SessionExport } from './session-export'
 import { SessionPolicyEditor } from './session-policy-editor'
 import { useConversationViewport } from './use-conversation-viewport'
 
@@ -91,6 +92,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <div className="session-title-row">
           <h1 title={session.title}>{session.title}</h1>
           <div className="session-header-actions">
+            <SessionExport sessionId={sessionId} />
             <SessionPolicyEditor
               key={sessionId}
               sessionId={sessionId}

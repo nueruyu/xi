@@ -5,6 +5,7 @@ export const queryKeys = {
   environments: ['environments'] as const,
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
+  sessionExport: (id: string) => ['session-export', id] as const,
   runs: (id: string) => ['session-runs', id] as const,
   policy: (id: string) => ['repository-policy', id] as const,
   catchUp: (id: string) => ['session-catch-up', id] as const,
