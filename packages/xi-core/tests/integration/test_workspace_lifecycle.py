@@ -56,7 +56,7 @@ async def test_named_workspace_awaits_native_stop_future(
     entered, release = asyncio.Event(), asyncio.Event()
     loop = asyncio.get_running_loop()
     stopped: asyncio.Future[None] = loop.create_future()
-    sandbox = SimpleNamespace(id=AsyncMock(return_value="vm-id"))
+    sandbox = SimpleNamespace()
 
     async def boot(*args: object, **kwargs: object) -> SimpleNamespace:
         expected = (
@@ -101,7 +101,12 @@ async def test_named_workspace_awaits_native_stop_future(
         "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox",
         SimpleNamespace(
             connect_or_create=boot,
-            get=AsyncMock(side_effect=SandboxNotFoundError("not created")),
+            get=AsyncMock(
+                side_effect=[
+                    SandboxNotFoundError("not created"),
+                    SimpleNamespace(id="vm-id"),
+                ]
+            ),
         ),
     )
 
@@ -156,18 +161,21 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
         destroy=AsyncMock(),
     )
 
-    async def lookup(name: str) -> SimpleNamespace:
-        if name == original.name:
-            return original
-        raise SandboxNotFoundError(name)
-
     async def capture(disk: SessionDisk, name: str, identity: str) -> None:
         assert (name, identity) == (original.name, original.id)
         disk.directory.mkdir()
         (disk.directory / "original-id").write_text(identity)
 
-    replacement = SimpleNamespace(id=AsyncMock(return_value="replacement-id"))
+    replacement = SimpleNamespace()
     create = AsyncMock(side_effect=[RuntimeError("Boot failed"), replacement])
+    lookup = AsyncMock(
+        side_effect=[
+            original,
+            SandboxNotFoundError("replacement did not boot"),
+            SimpleNamespace(id="replacement-id"),
+            original,
+        ]
+    )
     api = "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox"
     monkeypatch.setattr(api, SimpleNamespace(get=lookup, connect_or_create=create))
     monkeypatch.setattr(SessionDisk, "capture", capture)
@@ -183,3 +191,4 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
         "saved-session-disk"
     ] * 2
     original.destroy.assert_awaited_once()
+    assert json.loads((vm.directory / "boot.json").read_text())[1] == "replacement-id"

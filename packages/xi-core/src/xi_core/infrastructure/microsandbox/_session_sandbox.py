@@ -82,7 +82,8 @@ class SessionSandbox:
 
         try:
             if record.sandbox_id is None:
-                record._replace(sandbox_id=await sandbox.id()).save(self.directory)
+                handle = await Sandbox.get(record.name)
+                record._replace(sandbox_id=handle.id).save(self.directory)
             await self._retire_original()
         except BaseException:
             await sandbox.stop(timeout=STOP_TIMEOUT)
