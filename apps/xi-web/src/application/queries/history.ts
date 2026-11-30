@@ -2,6 +2,7 @@ import type { MessageTextPart, SessionHistoryGateway, SessionSnapshot } from '@/
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
 import type { MessageRef, Activity } from '@/domain/history'
+import type { SessionExportFile } from '@/application/history'
 import type { CachedSession } from '@/application/session-cache'
 
 const historyCatchUpPollMs = 2000
@@ -17,10 +18,10 @@ export const historyQueries = {
       queryFn: async () => reconcile(await gateway.getSnapshot(id)),
     }),
 
-  fullSnapshot: (gateway: SessionHistoryGateway, id: string) =>
+  sessionExport: (id: string, load: () => Promise<SessionExportFile>) =>
     queryOptions({
       queryKey: queryKeys.sessionExport(id),
-      queryFn: () => gateway.getSnapshot(id, 'full'),
+      queryFn: load,
       gcTime: 0,
       refetchOnMount: 'always',
       refetchOnWindowFocus: false,

@@ -1,6 +1,6 @@
 import { Download, FileOutput } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { useFullSessionSnapshot } from '@/application/history'
+import { useState } from 'react'
+import { useSessionExport } from '@/application/history'
 import {
   Button,
   CopyButton,
@@ -12,20 +12,18 @@ import {
   DialogTrigger,
   RetryNotice,
 } from 'coding-agent-ui'
-import { sessionMarkdown } from './session-markdown'
 
-function downloadMarkdown(id: string, markdown: string) {
+function downloadMarkdown(filename: string, markdown: string) {
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `xi-session-${id}.md`
+  link.download = filename
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 function ExportActions({ sessionId }: { sessionId: string }) {
-  const query = useFullSessionSnapshot(sessionId)
-  const markdown = useMemo(() => query.data && sessionMarkdown(query.data), [query.data])
+  const query = useSessionExport(sessionId)
   if (query.isError)
     return (
       <RetryNotice
@@ -34,11 +32,12 @@ function ExportActions({ sessionId }: { sessionId: string }) {
         retry={() => void query.refetch()}
       />
     )
-  if (query.isFetching || markdown === undefined) return <p role="status">Preparing Markdown…</p>
+  if (query.isFetching || !query.data) return <p role="status">Preparing Markdown…</p>
+  const { filename, markdown } = query.data
   return (
     <DialogFooter>
       <CopyButton label="Copy Markdown" text={markdown} showLabel />
-      <Button onClick={() => downloadMarkdown(sessionId, markdown)}>
+      <Button onClick={() => downloadMarkdown(filename, markdown)}>
         <Download /> Download .md
       </Button>
     </DialogFooter>

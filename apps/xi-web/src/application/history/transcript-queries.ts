@@ -1,4 +1,5 @@
 import type { MessageTextPart, SessionSnapshot } from '@/application/ports'
+import { exportSession } from './export-session'
 import { loadToolHistory } from './load-tool-history'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Activity, MessageRef } from '@/domain/history'
@@ -42,8 +43,9 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
   return useMessageText(id, ids, 'body')
 }
 
-export function useFullSessionSnapshot(id: string) {
-  return useQuery(historyQueries.fullSnapshot(useSessionHistoryGateway(), id))
+export function useSessionExport(id: string) {
+  const history = useSessionHistoryGateway()
+  return useQuery(historyQueries.sessionExport(id, () => exportSession(history, id)))
 }
 
 export function useSessionEvent(id: string, eventId: number) {

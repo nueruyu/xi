@@ -1,6 +1,6 @@
-import type { SessionSnapshot } from '@/application/ports'
+import type { SessionHistoryGateway } from '@/application/ports'
 import type { FollowUp } from '@/domain/run'
-import { isAssistantMessage, type Activity } from '@/domain/history'
+import { isAssistantMessage, transcriptEventsByRun, type Activity } from '@/domain/history'
 
 // Tool output and patches can contain Markdown fences of their own.
 function literal(text: string) {
@@ -70,7 +70,16 @@ ${input.id} · ${input.delivered ? 'delivered' : 'undelivered'}
 ${input.prompt}`
 }
 
-export function sessionMarkdown({ session, runs, events, sessionUsage }: SessionSnapshot) {
+export interface SessionExportFile {
+  readonly filename: string
+  readonly markdown: string
+}
+
+export async function exportSession(
+  history: Pick<SessionHistoryGateway, 'getSnapshot'>,
+  sessionId: string,
+): Promise<SessionExportFile> {
+  const { session, runs, events, sessionUsage } = await history.getSnapshot(sessionId, 'full')
   const parts = [
     `# ${session.title}`,
     [
@@ -83,12 +92,7 @@ export function sessionMarkdown({ session, runs, events, sessionUsage }: Session
   if (sessionUsage?.recorded)
     parts.push('**Session usage**', literal(JSON.stringify(sessionUsage, null, 2)))
 
-  const byRun = new Map<string, Activity[]>()
-  for (const event of events) {
-    const group = byRun.get(event.runId)
-    if (group) group.push(event)
-    else byRun.set(event.runId, [event])
-  }
+  const byRun = transcriptEventsByRun(events)
   for (const [index, run] of runs.entries()) {
     parts.push(
       `## Run ${index + 1} · ${run.status}`,
@@ -99,7 +103,6 @@ export function sessionMarkdown({ session, runs, events, sessionUsage }: Session
     const followUps = new Map(run.followUps.map((input) => [input.id, input]))
     let lastAssistantText: string | undefined
     for (const event of byRun.get(run.id) ?? []) {
-      if (event.kind === 'usage_updated') continue
       if (event.kind === 'follow_up_accepted' && event.detail) {
         const input = followUps.get(event.detail)
         if (input) {
@@ -116,5 +119,5 @@ export function sessionMarkdown({ session, runs, events, sessionUsage }: Session
     for (const input of followUps.values()) parts.push(followUpMarkdown(input))
     if (run.usage) parts.push('**Run usage**', literal(JSON.stringify(run.usage, null, 2)))
   }
-  return parts.join('\n\n') + '\n'
+  return { filename: `xi-session-${session.id}.md`, markdown: parts.join('\n\n') + '\n' }
 }

@@ -1,6 +1,7 @@
+export { exportSession, type SessionExportFile } from './export-session'
 export type { TranscriptEntry } from '@/domain/history'
 export {
-  useFullSessionSnapshot,
+  useSessionExport,
   useLoadRunTools,
   useSessionEvent,
   useSessionPatch,

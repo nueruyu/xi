@@ -1,8 +1,9 @@
-import { expect, it } from 'vitest'
-import { sessionMarkdown } from '@/presentation/sessions/session-markdown'
+import { expect, it, vi } from 'vitest'
+import type { SessionHistoryGateway } from '@/application/ports'
+import { exportSession } from '@/application/history'
 import { activity, run, session } from '../../../session-fixtures'
 
-it('keeps interleaved tool outcomes and follow-ups in the order recorded', () => {
+it('keeps interleaved tool outcomes and follow-ups in the order recorded', async () => {
   const events = [
     { ...activity(1, 'tool_call'), text: 'patch', detail: 'old argument format', toolCallId: 'a' },
     { ...activity(2, 'tool_call'), text: 'patch', detail: null, toolCallId: 'b' },
@@ -23,7 +24,7 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', () =>
     { ...activity(8, 'text'), text: 'Final answer' },
     { ...activity(9, 'completed'), text: 'Final answer' },
   ]
-  const markdown = sessionMarkdown({
+  const getSnapshot = vi.fn<SessionHistoryGateway['getSnapshot']>().mockResolvedValue({
     session,
     runs: [
       {
@@ -33,6 +34,9 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', () =>
     ],
     events,
   })
+  const { filename, markdown } = await exportSession({ getSnapshot }, session.id)
+  expect(getSnapshot).toHaveBeenCalledExactlyOnceWith(session.id, 'full')
+  expect(filename).toBe(`xi-session-${session.id}.md`)
   const passages = [
     'old argument format',
     'Call: b',
