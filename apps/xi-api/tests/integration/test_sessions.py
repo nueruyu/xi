@@ -269,16 +269,36 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
         env = create_environment(client)
         inherited_session = create_session(client, env)
         fields = {"name": "Python tools", "repositories": ["example/one"]}
+        path = f"/api/environments/{env}"
+        repository_policy = (
+            '# keep this comment\n[repositories."example/one"]\nread="deny"\n'
+        )
+        created = client.put(
+            path,
+            json={**fields, "repository_policy": repository_policy, "https_hosts": []},
+        )
+        assert created.is_success, created.text
+        assert created.json()["environment"]["repository_policy"] == repository_policy
+        combined = created.json()["environment"]["environment_policy"]
+        assert (
+            client.put(
+                path, json={**fields, "environment_policy": combined, "https_hosts": []}
+            ).status_code
+            == 422
+        )
         invalid = client.put(
-            f"/api/environments/{env}",
+            path,
             json={**fields, "https_hosts": ["*.example.org"]},
         )
         assert invalid.status_code == 422
         response = client.put(
-            f"/api/environments/{env}",
+            path,
             json={**fields, "https_hosts": ["PyPI.org", "files.pythonhosted.org"]},
         )
-        assert response.json()["environment"]["https_hosts"] == [
+        assert response.is_success, response.text
+        saved = response.json()["environment"]
+        assert saved["repository_policy"] == repository_policy
+        assert saved["https_hosts"] == [
             "pypi.org",
             "files.pythonhosted.org",
         ]
@@ -286,6 +306,7 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
     first = await container.session_repository.get(SessionId(inherited_session))
     second = await container.session_repository.get(SessionId(online))
     assert first and "registry.npmjs.org" in first.environment.https_hosts
+    assert second and second.repository_decision("example/one", "read", "") == "deny"
     assert second and second.environment.https_hosts == (
         "pypi.org",
         "files.pythonhosted.org",

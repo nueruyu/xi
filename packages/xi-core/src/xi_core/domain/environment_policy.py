@@ -43,6 +43,21 @@ def normalize_https_hosts(value: object) -> tuple[str, ...]:
     return hosts
 
 
+def explicit_https_hosts_section(hosts: object) -> str:
+    return (
+        "[network.allowed_https_hosts]\n"
+        "inherit = false\n"
+        f"add = {json.dumps(normalize_https_hosts(hosts))}\n"
+    )
+
+
+def append_explicit_https_hosts(text: str, hosts: list[str]) -> str:
+    if "network" in tomllib.loads(text):
+        raise ValueError("The policy already defines a network section.")
+    section = explicit_https_hosts_section(hosts)
+    return f"{text}\n{section}" if text else section
+
+
 def _table(value: object, keys: set[str], path: str) -> Mapping[str, object]:
     if not isinstance(value, dict):
         raise ValueError(f"{path}: expected a TOML table.")

@@ -2,7 +2,7 @@ import json
 
 from aiosqlite import Connection
 
-from ...legacy_environment_policy import legacy_environment_policy
+from ....domain.environment_policy import append_explicit_https_hosts
 from ._columns import column_names
 
 
@@ -41,7 +41,7 @@ async def _migrate_policy_table(connection: Connection, table: str) -> None:
         f"SELECT id, environment_policy, {host_column} AS hosts FROM {table}"
     )
     for row in rows:
-        policy = legacy_environment_policy(
+        policy = append_explicit_https_hosts(
             row["environment_policy"], json.loads(row["hosts"])
         )
         await connection.execute(
