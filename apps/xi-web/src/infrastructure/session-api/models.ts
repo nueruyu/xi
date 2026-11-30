@@ -29,6 +29,7 @@ interface ModelUsageDTO {
   cache_write_tokens: number
   reasoning_tokens: number
   cost_usd: string | null
+  peak_context_window_used?: number | null
 }
 
 function toUsage(dto: ModelUsageDTO): ModelUsage {
@@ -42,6 +43,7 @@ function toUsage(dto: ModelUsageDTO): ModelUsage {
     cacheWriteTokens: dto.cache_write_tokens,
     reasoningTokens: dto.reasoning_tokens,
     costUsd: dto.cost_usd === null ? null : Number(dto.cost_usd),
+    peakContextWindowUsed: dto.peak_context_window_used,
   }
 }
 

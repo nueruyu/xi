@@ -18,6 +18,14 @@ export function UsageDetails({
   missing?: number
 }) {
   const price = usage?.costUsd
+  const peakContextWindow = usage?.peakContextWindowUsed
+  const peakContextWindowPercent =
+    peakContextWindow == null
+      ? undefined
+      : new Intl.NumberFormat('en-US', {
+          style: 'percent',
+          maximumFractionDigits: 1,
+        }).format(peakContextWindow)
   const rows =
     usage &&
     ([
@@ -29,6 +37,9 @@ export function UsageDetails({
       ['Reasoning tokens', usage.reasoningTokens],
       ['Model requests', usage.requests],
       ['Successful tool calls', usage.toolCalls],
+      ...(peakContextWindowPercent === undefined
+        ? []
+        : [['Peak context window', peakContextWindowPercent] as const]),
     ] as const)
   let amount = 'Unavailable'
   if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
@@ -57,6 +68,12 @@ export function UsageDetails({
           </p>
         )}
         {usage && price == null && <p>Pricing is incomplete.</p>}
+        {usage && peakContextWindow != null && (
+          <p>
+            Peak context window is estimated from model responses and the model&apos;s known context
+            limit.
+          </p>
+        )}
         {missing > 0 && (
           <p>
             Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.

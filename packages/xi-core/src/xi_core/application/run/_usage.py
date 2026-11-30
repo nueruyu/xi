@@ -18,6 +18,7 @@ class ModelUsage:
     reasoning_tokens: int
     cost_usd: Decimal | None
     unmeasured_requests: int = 0
+    peak_context_window_used: float | None = None
 
     @classmethod
     def total(cls, items: list["ModelUsage"], *, missing_runs: int = 0) -> "ModelUsage":
@@ -34,6 +35,14 @@ class ModelUsage:
             if not missing_runs and len(prices) == len(items)
             else None,
             sum(item.unmeasured_requests for item in items),
+            max(
+                (
+                    item.peak_context_window_used
+                    for item in items
+                    if item.peak_context_window_used is not None
+                ),
+                default=None,
+            ),
         )
 
 

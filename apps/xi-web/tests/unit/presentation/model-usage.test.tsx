@@ -13,12 +13,15 @@ const usage: ModelUsage = {
   cacheWriteTokens: 2,
   reasoningTokens: 4,
   costUsd: 0.000003,
+  peakContextWindowUsed: 0.125,
 }
 
 it('shows fractional USD and counts cache and reasoning tokens within the total', () => {
   const view = renderToStaticMarkup(<UsageDetails scope="Run" usage={usage} />)
   expect(view).toContain('Run cost · $0.000003')
   expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
+  expect(view).toContain('<dt>Peak context window</dt><dd>12.5%</dd>')
+  expect(view).toContain('estimated from model responses')
 })
 
 it('distinguishes a zero price from a session with missing usage', () => {

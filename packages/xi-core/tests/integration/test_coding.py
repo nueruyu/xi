@@ -841,7 +841,10 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     model = AgentTestModel(
-        call_tools=[], custom_output_text="Done", model_name="gpt-4o-mini"
+        call_tools=[],
+        custom_output_text="Done",
+        model_name="gpt-4o-mini",
+        profile={"context_window": 100_000},
     )
     model._system = "openai"
     agent = workbench.agent(model)
@@ -857,6 +860,8 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     assert usage.requests == 1 and usage.tool_calls == 0
     assert usage.input_tokens > 0 and usage.output_tokens > 0
     assert usage.cost_usd is not None and usage.cost_usd > 0
+    assert usage.peak_context_window_used is not None
+    assert 0 < usage.peak_context_window_used < 1
 
 
 async def test_rejected_patches_do_not_exhaust_the_run(

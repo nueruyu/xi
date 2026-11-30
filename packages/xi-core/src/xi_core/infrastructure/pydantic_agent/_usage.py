@@ -30,6 +30,7 @@ class RunMeter:
         self._observe = observe
         self._responses: list[ModelResponse] = []
         self._last: ModelUsage | None = None
+        self._peak_context_window_used: float | None = None
 
     def hooks(self) -> Hooks:
         return Hooks(after_model_request=self._response, after_node_run=self._step)
@@ -47,6 +48,12 @@ class RunMeter:
     async def _step(
         self, ctx: RunContext, *, node: AgentNode, result: NodeResult
     ) -> NodeResult:
+        context_window_used = ctx.context_window_used
+        if context_window_used is not None and (
+            self._peak_context_window_used is None
+            or context_window_used > self._peak_context_window_used
+        ):
+            self._peak_context_window_used = context_window_used
         await self.persist()
         return result
 
@@ -68,6 +75,7 @@ class RunMeter:
             if usage.requests and len(known) == len(prices) == usage.requests
             else None,
             usage.unmeasured_requests,
+            self._peak_context_window_used,
         )
         if summary != self._last:
             await self._observe(summary)
