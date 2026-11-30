@@ -45,7 +45,7 @@ def test_session_network_overrides_preserve_repository_decisions() -> None:
         == env.https_hosts
     )
     limited = session.with_policy(
-        '[network.allowed_https_hosts]\ninherit=false\nadd=["Mirror.Example.org"]'
+        '[network.allowed_https_hosts]\ninherit=false\nadd=[" Mirror.Example.org ", "mirror.example.org"]'
     )
     assert limited.https_hosts == ("mirror.example.org",)
     assert limited.repository_decision(repo.slug, "read", "") == "deny"
@@ -55,6 +55,7 @@ def test_session_network_overrides_preserve_repository_decisions() -> None:
     )
     for rule in (
         'add="pypi.org"',
+        'add=["pypi.org", 42]',
         'inherit="false"',
         'add=["*.example.org"]',
         'add=["x.example"]\nremove=["X.example"]',

@@ -20,16 +20,20 @@ DEFAULT_IMAGE: str = _defaults["image"]
 _label = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
-def normalize_https_hosts(value: object) -> tuple[str, ...]:
+def _parse_https_hosts(value: object) -> tuple[str, ...]:
     if not isinstance(value, list):
         raise ValueError("Expected an array of exact HTTPS hostnames.")
     entries: list[str] = []
     for item in cast(list[object], value):
         if not isinstance(item, str):
             raise ValueError("Expected an array of exact HTTPS hostnames.")
-        entries.append(item.strip().lower())
-    hosts = tuple(dict.fromkeys(entries))
-    for host in hosts:
+        entries.append(item)
+    return _normalize_https_hosts(entries)
+
+
+def _normalize_https_hosts(hosts: list[str]) -> tuple[str, ...]:
+    normalized = tuple(dict.fromkeys(host.strip().lower() for host in hosts))
+    for host in normalized:
         labels = host.split(".")
         if (
             len(host) > 253
@@ -38,16 +42,16 @@ def normalize_https_hosts(value: object) -> tuple[str, ...]:
             or not all(_label.fullmatch(part) for part in labels)
         ):
             raise ValueError("Enter exact HTTPS hostnames without URLs or wildcards.")
-    if len(hosts) > 64:
+    if len(normalized) > 64:
         raise ValueError("At most 64 HTTPS hosts are supported.")
-    return hosts
+    return normalized
 
 
-def explicit_https_hosts_section(hosts: object) -> str:
+def explicit_https_hosts_section(hosts: list[str]) -> str:
     return (
         "[network.allowed_https_hosts]\n"
         "inherit = false\n"
-        f"add = {json.dumps(normalize_https_hosts(hosts))}\n"
+        f"add = {json.dumps(_normalize_https_hosts(hosts))}\n"
     )
 
 
@@ -88,8 +92,8 @@ class EnvironmentPolicy:
         if not isinstance(inherit, bool):
             raise ValueError("network.allowed_https_hosts.inherit: expected a boolean.")
         add, remove = (
-            normalize_https_hosts(hosts.get("add", [])),
-            normalize_https_hosts(hosts.get("remove", [])),
+            _parse_https_hosts(hosts.get("add", [])),
+            _parse_https_hosts(hosts.get("remove", [])),
         )
         if set(add).intersection(remove):
             raise ValueError("A host cannot appear in both add and remove.")
