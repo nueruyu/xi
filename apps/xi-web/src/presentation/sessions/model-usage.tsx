@@ -55,7 +55,7 @@ export function UsageDetails({
             {rows.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{count.format(value)}</dd>
+                <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
               </div>
             ))}
           </dl>
