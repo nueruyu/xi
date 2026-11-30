@@ -24,9 +24,12 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentText,
     DiffUnavailable,
+    ExecutionObservation,
     InferenceRequest,
     ListPendingInstructions,
+    ModelUsage,
     RecordRunObservation,
     RunDiff,
     RunObservation,
@@ -860,6 +863,48 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     assert usage.requests == 1 and usage.tool_calls == 0
     assert usage.input_tokens > 0 and usage.output_tokens > 0
     assert usage.cost_usd is not None and usage.cost_usd > 0
+    assert usage.peak_context_window_used is not None
+    assert 0 < usage.peak_context_window_used < 1
+
+
+async def test_interrupted_stream_records_partial_context_window_usage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    model = AgentTestModel(
+        call_tools=[],
+        custom_output_text="A partial streamed response with enough content to record usage.",
+        model_name="gpt-4o-mini",
+        profile={"context_window": 100_000},
+    )
+    model._system = "openai"
+    agent = workbench.agent(model)
+    request = await workbench.start("interrupted", "Stream and stop")
+    task: asyncio.Task[str] | None = None
+    record = workbench.observations.execute
+
+    async def cancel_after_text(
+        run_id: RunId, observation: ExecutionObservation
+    ) -> None:
+        await record(run_id, observation)
+        if isinstance(observation, AgentText) and task is not None:
+            task.cancel()
+            await asyncio.sleep(0)
+
+    monkeypatch.setattr(workbench.observations, "execute", cancel_after_text)
+    task = asyncio.create_task(agent.infer(request))
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    recorded = [
+        event.observed
+        for event in workbench.events
+        if isinstance(event.observed, ModelUsage)
+    ]
+    assert recorded
+    usage = recorded[-1]
+    assert usage.input_tokens > 0 and usage.output_tokens > 0
     assert usage.peak_context_window_used is not None
     assert 0 < usage.peak_context_window_used < 1
 
