@@ -4,6 +4,7 @@ from typing import Literal
 
 from ...application.history import (
     HistoryQueryService,
+    RunHistoryPage,
     SessionTimelineEntry,
     search_characters,
 )
@@ -18,6 +19,8 @@ from ._timeline_projection import (
     timeline_entry,
     timeline_sql,
 )
+
+_timeline_page_size = 100
 
 
 def _message_sql(ids: list[int]) -> str:
@@ -123,24 +126,67 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 "cursor": cursor,
                 "formats": self._formats,
             }
+            filters = ["runs.session_id = :session", "e.id > :cursor"]
             if run_id is not None:
+                filters.append("e.run_id = :run")
                 values["run"] = run_id.value
             if through is not None:
+                filters.append("e.id <= :through")
                 values["through"] = through
+            if tools_only:
+                filters.append(TOOL_EVENTS)
+            if compact:
+                filters.append(VISIBLE_MESSAGES)
+
             select = (
                 await summarized_timeline_sql(connection)
                 if summarize_patches and not (compact or defer_patches)
-                else timeline_sql(defer_patches, compact, defer_patch_inputs)
+                else timeline_sql(
+                    defer_patches,
+                    compact,
+                    defer_patch_inputs,
+                )
             )
             rows = await connection.execute_fetchall(
                 select
-                + """
-                WHERE runs.session_id = :session AND e.id > :cursor"""
-                + (" AND e.run_id = :run" if run_id is not None else "")
-                + (" AND e.id <= :through" if through is not None else "")
-                + (f" AND {TOOL_EVENTS}" if tools_only else "")
-                + (VISIBLE_MESSAGES if compact else "")
-                + " ORDER BY e.id LIMIT 100",
-                values,
+                + " WHERE "
+                + " AND ".join(filters)
+                + " ORDER BY e.id LIMIT :limit",
+                {**values, "limit": _timeline_page_size},
             )
             return [timeline_entry(row) for row in rows]
+
+    async def read_run_history_page(
+        self,
+        session_id: SessionId,
+        run_ids: tuple[RunId, ...],
+        after: int,
+        *,
+        defer_patch_inputs: bool = False,
+    ) -> RunHistoryPage | None:
+        async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
+            if not await session_exists(connection, session_id):
+                return None
+            rows = await connection.execute_fetchall(
+                timeline_sql(
+                    False, True, defer_patch_inputs, defer_message_bodies="all"
+                )
+                + f""" WHERE runs.session_id = :session
+                      AND e.run_id IN (SELECT value FROM json_each(:runs))
+                      AND e.id > :after AND {VISIBLE_MESSAGES}
+                      ORDER BY e.id LIMIT :limit""",
+                {
+                    "session": session_id.value,
+                    "runs": json.dumps([run_id.value for run_id in run_ids]),
+                    "after": after,
+                    "formats": self._formats,
+                    "limit": _timeline_page_size + 1,
+                },
+            )
+            batch = tuple(rows)
+            entries = tuple(timeline_entry(row) for row in batch[:_timeline_page_size])
+            next_cursor = (
+                entries[-1].cursor if len(batch) > _timeline_page_size else None
+            )
+            return RunHistoryPage(entries, next_cursor)

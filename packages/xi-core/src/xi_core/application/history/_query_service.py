@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._view import SessionTimelineEntry
+from ._view import RunHistoryPage, SessionTimelineEntry
 
 
 class HistoryQueryService(ABC):
@@ -49,3 +49,13 @@ class HistoryQueryService(ABC):
         summarize_patches: bool = False,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""
+
+    @abstractmethod
+    async def read_run_history_page(
+        self,
+        session_id: SessionId,
+        run_ids: tuple[RunId, ...],
+        after: int,
+        *,
+        defer_patch_inputs: bool = False,
+    ) -> RunHistoryPage | None: ...

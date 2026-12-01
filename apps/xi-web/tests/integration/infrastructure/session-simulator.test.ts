@@ -18,14 +18,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('keeps a run queued while a repository policy is saved', async () => {
+it('keeps a run queued while a session policy is saved', async () => {
   const gateway = createSessionSimulator(new MockEnvironmentGateway())
   const { id } = await gateway.sessions.createSession('preview', 'Concurrent writes')
   const policy = gateway.sessions.saveSessionPolicy(id, '# changed')
   const run = await gateway.runs.sendMessage(id, 'Inspect the repository')
   await policy
   expect((await gateway.sessions.getSessionPolicy(id)).session).toBe('# changed')
-  expect((await gateway.history.getSnapshot(id)).runs.map((item) => item.id)).toContain(run.id)
+  expect((await gateway.history.getInitialSnapshot(id)).runs.map((item) => item.id)).toContain(
+    run.id,
+  )
 })
 
 it('accepts later instructions while a run is active and applies them in order', async () => {
@@ -33,12 +35,12 @@ it('accepts later instructions while a run is active and applies them in order',
   const { id } = await gateway.sessions.createSession('preview', 'Workbench')
   await gateway.runs.sendMessage(id, 'Inspect the repository')
   await gateway.runs.sendMessage(id, 'Open a pull request')
-  expect((await gateway.history.getSnapshot(id)).runs.map((run) => run.status)).toEqual([
+  expect((await gateway.history.getInitialSnapshot(id)).runs.map((run) => run.status)).toEqual([
     'running',
     'queued',
   ])
   await vi.advanceTimersToNextTimerAsync()
-  expect((await gateway.history.getSnapshot(id)).runs.map((run) => run.status)).toEqual([
+  expect((await gateway.history.getInitialSnapshot(id)).runs.map((run) => run.status)).toEqual([
     'completed',
     'running',
   ])
@@ -46,7 +48,9 @@ it('accepts later instructions while a run is active and applies them in order',
   const { pending } = await gateway.publications.getPublicationApprovals(id)
   expect(pending).toHaveLength(1)
   expect(
-    (await gateway.history.getSnapshot(id)).events.some((event) => event.kind === 'pull_request'),
+    (await gateway.history.getInitialSnapshot(id)).events.some(
+      (event) => event.kind === 'pull_request',
+    ),
   ).toBe(false)
   expect(pending[0].action).toBe('push')
   await gateway.publications.decidePublication(id, pending[0].id, 'once')
@@ -56,7 +60,7 @@ it('accepts later instructions while a run is active and applies them in order',
   expect((await gateway.publications.getPublicationApprovals(id)).grants).toHaveLength(1)
   const restarted = createSessionSimulator(new MockEnvironmentGateway())
   expect((await restarted.publications.getPublicationApprovals(id)).grants).toEqual([])
-  const detail = await gateway.history.getSnapshot(id)
+  const detail = await gateway.history.getInitialSnapshot(id)
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
   expect(detail.events.find((event) => event.kind === 'pull_request')?.runId).toBe(
     detail.runs[1].id,
@@ -70,7 +74,7 @@ it('replays normalized queued instructions and follow-ups only once', async () =
   expect((await gateway.runs.sendMessage(id, 'Inspect', 'first')).id).toBe(queued.id)
   await gateway.runs.sendFollowUp(id, queued.id, '  Check status\n', 'second')
   await gateway.runs.sendFollowUp(id, queued.id, 'Check status', 'second')
-  const { runs } = await gateway.history.getSnapshot(id)
+  const { runs } = await gateway.history.getInitialSnapshot(id)
   expect(runs).toHaveLength(1)
   expect(runs[0].prompt).toBe('Inspect')
   expect(runs[0].followUps.map((input) => input.prompt)).toEqual(['Check status'])

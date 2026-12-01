@@ -1,13 +1,12 @@
 import json
 from collections.abc import Mapping
-from heapq import merge
-from operator import attrgetter
 from typing import Literal, cast
 
 from aiosqlite import Row
 
-from ...application.history import SessionTimelineEntry
+from ...application.history import ToolHistorySummary
 from ...application.session import (
+    ConversationStart,
     SessionDetail,
     SessionListItem,
     SessionQueryService,
@@ -21,6 +20,7 @@ from ._rows import repository_names
 from ._run_query_service import read_run_views
 from ._timeline_projection import (
     OLD_TOOLS,
+    RECENT_RUN_ROWID,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,
@@ -28,6 +28,15 @@ from ._timeline_projection import (
 )
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
+
+_active_run_statuses = ("queued", "running", "stopping")
+
+_recent_or_required_activity = f"""(
+    runs.rowid >= {RECENT_RUN_ROWID}
+    OR runs.status IN (SELECT value FROM json_each(:active_run_statuses))
+    OR e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
+                  'run_diff', 'run_diff_summary', 'run_diff_unavailable')
+)"""
 
 
 def _session_view(row: Row) -> SessionView:
@@ -142,6 +151,7 @@ class SqliteSessionQueryService(SessionQueryService):
         run_previews: bool = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
+        limit_activity: bool = False,
         message_window: int | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
@@ -163,27 +173,43 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             if run_previews or not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
-            windowed = (
+            bindings = {"session": session_id.value, "formats": self._formats}
+            filters = ["runs.session_id = :session"]
+            if compact:
+                filters.append(VISIBLE_MESSAGES)
+
+            defer_message_bodies: Literal["older"] | None = None
+            summarize_old_tools = False
+            first_recent = 0
+            if (
                 compact
                 and message_window is not None
                 and 0 < message_window < len(runs)
-            )
-            bindings = {"session": session_id.value, "formats": self._formats}
-            if windowed and message_window is not None:
-                bindings["first_recent"] = runs[-message_window].id.value
-            collapse_tools = windowed and defer_old_tools
+            ):
+                first_recent = len(runs) - message_window
+                bindings["first_recent"] = runs[first_recent].id.value
+                defer_message_bodies = "older"
+                if limit_activity:
+                    filters.append(_recent_or_required_activity)
+                    bindings["active_run_statuses"] = json.dumps(_active_run_statuses)
+                elif defer_old_tools:
+                    filters.append(f"NOT ({OLD_TOOLS})")
+                    summarize_old_tools = True
+
             events = await connection.execute_fetchall(
                 timeline_sql(
-                    defer_patches, compact, defer_patch_inputs, windowed=windowed
+                    defer_patches,
+                    compact,
+                    defer_patch_inputs,
+                    defer_message_bodies=defer_message_bodies,
                 )
-                + " WHERE runs.session_id = :session"
-                + (f" AND NOT ({OLD_TOOLS})" if collapse_tools else "")
-                + (VISIBLE_MESSAGES if compact else "")
+                + " WHERE "
+                + " AND ".join(filters)
                 + " ORDER BY e.id",
                 bindings,
             )
-            timeline = (timeline_entry(row) for row in events)
-            if collapse_tools:
+            tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
+            if summarize_old_tools:
                 summaries = await connection.execute_fetchall(
                     f"""SELECT e.run_id, max(e.id) AS cursor, count(*) AS count
                         FROM run_events e JOIN runs ON runs.id=e.run_id
@@ -191,17 +217,35 @@ class SqliteSessionQueryService(SessionQueryService):
                         GROUP BY e.run_id ORDER BY cursor""",
                     bindings,
                 )
-                # Reuse the final tool event ID so the stream cursor remains monotonic.
-                markers = (
-                    SessionTimelineEntry(
-                        row["cursor"],
-                        RunId(row["run_id"]),
-                        "tool_history",
-                        str(row["count"]),
-                        None,
-                        None,
+                tool_history_summaries = tuple(
+                    ToolHistorySummary(
+                        run_id=RunId(row["run_id"]),
+                        through_event_id=row["cursor"],
+                        event_count=row["count"],
                     )
                     for row in summaries
                 )
-                timeline = merge(timeline, markers, key=attrgetter("cursor"))
-            return SessionDetail(_session_view(session_row), runs, tuple(timeline))
+            start = None
+            if compact and limit_activity:
+                # This is the live high-water mark of the SQLite snapshot, even if
+                # its last event belongs to an old run omitted from the response.
+                marks = await connection.execute_fetchall(
+                    """SELECT coalesce(max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id)), 0)
+                       FROM runs r WHERE r.session_id = ?""",
+                    params,
+                )
+                start = ConversationStart(
+                    tuple(
+                        run.id
+                        for index, run in enumerate(runs)
+                        if index >= first_recent or run.status in _active_run_statuses
+                    ),
+                    int(next(iter(marks))[0]),
+                )
+            return SessionDetail(
+                _session_view(session_row),
+                runs,
+                tuple(timeline_entry(row) for row in events),
+                conversation_start=start,
+                tool_history_summaries=tool_history_summaries,
+            )

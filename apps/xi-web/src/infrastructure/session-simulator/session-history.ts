@@ -1,20 +1,70 @@
-import type { SessionHistoryGateway, SessionSnapshot } from '@/application/ports'
+import {
+  recentRunWindowSize,
+  type FullSessionHistory,
+  type InitialConversationSnapshot,
+  type LiveActivityBatch,
+  type RunHistoryPage,
+  type SessionHistoryGateway,
+  type SessionSearchEntries,
+} from '@/application/ports'
+import { Run } from '@/domain/run'
 import type { MockSessionStore } from './store'
-import type { MessageRef } from '@/domain/history'
+import { isSearchableActivity, type MessageRef } from '@/domain/history'
+
+const activityPageSize = 100
 
 export class MockSessionHistoryGateway implements SessionHistoryGateway {
   constructor(private store: MockSessionStore) {}
 
-  async getSnapshot(id: string): Promise<SessionSnapshot> {
+  async getInitialSnapshot(id: string): Promise<InitialConversationSnapshot> {
     const { session, runs, events } = this.store.get(id)
-    return { session, runs, events }
+    const included = new Set([
+      ...runs.slice(-recentRunWindowSize).map((run) => run.id),
+      ...runs.filter(Run.isActive).map((run) => run.id),
+    ])
+    return {
+      session,
+      runs,
+      coveredRunIds: [...included],
+      liveResumeCursor: events.at(-1)?.id ?? 0,
+      toolHistorySummaries: [],
+      events: events.filter(
+        (event) => included.has(event.runId) || /^(run_)?diff/.test(event.kind),
+      ),
+    }
   }
 
-  async getActivityPage(id: string, after: number) {
-    return this.store
+  async readSessionSearchEntries(id: string): Promise<SessionSearchEntries> {
+    const { runs, events } = this.store.get(id)
+    return { runs, events: events.filter(isSearchableActivity) }
+  }
+
+  async readFullSessionHistory(id: string): Promise<FullSessionHistory> {
+    const { session, runs, events } = this.store.get(id)
+    return { session, runs, events, scope: 'full' }
+  }
+
+  async readRunHistoryPage(
+    id: string,
+    runIds: readonly string[],
+    after: number,
+  ): Promise<RunHistoryPage> {
+    const matches = this.store
+      .get(id)
+      .events.filter((event) => event.id > after && runIds.includes(event.runId))
+    const events = matches.slice(0, activityPageSize)
+    return {
+      events,
+      nextCursor: matches.length > activityPageSize ? events.at(-1)!.id : null,
+    }
+  }
+
+  async readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch> {
+    const events = this.store
       .get(id)
       .events.filter((event) => event.id > after)
-      .slice(0, 100)
+      .slice(0, activityPageSize)
+    return { events, receivedThrough: events.at(-1)?.id ?? after }
   }
 
   async getToolPage(id: string, runId: string, after: number, through: number) {

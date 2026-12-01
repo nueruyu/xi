@@ -6,8 +6,11 @@ const entityImageOrNonAscii = /[&!]|[^\x00-\x7f]/
 const excerptBeforeMatch = 30
 const excerptFromMatch = 75
 
+export type MessageLocation =
+  { kind: 'prompt'; runId: string } | { kind: 'event'; runId: string; eventId: number }
+
 export interface SearchMessage {
-  target: string
+  target: MessageLocation
   runIndex: number
   speaker: string
   text: string

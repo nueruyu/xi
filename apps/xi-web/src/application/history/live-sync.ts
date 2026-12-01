@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/application/queries'
 
-import type { SessionSnapshot } from '@/application/ports'
-import { appendActivity, type Activity } from '@/domain/history'
+import { receiveLiveActivity, type CachedSession } from '@/application/session-cache'
+import type { LiveActivityBatch } from '@/application/ports'
 
 export const runTransitions = new Set([
   'queued',
@@ -27,12 +27,12 @@ export async function catchUpHistory(
     readPage,
     refreshRuns,
   }: {
-    readPage: (after: number) => Promise<readonly Activity[] | null>
+    readPage: (after: number) => Promise<LiveActivityBatch | null>
     refreshRuns: () => Promise<void>
   },
 ) {
   const key = queryKeys.sessionSnapshot(id)
-  const after = client.getQueryData<SessionSnapshot>(key)?.events.at(-1)?.id ?? 0
+  const after = client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0
   let cursor = after
   let runsChanged = false
   try {
@@ -43,18 +43,11 @@ export async function catchUpHistory(
         await client.invalidateQueries({ queryKey: key })
         break
       }
-      const next = page.at(-1)?.id ?? cursor
+      const next = page.receivedThrough
       if (next <= cursor) break
       cursor = next
-      runsChanged ||= page.some((event) => runTransitions.has(event.kind))
-      client.setQueryData<SessionSnapshot>(
-        key,
-        (data) =>
-          data && {
-            ...data,
-            events: page.reduce(appendActivity, data.events),
-          },
-      )
+      runsChanged ||= page.events.some((event) => runTransitions.has(event.kind))
+      client.setQueryData<CachedSession>(key, (data) => data && receiveLiveActivity(data, page))
     }
   } finally {
     if (runsChanged && !signal.aborted) await refreshRuns()

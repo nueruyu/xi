@@ -8,10 +8,10 @@ export interface SessionExportFile {
 }
 
 export async function exportSession(
-  history: Pick<SessionHistoryGateway, 'getSnapshot'>,
+  history: Pick<SessionHistoryGateway, 'readFullSessionHistory'>,
   sessionId: string,
 ): Promise<SessionExportFile> {
-  const snapshot = await history.getSnapshot(sessionId, 'full')
+  const snapshot = await history.readFullSessionHistory(sessionId)
   return {
     filename: `xi-session-${snapshot.session.id}.md`,
     markdown: renderSessionMarkdown(sessionExportData(snapshot)),

@@ -16,3 +16,16 @@ class SessionTimelineEntry:
     detail_deferred: bool = False
     text_deferred: bool = False
     diff_lines: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RunHistoryPage:
+    entries: tuple[SessionTimelineEntry, ...]
+    next_cursor: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ToolHistorySummary:
+    run_id: RunId
+    through_event_id: int
+    event_count: int

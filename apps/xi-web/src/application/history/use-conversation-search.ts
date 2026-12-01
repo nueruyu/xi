@@ -1,20 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSessionHistoryGateway } from '@/application/gateway-context'
+import { recentRunWindowSize, type SessionSearchEntries } from '@/application/ports'
+import { historyQueries, queryKeys } from '@/application/queries'
+import {
+  mergeArchivedActivity,
+  reconcileSearchEntries,
+  restoreDeferredMessages,
+  retainInstructionText,
+} from '@/application/session-cache'
 import type { Run } from '@/domain/run'
-import type { TranscriptEntry } from '@/domain/history'
+import { activityByRun, type Activity } from '@/domain/history'
 import { archiveSearchFilter } from './search-characters'
 import { searchSource } from './search-source'
 import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
 import { useMessageBodies, useMessageCharacters } from './transcript-queries'
 
+const emptySource: ReturnType<typeof searchSource> = { messages: [], deferred: [] }
+
 export function useConversationSearch(
   sessionId: string,
   runs: readonly Run[],
-  byRun: ReadonlyMap<string, readonly TranscriptEntry[]>,
+  events: readonly Activity[],
   open: boolean,
   term: string,
   limit: number,
 ) {
+  const gateway = useSessionHistoryGateway()
+  const client = useQueryClient()
+  const needsArchive = open && term !== '' && runs.length > recentRunWindowSize
+  const archive = useQuery({
+    ...historyQueries.conversationSearch(gateway, sessionId, (entries) =>
+      reconcileSearchEntries(
+        entries,
+        client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
+      ),
+    ),
+    enabled: needsArchive,
+  })
+  const archiveReady = !needsArchive || archive.data !== undefined
   const worker = useRef<Worker | null>(null)
   const sequence = useRef(0)
   const [result, setResult] = useState<{
@@ -24,15 +49,21 @@ export function useConversationSearch(
     matches: Match[]
   } | null>(null)
   const [failed, setFailed] = useState(false)
-  const { messages, deferred } = useMemo(
-    () => searchSource(open ? runs : [], byRun),
-    [open, runs, byRun],
-  )
+  const { messages, deferred } = useMemo(() => {
+    if (!open || !archiveReady) return emptySource
+    if (!archive.data) return searchSource(runs, activityByRun(events))
+
+    // Use the current runs and activity, filling in text and older events from the index.
+    const indexedRuns = retainInstructionText(runs, archive.data.runs)
+    const currentWithText = restoreDeferredMessages(events, archive.data.events)
+    const indexedEvents = mergeArchivedActivity(currentWithText, archive.data.events)
+    return searchSource(indexedRuns, activityByRun(indexedEvents))
+  }, [open, archiveReady, archive.data, runs, events])
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the worker to fill the new page
   // before deciding that archived messages are needed.
-  const current = sameQuery && result.limit === limit
+  const current = archiveReady && sameQuery && result.limit === limit
   const filter = useMemo(() => archiveSearchFilter(term), [term])
   const candidates = useMemo(
     () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
@@ -47,8 +78,9 @@ export function useConversationSearch(
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const historyError = characters.error?.message ?? bodies.error?.message
-  const retryHistory = () => void (characters.error ? characters.refetch() : bodies.refetch())
+  const failedRead = [needsArchive ? archive : undefined, characters, bodies].find(
+    (read) => read?.isError,
+  )
   useEffect(() => {
     if (!open) return
     const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), {
@@ -88,8 +120,8 @@ export function useConversationSearch(
     canChooseFirst,
     needsHistory,
     failed,
-    historyError,
-    retryHistory,
+    historyError: failedRead?.error?.message,
+    retryHistory: () => void failedRead?.refetch(),
     reset,
   }
 }

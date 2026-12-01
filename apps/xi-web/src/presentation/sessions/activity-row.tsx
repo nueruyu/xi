@@ -2,15 +2,16 @@ import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
-import { useState } from 'react'
-import { messageTarget, type TranscriptEntry } from '@/application/history'
+import type { TranscriptEntry } from '@/application/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
+import { useTranscriptFoldout } from './transcript-foldouts'
+import { eventMessageId } from './transcript-message-id'
 
 function StandaloneTool({ sessionId, event }: { sessionId: string; event: TranscriptEntry }) {
-  const [open, setOpen] = useState(false)
+  const foldout = useTranscriptFoldout(`event-${event.id}`)
   const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
   if (!event.detail && !event.detailDeferred)
     return (
@@ -20,13 +21,13 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
       </div>
     )
   return (
-    <details className="activity-row" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="activity-row" {...foldout}>
       <summary>
         <ChevronRight size={14} className="activity-chevron" />
         <Terminal size={14} />
         {label}
       </summary>
-      {open &&
+      {foldout.open &&
         (event.detailDeferred ? (
           <DeferredToolDetail
             sessionId={sessionId}
@@ -36,6 +37,18 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
         ) : (
           <pre tabIndex={0}>{event.detail && formatToolDetail(event.detail)}</pre>
         ))}
+    </details>
+  )
+}
+
+function ToolReply({ event }: { event: TranscriptEntry }) {
+  const foldout = useTranscriptFoldout(`event-${event.id}`)
+  return (
+    <details className="activity-row" {...foldout}>
+      <summary>
+        {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} · {event.text}
+      </summary>
+      {foldout.open && <pre>{event.detail && formatToolDetail(event.detail)}</pre>}
     </details>
   )
 }
@@ -72,7 +85,7 @@ export function ActivityRow({
     return (
       <div
         tabIndex={-1}
-        id={messageTarget.event(event.id)}
+        id={eventMessageId(event.id)}
         data-deferred-message={event.textDeferred ? event.id : undefined}
       >
         {event.textDeferred ? (
@@ -118,15 +131,7 @@ export function ActivityRow({
     )
   }
   if (event.kind === 'tool_reply' || event.kind === 'tool_rejected')
-    return (
-      <details className="activity-row">
-        <summary>
-          {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} ·{' '}
-          {event.text}
-        </summary>
-        <pre>{event.detail && formatToolDetail(event.detail)}</pre>
-      </details>
-    )
+    return <ToolReply event={event} />
   if (outcome === 'failed') {
     return (
       <div className="run-error" role="status">

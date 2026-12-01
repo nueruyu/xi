@@ -1,8 +1,12 @@
+from typing import Literal
+
 from aiosqlite import Connection, Row
 
 from ...application.history import TOOL_EVENT_STATES, SessionTimelineEntry
 from ...domain.run import RunId
 from ._observations import patch_line_count
+
+RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"
 
 
 # Leave malformed and legacy shell payloads inline so the existing renderer can
@@ -30,7 +34,7 @@ def timeline_sql(
     compact: bool = False,
     defer_patch_inputs: bool = False,
     *,
-    windowed: bool = False,
+    defer_message_bodies: Literal["older", "all"] | None = None,
 ) -> str:
     if not (defer_patches or compact):
         return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
@@ -46,12 +50,14 @@ def timeline_sql(
     )
     flag = ", e.detail_deferred" if compact else ""
     text_projection = ""
-    if windowed:
-        # The subquery uses the same run insertion order as the transcript.
-        old_text = """e.kind IN ('completed','text') AND length(CAST(e.text AS BLOB)) > 1024
-            AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
-        text_projection = f"WHEN {old_text} THEN ''"
-        flag += f", ({old_text}) AS text_deferred"
+    if defer_message_bodies is not None:
+        deferred_text = (
+            "e.kind IN ('completed','text') AND length(CAST(e.text AS BLOB)) > 1024"
+        )
+        if defer_message_bodies == "older":
+            deferred_text += f" AND runs.rowid < {RECENT_RUN_ROWID}"
+        text_projection = f"WHEN {deferred_text} THEN ''"
+        flag += f", ({deferred_text}) AS text_deferred"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
@@ -73,7 +79,7 @@ async def summarized_timeline_sql(connection: Connection) -> str:
 
 # A completed answer can repeat text streamed earlier in the same run. Its
 # later event ID stays in the compact timeline so consumers can resume there.
-VISIBLE_MESSAGES = """ AND (e.kind != 'text' OR NOT EXISTS (
+VISIBLE_MESSAGES = """(e.kind != 'text' OR NOT EXISTS (
     SELECT 1 FROM run_events answer WHERE answer.run_id = e.run_id
     AND answer.kind = 'completed' AND answer.id > e.id AND answer.text = e.text
 ))"""
@@ -82,7 +88,7 @@ VISIBLE_MESSAGES = """ AND (e.kind != 'text' OR NOT EXISTS (
 _TOOL_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
 TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in _TOOL_KINDS) + ")"
 OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
-    AND runs.rowid < (SELECT rowid FROM runs WHERE id = :first_recent)"""
+    AND runs.rowid < {RECENT_RUN_ROWID}"""
 
 
 def timeline_entry(row: Row) -> SessionTimelineEntry:

@@ -1,8 +1,9 @@
-export { appendActivity, retainLoadedTools, toolOutcome } from './activity'
+export { appendActivity, restoreLoadedToolHistory, toolOutcome } from './activity'
 export { reviewChanges } from './changes'
 export {
   acceptedFollowUp,
   isAssistantMessage,
+  isSearchableActivity,
   activityByRun,
   transcriptEventsByRun,
   conversationActivity,
@@ -11,4 +12,10 @@ export {
   transcriptToolState,
 } from './transcript'
 
-export type { Activity, MessageRef, ToolExecutionState, ToolOutcome } from './models'
+export type {
+  Activity,
+  MessageRef,
+  ToolExecutionState,
+  ToolHistorySummary,
+  ToolOutcome,
+} from './models'

@@ -14,8 +14,8 @@ export const runQueries = {
       queryFn: async () => {
         // Events seen before this request are already committed on the server.
         const snapshot = cached()
-        const cursor = snapshot?.events.at(-1)?.id ?? 0
-        return { ...(await gateway.getSessionRuns(id, snapshot?.runsCursor)), cursor }
+        const cursor = snapshot?.liveResumeCursor ?? 0
+        return { ...(await gateway.getSessionRuns(id, snapshot?.runUpdateCursor)), cursor }
       },
     }),
 }

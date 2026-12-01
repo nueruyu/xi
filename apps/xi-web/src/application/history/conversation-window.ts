@@ -2,33 +2,29 @@ import type { Run } from '@/domain/run'
 import type { Activity, MessageRef } from '@/domain/history'
 import { recentRunWindowSize } from '@/application/ports'
 
-const contextRunsBeforeMatch = 3
-
-export function firstVisibleRun(runs: readonly Run[], oldestShown: string | null) {
-  return oldestShown === null
-    ? Math.max(0, runs.length - recentRunWindowSize)
-    : Math.max(
-        0,
-        runs.findIndex((run) => run.id === oldestShown),
-      )
+export interface ConversationWindow {
+  pinnedStartRunId: string | null
+  endBeforeRunId: string | null
 }
 
-export function pageEnd(start: number, runCount: number) {
-  const end = start + recentRunWindowSize
-  return end < runCount ? end : null
+export function conversationWindowBounds(runs: readonly Run[], window: ConversationWindow) {
+  const start =
+    window.pinnedStartRunId === null
+      ? Math.max(0, runs.length - recentRunWindowSize)
+      : Math.max(
+          0,
+          runs.findIndex((run) => run.id === window.pinnedStartRunId),
+        )
+  const boundary = runs.findIndex((run) => run.id === window.endBeforeRunId)
+  return { start, end: boundary < 0 ? runs.length : boundary }
 }
 
-export function windowAroundMatch(index: number, runs: readonly Run[]) {
-  const start = Math.max(0, index - contextRunsBeforeMatch)
-  return { oldest: runs[start].id, end: pageEnd(start, runs.length) }
-}
-
-export function deferredBodyIds(visibleRuns: readonly Run[], events: readonly Activity[]) {
-  const visible = new Set(visibleRuns.map((run) => run.id))
+export function deferredBodyIds(windowRuns: readonly Run[], events: readonly Activity[]) {
+  const visible = new Set(windowRuns.map((run) => run.id))
   const refs: MessageRef[] = events
     .filter((event) => event.textDeferred && visible.has(event.runId))
     .map((event) => event.id)
-  for (const run of visibleRuns) {
+  for (const run of windowRuns) {
     if (run.promptRef) refs.push(run.promptRef)
     for (const input of run.followUps) if (input.promptRef) refs.push(input.promptRef)
   }

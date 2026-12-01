@@ -1,4 +1,4 @@
-import type { SessionSnapshot } from '@/application/ports'
+import type { FullSessionHistory } from '@/application/ports'
 import type { FollowUp, Run } from '@/domain/run'
 import { transcriptEventsByRun, type Activity } from '@/domain/history'
 
@@ -15,7 +15,7 @@ export interface SessionExportRun {
   entries: readonly SessionExportEntry[]
 }
 
-export interface SessionExportData extends Pick<SessionSnapshot, 'session' | 'sessionUsage'> {
+export interface SessionExportData extends Pick<FullSessionHistory, 'session' | 'sessionUsage'> {
   runs: readonly SessionExportRun[]
 }
 
@@ -24,7 +24,7 @@ export function sessionExportData({
   sessionUsage,
   runs,
   events,
-}: SessionSnapshot): SessionExportData {
+}: FullSessionHistory): SessionExportData {
   const byRun = transcriptEventsByRun(events)
   return {
     session,

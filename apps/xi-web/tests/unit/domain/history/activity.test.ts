@@ -4,7 +4,7 @@ import {
   appendActivity,
   reviewChanges,
   activityByRun,
-  retainLoadedTools,
+  restoreLoadedToolHistory,
 } from '@/domain/history'
 
 function activity(id: number, text: string, repository = 'example/xi'): Activity {
@@ -91,9 +91,13 @@ it('retains a complete on-screen tool transcript across the history window bound
   const call = { ...activity(2, 'shell'), kind: 'tool_call' }
   const message = { ...activity(3, 'A note'), kind: 'text' }
   const result = { ...activity(4, 'shell'), kind: 'tool_result' }
-  const marker = { ...result, kind: 'tool_history', text: '2' }
-  const compact = [message, marker]
-  expect(retainLoadedTools(compact, [call, message, result])).toEqual([call, message, result])
-  expect(retainLoadedTools(compact, [message, result])).toBe(compact)
-  expect(retainLoadedTools(compact, compact)).toBe(compact)
+  const summary = { runId: result.runId, throughEventId: result.id, eventCount: 2 }
+  expect(restoreLoadedToolHistory([summary], [call, message, result])).toEqual({
+    restored: [call, result],
+    remaining: [],
+  })
+  expect(restoreLoadedToolHistory([summary], [message, result])).toEqual({
+    restored: [],
+    remaining: [summary],
+  })
 })

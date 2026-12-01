@@ -342,6 +342,10 @@ class AppContainer:
     def list_session_events(self) -> history.ListSessionEvents:
         return history.ListSessionEvents(self.history_query_service)
 
+    @property
+    def read_run_history_page(self) -> history.ReadRunHistoryPage:
+        return history.ReadRunHistoryPage(self.history_query_service)
+
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:
         return run.SendFollowUp(

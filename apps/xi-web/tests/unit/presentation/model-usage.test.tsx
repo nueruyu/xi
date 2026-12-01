@@ -18,7 +18,7 @@ const usage: ModelUsage = {
 }
 
 it('shows fractional USD and counts cache and reasoning tokens within the total', () => {
-  const view = renderToStaticMarkup(<UsageDetails scope="Run" usage={usage} />)
+  const view = renderToStaticMarkup(<UsageDetails scope="Run" runId="r" usage={usage} />)
   expect(view).toContain('Run cost · $0.000003')
   expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
   expect(view).toContain('<dt>Peak context window</dt><dd>12.5%</dd>')
@@ -28,7 +28,7 @@ it('shows fractional USD and counts cache and reasoning tokens within the total'
 
 it('distinguishes a zero price from a session with missing usage', () => {
   expect(
-    renderToStaticMarkup(<UsageDetails scope="Run" usage={{ ...usage, costUsd: 0 }} />),
+    renderToStaticMarkup(<UsageDetails scope="Run" runId="r" usage={{ ...usage, costUsd: 0 }} />),
   ).toContain('$0.00')
   const partial = renderToStaticMarkup(
     <UsageDetails scope="Session" usage={{ ...usage, costUsd: null }} missing={1} />,

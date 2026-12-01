@@ -1,15 +1,17 @@
-import { acceptedFollowUp, type Activity, type MessageRef } from '@/domain/history'
-import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import {
-  messageTarget,
-  type TranscriptEntry,
-  type useConversationBodies,
-} from '@/application/history'
+  acceptedFollowUp,
+  type Activity,
+  type MessageRef,
+  type ToolHistorySummary,
+} from '@/domain/history'
+import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
+import { type TranscriptEntry, type useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
 import { UsageDetails } from './model-usage'
 import { ActivityRow } from './activity-row'
 import { DeferredMessage } from './deferred-message'
 import { ToolHistoryButton } from './tool-history-button'
+import { eventMessageId, promptMessageId } from './transcript-message-id'
 
 function InstructionBody({
   input,
@@ -51,7 +53,11 @@ export function RunTranscript({
   number: number
   preview: GenerationPreview | null
   entries: readonly TranscriptEntry[]
-  tools?: { marker: Activity; expanded: boolean; change: (steps?: readonly Activity[]) => void }
+  tools?: {
+    summary: ToolHistorySummary
+    expanded: boolean
+    change: (steps?: readonly Activity[]) => void
+  }
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
     review?: () => void
@@ -65,9 +71,9 @@ export function RunTranscript({
   const answer = entries.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
   return (
-    <article className="run" tabIndex={-1} aria-label={`Run ${number}`}>
+    <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
-        id={messageTarget.prompt(run.id)}
+        id={promptMessageId(run.id)}
         tabIndex={-1}
         className="user-message copy-group"
         data-deferred-instruction={run.promptRef}
@@ -106,7 +112,7 @@ export function RunTranscript({
           )}
         </div>
         {run.status !== 'queued' && run.status !== 'cancelled' && (
-          <UsageDetails scope="Run" usage={run.usage} />
+          <UsageDetails scope="Run" usage={run.usage} runId={run.id} />
         )}
         {entries.map((event) => {
           if (event.kind !== 'follow_up_accepted')
@@ -125,7 +131,7 @@ export function RunTranscript({
           return (
             <div
               key={event.id}
-              id={messageTarget.event(event.id)}
+              id={eventMessageId(event.id)}
               tabIndex={-1}
               className="user-message follow-up copy-group"
               data-deferred-instruction={instruction.promptRef}

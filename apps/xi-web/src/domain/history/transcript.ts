@@ -1,9 +1,13 @@
 import { toolOutcome, toolUpdateField } from './activity'
 import type { Run, RunStatus } from '@/domain/run'
-import type { Activity, ToolOutcome } from './models'
+import type { Activity, ToolHistorySummary, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: Activity) {
   return event.kind === 'text' || event.kind === 'completed'
+}
+
+export function isSearchableActivity(event: Activity) {
+  return isAssistantMessage(event) || event.kind === 'follow_up_accepted'
 }
 
 export function acceptedFollowUp(run: Run, event: Activity) {
@@ -81,16 +85,15 @@ export function activityByRun(
 
 export function conversationActivity(
   events: readonly Activity[],
-  openedTools: ReadonlyMap<number, readonly Activity[]>,
+  toolHistorySummaries: readonly ToolHistorySummary[],
+  expandedToolGroupsByRunId: ReadonlyMap<string, readonly Activity[]>,
 ) {
-  const markers = new Map<string, Activity>()
-  const transcript: Activity[] = []
-  for (const event of events) {
-    if (event.kind === 'tool_history') {
-      markers.set(event.runId, event)
-      for (const step of openedTools.get(event.id) ?? []) transcript.push(step)
-    } else transcript.push(event)
-  }
-  if (openedTools.size) transcript.sort((a, b) => a.id - b.id)
-  return { byRun: activityByRun(transcript), markers }
+  const toolHistoryByRun = new Map(toolHistorySummaries.map((summary) => [summary.runId, summary]))
+  const expandedEvents = toolHistorySummaries.flatMap(
+    ({ runId }) => expandedToolGroupsByRunId.get(runId) ?? [],
+  )
+  const transcript = expandedEvents.length
+    ? [...events, ...expandedEvents].sort((a, b) => a.id - b.id)
+    : events
+  return { byRun: activityByRun(transcript), toolHistoryByRun }
 }

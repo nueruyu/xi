@@ -1,12 +1,12 @@
-import type { MessageTextPart, SessionSnapshot } from '@/application/ports'
+import type { MessageTextPart, SessionSearchEntries } from '@/application/ports'
 import type { InstructionText, Run } from '@/domain/run'
 import type { MessageRef } from '@/domain/history'
 
-export function applyMessageText(
-  data: SessionSnapshot,
+export function applyMessageText<T extends SessionSearchEntries>(
+  data: T,
   values: ReadonlyMap<MessageRef, string | null>,
   part: MessageTextPart,
-): SessionSnapshot {
+): T {
   function apply<T extends InstructionText>(input: T): T {
     const value = input.promptRef === undefined ? undefined : values.get(input.promptRef)
     if (value === undefined) return input
@@ -41,9 +41,9 @@ export function retainInstructionText(
   const known = new Map(previous.map((run) => [run.id, run]))
   function retain<T extends InstructionText>(input: T, old?: InstructionText): T {
     if (!input.promptRef || !old) return input
-    return old.promptRef
-      ? { ...input, searchCharacters: old.searchCharacters }
-      : { ...input, prompt: old.prompt, promptRef: undefined }
+    if (!old.promptRef) return { ...input, prompt: old.prompt, promptRef: undefined }
+    if (input.searchCharacters !== undefined || old.searchCharacters === undefined) return input
+    return { ...input, searchCharacters: old.searchCharacters }
   }
   return runs.map((run) => {
     const old = known.get(run.id)

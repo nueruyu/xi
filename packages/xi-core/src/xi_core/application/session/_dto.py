@@ -39,11 +39,19 @@ class ListSessionsResponse(BaseModel):
     sessions: list[SessionListItemDTO]
 
 
+class ConversationStartDTO(BaseModel):
+    covered_run_ids: list[str]
+    live_resume_cursor: int
+
+
 class GetSessionResponse(BaseModel):
     session_usage: SessionUsage | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     history_through: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    conversation_start: ConversationStartDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     session: SessionDTO

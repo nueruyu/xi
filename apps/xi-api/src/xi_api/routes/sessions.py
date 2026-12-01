@@ -35,6 +35,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         ] = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
+        limit_activity: bool = False,
         message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
     ) -> session.GetSessionResponse:
         return await container.get_session.execute(
@@ -46,6 +47,7 @@ def session_routes(container: AppContainer) -> APIRouter:
             run_previews=run_previews,
             defer_old_tools=defer_old_tools,
             defer_old_instructions=defer_old_instructions,
+            limit_activity=limit_activity,
             message_window=message_window,
         )
 

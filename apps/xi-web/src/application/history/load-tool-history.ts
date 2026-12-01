@@ -1,19 +1,20 @@
-import type { Activity } from '@/domain/history'
+import type { Activity, ToolHistorySummary } from '@/domain/history'
 
 export async function loadToolHistory(
-  marker: Activity,
+  summary: ToolHistorySummary,
   readPage: (after: number) => Promise<readonly Activity[]>,
 ) {
   const events: Activity[] = []
   let cursor = 0
-  while (cursor < marker.id) {
+  while (cursor < summary.throughEventId) {
     const page = await readPage(cursor)
     const next = page.at(-1)?.id ?? cursor
-    if (next <= cursor || next > marker.id) throw new Error('Incomplete tool activity.')
+    if (next <= cursor || next > summary.throughEventId)
+      throw new Error('Incomplete tool activity.')
     events.push(...page)
     cursor = next
   }
-  if (events.length !== Number(marker.text))
+  if (events.length !== summary.eventCount)
     throw new Error('Tool activity changed. Refresh the session.')
   return events
 }

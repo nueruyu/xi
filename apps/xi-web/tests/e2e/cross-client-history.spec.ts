@@ -165,12 +165,29 @@ test('loads old answers for a search, retries a missing page and keeps the resto
     repository: null,
   }))
   let reads = 0
+  const activityReads: string[][] = []
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/sessions/s')) {
       expect(url.searchParams.get('message_window')).toBe('50')
-      return route.fulfill({ json: { session, runs, events } })
+      return route.fulfill({
+        json: {
+          session,
+          runs,
+          events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
+        },
+      })
+    }
+    if (url.pathname.endsWith('/activity')) {
+      const runIds = url.searchParams.getAll('run_ids')
+      activityReads.push(runIds)
+      return route.fulfill({
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
+      })
     }
     if (url.pathname.endsWith('/message-characters'))
       return route.fulfill({ status: 404, body: '' })
@@ -194,15 +211,70 @@ test('loads old answers for a search, retries a missing page and keeps the resto
   })
   await page.goto('http://localhost:5174/sessions/s')
   await expect(page.getByText('Instruction 59', { exact: true })).toBeVisible()
+  expect(activityReads).toEqual([])
   await page.getByRole('button', { name: 'Find message' }).click()
   expect(reads).toBe(0)
   await page.getByRole('searchbox').fill('migration decision')
   await page.getByRole('button', { name: 'Retry history' }).click()
   await page.getByRole('button', { name: /Run 1 · xi/ }).click()
   await expect(page.locator('#event-1')).toBeFocused()
+  expect(activityReads).toEqual([runs.slice(0, 10).map((run) => run.id)])
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
   await expect(page.locator('#event-1')).toHaveText('Archived migration decision')
   expect(reads).toBe(2)
+})
+
+test('a late archive response does not reopen history after jumping to latest', async ({
+  page,
+}) => {
+  const session = sessionResponse('Slow archive')
+  const runs = Array.from({ length: 60 }, (_, index) => ({
+    id: 'r' + index,
+    prompt: 'Instruction ' + index,
+    status: 'completed',
+    follow_ups: [],
+    created_at: session.created_at,
+  }))
+  let releasePage!: () => void
+  const pendingPage = new Promise<void>((resolve) => {
+    releasePage = resolve
+  })
+  let archiveReads = 0
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs, events: [] } })
+    if (path.endsWith('/activity')) {
+      archiveReads++
+      await pendingPage
+      return route.fulfill({ json: { events: [], next_cursor: null } })
+    }
+    if (path.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+
+  await page.goto('http://localhost:5174/sessions/s')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const latestInstruction = panel.getByText('Instruction 59', { exact: true })
+  await expect(latestInstruction).toBeInViewport()
+  await panel.evaluate((node) => {
+    node.scrollTop = 0
+  })
+  await expect.poll(() => archiveReads).toBe(1)
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(latestInstruction).toBeInViewport()
+
+  const archiveResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/activity'),
+  )
+  releasePage()
+  await (await archiveResponse).finished()
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  await expect(panel.getByRole('button', { name: 'Show 10 earlier runs' })).toBeAttached()
+  await expect(latestInstruction).toBeInViewport()
 })
 
 test('opens archived tool activity on demand and restores keyboard focus after retry', async ({
@@ -293,7 +365,13 @@ test('remembers archived search characters and reads only plausible bodies', asy
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({ json: { session, runs, events } })
+      return route.fulfill({
+        json: {
+          session,
+          runs,
+          events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
+        },
+      })
     if (url.pathname.endsWith('/message-characters')) {
       inventories++
       if (inventories === 1)
@@ -364,7 +442,22 @@ test('loads nearby archived answers while reading a search result and scrolling'
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({ json: { session, runs, events } })
+      return route.fulfill({
+        json: {
+          session,
+          runs,
+          events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
+        },
+      })
+    if (url.pathname.endsWith('/activity')) {
+      const runIds = url.searchParams.getAll('run_ids')
+      return route.fulfill({
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
+      })
+    }
     const ids = url.searchParams.getAll('ids')
     if (url.pathname.endsWith('/message-characters'))
       return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, 'acehilnorstv' + id])) })
@@ -383,10 +476,10 @@ test('loads nearby archived answers while reading a search result and scrolling'
   await page.getByRole('button', { name: /Run 1 · You/ }).click()
   await expect(page.locator('#prompt-r0')).toBeFocused()
   await expect(page.locator('#event-1')).toContainText('Archive 1')
-  await expect(page.getByRole('article')).toHaveCount(50)
+  expect(await page.getByRole('article').count()).toBeLessThan(20)
   expect(requested.length).toBeLessThan(15)
   expect(requested).not.toContain('48')
-  await page.locator('#event-48').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Show 50 later runs' }).scrollIntoViewIfNeeded()
   await expect(page.locator('#event-48')).toContainText('Archive 48')
   expect(requested.length).toBeLessThan(30)
 })
@@ -416,7 +509,18 @@ test('restores an archived follow-up for search and retains its full Markdown on
     if (url.pathname.endsWith('/sessions/s')) {
       expect(url.searchParams.get('defer_old_instructions')).toBe('true')
       snapshots++
-      return route.fulfill({ json: { session, runs, events } })
+      return route.fulfill({
+        json: { session, runs, events: url.searchParams.has('limit_activity') ? [] : events },
+      })
+    }
+    if (url.pathname.endsWith('/activity')) {
+      const runIds = url.searchParams.getAll('run_ids')
+      return route.fulfill({
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
+      })
     }
     if (url.pathname.endsWith('/instruction-text')) {
       const request = route.request().postDataJSON()

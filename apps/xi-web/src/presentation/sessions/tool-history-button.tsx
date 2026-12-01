@@ -1,19 +1,19 @@
 import { useLoadRunTools } from '@/application/history'
-import type { Activity } from '@/domain/history'
+import type { Activity, ToolHistorySummary } from '@/domain/history'
 import { Button } from 'coding-agent-ui'
 
 export function ToolHistoryButton({
   sessionId,
-  marker,
+  summary,
   expanded,
   change,
 }: {
   sessionId: string
-  marker: Activity
+  summary: ToolHistorySummary
   expanded: boolean
   change: (events?: readonly Activity[]) => void
 }) {
-  const load = useLoadRunTools(sessionId, marker)
+  const load = useLoadRunTools(sessionId, summary)
   return (
     <>
       <Button
@@ -31,7 +31,7 @@ export function ToolHistoryButton({
           ? 'Hide tool activity'
           : load.isPending
             ? 'Loading tool activity…'
-            : 'Show tool activity (' + marker.text + ')'}
+            : 'Show tool activity (' + summary.eventCount + ')'}
       </Button>
       {load.error && <small role="alert">{load.error.message}</small>}
     </>
