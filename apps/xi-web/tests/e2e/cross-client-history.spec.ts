@@ -221,6 +221,59 @@ test('loads old answers for a search, retries a missing page and keeps the resto
   expect(reads).toBe(2)
 })
 
+test('a late archive response does not reopen history after jumping to latest', async ({
+  page,
+}) => {
+  const session = sessionResponse('Slow archive')
+  const runs = Array.from({ length: 60 }, (_, index) => ({
+    id: 'r' + index,
+    prompt: 'Instruction ' + index,
+    status: 'completed',
+    follow_ups: [],
+    created_at: session.created_at,
+  }))
+  let releasePage!: () => void
+  const pendingPage = new Promise<void>((resolve) => {
+    releasePage = resolve
+  })
+  let archiveReads = 0
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/events')) return
+    if (path.endsWith('/sessions/s')) return route.fulfill({ json: { session, runs, events: [] } })
+    if (path.endsWith('/activity')) {
+      archiveReads++
+      await pendingPage
+      return route.fulfill({ json: { events: [] } })
+    }
+    if (path.endsWith('/publication-approvals'))
+      return route.fulfill({ json: { pending: [], grants: [] } })
+    return route.fulfill({ json: { sessions: [session], environments: [] } })
+  })
+
+  await page.goto('http://localhost:5174/sessions/s')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const latestInstruction = panel.getByText('Instruction 59', { exact: true })
+  await expect(latestInstruction).toBeInViewport()
+  await panel.evaluate((node) => {
+    node.scrollTop = 0
+  })
+  await expect.poll(() => archiveReads).toBe(1)
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(latestInstruction).toBeInViewport()
+
+  const archiveResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/activity'),
+  )
+  releasePage()
+  await (await archiveResponse).finished()
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  await expect(panel.getByRole('button', { name: 'Show 10 earlier runs' })).toBeAttached()
+  await expect(latestInstruction).toBeInViewport()
+})
+
 test('opens archived tool activity on demand and restores keyboard focus after retry', async ({
   page,
 }) => {

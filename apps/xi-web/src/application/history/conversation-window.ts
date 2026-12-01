@@ -4,13 +4,12 @@ import { recentRunWindowSize } from '@/application/ports'
 
 const contextRunsBeforeMatch = 3
 
-export function firstVisibleRun(runs: readonly Run[], oldestShown: string | null) {
-  return oldestShown === null
-    ? Math.max(0, runs.length - recentRunWindowSize)
-    : Math.max(
-        0,
-        runs.findIndex((run) => run.id === oldestShown),
-      )
+export function firstVisibleRun(runs: readonly Run[], pinnedStartRunId: string | null) {
+  if (pinnedStartRunId === null) return Math.max(0, runs.length - recentRunWindowSize)
+  return Math.max(
+    0,
+    runs.findIndex((run) => run.id === pinnedStartRunId),
+  )
 }
 
 export function pageEnd(start: number, runCount: number) {
@@ -18,9 +17,9 @@ export function pageEnd(start: number, runCount: number) {
   return end < runCount ? end : null
 }
 
-export function windowAroundMatch(index: number, runs: readonly Run[]) {
+export function windowAroundMatch(index: number, runCount: number) {
   const start = Math.max(0, index - contextRunsBeforeMatch)
-  return { oldest: runs[start].id, end: pageEnd(start, runs.length) }
+  return { start, end: pageEnd(start, runCount) }
 }
 
 export function deferredBodyIds(visibleRuns: readonly Run[], events: readonly Activity[]) {

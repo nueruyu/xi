@@ -124,12 +124,21 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 "cursor": cursor,
                 "formats": self._formats,
             }
+            filters = ["runs.session_id = :session", "e.id > :cursor"]
             if run_id is not None:
+                filters.append("e.run_id = :run")
                 values["run"] = run_id.value
             if run_ids is not None:
+                filters.append("e.run_id IN (SELECT value FROM json_each(:runs))")
                 values["runs"] = json.dumps([run.value for run in run_ids])
             if through is not None:
+                filters.append("e.id <= :through")
                 values["through"] = through
+            if tools_only:
+                filters.append(TOOL_EVENTS)
+            if compact:
+                filters.append(VISIBLE_MESSAGES)
+
             select = (
                 await summarized_timeline_sql(connection)
                 if summarize_patches and not (compact or defer_patches)
@@ -137,23 +146,13 @@ class SqliteHistoryQueryService(HistoryQueryService):
                     defer_patches,
                     compact,
                     defer_patch_inputs,
-                    defer_messages=compact and run_ids is not None,
+                    defer_message_bodies="all"
+                    if compact and run_ids is not None
+                    else None,
                 )
             )
             rows = await connection.execute_fetchall(
-                select
-                + """
-                WHERE runs.session_id = :session AND e.id > :cursor"""
-                + (" AND e.run_id = :run" if run_id is not None else "")
-                + (
-                    " AND e.run_id IN (SELECT value FROM json_each(:runs))"
-                    if run_ids is not None
-                    else ""
-                )
-                + (" AND e.id <= :through" if through is not None else "")
-                + (f" AND {TOOL_EVENTS}" if tools_only else "")
-                + (VISIBLE_MESSAGES if compact else "")
-                + " ORDER BY e.id LIMIT 100",
+                select + " WHERE " + " AND ".join(filters) + " ORDER BY e.id LIMIT 100",
                 values,
             )
             return [timeline_entry(row) for row in rows]

@@ -41,9 +41,9 @@ export function retainInstructionText(
   const known = new Map(previous.map((run) => [run.id, run]))
   function retain<T extends InstructionText>(input: T, old?: InstructionText): T {
     if (!input.promptRef || !old) return input
-    return old.promptRef
-      ? { ...input, searchCharacters: old.searchCharacters }
-      : { ...input, prompt: old.prompt, promptRef: undefined }
+    if (!old.promptRef) return { ...input, prompt: old.prompt, promptRef: undefined }
+    if (input.searchCharacters !== undefined || old.searchCharacters === undefined) return input
+    return { ...input, searchCharacters: old.searchCharacters }
   }
   return runs.map((run) => {
     const old = known.get(run.id)

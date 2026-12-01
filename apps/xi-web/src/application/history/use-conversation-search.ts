@@ -6,6 +6,8 @@ import { historyQueries, queryKeys } from '@/application/queries'
 import {
   mergeArchivedActivity,
   reconcileSnapshot,
+  restoreDeferredMessages,
+  retainInstructionText,
   type CachedSession,
 } from '@/application/session-cache'
 import type { Run } from '@/domain/run'
@@ -15,6 +17,8 @@ import { searchSource } from './search-source'
 import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
 import { useMessageBodies, useMessageCharacters } from './transcript-queries'
+
+const emptySource: ReturnType<typeof searchSource> = { messages: [], deferred: [] }
 
 export function useConversationSearch(
   sessionId: string,
@@ -26,7 +30,7 @@ export function useConversationSearch(
 ) {
   const gateway = useSessionHistoryGateway()
   const client = useQueryClient()
-  const needsArchive = open && Boolean(term) && runs.length > recentRunWindowSize
+  const needsArchive = open && term !== '' && runs.length > recentRunWindowSize
   const archive = useQuery({
     ...historyQueries.conversationSearch(gateway, sessionId, (snapshot) =>
       reconcileSnapshot(
@@ -36,6 +40,7 @@ export function useConversationSearch(
     ),
     enabled: needsArchive,
   })
+  const archiveReady = !needsArchive || archive.data !== undefined
   const worker = useRef<Worker | null>(null)
   const sequence = useRef(0)
   const [result, setResult] = useState<{
@@ -46,24 +51,20 @@ export function useConversationSearch(
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(() => {
-    if (!open || (needsArchive && !archive.data)) return { messages: [], deferred: [] }
-    const archivedRuns = new Map(archive.data?.runs.map((run) => [run.id, run]))
-    const indexedRuns = runs.map((run) => {
-      const archived = archivedRuns.get(run.id)
-      return archived && (run.promptRef || run.followUps.some((item) => item.promptRef))
-        ? archived
-        : run
-    })
-    return searchSource(
-      indexedRuns,
-      activityByRun(mergeArchivedActivity(events, archive.data?.events ?? [])),
-    )
-  }, [open, needsArchive, archive.data, runs, events])
+    if (!open || !archiveReady) return emptySource
+    if (!archive.data) return searchSource(runs, activityByRun(events))
+
+    // Use the current runs and activity, filling in text and older events from the index.
+    const indexedRuns = retainInstructionText(runs, archive.data.runs)
+    const currentWithText = restoreDeferredMessages(events, archive.data.events)
+    const indexedEvents = mergeArchivedActivity(currentWithText, archive.data.events)
+    return searchSource(indexedRuns, activityByRun(indexedEvents))
+  }, [open, archiveReady, archive.data, runs, events])
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the worker to fill the new page
   // before deciding that archived messages are needed.
-  const current = sameQuery && result.limit === limit && (!needsArchive || !!archive.data)
+  const current = archiveReady && sameQuery && result.limit === limit
   const filter = useMemo(() => archiveSearchFilter(term), [term])
   const candidates = useMemo(
     () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
@@ -78,16 +79,9 @@ export function useConversationSearch(
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const historyError =
-    (needsArchive ? archive.error?.message : undefined) ??
-    characters.error?.message ??
-    bodies.error?.message
-  const retryHistory = () =>
-    void (needsArchive && archive.error
-      ? archive.refetch()
-      : characters.error
-        ? characters.refetch()
-        : bodies.refetch())
+  const failedRead = [needsArchive ? archive : undefined, characters, bodies].find(
+    (read) => read?.isError,
+  )
   useEffect(() => {
     if (!open) return
     const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), {
@@ -127,8 +121,8 @@ export function useConversationSearch(
     canChooseFirst,
     needsHistory,
     failed,
-    historyError,
-    retryHistory,
+    historyError: failedRead?.error?.message,
+    retryHistory: () => void failedRead?.refetch(),
     reset,
   }
 }

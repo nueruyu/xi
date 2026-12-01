@@ -52,10 +52,10 @@ export function SessionConversation({
           variant="ghost"
           size="sm"
           className="load-history"
-          aria-disabled={history.loadingEarlier}
+          aria-disabled={history.loadingHistory}
           onClick={() => viewport.showEarlier(true)}
         >
-          {history.loadingEarlier
+          {history.loadingHistory
             ? 'Loading history…'
             : `Show ${history.earlierCount} earlier runs`}
         </Button>
@@ -120,7 +120,7 @@ export function SessionConversation({
           size="sm"
           variant="ghost"
           className="load-history"
-          aria-disabled={history.loadingEarlier}
+          aria-disabled={history.loadingHistory}
           onClick={history.showLater}
         >
           Show {history.laterCount} later runs

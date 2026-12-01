@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { mergeRunPage, reconcileSnapshot, sessionEventCursor } from '@/application/session-cache'
+import {
+  mergeRunPage,
+  reconcileSnapshot,
+  recordArchivedActivity,
+  sessionEventCursor,
+} from '@/application/session-cache'
 import { activity, run, session } from '../../../session-fixtures'
 
 const earlier = run('earlier', 'completed')
@@ -40,17 +45,21 @@ it('keeps loaded archive entries when refreshing only recent activity', () => {
     ...Array.from({ length: 50 }, (_, index) => run('recent-' + index, 'completed')),
   ]
   const refreshed = { session, runs, events: [recent] }
-  const cached = {
-    ...reconcileSnapshot(refreshed),
-    loadedActivityRuns: [earlier.id],
-    events: [older, recent],
-  }
+  const cached = recordArchivedActivity(reconcileSnapshot(refreshed), [earlier.id], [older])
   expect(reconcileSnapshot(refreshed, cached).events).toEqual([older, recent])
 })
 
 it('does not treat a newer archive entry as delivered by the live stream', () => {
   const cached = reconcileSnapshot(initial)
-  const archived = { ...cached, events: [...cached.events, activity(10, 'text')] }
+  const archived = recordArchivedActivity(cached, [earlier.id], [activity(10, 'text')])
   expect(sessionEventCursor(archived)).toBe(1)
   expect(sessionEventCursor(reconcileSnapshot(initial, archived))).toBe(1)
+})
+
+it('restores text from the search index when the transcript page has only a placeholder', () => {
+  const answer = { ...activity(3, 'completed'), runId: earlier.id, text: 'Archived answer' }
+  const placeholder = { ...answer, text: '', textDeferred: true }
+  const snapshot = reconcileSnapshot(initial)
+  const archived = recordArchivedActivity(snapshot, [earlier.id], [placeholder], [answer])
+  expect(archived.events).toEqual([...snapshot.events, answer])
 })
