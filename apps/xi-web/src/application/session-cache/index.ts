@@ -3,10 +3,10 @@ export {
   mergeArchivedActivity,
   mergeRunPage,
   recordArchivedActivity,
-  receiveActivity,
-  reconcileSnapshot,
+  receiveLiveActivity,
+  reconcileInitialSnapshot,
+  reconcileSearchEntries,
   restoreDeferredMessages,
-  sessionEventCursor,
   type CachedSession,
 } from './snapshot'
 export { applyMessageText, retainInstructionText } from './message-text'

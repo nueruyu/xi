@@ -1,14 +1,16 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
+type TranscriptFoldoutKey = `event-${number}` | `usage-${string}` | 'session-usage'
+
 interface Foldouts {
-  open: ReadonlySet<string>
-  set: (key: string, open: boolean) => void
+  open: ReadonlySet<TranscriptFoldoutKey>
+  set: (key: TranscriptFoldoutKey, open: boolean) => void
 }
 
 const context = createContext<Foldouts | null>(null)
 
 export function TranscriptFoldouts({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const [open, setOpen] = useState<ReadonlySet<TranscriptFoldoutKey>>(() => new Set())
   const value = useMemo<Foldouts>(
     () => ({
       open,
@@ -26,13 +28,13 @@ export function TranscriptFoldouts({ children }: { children: ReactNode }) {
   return <context.Provider value={value}>{children}</context.Provider>
 }
 
-export function useTranscriptFoldout(key?: string) {
+export function useTranscriptFoldout(key: TranscriptFoldoutKey) {
   const foldouts = useContext(context)
   const [local, setLocal] = useState(false)
   return {
-    open: key && foldouts ? foldouts.open.has(key) : local,
+    open: foldouts ? foldouts.open.has(key) : local,
     onToggle: ({ currentTarget }: React.ToggleEvent<HTMLDetailsElement>) => {
-      if (key && foldouts) foldouts.set(key, currentTarget.open)
+      if (foldouts) foldouts.set(key, currentTarget.open)
       else setLocal(currentTarget.open)
     },
   }

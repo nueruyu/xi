@@ -110,13 +110,16 @@ def history_routes(container: AppContainer) -> APIRouter:
         cursor: HistoryCursor = 0,
         defer_patch_inputs: bool = False,
         run_ids: Annotated[list[str] | None, Query(min_length=1, max_length=50)] = None,
-    ) -> history.ListSessionEventsResponse:
+    ) -> history.RunHistoryPageResponse | history.ListSessionEventsResponse:
+        if run_ids is not None:
+            return await container.read_run_history_page.execute(
+                session_id, run_ids, cursor, defer_patch_inputs=defer_patch_inputs
+            )
         return await container.list_session_events.execute(
             session_id,
             cursor,
             compact=True,
             defer_patch_inputs=defer_patch_inputs,
-            run_ids=run_ids,
         )
 
     @router.get("/{session_id}/events/{event_id}")

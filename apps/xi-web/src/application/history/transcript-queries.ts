@@ -1,21 +1,21 @@
-import type { MessageTextPart, SessionSnapshot } from '@/application/ports'
+import type { MessageTextPart, SessionSearchEntries } from '@/application/ports'
 import { exportSession } from './export-session'
 import { loadToolHistory } from './load-tool-history'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Activity, MessageRef } from '@/domain/history'
+import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import { historyQueries, queryKeys } from '@/application/queries'
 import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { applyMessageText } from '@/application/session-cache'
+import { applyMessageText, type CachedSession } from '@/application/session-cache'
 
-export function useLoadRunTools(id: string, marker: Activity) {
+export function useLoadRunTools(id: string, summary: ToolHistorySummary) {
   const gateway = useSessionHistoryGateway()
   const client = useQueryClient()
   return useMutation({
     mutationFn: () =>
       client.fetchQuery(
-        historyQueries.tools(id, marker, () =>
-          loadToolHistory(marker, (after) =>
-            gateway.getToolPage(id, marker.runId, after, marker.id),
+        historyQueries.tools(id, summary, () =>
+          loadToolHistory(summary, (after) =>
+            gateway.getToolPage(id, summary.runId, after, summary.throughEventId),
           ),
         ),
       ),
@@ -27,11 +27,14 @@ function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTex
   const client = useQueryClient()
   return useQuery(
     historyQueries.messageText(gateway, id, ids, part, (values) => {
-      for (const key of [queryKeys.sessionSnapshot(id), queryKeys.conversationSearch(id)])
-        client.setQueryData<SessionSnapshot>(
-          key,
-          (data) => data && applyMessageText(data, values, part),
-        )
+      client.setQueryData<CachedSession>(
+        queryKeys.sessionSnapshot(id),
+        (data) => data && applyMessageText(data, values, part),
+      )
+      client.setQueryData<SessionSearchEntries>(
+        queryKeys.conversationSearch(id),
+        (data) => data && applyMessageText(data, values, part),
+      )
     }),
   )
 }

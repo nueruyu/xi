@@ -11,7 +11,7 @@ import { usePublicationApprovals } from '@/application/publication'
 import { useInstructionComposer, useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
 import { UsageDetails } from './model-usage'
-import type { Activity } from '@/domain/history'
+import type { Activity, ToolHistorySummary } from '@/domain/history'
 import { Button, RetryNotice, Tabs, TabsList, TabsTrigger } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
@@ -30,6 +30,7 @@ const workStateLabels: Record<SessionWorkState, string> = {
 }
 const noRuns: readonly Run[] = []
 const noEvents: readonly Activity[] = []
+const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
@@ -37,7 +38,12 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const [tab, setTab] = useState<'conversation' | 'changes'>('conversation')
   const changesTab = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const history = useSessionConversation(sessionId, runs, query.data?.events ?? noEvents)
+  const history = useSessionConversation(
+    sessionId,
+    runs,
+    query.data?.events ?? noEvents,
+    query.data?.toolHistorySummaries ?? noToolHistorySummaries,
+  )
   const review = useReviewSelection(runs, history.changes)
   const viewport = useConversationViewport(history, tab === 'conversation')
   const bodies = useConversationBodies(

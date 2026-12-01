@@ -1,4 +1,4 @@
-import type { Activity, ToolExecutionState, ToolOutcome } from './models'
+import type { Activity, ToolHistorySummary, ToolExecutionState, ToolOutcome } from './models'
 
 // Older servers and browser snapshots encode the outcome only in the event kind.
 const legacyOutcomes = new Map<string, ToolOutcome>([
@@ -47,34 +47,26 @@ export function appendActivity(events: readonly Activity[], event: Activity): re
   return [...events.slice(0, low), event, ...events.slice(low)]
 }
 
-// Keep a tool transcript on screen when its run crosses the recent-history boundary.
-export function retainLoadedTools(
-  snapshot: readonly Activity[],
+export function restoreLoadedToolHistory(
+  summaries: readonly ToolHistorySummary[],
   previous: readonly Activity[],
-): readonly Activity[] {
-  const groups = new Map(
-    snapshot
-      .filter((event) => event.kind === 'tool_history')
-      .map((marker) => [marker.runId, { marker, events: [] as Activity[] }]),
+) {
+  const toolsByRun = new Map(
+    summaries.map((summary) => [summary.runId, { summary, events: [] as Activity[] }]),
   )
-  if (!groups.size) return snapshot
-  for (const event of previous) {
-    const group = groups.get(event.runId)
-    if (
-      group &&
-      event.id <= group.marker.id &&
-      event.kind !== 'tool_history' &&
-      event.kind.startsWith('tool_')
-    ) {
-      group.events.push(event)
+  if (toolsByRun.size) {
+    for (const event of previous) {
+      const group = toolsByRun.get(event.runId)
+      if (group && event.id <= group.summary.throughEventId && event.kind.startsWith('tool_'))
+        group.events.push(event)
     }
   }
-  const complete = new Map<number, Activity[]>()
-  for (const { marker, events } of groups.values()) {
-    if (events.length === Number(marker.text) && events.at(-1)?.id === marker.id)
-      complete.set(marker.id, events)
+  const restored: Activity[] = []
+  const remaining: ToolHistorySummary[] = []
+  for (const { summary, events } of toolsByRun.values()) {
+    if (events.length === summary.eventCount && events.at(-1)?.id === summary.throughEventId)
+      restored.push(...events)
+    else remaining.push(summary)
   }
-  return complete.size
-    ? snapshot.flatMap((event) => complete.get(event.id) ?? [event]).sort((a, b) => a.id - b.id)
-    : snapshot
+  return { restored, remaining }
 }

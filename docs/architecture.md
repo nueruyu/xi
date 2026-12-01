@@ -69,9 +69,13 @@ the workspace.
 
 The web conversation keeps the run index and change references available, but
 loads only recent and active transcript activity on opening a session. Older
-runs are requested by ID in cursor-ordered pages. The viewport virtualizes run
-rows and preserves disclosure state by event ID. Search loads the archive index
-on demand, and full export is independent of the viewport and its cached pages.
+runs are requested by ID in cursor-ordered pages with an explicit continuation.
+The initial read identifies which runs it covers and where live updates resume.
+Fetching a historical page never advances that live cursor. Navigation records
+a destination separately from the runs it must fetch. The viewport virtualizes
+rows from the conversation window and preserves disclosure state by event or
+run ID. Search uses a separate read of searchable entries, while full export
+is independent of the viewport and its cached pages.
 
 ### Boundaries
 

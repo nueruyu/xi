@@ -1,4 +1,4 @@
-import type { Activity, MessageRef } from '@/domain/history'
+import type { Activity, MessageRef, ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, Run, SessionUsage } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
@@ -19,13 +19,42 @@ export interface SessionSnapshot {
   events: readonly Activity[]
 }
 
+export interface InitialConversationSnapshot extends SessionSnapshot {
+  coveredRunIds: readonly string[]
+  liveResumeCursor: number
+  toolHistorySummaries: readonly ToolHistorySummary[]
+}
+
+export interface SessionSearchEntries {
+  runs: readonly Run[]
+  events: readonly Activity[]
+}
+
+export interface FullSessionHistory extends SessionSnapshot {
+  scope: 'full'
+}
+
+export interface RunHistoryPage {
+  events: readonly Activity[]
+  nextCursor: number | null
+}
+
+export interface ArchivedRunActivity {
+  runIds: readonly string[]
+  events: readonly Activity[]
+}
+
+export interface LiveActivityBatch {
+  events: readonly Activity[]
+  receivedThrough: number
+}
+
 export interface SessionHistoryGateway {
-  getSnapshot(id: string, detail?: 'compact' | 'full' | 'search'): Promise<SessionSnapshot>
-  getActivityPage(
-    id: string,
-    after: number,
-    runIds?: readonly string[],
-  ): Promise<readonly Activity[] | null>
+  getInitialSnapshot(id: string): Promise<InitialConversationSnapshot>
+  readSessionSearchEntries(id: string): Promise<SessionSearchEntries>
+  readFullSessionHistory(id: string): Promise<FullSessionHistory>
+  readRunHistoryPage(id: string, runIds: readonly string[], after: number): Promise<RunHistoryPage>
+  readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch | null>
   getToolPage(
     id: string,
     runId: string,

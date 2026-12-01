@@ -98,7 +98,7 @@ export function ToolStep({
   runStatus: RunStatus
 }) {
   const { result, started } = call
-  const foldout = useTranscriptFoldout('event-' + call.id)
+  const foldout = useTranscriptFoldout(`event-${call.id}`)
   const { open } = foldout
   const {
     command,

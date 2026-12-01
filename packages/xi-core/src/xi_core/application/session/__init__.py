@@ -17,9 +17,10 @@ from ._use_cases.get_session import GetSession
 from ._use_cases.list_sessions import ListSessions
 from ._use_cases.rename_session import RenameSession
 from ._use_cases.save_repository_policy import SaveRepositoryPolicy
-from ._view import SessionDetail, SessionListItem, SessionView
+from ._view import ConversationStart, SessionDetail, SessionListItem, SessionView
 
 __all__ = [
+    "ConversationStart",
     "CreateSession",
     "GetRepositoryPolicy",
     "SaveRepositoryPolicy",

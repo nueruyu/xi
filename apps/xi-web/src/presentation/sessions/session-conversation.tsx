@@ -76,9 +76,9 @@ export function SessionConversation({
             className="transcript-window"
             style={{ height: viewport.listHeight }}
           >
-            {viewport.items.map((item) => {
-              const run = history.visibleRuns[item.index]
-              const marker = history.markers.get(run.id)
+            {viewport.virtualRows.map((item) => {
+              const run = history.windowRuns[item.index]
+              const toolHistory = history.toolHistoryByRun.get(run.id)
               return (
                 <div
                   className="transcript-item"
@@ -91,14 +91,14 @@ export function SessionConversation({
                     sessionId={sessionId}
                     run={run}
                     preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
-                    number={history.firstVisible + item.index + 1}
+                    number={history.windowStartIndex + item.index + 1}
                     entries={history.byRun.get(run.id) ?? []}
                     bodies={bodies}
                     tools={
-                      marker && {
-                        marker,
-                        expanded: history.openedTools.has(marker.id),
-                        change: (steps) => history.changeExpandedTools(marker.id, steps),
+                      toolHistory && {
+                        summary: toolHistory,
+                        expanded: history.expandedToolGroupsByRunId.has(run.id),
+                        change: (steps) => history.changeExpandedTools(run.id, steps),
                       }
                     }
                     actions={{

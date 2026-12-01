@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ...domain.environment import EnvironmentId
+from ...domain.run import RunId
 from ...domain.session import SessionId
-from ..history import SessionTimelineEntry
+from ..history import SessionTimelineEntry, ToolHistorySummary
 from ..run import RunView
 
 
@@ -27,8 +28,16 @@ class SessionListItem:
 
 
 @dataclass(frozen=True, slots=True)
+class ConversationStart:
+    covered_run_ids: tuple[RunId, ...]
+    live_resume_cursor: int
+
+
+@dataclass(frozen=True, slots=True)
 class SessionDetail:
     session: SessionView
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
     history_through: int | None = None
+    conversation_start: ConversationStart | None = None
+    tool_history_summaries: tuple[ToolHistorySummary, ...] = ()

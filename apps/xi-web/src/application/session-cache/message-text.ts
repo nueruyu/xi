@@ -1,12 +1,12 @@
-import type { MessageTextPart, SessionSnapshot } from '@/application/ports'
+import type { MessageTextPart, SessionSearchEntries } from '@/application/ports'
 import type { InstructionText, Run } from '@/domain/run'
 import type { MessageRef } from '@/domain/history'
 
-export function applyMessageText(
-  data: SessionSnapshot,
+export function applyMessageText<T extends SessionSearchEntries>(
+  data: T,
   values: ReadonlyMap<MessageRef, string | null>,
   part: MessageTextPart,
-): SessionSnapshot {
+): T {
   function apply<T extends InstructionText>(input: T): T {
     const value = input.promptRef === undefined ? undefined : values.get(input.promptRef)
     if (value === undefined) return input

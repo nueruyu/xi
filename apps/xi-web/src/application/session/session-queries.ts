@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SessionListItem } from '@/domain/session'
 import { queryKeys, sessionQueries } from '@/application/queries'
 import { useSessionGateway } from '@/application/gateway-context'
-import type { SessionSnapshot } from '@/application/ports'
+import type { CachedSession } from '@/application/session-cache'
 
 export function useSessions() {
   const gateway = useSessionGateway()
@@ -25,7 +25,7 @@ export function useRenameSession() {
   return useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
     onSuccess: (session) => {
-      client.setQueryData<SessionSnapshot>(
+      client.setQueryData<CachedSession>(
         queryKeys.sessionSnapshot(session.id),
         (current) =>
           current && {

@@ -183,7 +183,10 @@ test('loads old answers for a search, retries a missing page and keeps the resto
       const runIds = url.searchParams.getAll('run_ids')
       activityReads.push(runIds)
       return route.fulfill({
-        json: { events: events.filter((event) => runIds.includes(event.run_id)) },
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
       })
     }
     if (url.pathname.endsWith('/message-characters'))
@@ -244,7 +247,7 @@ test('a late archive response does not reopen history after jumping to latest', 
     if (path.endsWith('/activity')) {
       archiveReads++
       await pendingPage
-      return route.fulfill({ json: { events: [] } })
+      return route.fulfill({ json: { events: [], next_cursor: null } })
     }
     if (path.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
@@ -449,7 +452,10 @@ test('loads nearby archived answers while reading a search result and scrolling'
     if (url.pathname.endsWith('/activity')) {
       const runIds = url.searchParams.getAll('run_ids')
       return route.fulfill({
-        json: { events: events.filter((event) => runIds.includes(event.run_id)) },
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
       })
     }
     const ids = url.searchParams.getAll('ids')
@@ -510,7 +516,10 @@ test('restores an archived follow-up for search and retains its full Markdown on
     if (url.pathname.endsWith('/activity')) {
       const runIds = url.searchParams.getAll('run_ids')
       return route.fulfill({
-        json: { events: events.filter((event) => runIds.includes(event.run_id)) },
+        json: {
+          events: events.filter((event) => runIds.includes(event.run_id)),
+          next_cursor: null,
+        },
       })
     }
     if (url.pathname.endsWith('/instruction-text')) {

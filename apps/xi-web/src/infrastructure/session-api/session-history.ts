@@ -3,10 +3,15 @@ import {
   type SessionSnapshot,
   type SessionConnection,
   recentRunWindowSize,
+  type InitialConversationSnapshot,
+  type FullSessionHistory,
+  type SessionSearchEntries,
+  type RunHistoryPage,
+  type LiveActivityBatch,
   type SessionHistoryGateway,
 } from '@/application/ports'
-import type { GenerationPreview } from '@/domain/run'
-import type { Activity, MessageRef } from '@/domain/history'
+import { Run, type GenerationPreview } from '@/domain/run'
+import { isSearchableActivity, type Activity, type MessageRef } from '@/domain/history'
 import {
   toActivity,
   toSession,
@@ -58,36 +63,91 @@ async function readMessageText(id: string, refs: readonly MessageRef[], part: Me
 }
 
 const closedStreamRetryMs = 3000
+const compactHistory = `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_instructions=true`
+
+interface ConversationStartDTO {
+  covered_run_ids: string[]
+  live_resume_cursor: number
+}
 
 export class HttpSessionHistoryGateway implements SessionHistoryGateway {
-  async getSnapshot(
-    id: string,
-    detail: 'compact' | 'full' | 'search' = 'compact',
-  ): Promise<SessionSnapshot> {
-    const query =
-      detail === 'full'
-        ? ''
-        : `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_tools=true&defer_old_instructions=true${detail === 'compact' ? '&limit_activity=true' : ''}`
+  async getInitialSnapshot(id: string): Promise<InitialConversationSnapshot> {
+    const { snapshot, start } = await this.readSnapshot(
+      id,
+      compactHistory + '&defer_old_tools=true&limit_activity=true',
+    )
+    // Older servers ignore limit_activity and do not send coverage metadata.
+    const coveredRunIds = start?.covered_run_ids ?? [
+      ...new Set([
+        ...snapshot.runs.slice(-recentRunWindowSize).map((run) => run.id),
+        ...snapshot.runs.filter(Run.isActive).map((run) => run.id),
+      ]),
+    ]
+    const liveResumeCursor = start?.live_resume_cursor ?? snapshot.events.at(-1)?.id ?? 0
+    // The wire format encodes legacy summaries as pseudo-events. Keep them out
+    // of the event ID namespace once the response crosses the adapter.
+    const toolHistorySummaries = snapshot.events
+      .filter((event) => event.kind === 'tool_history')
+      .map((event) => ({
+        runId: event.runId,
+        throughEventId: event.id,
+        eventCount: Number(event.text),
+      }))
+    return {
+      ...snapshot,
+      events: snapshot.events.filter((event) => event.kind !== 'tool_history'),
+      coveredRunIds,
+      liveResumeCursor,
+      toolHistorySummaries,
+    }
+  }
+
+  async readSessionSearchEntries(id: string): Promise<SessionSearchEntries> {
+    const { snapshot } = await this.readSnapshot(id, compactHistory + '&defer_old_tools=true')
+    return { runs: snapshot.runs, events: snapshot.events.filter(isSearchableActivity) }
+  }
+
+  async readFullSessionHistory(id: string): Promise<FullSessionHistory> {
+    const { snapshot } = await this.readSnapshot(id, '')
+    return { ...snapshot, scope: 'full' }
+  }
+
+  private async readSnapshot(id: string, query: string) {
     const data = await request<{
       session: SessionDTO
       runs: RunDTO[]
       session_usage?: SessionUsageDTO
       events: RunEventDTO[]
+      conversation_start?: ConversationStartDTO
     }>(sessionPath(id) + query)
-    return {
+    const snapshot: SessionSnapshot = {
       session: toSession(data.session),
       sessionUsage: toSessionUsage(data.session_usage),
       runs: data.runs.map(toRun),
       events: data.events.map(toActivity),
     }
+    return { snapshot, start: data.conversation_start }
   }
 
-  async getActivityPage(id: string, after: number, runIds?: readonly string[]) {
-    const params = new URLSearchParams({ cursor: String(after), defer_patch_inputs: 'true' })
-    for (const runId of runIds ?? []) params.append('run_ids', runId)
+  async readRunHistoryPage(
+    id: string,
+    runIds: readonly string[],
+    after: number,
+  ): Promise<RunHistoryPage> {
+    const params = activityQuery(after)
+    for (const runId of runIds) params.append('run_ids', runId)
+    const page = await request<{ events: RunEventDTO[]; next_cursor: number | null }>(
+      `${sessionPath(id)}/activity?${params}`,
+    )
+    return { events: page.events.map(toActivity), nextCursor: page.next_cursor }
+  }
+
+  async readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch | null> {
+    const params = activityQuery(after)
     try {
       const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?${params}`)
-      return data.events.map(toActivity)
+      const events = data.events.map(toActivity)
+      return { events, receivedThrough: events.at(-1)?.id ?? after }
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) return null
       throw error
@@ -159,4 +219,8 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
       source.close()
     }
   }
+}
+
+function activityQuery(after: number) {
+  return new URLSearchParams({ cursor: String(after), defer_patch_inputs: 'true' })
 }

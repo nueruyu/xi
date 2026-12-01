@@ -5,9 +5,10 @@ import {
   type VirtualItem,
 } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { messageTarget, type Match, type useSessionConversation } from '@/application/history'
+import { type Match, type useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
+import { transcriptMessageId } from './transcript-message-id'
 
 const preloadMargin = '180px 0px'
 const followLatestDistancePx = 64
@@ -27,20 +28,22 @@ export function useConversationViewport(
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const [scrollMargin, setScrollMargin] = useState(0)
   const [focusedRun, setFocusedRun] = useState<string>()
-  const [focusEarlier, setFocusEarlier] = useState<string>()
   const {
     pinnedStartRunId,
     windowIncludesLatest,
-    searchTarget,
+    searchFocusTarget,
+    prependedRunFocus,
     deferredBodyIds,
-    visibleRuns,
+    windowRuns,
     earlierCount,
   } = history
-  const [revealedSearch, setRevealedSearch] = useState<typeof searchTarget>(null)
-  const searchSettled = !searchTarget || revealedSearch === searchTarget
-  const focusedIndex = visibleRuns.findIndex((run) => run.id === focusedRun)
-  const earlierIndex = visibleRuns.findIndex((run) => run.id === focusEarlier)
-  const matchIndex = visibleRuns.findIndex((run) => run.id === searchTarget?.runId)
+  const [revealedSearch, setRevealedSearch] = useState<typeof searchFocusTarget>(null)
+  const searchSettled = !searchFocusTarget || revealedSearch === searchFocusTarget
+  const [revealedRunFocus, setRevealedRunFocus] = useState<typeof prependedRunFocus>(null)
+  const pendingRunFocus = prependedRunFocus === revealedRunFocus ? null : prependedRunFocus
+  const focusedIndex = windowRuns.findIndex((run) => run.id === focusedRun)
+  const earlierIndex = windowRuns.findIndex((run) => run.id === pendingRunFocus?.runId)
+  const matchIndex = windowRuns.findIndex((run) => run.id === searchFocusTarget?.target.runId)
   const mountedRunIndexes = useCallback(
     (range: Range) => {
       const indexes = new Set(defaultRangeExtractor(range))
@@ -52,9 +55,9 @@ export function useConversationViewport(
     [focusedIndex, earlierIndex, matchIndex],
   )
   const virtualizer = useVirtualizer({
-    count: visibleRuns.length,
+    count: windowRuns.length,
     getScrollElement: () => (visible ? panel.current : null),
-    getItemKey: useCallback((index: number) => visibleRuns[index].id, [visibleRuns]),
+    getItemKey: useCallback((index: number) => windowRuns[index].id, [windowRuns]),
     estimateSize: () => estimatedRunHeightPx,
     gap: runGapPx,
     overscan: 4,
@@ -64,14 +67,13 @@ export function useConversationViewport(
     followOnAppend: !awayFromLatest,
     rangeExtractor: mountedRunIndexes,
   })
-  const items = virtualizer.getVirtualItems()
-  const hasRuns = visibleRuns.length > 0
+  const virtualRows = virtualizer.getVirtualItems()
+  const hasRuns = windowRuns.length > 0
+  const searchLocation = searchFocusTarget?.target
   const searchReady =
-    searchTarget &&
-    (searchTarget.id === messageTarget.prompt(searchTarget.runId) ||
-      history.byRun
-        .get(searchTarget.runId)
-        ?.some((event) => messageTarget.event(event.id) === searchTarget.id))
+    searchLocation !== undefined &&
+    (searchLocation.kind === 'prompt' ||
+      history.byRun.get(searchLocation.runId)?.some((event) => event.id === searchLocation.eventId))
 
   useLayoutEffect(() => {
     if (!visible || !list.current) return
@@ -90,38 +92,38 @@ export function useConversationViewport(
   }, [visible, hasRuns, scrollMargin, pinnedStartRunId, windowIncludesLatest, virtualizer])
 
   useLayoutEffect(() => {
-    if (!visible || !focusEarlier || !panel.current) return
+    if (!visible || !pendingRunFocus || !panel.current) return
     const article = [...panel.current.querySelectorAll<HTMLElement>('article[data-run-id]')].find(
-      (node) => node.dataset.runId === focusEarlier,
+      (node) => node.dataset.runId === pendingRunFocus.runId,
     )
     if (!article) return
     article.focus({ preventScroll: true })
     article.scrollIntoView({ block: 'start' })
-    setFocusEarlier(undefined)
-  }, [visible, focusEarlier, items])
+    setRevealedRunFocus(pendingRunFocus)
+  }, [visible, pendingRunFocus, virtualRows])
 
   useLayoutEffect(() => {
     const viewport = panel.current
-    if (!visible || !searchTarget || !searchReady || !viewport) return
+    if (!visible || !searchFocusTarget || !searchReady || !viewport) return
     let clear: (() => void) | undefined
     // Reveal the text after measurements and the virtual scroll anchor settle.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        const message = document.getElementById(searchTarget.id)
+        const message = document.getElementById(transcriptMessageId(searchFocusTarget.target))
         if (!message) return
         message.focus({ preventScroll: true })
-        clear = revealMarkdownMatch(viewport, message, searchTarget.query)
-        setRevealedSearch(searchTarget)
+        clear = revealMarkdownMatch(viewport, message, searchFocusTarget.query)
+        setRevealedSearch(searchFocusTarget)
       })
     })
     return () => {
       cancelAnimationFrame(frame)
       clear?.()
     }
-  }, [visible, searchTarget, searchReady, scrollMargin])
+  }, [visible, searchFocusTarget, searchReady, scrollMargin])
 
   // Do not fetch messages near the old scroll position while revealing a match.
-  const nearby = useNearbyMessages(panel, visible && searchSettled, items, deferredBodyIds)
+  const nearby = useNearbyMessages(panel, visible && searchSettled, virtualRows, deferredBodyIds)
 
   function followLatest(follow: boolean) {
     followingLatest.current = follow
@@ -130,7 +132,7 @@ export function useConversationViewport(
   function showEarlier(focusPrevious: boolean) {
     if (history.loadingHistory || earlierCount === 0) return
     followLatest(false)
-    history.showEarlier(focusPrevious ? setFocusEarlier : undefined)
+    history.showEarlier(focusPrevious)
   }
   function showMatch(match: Match) {
     followLatest(false)
@@ -159,7 +161,7 @@ export function useConversationViewport(
     panel,
     list,
     earlierButton,
-    items,
+    virtualRows,
     scrollMargin,
     measureRun: virtualizer.measureElement,
     listHeight: virtualizer.getTotalSize(),

@@ -14,13 +14,11 @@ export function UsageDetails({
   usage,
   missing = 0,
   runId,
-}: {
-  scope: 'Session' | 'Run'
+}: ({ scope: 'Session'; runId?: never } | { scope: 'Run'; runId: string }) & {
   usage?: ModelUsage
   missing?: number
-  runId?: string
 }) {
-  const foldout = useTranscriptFoldout(runId && 'usage-' + runId)
+  const foldout = useTranscriptFoldout(scope === 'Run' ? `usage-${runId}` : 'session-usage')
   const price = usage?.costUsd
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate

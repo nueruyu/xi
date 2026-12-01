@@ -1,126 +1,57 @@
 import { useMemo, useState } from 'react'
 import type { Run } from '@/domain/run'
-import { type Activity, conversationActivity, reviewChanges } from '@/domain/history'
+import {
+  type Activity,
+  type ToolHistorySummary,
+  conversationActivity,
+  reviewChanges,
+} from '@/domain/history'
 import { recentRunWindowSize } from '@/application/ports'
-import type { Match } from './conversation-search'
-import { firstVisibleRun, pageEnd, windowAroundMatch, deferredBodyIds } from './conversation-window'
-import { useRunActivity } from './use-run-activity'
-
-interface ConversationWindow {
-  pinnedStartRunId: string | null
-  endIndex: number | null
-  searchTarget: { id: string; runId: string; query: string } | null
-}
-
-const latestWindow: ConversationWindow = {
-  pinnedStartRunId: null,
-  endIndex: null,
-  searchTarget: null,
-}
+import { deferredBodyIds } from './conversation-window'
+import { useConversationNavigation } from './use-conversation-navigation'
 
 export function useSessionConversation(
   sessionId: string,
   runs: readonly Run[],
   events: readonly Activity[],
+  toolHistorySummaries: readonly ToolHistorySummary[],
 ) {
-  const archive = useRunActivity(sessionId)
-  const [window, setWindow] = useState(latestWindow)
-  const [openedTools, setOpenedTools] = useState<ReadonlyMap<number, readonly Activity[]>>(
-    new Map(),
-  )
+  const {
+    bounds: { start, end },
+    ...navigation
+  } = useConversationNavigation(sessionId, runs)
+  const [expandedToolGroupsByRunId, setExpandedToolGroupsByRunId] = useState<
+    ReadonlyMap<string, readonly Activity[]>
+  >(new Map())
 
-  const { pinnedStartRunId, endIndex, searchTarget } = window
-  const firstVisible = firstVisibleRun(runs, pinnedStartRunId)
-  const visibleRuns = useMemo(
-    () => runs.slice(firstVisible, endIndex ?? undefined),
-    [runs, firstVisible, endIndex],
+  const windowRuns = useMemo(() => runs.slice(start, end), [runs, start, end])
+  const activity = useMemo(
+    () => conversationActivity(events, toolHistorySummaries, expandedToolGroupsByRunId),
+    [events, toolHistorySummaries, expandedToolGroupsByRunId],
   )
-  const activity = useMemo(() => conversationActivity(events, openedTools), [events, openedTools])
   const changes = useMemo(() => reviewChanges(events), [events])
-  const deferred = useMemo(() => deferredBodyIds(visibleRuns, events), [visibleRuns, events])
+  const deferred = useMemo(() => deferredBodyIds(windowRuns, events), [windowRuns, events])
 
-  function showEarlier(onReveal?: (previousRunId: string) => void) {
-    if (firstVisible === 0) return
-    const startIndex = Math.max(0, firstVisible - recentRunWindowSize)
-    const earlierRuns = runs.slice(startIndex, firstVisible)
-    const previousRunId = runs[firstVisible - 1].id
-
-    archive.openPage({
-      runIds: earlierRuns.map((run) => run.id),
-      reveal: () => {
-        setWindow((current) => ({ ...current, pinnedStartRunId: earlierRuns[0].id }))
-        onReveal?.(previousRunId)
-      },
-    })
-  }
-
-  function showLater() {
-    if (endIndex === null) return
-    const nextEndIndex = pageEnd(endIndex, runs.length)
-    const laterRuns = runs.slice(endIndex, nextEndIndex ?? undefined)
-    archive.openPage({
-      runIds: laterRuns.map((run) => run.id),
-      reveal: () => setWindow((current) => ({ ...current, endIndex: nextEndIndex })),
-    })
-  }
-
-  function showMatch(match: Match) {
-    const run = runs[match.runIndex]
-    if (!run) return
-    const { start, end } = windowAroundMatch(match.runIndex, runs.length)
-    const contextRuns = runs.slice(start, end ?? undefined)
-
-    archive.openSearchResult({
-      runIds: contextRuns.map((run) => run.id),
-      reveal: () =>
-        setWindow({
-          pinnedStartRunId: contextRuns[0].id,
-          endIndex: end,
-          searchTarget: { id: match.target, runId: run.id, query: match.query },
-        }),
-    })
-  }
-
-  function showLatest() {
-    archive.cancelNavigation()
-    setWindow(latestWindow)
-  }
-
-  function pinWindow() {
-    const firstRun = runs[firstVisible]
-    if (!firstRun || pinnedStartRunId !== null) return
-    setWindow((current) => ({ ...current, pinnedStartRunId: firstRun.id }))
-  }
-
-  function changeExpandedTools(markerId: number, steps?: readonly Activity[]) {
-    setOpenedTools((previous) => {
+  function changeExpandedTools(runId: string, steps?: readonly Activity[]) {
+    setExpandedToolGroupsByRunId((previous) => {
       const next = new Map(previous)
-      if (steps) next.set(markerId, steps)
-      else next.delete(markerId)
+      if (steps) next.set(runId, steps)
+      else next.delete(runId)
       return next
     })
   }
 
   return {
     ...activity,
+    ...navigation,
     changes,
-    firstVisible,
-    pinnedStartRunId,
-    windowIncludesLatest: endIndex === null,
-    searchTarget,
-    openedTools,
-    visibleRuns,
+    windowStartIndex: start,
+    windowRuns,
+    expandedToolGroupsByRunId,
     deferredBodyIds: deferred,
     runCount: runs.length,
-    earlierCount: Math.min(firstVisible, recentRunWindowSize),
-    laterCount: endIndex === null ? 0 : Math.min(recentRunWindowSize, runs.length - endIndex),
-    loadingHistory: archive.loading,
-    historyFailure: archive.failure,
-    showEarlier,
-    showLater,
-    showLatest,
-    showMatch,
-    pinWindow,
+    earlierCount: Math.min(start, recentRunWindowSize),
+    laterCount: Math.min(recentRunWindowSize, runs.length - end),
     changeExpandedTools,
   }
 }

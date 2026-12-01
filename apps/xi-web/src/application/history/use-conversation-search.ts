@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { recentRunWindowSize } from '@/application/ports'
+import { recentRunWindowSize, type SessionSearchEntries } from '@/application/ports'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
   mergeArchivedActivity,
-  reconcileSnapshot,
+  reconcileSearchEntries,
   restoreDeferredMessages,
   retainInstructionText,
-  type CachedSession,
 } from '@/application/session-cache'
 import type { Run } from '@/domain/run'
 import { activityByRun, type Activity } from '@/domain/history'
@@ -32,10 +31,10 @@ export function useConversationSearch(
   const client = useQueryClient()
   const needsArchive = open && term !== '' && runs.length > recentRunWindowSize
   const archive = useQuery({
-    ...historyQueries.conversationSearch(gateway, sessionId, (snapshot) =>
-      reconcileSnapshot(
-        snapshot,
-        client.getQueryData<CachedSession>(queryKeys.conversationSearch(sessionId)),
+    ...historyQueries.conversationSearch(gateway, sessionId, (entries) =>
+      reconcileSearchEntries(
+        entries,
+        client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
       ),
     ),
     enabled: needsArchive,

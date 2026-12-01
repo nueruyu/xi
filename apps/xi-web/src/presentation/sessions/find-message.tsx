@@ -5,6 +5,7 @@ import { useConversationSearch, type Match } from '@/application/history'
 import type { Activity } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
+import { transcriptMessageId } from './transcript-message-id'
 
 const matchesPerPage = 30
 
@@ -49,7 +50,7 @@ export function FindMessage({
     }
   }, [open, matches, current, canChooseFirst, needsHistory])
   function choose(match: Match) {
-    chosen.current = match.target
+    chosen.current = transcriptMessageId(match.target)
     onChoose(match)
     setOpen(false)
   }
@@ -119,7 +120,7 @@ export function FindMessage({
         )}
         <div className="session-matches">
           {matches.slice(0, limit).map((m) => (
-            <button type="button" key={m.target} onClick={() => choose(m)}>
+            <button type="button" key={transcriptMessageId(m.target)} onClick={() => choose(m)}>
               <strong>
                 Run {m.runIndex + 1} · {m.speaker}
               </strong>

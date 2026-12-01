@@ -6,8 +6,7 @@ export {
   useSessionEvent,
   useSessionPatch,
 } from './transcript-queries'
-export { messageTarget } from './search-source'
-export type { Match } from './conversation-search'
+export type { Match, MessageLocation } from './conversation-search'
 export { useConversationSearch } from './use-conversation-search'
 export { useReviewSelection } from './change-review'
 export { useConversationBodies } from './use-conversation-bodies'

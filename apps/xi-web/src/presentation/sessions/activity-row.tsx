@@ -2,15 +2,16 @@ import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
-import { messageTarget, type TranscriptEntry } from '@/application/history'
+import type { TranscriptEntry } from '@/application/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
 import { useTranscriptFoldout } from './transcript-foldouts'
+import { eventMessageId } from './transcript-message-id'
 
 function StandaloneTool({ sessionId, event }: { sessionId: string; event: TranscriptEntry }) {
-  const foldout = useTranscriptFoldout('event-' + event.id)
+  const foldout = useTranscriptFoldout(`event-${event.id}`)
   const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
   if (!event.detail && !event.detailDeferred)
     return (
@@ -41,7 +42,7 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
 }
 
 function ToolReply({ event }: { event: TranscriptEntry }) {
-  const foldout = useTranscriptFoldout('event-' + event.id)
+  const foldout = useTranscriptFoldout(`event-${event.id}`)
   return (
     <details className="activity-row" {...foldout}>
       <summary>
@@ -84,7 +85,7 @@ export function ActivityRow({
     return (
       <div
         tabIndex={-1}
-        id={messageTarget.event(event.id)}
+        id={eventMessageId(event.id)}
         data-deferred-message={event.textDeferred ? event.id : undefined}
       >
         {event.textDeferred ? (

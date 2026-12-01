@@ -1,37 +1,47 @@
-import type { MessageTextPart, SessionHistoryGateway, SessionSnapshot } from '@/application/ports'
+import type {
+  ArchivedRunActivity,
+  InitialConversationSnapshot,
+  MessageTextPart,
+  SessionHistoryGateway,
+  SessionSearchEntries,
+} from '@/application/ports'
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
-import type { MessageRef, Activity } from '@/domain/history'
+import type { MessageRef, Activity, ToolHistorySummary } from '@/domain/history'
 import type { SessionExportFile } from '@/application/history'
 import type { CachedSession } from '@/application/session-cache'
 
 const historyCatchUpPollMs = 2000
 
 export const historyQueries = {
-  snapshot: (
-    gateway: Pick<SessionHistoryGateway, 'getSnapshot'>,
+  initialSnapshot: (
+    gateway: Pick<SessionHistoryGateway, 'getInitialSnapshot'>,
     id: string,
-    reconcile: (snapshot: SessionSnapshot) => CachedSession,
+    reconcile: (snapshot: InitialConversationSnapshot) => CachedSession,
   ) =>
     queryOptions({
       queryKey: queryKeys.sessionSnapshot(id),
-      queryFn: async () => reconcile(await gateway.getSnapshot(id)),
+      queryFn: async () => reconcile(await gateway.getInitialSnapshot(id)),
     }),
 
   conversationSearch: (
     gateway: SessionHistoryGateway,
     id: string,
-    reconcile: (snapshot: SessionSnapshot) => SessionSnapshot,
+    reconcile: (entries: SessionSearchEntries) => SessionSearchEntries,
   ) =>
     queryOptions({
       queryKey: queryKeys.conversationSearch(id),
-      queryFn: async () => reconcile(await gateway.getSnapshot(id, 'search')),
+      queryFn: async () => reconcile(await gateway.readSessionSearchEntries(id)),
       refetchOnWindowFocus: false,
     }),
 
-  runActivity: (id: string, runIds: readonly string[], load: () => Promise<readonly Activity[]>) =>
+  archivedRunActivity: (
+    id: string,
+    runIds: readonly string[],
+    load: () => Promise<ArchivedRunActivity>,
+  ) =>
     queryOptions({
-      queryKey: queryKeys.runActivity(id, runIds),
+      queryKey: queryKeys.archivedRunActivity(id, runIds),
       queryFn: load,
       staleTime: Infinity,
     }),
@@ -52,9 +62,9 @@ export const historyQueries = {
       refetchInterval: historyCatchUpPollMs,
       queryFn: ({ signal }) => load(signal),
     }),
-  tools: (id: string, marker: Activity, load: () => Promise<readonly Activity[]>) =>
+  tools: (id: string, summary: ToolHistorySummary, load: () => Promise<readonly Activity[]>) =>
     queryOptions({
-      queryKey: queryKeys.tools(id, marker.runId, marker.id),
+      queryKey: queryKeys.tools(id, summary.runId, summary.throughEventId),
       staleTime: Infinity,
       queryFn: load,
     }),

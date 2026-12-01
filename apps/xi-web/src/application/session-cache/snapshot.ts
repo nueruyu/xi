@@ -1,34 +1,35 @@
-import { recentRunWindowSize, type SessionSnapshot } from '@/application/ports'
+import type {
+  ArchivedRunActivity,
+  InitialConversationSnapshot,
+  LiveActivityBatch,
+  SessionSearchEntries,
+  SessionSnapshot,
+} from '@/application/ports'
 import type { Run, SessionUsage } from '@/domain/run'
 import {
   appendActivity,
   isAssistantMessage,
-  retainLoadedTools,
+  restoreLoadedToolHistory,
   type Activity,
+  type ToolHistorySummary,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
 
 export type CachedSession = SessionSnapshot & {
-  eventCursor?: number
-  runsCursor?: number
-  loadedActivityRuns?: readonly string[]
+  liveResumeCursor: number
+  runUpdateCursor: number
+  runIdsWithLoadedActivity: readonly string[]
+  toolHistorySummaries: readonly ToolHistorySummary[]
 }
 
-// Reading old runs does not move the live-stream resume cursor.
-export function sessionEventCursor(snapshot: CachedSession | undefined): number {
-  return snapshot?.eventCursor ?? snapshot?.events.at(-1)?.id ?? 0
-}
-
-export function receiveActivity(
+export function receiveLiveActivity(
   snapshot: CachedSession,
-  events: readonly Activity[],
+  { events, receivedThrough }: LiveActivityBatch,
 ): CachedSession {
-  const last = events.at(-1)
-  if (!last) return snapshot
   return {
     ...snapshot,
     events: events.reduce(appendActivity, snapshot.events),
-    eventCursor: Math.max(sessionEventCursor(snapshot), last.id),
+    liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
   }
 }
 
@@ -62,15 +63,17 @@ export function restoreDeferredMessages(
 
 export function recordArchivedActivity(
   snapshot: CachedSession,
-  runIds: readonly string[],
-  events: readonly Activity[],
-  searchIndex: readonly Activity[] = [],
+  archive: ArchivedRunActivity,
 ): CachedSession {
-  const restored = restoreDeferredMessages(events, searchIndex)
   return {
     ...snapshot,
-    events: mergeArchivedActivity(snapshot.events, restored),
-    loadedActivityRuns: [...new Set([...(snapshot.loadedActivityRuns ?? []), ...runIds])],
+    events: mergeArchivedActivity(snapshot.events, archive.events),
+    runIdsWithLoadedActivity: [
+      ...new Set([...snapshot.runIdsWithLoadedActivity, ...archive.runIds]),
+    ],
+    toolHistorySummaries: snapshot.toolHistorySummaries.filter(
+      (group) => !archive.runIds.includes(group.runId),
+    ),
   }
 }
 
@@ -79,8 +82,9 @@ export function mergeRunPage(
   page: { runs: readonly Run[]; partial: boolean; cursor: number; sessionUsage?: SessionUsage },
 ) {
   const { runs, partial, cursor } = page
-  if (!current || (current.runsCursor ?? 0) > cursor) return current
-  if (!partial) return { ...current, runs, runsCursor: cursor, sessionUsage: page.sessionUsage }
+  if (!current || current.runUpdateCursor > cursor) return current
+  if (!partial)
+    return { ...current, runs, runUpdateCursor: cursor, sessionUsage: page.sessionUsage }
   const remaining = new Map(runs.map((run) => [run.id, run]))
   const updated = current.runs.map((run) => {
     const changed = remaining.get(run.id)
@@ -90,34 +94,57 @@ export function mergeRunPage(
   return {
     ...current,
     runs: [...updated, ...remaining.values()],
-    runsCursor: cursor,
+    runUpdateCursor: cursor,
     sessionUsage: page.sessionUsage,
   }
 }
 
-export function reconcileSnapshot(
-  snapshot: SessionSnapshot,
+export function reconcileInitialSnapshot(
+  {
+    coveredRunIds,
+    liveResumeCursor,
+    toolHistorySummaries,
+    ...snapshot
+  }: InitialConversationSnapshot,
   current?: CachedSession,
 ): CachedSession {
-  const cursor = snapshot.events.at(-1)?.id ?? 0
-  const recent = new Set(snapshot.runs.slice(-recentRunWindowSize).map((run) => run.id))
   if (!current)
-    return { ...snapshot, eventCursor: cursor, runsCursor: cursor, loadedActivityRuns: [...recent] }
+    return {
+      ...snapshot,
+      liveResumeCursor,
+      runUpdateCursor: liveResumeCursor,
+      runIdsWithLoadedActivity: coveredRunIds,
+      toolHistorySummaries,
+    }
   const refreshed = restoreDeferredMessages(snapshot.events, current.events)
-  const archivedRuns = new Set(current.loadedActivityRuns?.filter((id) => !recent.has(id)))
+  const covered = new Set(coveredRunIds)
+  const archivedRuns = new Set(current.runIdsWithLoadedActivity.filter((id) => !covered.has(id)))
   const archive = current.events.filter(
-    (event) => archivedRuns.has(event.runId) && event.id <= cursor,
+    (event) => archivedRuns.has(event.runId) && event.id <= liveResumeCursor,
   )
-  const afterSnapshot = current.events.filter((event) => event.id > cursor)
-  const keepCurrentRuns = (current.runsCursor ?? 0) > cursor
-  const events = mergeArchivedActivity(retainLoadedTools(refreshed, current.events), archive)
+  const afterSnapshot = current.events.filter((event) => event.id > liveResumeCursor)
+  const keepCurrentRuns = current.runUpdateCursor > liveResumeCursor
+  const tools = restoreLoadedToolHistory(toolHistorySummaries, current.events)
+  const events = mergeArchivedActivity(refreshed, [...archive, ...tools.restored])
   return {
     ...snapshot,
     runs: keepCurrentRuns ? current.runs : retainInstructionText(snapshot.runs, current.runs),
     sessionUsage: keepCurrentRuns ? current.sessionUsage : snapshot.sessionUsage,
-    runsCursor: keepCurrentRuns ? current.runsCursor : cursor,
+    runUpdateCursor: keepCurrentRuns ? current.runUpdateCursor : liveResumeCursor,
     events: afterSnapshot.reduce(appendActivity, events),
-    eventCursor: Math.max(cursor, sessionEventCursor(current)),
-    loadedActivityRuns: [...archivedRuns, ...recent],
+    liveResumeCursor: Math.max(liveResumeCursor, current.liveResumeCursor),
+    runIdsWithLoadedActivity: [...archivedRuns, ...covered],
+    toolHistorySummaries: tools.remaining,
+  }
+}
+
+export function reconcileSearchEntries(
+  entries: SessionSearchEntries,
+  previous?: SessionSearchEntries,
+): SessionSearchEntries {
+  if (!previous) return entries
+  return {
+    runs: retainInstructionText(entries.runs, previous.runs),
+    events: restoreDeferredMessages(entries.events, previous.events),
   }
 }

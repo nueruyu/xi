@@ -17,3 +17,9 @@ export interface Activity {
 }
 
 export type MessageRef = number | string
+
+export interface ToolHistorySummary {
+  runId: string
+  throughEventId: number
+  eventCount: number
+}

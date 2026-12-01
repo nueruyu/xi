@@ -6,7 +6,8 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
   conversationSearch: (id: string) => ['conversation-search', id] as const,
-  runActivity: (id: string, runIds: readonly string[]) => ['run-activity', id, runIds] as const,
+  archivedRunActivity: (id: string, runIds: readonly string[]) =>
+    ['archived-run-activity', id, runIds] as const,
   sessionExport: (id: string) => ['session-export', id] as const,
   runs: (id: string) => ['session-runs', id] as const,
   policy: (id: string) => ['repository-policy', id] as const,
