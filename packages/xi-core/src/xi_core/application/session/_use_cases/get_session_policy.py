@@ -3,7 +3,7 @@ from ...exceptions import NotFoundError
 from .._dto import SessionPolicyDTO
 
 
-class GetRepositoryPolicy:
+class GetSessionPolicy:
     def __init__(self, sessions: SessionRepository) -> None:
         self._sessions = sessions
 
@@ -12,6 +12,7 @@ class GetRepositoryPolicy:
         if session is None:
             raise NotFoundError("Session not found.")
         return SessionPolicyDTO(
-            environment=session.environment.repository_policy,
-            session=session.repository_policy,
+            environment=session.environment.policy,
+            inherited_https_hosts=session.environment.https_hosts,
+            session=session.policy,
         )

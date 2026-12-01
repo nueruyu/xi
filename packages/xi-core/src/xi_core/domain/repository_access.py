@@ -6,7 +6,7 @@ from toml_policy import Policy, PolicySchema, resolve
 
 RepositoryOperation = Literal["read", "push", "pull_request"]
 
-_schema = PolicySchema(
+repository_schema = PolicySchema(
     "repositories",
     ("read", "push.session_branch", "push.other_branches", "create_pull_request"),
 )
@@ -15,7 +15,7 @@ _schema = PolicySchema(
 class RepositoryPolicy:
     @staticmethod
     def parse(text: str, repositories: Collection[str]) -> Policy:
-        return _schema.parse(text, scopes=repositories)
+        return repository_schema.parse(text, scopes=repositories)
 
     @classmethod
     def resolve(
@@ -25,7 +25,7 @@ class RepositoryPolicy:
         *,
         session_branch: bool,
         repositories: Collection[str],
-        policies: tuple[str, ...],
+        policies: tuple[Policy, ...],
     ) -> Decision | None:
         if repository not in repositories:
             return "deny"
@@ -35,9 +35,7 @@ class RepositoryPolicy:
             )
         else:
             operation = "create_pull_request" if action == "pull_request" else "read"
-        configured = resolve(
-            (cls.parse(text, repositories) for text in policies), repository, operation
-        )
+        configured = resolve(policies, repository, operation)
         if configured is not None:
             return configured
         if action == "read":

@@ -4,13 +4,31 @@ import { toSession, type SessionDTO, type SessionListItemDTO } from './models'
 import { request } from '@/infrastructure/http'
 import { sessionPath } from './path'
 
+interface SessionPolicyDTO {
+  environment: string
+  session: string
+  inherited_https_hosts: string[]
+}
+
+function toPolicy(dto: SessionPolicyDTO): SessionPolicy {
+  return {
+    environment: dto.environment,
+    session: dto.session,
+    inheritedHosts: dto.inherited_https_hosts,
+  }
+}
+
 export class HttpSessionGateway implements SessionGateway {
-  getRepositoryPolicy(id: string) {
-    return request<SessionPolicy>(sessionPath(id) + '/repository-policy')
+  async getSessionPolicy(id: string) {
+    return toPolicy(await request<SessionPolicyDTO>(sessionPath(id) + '/environment-policy'))
   }
 
-  saveRepositoryPolicy(id: string, text: string) {
-    return request<SessionPolicy>(sessionPath(id) + '/repository-policy', 'PUT', { session: text })
+  async saveSessionPolicy(id: string, text: string) {
+    return toPolicy(
+      await request<SessionPolicyDTO>(sessionPath(id) + '/environment-policy', 'PUT', {
+        session: text,
+      }),
+    )
   }
 
   async listSessions(): Promise<readonly SessionListItem[]> {

@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import aiohttp
 import pytest
+from ddgs.results import TextResult
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -15,6 +16,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from xi_core.infrastructure.pydantic_agent._web_research import web_research_tools
+from xi_core.infrastructure.web_research import search_public_pages
 from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
 from yarl import URL
 
@@ -22,7 +24,9 @@ _HOST = "docs.example.org"
 _PAGE = f"https://{_HOST}/guide"
 
 
-async def call_research(name: str, **arguments: str | int) -> object:
+async def call_research(
+    name: str, *, hosts: tuple[str, ...] | None = (_HOST,), **arguments: str | int
+) -> object:
     returned: list[object] = []
 
     def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -38,10 +42,32 @@ async def call_research(name: str, **arguments: str | int) -> object:
                 return ModelResponse(parts=[TextPart("Done")])
         return ModelResponse(parts=[ToolCallPart(name, arguments)])
 
-    await Agent(FunctionModel(model), toolsets=[web_research_tools((_HOST,))]).run(
+    await Agent(FunctionModel(model), toolsets=[web_research_tools(hosts)]).run(
         "Read the documentation"
     )
     return returned[0]
+
+
+async def test_search_scopes_queries_and_results_only_in_allowlist_mode() -> None:
+    urls = (
+        _PAGE,
+        "https://elsewhere.test/page",
+        "https://127.0.0.1/",
+        "http://elsewhere.test/",
+    )
+    with patch(
+        "xi_core.infrastructure.web_research._duckduckgo.search",
+        return_value=[
+            TextResult(title="Guide", href=url, body="Example") for url in urls
+        ],
+    ) as search:
+        public = await search_public_pages("docs", None)
+        search.assert_called_once_with("docs")
+        search.reset_mock()
+        restricted = await search_public_pages("docs", (_HOST,))
+        search.assert_called_once_with(f"docs site:{_HOST}")
+    assert [item["url"] for item in public] == list(urls[:2])
+    assert [item["url"] for item in restricted] == [_PAGE]
 
 
 async def test_search_engine_failure_is_a_tool_result() -> None:
@@ -113,5 +139,15 @@ async def test_fetch_stops_at_out_of_scope_redirect_or_download_limit(
     )
     pages[_PAGE] = (302, "https://elsewhere.test/", b"")
     assert "permitted hosts" in str(await call_research("web_fetch", url=_PAGE))
+    pages["https://elsewhere.test/"] = (200, "", b"<p>Read this guide.</p>")
+    assert await call_research("web_fetch", url=_PAGE, hosts=None) == {
+        "url": "https://elsewhere.test/",
+        "text": "Read this guide.",
+        "next_offset": None,
+    }
+    pages[_PAGE] = (302, "https://127.0.0.1/", b"")
+    assert "permitted hosts" in str(
+        await call_research("web_fetch", url=_PAGE, hosts=None)
+    )
     pages[_PAGE] = (200, "", b"x" * (2 * 1024 * 1024 + 1))
     assert "download limit" in str(await call_research("web_fetch", url=_PAGE))

@@ -1,0 +1,8 @@
+{
+  "name": "@xi/core",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./environment-defaults": "./src/xi_core/domain/environment-defaults.json"
+  }
+}

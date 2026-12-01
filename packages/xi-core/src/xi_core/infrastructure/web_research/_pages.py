@@ -14,14 +14,17 @@ _REDIRECTS = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 5
 
 
-def permitted_url(value: str, hosts: tuple[str, ...]) -> bool:
+def permitted_url(value: str, hosts: tuple[str, ...] | None) -> bool:
     if len(value) > 4096 or "\\" in value or any(ord(ch) <= 32 for ch in value):
         return False
     try:
         url = URL(value)
+        host = url.raw_host
         return (
             url.scheme == "https"
-            and url.raw_host in hosts
+            and host is not None
+            and _public_hostname(host)
+            and (hosts is None or host in hosts)
             and url.port == 443
             and url.raw_user is None
             and url.raw_password is None
@@ -33,13 +36,24 @@ def permitted_url(value: str, hosts: tuple[str, ...]) -> bool:
 _SocketAddress = tuple[str, int] | tuple[str, int, int, int]
 
 
+def _public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address):
+        ip = ip.ipv4_mapped or ip.sixtofour or ip
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+
+
+def _public_hostname(host: str) -> bool:
+    try:
+        return _public_ip(ipaddress.ip_address(host))
+    except ValueError:
+        hostname = host.rstrip(".")
+        return "." in hostname and not hostname.endswith((".localhost", ".local"))
+
+
 def _public_socket(address: tuple[int, int, int, str, _SocketAddress]) -> socket.socket:
     # Check the actual address selected for connection, after DNS resolution.
     family, kind, protocol, _, sockaddr = address
-    ip = ipaddress.ip_address(sockaddr[0])
-    if isinstance(ip, ipaddress.IPv6Address):
-        ip = ip.ipv4_mapped or ip.sixtofour or ip
-    if not ip.is_global or ip.is_multicast or ip.is_reserved:
+    if not _public_ip(ipaddress.ip_address(sockaddr[0])):
         raise OSError("Documentation must be on a public network.")
     return socket.socket(family, kind, protocol)
 
@@ -60,7 +74,7 @@ def _page_text(body: bytes, media_type: str, charset: str | None) -> str:
     raise ValueError("Choose an HTML or text document.")
 
 
-async def read_public_page(url: str, hosts: tuple[str, ...]) -> tuple[str, str]:
+async def read_public_page(url: str, hosts: tuple[str, ...] | None) -> tuple[str, str]:
     async with (
         asyncio.timeout(25),
         aiohttp.ClientSession(

@@ -1,55 +1,13 @@
 import asyncio
-import shutil
 from collections.abc import AsyncGenerator, Callable
-from contextlib import (
-    AbstractAsyncContextManager,
-    asynccontextmanager,
-    suppress,
-)
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Generic, TypeVar
-
-from microsandbox import (
-    Action,
-    Destination,
-    Network,
-    NetworkPolicy,
-    Protocol,
-    Rule,
-    Sandbox,
-    SandboxNotFoundError,
-    SandboxStatus,
-    TlsConfig,
-)
 
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId
 from ...environment import Environment
-
-
-def _sandbox_name(session_id: SessionId) -> str:
-    return f"xi-session-{session_id.value}"
-
-
-def _guest_network(hosts: tuple[str, ...]) -> Network:
-    if not hosts:
-        return Network.none()
-    rules = tuple(
-        Rule.allow(
-            destination=Destination.domain(host), protocol=Protocol.TCP, port=443
-        )
-        for host in hosts
-    )
-    return Network(
-        # Strict hostname rules need the HTTPS request authority.
-        tls=TlsConfig(),
-        policy=NetworkPolicy(
-            default_ingress=Action.DENY,
-            default_egress=Action.DENY,
-            rules=(*Rule.allow_dns(), *rules),
-        ),
-    )
-
+from ._session_sandbox import STOP_TIMEOUT, SessionSandbox
 
 T = TypeVar("T")
 
@@ -92,90 +50,32 @@ class MicrosandboxWorkspaces(Generic[T]):
             self._reserved.remove(run_id)
 
     async def delete(self, session_id: SessionId) -> None:
-        path = self._root / session_id.value
-        if not path.exists():
-            return
-        try:
-            handle = await Sandbox.get(_sandbox_name(session_id))
-        except SandboxNotFoundError:
-            pass
-        else:
-            self._check_identity(path, handle.id)
-            await handle.destroy(force=True, timeout=30)
-        with suppress(FileNotFoundError):
-            await asyncio.to_thread(shutil.rmtree, path)
+        await SessionSandbox(self._root, session_id).delete()
 
     @asynccontextmanager
     async def open(
         self, session: Session, *, run_id: RunId | None = None
     ) -> AsyncGenerator[T]:
-        path = self._root / session.id.value
-        path.mkdir(parents=True, exist_ok=True)
-        boot = asyncio.create_task(self._start(session, path))
+        vm = SessionSandbox(self._root, session.id)
+        boot = asyncio.create_task(vm.start(session, self._https_environment))
         try:
             sandbox = await asyncio.shield(boot)
         except asyncio.CancelledError:
             # Native boot may still return an owned VM after cancellation.
             sandbox = await boot
-            await sandbox.stop(timeout=30)
+            await sandbox.stop(timeout=STOP_TIMEOUT)
             raise
 
         try:
             async with self._prepare(
-                Environment(sandbox), path, session, run_id
+                Environment(sandbox), vm.directory, session, run_id
             ) as workspace:
                 yield workspace
         finally:
             # The native SDK may return a Future. Keep shutdown alive on cancellation.
-            shutdown = asyncio.ensure_future(sandbox.stop(timeout=30))
+            shutdown = asyncio.ensure_future(sandbox.stop(timeout=STOP_TIMEOUT))
             try:
                 await asyncio.shield(shutdown)
             except asyncio.CancelledError:
                 await shutdown
                 raise
-
-    async def _start(self, session: Session, path: Path) -> Sandbox:
-        ref = path / "sandbox-id"
-        if ref.exists():
-            handle = await Sandbox.get(_sandbox_name(session.id))
-            self._check_identity(path, handle.id)
-            # Every normal run stops its VM. A live guest here can still have
-            # commands from a worker that exited before its cleanup ran.
-            if handle.status in {
-                SandboxStatus.RUNNING,
-                SandboxStatus.STARTING,
-                SandboxStatus.PAUSED,
-                SandboxStatus.DRAINING,
-            }:
-                return await handle.restart(timeout=30, detached=True)
-            return await handle.connect_or_start(detached=True)
-
-        sandbox = await Sandbox.connect_or_create(
-            _sandbox_name(session.id),
-            image=session.environment.image,
-            memory=1024,
-            cpus=2,
-            network=_guest_network(session.environment.https_hosts),
-            env=(
-                self._https_environment("/.msb/tls/ca.pem")
-                if session.environment.https_hosts
-                and self._https_environment is not None
-                else None
-            ),
-            detached=True,
-        )
-        try:
-            identity = (await Sandbox.get(_sandbox_name(session.id))).id
-            pending = path / "sandbox-id.pending"
-            pending.write_text(identity, encoding="utf-8")
-            pending.replace(ref)
-        except BaseException:
-            await sandbox.stop(timeout=30)
-            raise
-        return sandbox
-
-    @staticmethod
-    def _check_identity(path: Path, actual: str) -> None:
-        ref = path / "sandbox-id"
-        if ref.exists() and actual != ref.read_text(encoding="utf-8"):
-            raise RuntimeError("The named sandbox was replaced outside xi.")

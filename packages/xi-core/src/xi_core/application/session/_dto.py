@@ -57,3 +57,4 @@ class SaveSessionPolicyRequest(BaseModel):
 
 class SessionPolicyDTO(SaveSessionPolicyRequest):
     environment: str
+    inherited_https_hosts: tuple[str, ...]

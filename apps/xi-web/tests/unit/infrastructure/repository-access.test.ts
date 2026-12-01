@@ -16,7 +16,7 @@ it('limits a grant to its session, operation, repository and branch until revoke
     body: null,
     baseBranch: 'main',
   }
-  const context = { session }
+  const context = { session, policy: { environment: '', session: '', inheritedHosts: [] } }
   expect(access.propose(session.id, proposal, context)).toBeUndefined()
   access.decide(session.id, proposal.id, 'session', context)
   expect(access.propose(session.id, { ...proposal, id: 'again' }, context)).toBe(true)

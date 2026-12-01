@@ -1,3 +1,5 @@
+import { useStore, type StoreApi } from 'zustand'
+import type { EnvironmentDrafts } from '@/application/environment'
 import { createContext, useContext } from 'react'
 import type {
   EnvironmentGateway,
@@ -8,6 +10,7 @@ import type {
 } from '@/application/ports'
 
 interface Gateways {
+  environmentDrafts: StoreApi<EnvironmentDrafts>
   environments: EnvironmentGateway
   sessions: SessionGateway
   runs: RunGateway
@@ -29,3 +32,4 @@ export const useSessionGateway = () => useGateway('sessions')
 export const useRunGateway = () => useGateway('runs')
 export const useSessionHistoryGateway = () => useGateway('history')
 export const usePublicationGateway = () => useGateway('publications')
+export const useEnvironmentDrafts = () => useStore(useGateway('environmentDrafts'))

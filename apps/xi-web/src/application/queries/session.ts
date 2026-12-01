@@ -14,6 +14,6 @@ export const sessionQueries = {
   policy: (gateway: SessionGateway, id: string) =>
     queryOptions({
       queryKey: queryKeys.policy(id),
-      queryFn: () => gateway.getRepositoryPolicy(id),
+      queryFn: () => gateway.getSessionPolicy(id),
     }),
 }

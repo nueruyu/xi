@@ -267,25 +267,46 @@ async def test_session_uses_saved_network_hosts_at_creation(tmp_path: Path) -> N
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
         env = create_environment(client)
-        offline = create_session(client, env)
+        inherited_session = create_session(client, env)
         fields = {"name": "Python tools", "repositories": ["example/one"]}
+        path = f"/api/environments/{env}"
+        repository_policy = (
+            '# keep this comment\n[repositories."example/one"]\nread="deny"\n'
+        )
+        created = client.put(
+            path,
+            json={**fields, "repository_policy": repository_policy, "https_hosts": []},
+        )
+        assert created.is_success, created.text
+        assert created.json()["environment"]["repository_policy"] == repository_policy
+        combined = created.json()["environment"]["environment_policy"]
+        assert (
+            client.put(
+                path, json={**fields, "environment_policy": combined, "https_hosts": []}
+            ).status_code
+            == 422
+        )
         invalid = client.put(
-            f"/api/environments/{env}",
+            path,
             json={**fields, "https_hosts": ["*.example.org"]},
         )
         assert invalid.status_code == 422
         response = client.put(
-            f"/api/environments/{env}",
+            path,
             json={**fields, "https_hosts": ["PyPI.org", "files.pythonhosted.org"]},
         )
-        assert response.json()["environment"]["https_hosts"] == [
+        assert response.is_success, response.text
+        saved = response.json()["environment"]
+        assert saved["repository_policy"] == repository_policy
+        assert saved["https_hosts"] == [
             "pypi.org",
             "files.pythonhosted.org",
         ]
         online = create_session(client, env)
-    first = await container.session_repository.get(SessionId(offline))
+    first = await container.session_repository.get(SessionId(inherited_session))
     second = await container.session_repository.get(SessionId(online))
-    assert first and first.environment.https_hosts == ()
+    assert first and "registry.npmjs.org" in first.environment.https_hosts
+    assert second and second.repository_decision("example/one", "read", "") == "deny"
     assert second and second.environment.https_hosts == (
         "pypi.org",
         "files.pythonhosted.org",
@@ -378,3 +399,103 @@ def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> No
         }
     with client() as api:
         assert api.get(path).json() == {"environment": inherited, "session": override}
+
+
+async def test_migrates_environment_and_session_host_lists_independently(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    settings = Settings(tmp_path)
+    container = make_container(settings, agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as api:
+        env_id = create_environment(api)
+        session_id = create_session(api, env_id)
+    # Restore the on-disk representation of a pre-policy environment and its earlier snapshot.
+    with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+        for table in ("environments", "sessions"):
+            db.execute(
+                f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"
+            )
+        db.execute(
+            "UPDATE environments SET https_hosts = ?", ('["internal.example.org"]',)
+        )
+        db.execute(
+            "UPDATE sessions SET environment_policy = ?",
+            ('[repositories."example/one"]\nread="deny"',),
+        )
+
+    for _ in range(2):
+        container = make_container(settings, agent=RecordingAgent())
+        with TestClient(
+            create_app(container, start_worker=False), base_url="http://localhost"
+        ) as api:
+            saved = api.get("/api/environments").json()["environments"][0]
+            assert saved["https_hosts"] == ["internal.example.org"]
+            assert 'mode = "allowlist"' in saved["environment_policy"]
+            assert saved["repository_policy"] == ""
+            updated = api.put(
+                f"/api/environments/{env_id}",
+                json={
+                    "name": saved["name"],
+                    "repositories": saved["repositories"],
+                    "https_hosts": ["internal.example.org"],
+                },
+            )
+            assert updated.is_success, updated.text
+            assert (
+                'mode = "allowlist"'
+                in updated.json()["environment"]["environment_policy"]
+            )
+            path = f"/api/sessions/{session_id}/environment-policy"
+            assert "inherit = false" in api.get(path).json()["environment"]
+            assert api.put(path, json={"session": ""}).is_success
+            offline = await container.session_repository.get(SessionId(session_id))
+            assert offline and offline.https_hosts == ()
+            assert offline.web_research.mode == "disabled"
+            assert offline.repository_decision("example/one", "read", "") == "deny"
+            assert api.put(
+                path,
+                json={
+                    "session": '[network.allowed_https_hosts]\nadd=["only.example.org"]'
+                },
+            ).is_success
+            current = await container.session_repository.get(SessionId(session_id))
+            assert current and current.https_hosts == ("only.example.org",)
+            assert current.web_research.mode == "disabled"
+
+
+def test_session_preview_uses_captured_defaults_after_restart(tmp_path: Path) -> None:
+    import sqlite3
+
+    def client() -> TestClient:
+        return TestClient(
+            create_app(
+                make_container(Settings(tmp_path), agent=RecordingAgent()),
+                start_worker=False,
+            ),
+            base_url="http://localhost",
+        )
+
+    with client() as api:
+        environment = create_environment(api)
+        session = create_session(api, environment)
+    with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+        # A session from a release with different built-in registry hosts.
+        db.execute(
+            "UPDATE sessions SET default_https_hosts = ? WHERE id = ?",
+            ('["old.example.org"]', session),
+        )
+    with client() as api:
+        path = f"/api/sessions/{session}/environment-policy"
+        assert api.get(path).json()["inherited_https_hosts"] == ["old.example.org"]
+        response = api.put(
+            path, json={"session": "[network.allowed_https_hosts]\nadd=[]"}
+        )
+        assert response.json()["inherited_https_hosts"] == ["old.example.org"]
+        assert (
+            "registry.npmjs.org"
+            in api.get("/api/environments").json()["environments"][0]["https_hosts"]
+        )

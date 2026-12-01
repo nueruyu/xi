@@ -1,0 +1,79 @@
+import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
+import { Button } from 'coding-agent-ui'
+import { environmentPolicyTemplate } from '@/application/environment-policy'
+
+export function EnvironmentPolicyInput({
+  label,
+  repositories,
+  value,
+  inheritedHosts,
+  inheritedPolicy,
+  disabled,
+  onChange,
+}: {
+  label: string
+  repositories: readonly string[]
+  inheritedHosts?: readonly string[]
+  inheritedPolicy?: string
+  value: string
+  disabled: boolean
+  onChange: (text: string) => void
+}) {
+  const example = environmentPolicyTemplate(repositories)
+  let preview: { hosts: string; research: string } | undefined
+  let previewError: string | undefined
+  try {
+    const hosts = allowedHttpsHosts(value, inheritedHosts)
+    const research = webResearchPolicy(value, inheritedPolicy)
+    preview = {
+      hosts: hosts.join(', ') || 'None (offline)',
+      research:
+        research.mode === 'allowlist'
+          ? research.allowedHosts.join(', ')
+          : research.mode === 'public'
+            ? 'Public HTTPS'
+            : 'Disabled',
+    }
+  } catch (error) {
+    previewError = error instanceof Error ? error.message : 'Invalid policy'
+  }
+  return (
+    <div className="repository-policy-input">
+      <label>
+        {label}
+        <textarea
+          rows={6}
+          spellCheck={false}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {preview ? (
+        <>
+          <p className="quiet">VM HTTPS hosts: {preview.hosts}</p>
+          <p className="quiet">Web research: {preview.research}</p>
+        </>
+      ) : (
+        <p className="quiet">{previewError}</p>
+      )}
+      <div className="network-setting">
+        {!value.trim() && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled || !example.canInsert}
+            onClick={() => onChange(example.text)}
+          >
+            Insert template
+          </Button>
+        )}
+        <details>
+          <summary>View TOML template</summary>
+          <pre>{example.text}</pre>
+        </details>
+      </div>
+    </div>
+  )
+}

@@ -209,16 +209,17 @@ test('keeps unsaved environment edits while switching and confirms saving', asyn
   const name = page.getByLabel('Environment name')
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await name.fill('Unsaved name')
-  await page.getByRole('button', { name: 'Add PyPI hosts' }).click()
+  const policy = '[network.allowed_https_hosts]\nadd = ["docs.example.org"]'
+  await page.getByLabel('Environment policy (TOML)').fill(policy)
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('registry.npmjs.org')
   await name.press('Escape')
   await page.getByRole('button', { name: 'New environment', exact: true }).click()
   await name.fill('Separate draft')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('button', { name: /Example workspace 2 repositories/ }).click()
   await expect(name).toHaveValue('Unsaved name')
-  await expect(page.getByLabel('Allowed HTTPS hosts')).toHaveValue(
-    'pypi.org\nfiles.pythonhosted.org',
-  )
+  await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(policy)
+  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('docs.example.org')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toContainText('Saved Unsaved name.')
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -773,4 +774,31 @@ test('finds a line past the displayed diff and restores the previous reading pos
   await input.fill('')
   await expect.poll(() => pane.evaluate((element) => element.scrollTop)).toBe(350)
   await expect(page.getByRole('button', { name: 'Show more lines' })).toBeVisible()
+})
+
+test('restores an older environment draft with its explicit host list', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'xi.environment-drafts',
+      JSON.stringify({
+        version: 0,
+        state: {
+          drafts: {
+            new: {
+              name: 'Saved draft',
+              image: 'python:3.11',
+              repositories: 'example/tools',
+              repositoryPolicy: '[repositories."example/tools"]\nread = "deny"',
+              httpsHosts: 'mirror.example.org',
+            },
+          },
+        },
+      }),
+    )
+  })
+  await page.goto('/environments')
+  await page.getByRole('button', { name: 'New environment · Draft' }).click()
+  await expect(page.getByLabel('Environment name')).toHaveValue('Saved draft')
+  await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(/read = "deny"/)
+  await expect(page.getByText(/VM HTTPS hosts:/)).toHaveText('VM HTTPS hosts: mirror.example.org')
 })
