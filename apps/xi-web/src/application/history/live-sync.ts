@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/application/queries'
 
 import { receiveLiveHistory, type CachedSession } from '@/application/session-cache'
-import type { LiveHistoryBatch } from '@/application/ports'
+import type { LiveHistoryBatch } from '@/application/read-models'
 
 export const runTransitions = new Set([
   'queued',

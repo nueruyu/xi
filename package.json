@@ -12,7 +12,7 @@
     "web:mock": "npm run dev -w xi-web -- --mode mock",
     "web:format": "npm run format --workspaces --if-present",
     "web:format:check": "npm run format:check --workspaces --if-present",
-    "web:build": "npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
+    "web:build": "npm run build -w @xi/core && npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
     "web:test": "npm run test --workspaces --if-present",
     "web:e2e": "npm run e2e -w xi-web",
     "api:generate": "node packages/xi-api-client/generate-schema.mjs"

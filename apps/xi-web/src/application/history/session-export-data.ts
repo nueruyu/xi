@@ -1,4 +1,4 @@
-import type { FullSessionHistory } from '@/application/ports'
+import type { FullSessionHistory } from '@/application/read-models'
 import type { FollowUp, Run } from '@/domain/run'
 import { groupHistoryRecordsForDisplay, type HistoryRecord } from '@/domain/history'
 

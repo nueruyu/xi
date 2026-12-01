@@ -1,7 +1,7 @@
 import { queryKeys, sessionQueries } from '@/application/queries'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSessionGateway } from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
 
 export function useSessionPolicyEditor(sessionId: string) {
   const [open, setOpen] = useState(false)
@@ -40,12 +40,12 @@ export function useSessionPolicyEditor(sessionId: string) {
 }
 
 function useSessionPolicy(id: string, open: boolean) {
-  const gateway = useSessionGateway()
+  const api = useXiApi().sessions
   const client = useQueryClient()
   const queryKey = queryKeys.policy(id)
-  const query = useQuery({ ...sessionQueries.policy(gateway, id), enabled: open })
+  const query = useQuery({ ...sessionQueries.policy(api, id), enabled: open })
   const save = useMutation({
-    mutationFn: (text: string) => gateway.saveSessionPolicy(id, text),
+    ...sessionQueries.savePolicy(api, id),
     onSuccess: (data) => client.setQueryData(queryKey, data),
   })
   return { query, save }

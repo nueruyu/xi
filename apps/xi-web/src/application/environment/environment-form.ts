@@ -1,5 +1,12 @@
 import { defaultEnvironmentImage, type Environment } from '@/domain/environment'
 
+export interface EnvironmentInput {
+  environmentPolicy: string
+  name: string
+  image: string
+  repositories: string[]
+}
+
 export interface EnvironmentDraft {
   name: string
   environmentPolicy?: string
@@ -16,7 +23,10 @@ export function environmentDraft(selected?: Environment): EnvironmentDraft {
   }
 }
 
-export function environmentInput(draft: EnvironmentDraft, selected?: Environment) {
+export function environmentInput(
+  draft: EnvironmentDraft,
+  selected?: Environment,
+): EnvironmentInput {
   return {
     name: draft.name,
     image: draft.image,

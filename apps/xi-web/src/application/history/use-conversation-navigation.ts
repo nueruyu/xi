@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { recentRunCount, type SessionSearchEntries } from '@/application/ports'
+import { useXiApi } from '@/application/api-context'
+import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
   recordArchivedRunHistory,
@@ -11,7 +11,6 @@ import {
 import type { Run } from '@/domain/run'
 import type { Match } from './conversation-search'
 import { runRangeBounds, type RunRange } from './run-range'
-import { loadArchivedRunHistory } from './load-archived-run-history'
 
 type SearchFocusTarget = Pick<Match, 'target' | 'query'>
 
@@ -34,7 +33,7 @@ const latestRunRange: RunRange = { pinnedStartRunId: null, endBeforeRunId: null 
 const contextRunsBeforeMatch = 3
 
 export function useConversationNavigation(sessionId: string, runs: readonly Run[]) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
   const snapshotKey = queryKeys.sessionSnapshot(sessionId)
 
@@ -51,11 +50,7 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     if (!missing.length) return
 
     const archive = await client.fetchQuery(
-      historyQueries.archivedRunHistory(sessionId, missing, () =>
-        loadArchivedRunHistory(missing, (runIds, after) =>
-          gateway.readRunHistoryPage(sessionId, runIds, after),
-        ),
-      ),
+      historyQueries.archivedRunHistory(api, sessionId, missing),
     )
     const search = client.getQueryData<SessionSearchEntries>(
       queryKeys.conversationSearch(sessionId),

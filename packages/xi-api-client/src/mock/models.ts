@@ -1,0 +1,173 @@
+import type { ApiSchemas } from '../api.js'
+
+// The simulator keeps the existing camel-case localStorage format. Only its API
+// methods and event listeners expose wire types.
+export type StoredSession = Omit<
+  ApiSchemas['SessionDTO'],
+  'environment_id' | 'environment_name' | 'created_at'
+> & {
+  environmentId: string
+  environmentName: string
+  createdAt: string
+}
+
+export type StoredPolicy = Omit<ApiSchemas['SessionPolicyDTO'], 'inherited_https_hosts'> & {
+  inheritedHosts: string[]
+}
+
+type StoredUsage = {
+  requests: number
+  unmeasuredRequests?: number
+  toolCalls: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  reasoningTokens: number
+  costUsd: number | null
+  peakContextWindowUsed?: number | null
+  historyTokensEstimate?: number | null
+}
+
+type StoredSessionUsage = { recorded?: StoredUsage; missingRuns: number }
+type StoredFollowUp = Omit<ApiSchemas['FollowUpDTO'], 'prompt_ref'> & { promptRef?: string }
+export type StoredRun = Omit<
+  ApiSchemas['RunDTO'],
+  'created_at' | 'follow_ups' | 'prompt_ref' | 'usage'
+> & {
+  createdAt: string
+  followUps: StoredFollowUp[]
+  promptRef?: string
+  usage?: StoredUsage | null
+}
+
+export type StoredEvent = Pick<
+  ApiSchemas['SessionTimelineEntryDTO'],
+  'id' | 'kind' | 'text' | 'detail' | 'repository'
+> & {
+  runId: string
+  textDeferred?: boolean
+  detailDeferred?: boolean
+  toolCallId?: string | null
+  toolState?: ApiSchemas['SessionTimelineEntryDTO']['tool_state']
+  observedAt?: string | null
+}
+
+export type StoredPublication = Omit<
+  ApiSchemas['PublicationProposalDTO'],
+  'can_grant' | 'run_id' | 'base_branch'
+> & {
+  canGrant?: boolean
+  runId: string
+  baseBranch: string | null
+}
+
+export interface StoredSnapshot {
+  session: StoredSession
+  runs: readonly StoredRun[]
+  events: readonly StoredEvent[]
+  sessionUsage?: StoredSessionUsage | null
+}
+
+export type MockStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+export function runInProgress(run: StoredRun) {
+  return run.status === 'running' || run.status === 'stopping'
+}
+
+export function runIsActive(run: StoredRun) {
+  return run.status === 'queued' || runInProgress(run)
+}
+
+export function sessionDto({
+  environmentId,
+  environmentName,
+  createdAt,
+  ...session
+}: StoredSession): ApiSchemas['SessionDTO'] {
+  return {
+    ...session,
+    environment_id: environmentId,
+    environment_name: environmentName,
+    created_at: createdAt,
+  }
+}
+
+export function policyDto({
+  inheritedHosts,
+  ...policy
+}: StoredPolicy): ApiSchemas['SessionPolicyDTO'] {
+  return { ...policy, inherited_https_hosts: inheritedHosts }
+}
+
+function usageDto(usage: StoredUsage): ApiSchemas['ModelUsage'] {
+  return {
+    requests: usage.requests,
+    unmeasured_requests: usage.unmeasuredRequests,
+    tool_calls: usage.toolCalls,
+    input_tokens: usage.inputTokens,
+    output_tokens: usage.outputTokens,
+    cache_read_tokens: usage.cacheReadTokens,
+    cache_write_tokens: usage.cacheWriteTokens,
+    reasoning_tokens: usage.reasoningTokens,
+    cost_usd: usage.costUsd === null ? null : String(usage.costUsd),
+    peak_context_window_used: usage.peakContextWindowUsed,
+    history_tokens_estimate: usage.historyTokensEstimate,
+  }
+}
+
+export function sessionUsageDto(
+  usage: StoredSessionUsage | null | undefined,
+): ApiSchemas['SessionUsage'] | null {
+  return usage
+    ? {
+        recorded: usage.recorded ? usageDto(usage.recorded) : null,
+        missing_runs: usage.missingRuns,
+      }
+    : null
+}
+
+export function runDto({
+  createdAt,
+  followUps,
+  promptRef,
+  usage,
+  ...run
+}: StoredRun): ApiSchemas['RunDTO'] {
+  return {
+    ...run,
+    created_at: createdAt,
+    prompt_ref: promptRef,
+    usage: usage ? usageDto(usage) : null,
+    follow_ups: followUps.map(({ promptRef, ...input }) => ({ ...input, prompt_ref: promptRef })),
+  }
+}
+
+export function eventDto({
+  runId,
+  observedAt,
+  toolCallId,
+  toolState,
+  textDeferred,
+  detailDeferred,
+  ...event
+}: StoredEvent): ApiSchemas['SessionTimelineEntryDTO'] {
+  return {
+    ...event,
+    run_id: runId,
+    observed_at: observedAt,
+    tool_call_id: toolCallId,
+    tool_state: toolState,
+    text_deferred: textDeferred,
+    detail_deferred: detailDeferred,
+  }
+}
+
+export function publicationDto({
+  runId,
+  baseBranch,
+  canGrant,
+  ...proposal
+}: StoredPublication): ApiSchemas['PublicationProposalDTO'] {
+  return { ...proposal, run_id: runId, base_branch: baseBranch, can_grant: canGrant }
+}

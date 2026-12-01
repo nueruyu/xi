@@ -7,7 +7,7 @@ import {
   buildConversationHistory,
   reviewChanges,
 } from '@/domain/history'
-import { recentRunCount } from '@/application/ports'
+import { recentRunCount } from '@/application/read-models'
 import { deferredBodyIds } from './run-range'
 import { useConversationNavigation } from './use-conversation-navigation'
 

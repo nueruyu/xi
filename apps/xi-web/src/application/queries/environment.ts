@@ -1,11 +1,39 @@
-import { queryOptions } from '@tanstack/react-query'
+import type { ApiSchemas, EnvironmentApi } from '@xi/api-client'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import type { EnvironmentInput } from '@/application/environment'
+import type { Environment } from '@/domain/environment'
 import { queryKeys } from './keys'
-import type { EnvironmentGateway } from '@/application/ports'
+
+function toEnvironment(dto: ApiSchemas['EnvironmentPayload']): Environment {
+  return {
+    environmentPolicy: dto.environment_policy ?? '',
+    id: dto.id,
+    name: dto.name,
+    image: dto.image,
+    repositories: dto.repositories,
+    httpsHosts: dto.https_hosts,
+  }
+}
 
 export const environmentQueries = {
-  list: (gateway: EnvironmentGateway) =>
+  list: (api: EnvironmentApi) =>
     queryOptions({
       queryKey: queryKeys.environments,
-      queryFn: () => gateway.listEnvironments(),
+      queryFn: async () => (await api.listEnvironments()).environments.map(toEnvironment),
+    }),
+  save: (api: EnvironmentApi) =>
+    mutationOptions({
+      mutationFn: async ({ input, id }: { input: EnvironmentInput; id?: string }) => {
+        const body = {
+          name: input.name,
+          image: input.image,
+          repositories: input.repositories,
+          environment_policy: input.environmentPolicy,
+        }
+        const result = id
+          ? await api.updateEnvironment(id, body)
+          : await api.createEnvironment(body)
+        return toEnvironment(result.environment)
+      },
     }),
 }

@@ -1,6 +1,7 @@
 import { runQueue, type Run } from '@/domain/run'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRunGateway } from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
+import { runQueries } from '@/application/queries'
 import { refreshRuns } from '@/application/session-cache'
 
 export function useRunControls(sessionId: string, runs: readonly Run[]) {
@@ -21,19 +22,19 @@ export function useRunControls(sessionId: string, runs: readonly Run[]) {
 }
 
 function useCancelQueuedRun(id: string) {
-  const gateway = useRunGateway()
+  const api = useXiApi().runs
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) => gateway.cancelQueuedRun(id, runId),
-    onSettled: () => refreshRuns(gateway, client, id),
+    ...runQueries.cancel(api, id),
+    onSettled: () => refreshRuns(api, client, id),
   })
 }
 
 function useStopRun(id: string) {
-  const gateway = useRunGateway()
+  const api = useXiApi().runs
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (runId: string) => gateway.stopRun(id, runId),
-    onSettled: () => refreshRuns(gateway, client, id),
+    ...runQueries.stop(api, id),
+    onSettled: () => refreshRuns(api, client, id),
   })
 }

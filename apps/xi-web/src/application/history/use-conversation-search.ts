@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { recentRunCount, type SessionSearchEntries } from '@/application/ports'
+import { useXiApi } from '@/application/api-context'
+import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
   mergeRunHistoryRecords,
@@ -27,11 +27,11 @@ export function useConversationSearch(
   term: string,
   limit: number,
 ) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
   const needsArchive = open && term !== '' && runs.length > recentRunCount
   const archive = useQuery({
-    ...historyQueries.conversationSearch(gateway, sessionId, (entries) =>
+    ...historyQueries.conversationSearch(api, sessionId, (entries) =>
       reconcileSearchEntries(
         entries,
         client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),

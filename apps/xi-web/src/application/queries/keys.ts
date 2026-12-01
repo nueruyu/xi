@@ -1,4 +1,4 @@
-import type { MessageTextPart } from '@/application/ports'
+import type { MessageTextPart } from '@/application/read-models'
 import type { MessageRef } from '@/domain/history'
 
 export const queryKeys = {

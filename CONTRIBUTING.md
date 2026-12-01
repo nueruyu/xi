@@ -34,7 +34,8 @@ Run `npm run api:generate` from the repository root after changing a public
 xi API request, response, or route. This exports the FastAPI schema through
 `uv` and regenerates `packages/xi-api-client/src/schema.ts`. Commit that file
 with the API change so CI can check it. The client covers the public routes
-in the schema and types the events received over SSE.
+in the schema and types the events received over SSE. Add API operations to
+both the HTTP implementation and the local simulator in `@xi/api-client/mock`.
 
 ## Formatting
 

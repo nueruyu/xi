@@ -1,6 +1,6 @@
 import type { Run } from '@/domain/run'
 import type { HistoryRecord, MessageRef } from '@/domain/history'
-import { recentRunCount } from '@/application/ports'
+import { recentRunCount } from '@/application/read-models'
 
 export interface RunRange {
   pinnedStartRunId: string | null

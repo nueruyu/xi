@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { HttpError, XiApiClient } from '../../src/index.js'
+import { HttpError, createHttpXiApi } from '../../src/index.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -11,9 +11,9 @@ it('reads the API response without renaming or projecting its fields', async () 
     conversation_start: { covered_run_ids: ['r1'], live_resume_cursor: 9 },
   }
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(response))
-  const api = new XiApiClient({ baseUrl: 'https://xi.example/', fetch })
+  const api = createHttpXiApi({ baseUrl: 'https://xi.example/', fetch })
 
-  const result = await api.getSession('s/1', { compact: false, limit_activity: true })
+  const result = await api.history.getSession('s/1', { compact: false, limit_activity: true })
 
   expect(result).toEqual(response)
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
@@ -26,9 +26,11 @@ it('serializes an archived history request with repeated run IDs and a zero curs
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValue(Response.json({ events: [], next_cursor: null }))
-  const api = new XiApiClient({ fetch })
+  const api = createHttpXiApi({ fetch })
 
-  await expect(api.listActivity('s', { cursor: 0, run_ids: ['r/1', 'r 2'] })).resolves.toEqual({
+  await expect(
+    api.history.listActivity('s', { cursor: 0, run_ids: ['r/1', 'r 2'] }),
+  ).resolves.toEqual({
     events: [],
     next_cursor: null,
   })
@@ -42,10 +44,10 @@ it('writes the Python request fields and accepts an empty response', async () =>
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValue(new Response(null, { status: 202 }))
-  const api = new XiApiClient({ fetch })
+  const api = createHttpXiApi({ fetch })
 
   await expect(
-    api.sendFollowUp('s', 'r', { prompt: 'Check tests', submission_id: 'sub' }),
+    api.runs.sendFollowUp('s', 'r', { prompt: 'Check tests', submission_id: 'sub' }),
   ).resolves.toBeUndefined()
   expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/sessions/s/runs/r/follow-ups', {
     method: 'POST',
@@ -63,9 +65,9 @@ it('preserves HTTP error status and validation messages from the API', async () 
         { status: 422 },
       ),
     )
-  const api = new XiApiClient({ fetch })
+  const api = createHttpXiApi({ fetch })
 
-  await expect(api.sendMessage('s', { prompt: 'Check tests' })).rejects.toEqual(
+  await expect(api.runs.sendMessage('s', { prompt: 'Check tests' })).rejects.toEqual(
     new HttpError(422, 'submission id: Invalid value'),
   )
 })
@@ -85,7 +87,7 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
     }
   }
   vi.stubGlobal('EventSource', FakeEventSource)
-  const api = new XiApiClient()
+  const api = createHttpXiApi()
   const handlers = {
     onActivity: vi.fn(),
     onGenerationPreview: vi.fn(),
@@ -94,7 +96,7 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
     onError: vi.fn(),
   }
 
-  const close = api.streamEvents('s/1', { cursor: 8, through: 12 }, handlers)
+  const close = api.history.streamEvents('s/1', { cursor: 8, through: 12 }, handlers)
   const [source] = connections
   expect(source.url).toBe('/api/sessions/s%2F1/events?cursor=8&through=12')
   source.onopen?.()

@@ -1,32 +1,24 @@
-import type { MessageTextPart, SessionSearchEntries } from '@/application/ports'
+import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
 import { exportSession } from './export-session'
-import { loadToolHistory } from './load-tool-history'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import { historyQueries, queryKeys } from '@/application/queries'
-import { useSessionHistoryGateway } from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
 import { applyMessageText, type CachedSession } from '@/application/session-cache'
 
 export function useLoadRunTools(id: string, summary: ToolHistorySummary) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
   return useMutation({
-    mutationFn: () =>
-      client.fetchQuery(
-        historyQueries.tools(id, summary, () =>
-          loadToolHistory(summary, (after) =>
-            gateway.getToolPage(id, summary.runId, after, summary.throughEventId),
-          ),
-        ),
-      ),
+    mutationFn: () => client.fetchQuery(historyQueries.tools(api, id, summary)),
   })
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTextPart) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
   return useQuery(
-    historyQueries.messageText(gateway, id, ids, part, (values) => {
+    historyQueries.messageText(api, id, ids, part, (values) => {
       client.setQueryData<CachedSession>(
         queryKeys.sessionSnapshot(id),
         (data) => data && applyMessageText(data, values, part),
@@ -48,16 +40,16 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
 }
 
 export function useSessionExport(id: string) {
-  const history = useSessionHistoryGateway()
-  return useQuery(historyQueries.sessionExport(id, () => exportSession(history, id)))
+  const history = useXiApi().history
+  return useQuery(historyQueries.sessionExport(history, id, exportSession))
 }
 
 export function useSessionEvent(id: string, eventId: number) {
-  const gateway = useSessionHistoryGateway()
-  return useQuery(historyQueries.event(gateway, id, eventId))
+  const api = useXiApi().history
+  return useQuery(historyQueries.event(api, id, eventId))
 }
 
 export function useSessionPatch(id: string, eventId: number) {
-  const gateway = useSessionHistoryGateway()
-  return useQuery(historyQueries.patch(gateway, id, eventId))
+  const api = useXiApi().history
+  return useQuery(historyQueries.patch(api, id, eventId))
 }

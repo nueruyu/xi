@@ -1,29 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SessionListItem } from '@/domain/session'
 import { queryKeys, sessionQueries } from '@/application/queries'
-import { useSessionGateway } from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
 import type { CachedSession } from '@/application/session-cache'
 
 export function useSessions() {
-  const gateway = useSessionGateway()
-  return useQuery(sessionQueries.list(gateway))
+  const api = useXiApi().sessions
+  return useQuery(sessionQueries.list(api))
 }
 
 export function useCreateSession() {
-  const gateway = useSessionGateway()
+  const api = useXiApi().sessions
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ environmentId, title }: { environmentId: string; title: string }) =>
-      gateway.createSession(environmentId, title),
+    ...sessionQueries.create(api),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.sessions }),
   })
 }
 
 export function useRenameSession() {
-  const gateway = useSessionGateway()
+  const api = useXiApi().sessions
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) => gateway.renameSession(id, title),
+    ...sessionQueries.rename(api),
     onSuccess: (session) => {
       client.setQueryData<CachedSession>(
         queryKeys.sessionSnapshot(session.id),
@@ -42,10 +41,10 @@ export function useRenameSession() {
 }
 
 export function useDeleteSession() {
-  const gateway = useSessionGateway()
+  const api = useXiApi().sessions
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => gateway.deleteSession(id),
+    ...sessionQueries.delete(api),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.sessions }),
   })
 }

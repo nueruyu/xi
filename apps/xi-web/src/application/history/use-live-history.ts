@@ -1,28 +1,28 @@
-import { historyQueries, queryKeys, sessionQueries } from '@/application/queries'
+import {
+  historyQueries,
+  queryKeys,
+  readLiveCatchUpPage,
+  sessionQueries,
+} from '@/application/queries'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { GenerationPreview } from '@/domain/run'
-import {
-  useSessionHistoryGateway,
-  useSessionGateway,
-  useRunGateway,
-} from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
 import {
   refreshRuns,
   receiveLiveHistory,
   type CachedSession,
   reconcileInitialSnapshot,
 } from '@/application/session-cache'
-import type { SessionConnection } from '@/application/ports'
+import type { SessionConnection } from '@/application/read-models'
 import { catchUpHistory, runTransitions } from './live-sync'
+import { subscribeToSessionHistory } from './session-event-stream'
 
 const disconnectedSnapshotPollMs = 2000
 const silentStreamRetryMs = 1500
 
 export function useLiveHistory(id: string) {
-  const history = useSessionHistoryGateway()
-  const sessions = useSessionGateway()
-  const runs = useRunGateway()
+  const { history, sessions, runs } = useXiApi()
   const client = useQueryClient()
   const [preview, setPreview] = useState<GenerationPreview | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
@@ -63,7 +63,8 @@ export function useLiveHistory(id: string) {
       }
       syncing = false
     }
-    const unsubscribe = history.subscribe(
+    const unsubscribe = subscribeToSessionHistory(
+      history,
       id,
       after,
       (event) => {
@@ -93,7 +94,7 @@ export function useLiveHistory(id: string) {
     enabled: ready && connection === 'disconnected' && serverCursor > receivedCursor,
     ...historyQueries.catchUp(id, async (signal) => {
       const { after, cursor } = await catchUpHistory(client, id, serverCursor, signal, {
-        readPage: (after) => history.readLiveCatchUpPage(id, after),
+        readPage: (after) => readLiveCatchUpPage(history, id, after),
         refreshRuns: () => refreshRuns(runs, client, id),
       })
       if (cursor > after && !signal.aborted) setStreamAttempt((attempt) => attempt + 1)

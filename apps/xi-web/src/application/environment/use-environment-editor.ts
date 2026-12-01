@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useEnvironmentDrafts } from '@/application/gateway-context'
+import { useEnvironmentDrafts } from './draft-context'
 import { environmentDraft, environmentInput, type EnvironmentDraft } from './environment-form'
 import { useEnvironments, useSaveEnvironment } from './hooks'
 

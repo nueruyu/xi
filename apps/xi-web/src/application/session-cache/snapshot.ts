@@ -4,7 +4,7 @@ import type {
   LiveHistoryBatch,
   SessionSearchEntries,
   SessionSnapshot,
-} from '@/application/ports'
+} from '@/application/read-models'
 import type { Run, SessionUsage } from '@/domain/run'
 import {
   appendHistoryRecord,

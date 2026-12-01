@@ -2,25 +2,34 @@
   "name": "@xi/api-client",
   "version": "0.1.0",
   "private": true,
-  "description": "HTTP client for the xi API.",
+  "description": "HTTP and mock implementations of the xi API.",
   "type": "module",
   "exports": {
     ".": {
       "development": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./mock": {
+      "development": "./src/mock/index.ts",
+      "types": "./dist/mock/index.d.ts",
+      "import": "./dist/mock/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "format": "prettier --write 'src/*.ts' 'tests/**/*.ts' generate-schema.mjs '!src/schema.ts'",
-    "format:check": "prettier --check 'src/*.ts' 'tests/**/*.ts' generate-schema.mjs '!src/schema.ts'"
+    "format": "prettier --write 'src/**/*.ts' 'tests/**/*.ts' generate-schema.mjs '!src/schema.ts'",
+    "format:check": "prettier --check 'src/**/*.ts' 'tests/**/*.ts' generate-schema.mjs '!src/schema.ts'"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.1",
     "typescript": "5.9.3",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@xi/core": "0.1.0",
+    "smol-toml": "^1.9.1"
   }
 }

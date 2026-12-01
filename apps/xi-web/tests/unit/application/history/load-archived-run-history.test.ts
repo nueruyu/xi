@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { loadArchivedRunHistory } from '@/application/history/load-archived-run-history'
+import { loadArchivedRunHistory } from '@/application/queries/load-archived-run-history'
 import { activity } from '../../../session-fixtures'
 
 it('uses the explicit continuation even when a page is short', async () => {

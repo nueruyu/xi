@@ -1,9 +1,8 @@
-import { expect, it, vi } from 'vitest'
-import type { SessionHistoryGateway } from '@/application/ports'
+import { expect, it } from 'vitest'
 import { exportSession } from '@/application/history'
 import { activity, run, session } from '../../../session-fixtures'
 
-it('keeps interleaved tool outcomes and follow-ups in the order recorded', async () => {
+it('keeps interleaved tool outcomes and follow-ups in the order recorded', () => {
   const events = [
     { ...activity(1, 'tool_call'), text: 'patch', detail: 'old argument format', toolCallId: 'a' },
     { ...activity(2, 'tool_call'), text: 'patch', detail: null, toolCallId: 'b' },
@@ -24,21 +23,18 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', async
     { ...activity(8, 'text'), text: 'Final answer' },
     { ...activity(9, 'completed'), text: 'Final answer' },
   ]
-  const readFullSessionHistory = vi
-    .fn<SessionHistoryGateway['readFullSessionHistory']>()
-    .mockResolvedValue({
-      scope: 'full',
-      session,
-      runs: [
-        {
-          ...run('r', 'completed'),
-          followUps: [{ id: 'f', prompt: 'Follow-up prompt', delivered: true }],
-        },
-      ],
-      events,
-    })
-  const { filename, markdown } = await exportSession({ readFullSessionHistory }, session.id)
-  expect(readFullSessionHistory).toHaveBeenCalledExactlyOnceWith(session.id)
+  const snapshot = {
+    scope: 'full' as const,
+    session,
+    runs: [
+      {
+        ...run('r', 'completed'),
+        followUps: [{ id: 'f', prompt: 'Follow-up prompt', delivered: true }],
+      },
+    ],
+    events,
+  }
+  const { filename, markdown } = exportSession(snapshot)
   expect(filename).toBe(`xi-session-${session.id}.md`)
   const passages = [
     'old argument format',
@@ -59,30 +55,28 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', async
   expect(markdown.match(/Final answer/g)).toHaveLength(1)
 })
 
-it('renders shell output and repository patches as literal blocks in the export', async () => {
+it('renders shell output and repository patches as literal blocks in the export', () => {
   const ticks = '```'
-  const readFullSessionHistory = vi
-    .fn<SessionHistoryGateway['readFullSessionHistory']>()
-    .mockResolvedValue({
-      scope: 'full',
-      session,
-      runs: [{ ...run('r', 'completed'), prompt: 'Run tests' }],
-      events: [
-        {
-          ...activity(1, 'tool_result'),
-          text: 'shell',
-          toolCallId: 'shell-1',
-          detail: JSON.stringify({
-            exit_code: 2,
-            stdout: ticks + '\n[Output truncated]',
-            stderr: '',
-          }),
-        },
-        { ...activity(2, 'diff'), repository: 'example/xi', text: '+changed' },
-      ],
-    })
+  const snapshot = {
+    scope: 'full' as const,
+    session,
+    runs: [{ ...run('r', 'completed'), prompt: 'Run tests' }],
+    events: [
+      {
+        ...activity(1, 'tool_result'),
+        text: 'shell',
+        toolCallId: 'shell-1',
+        detail: JSON.stringify({
+          exit_code: 2,
+          stdout: ticks + '\n[Output truncated]',
+          stderr: '',
+        }),
+      },
+      { ...activity(2, 'diff'), repository: 'example/xi', text: '+changed' },
+    ],
+  }
 
-  const { markdown } = await exportSession({ readFullSessionHistory }, session.id)
+  const { markdown } = exportSession(snapshot)
   expect(markdown).toBe(`# Session
 
 - Session: s

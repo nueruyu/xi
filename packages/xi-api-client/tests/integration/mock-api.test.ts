@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+import { createMockXiApi } from '../../src/mock/index.js'
+
+beforeEach(() => {
+  const values = new Map<string, string>()
+  vi.useFakeTimers()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+it('keeps a run queued while a session policy is saved', async () => {
+  const api = createMockXiApi()
+  const {
+    session: { id },
+  } = await api.sessions.createSession({ environment_id: 'preview', title: 'Concurrent writes' })
+  const policy = api.sessions.saveSessionPolicy(id, { session: '# changed' })
+  const { run } = await api.runs.sendMessage(id, { prompt: 'Inspect the repository' })
+  await policy
+  expect((await api.sessions.getSessionPolicy(id)).session).toBe('# changed')
+  expect((await api.history.getSession(id)).runs.map((item) => item.id)).toContain(run.id)
+})
+
+it('accepts later instructions while a run is active and applies them in order', async () => {
+  const api = createMockXiApi()
+  const {
+    session: { id },
+  } = await api.sessions.createSession({ environment_id: 'preview', title: 'Workbench' })
+  await api.runs.sendMessage(id, { prompt: 'Inspect the repository' })
+  await api.runs.sendMessage(id, { prompt: 'Open a pull request' })
+  expect((await api.history.getSession(id)).runs.map((run) => run.status)).toEqual([
+    'running',
+    'queued',
+  ])
+  await vi.advanceTimersToNextTimerAsync()
+  expect((await api.history.getSession(id)).runs.map((run) => run.status)).toEqual([
+    'completed',
+    'running',
+  ])
+  await vi.advanceTimersToNextTimerAsync()
+  const { pending } = await api.publications.publicationApprovals(id)
+  expect(pending).toHaveLength(1)
+  expect(
+    (await api.history.getSession(id)).events.some((event) => event.kind === 'pull_request'),
+  ).toBe(false)
+  expect(pending[0].action).toBe('push')
+  await api.publications.decidePublication(id, pending[0].id, { decision: 'once' })
+  const [pr] = (await api.publications.publicationApprovals(id)).pending
+  expect(pr.action).toBe('pull_request')
+  await api.publications.decidePublication(id, pr.id, { decision: 'session' })
+  expect((await api.publications.publicationApprovals(id)).grants).toHaveLength(1)
+  const restarted = createMockXiApi()
+  expect((await restarted.publications.publicationApprovals(id)).grants).toEqual([])
+  const detail = await api.history.getSession(id)
+  expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
+  expect(detail.events.find((event) => event.kind === 'pull_request')?.run_id).toBe(
+    detail.runs[1].id,
+  )
+})
+
+it('replays normalized queued instructions and follow-ups only once', async () => {
+  const api = createMockXiApi()
+  const {
+    session: { id },
+  } = await api.sessions.createSession({ environment_id: 'preview', title: 'Instruction replay' })
+  const { run: queued } = await api.runs.sendMessage(id, {
+    prompt: 'Inspect\n',
+    submission_id: 'first',
+  })
+  expect(
+    (await api.runs.sendMessage(id, { prompt: 'Inspect', submission_id: 'first' })).run.id,
+  ).toBe(queued.id)
+  await api.runs.sendFollowUp(id, queued.id, {
+    prompt: '  Check status\n',
+    submission_id: 'second',
+  })
+  await api.runs.sendFollowUp(id, queued.id, { prompt: 'Check status', submission_id: 'second' })
+  const { runs } = await api.history.getSession(id)
+  expect(runs).toHaveLength(1)
+  expect(runs[0].prompt).toBe('Inspect')
+  expect(runs[0].follow_ups.map((input) => input.prompt)).toEqual(['Check status'])
+})
+
+it('uses the same session history wire fields for reads and the live stream', async () => {
+  const { sessions, history, runs } = createMockXiApi()
+  const { session } = await sessions.createSession({ environment_id: 'preview', title: 'History' })
+  const first = await runs.sendMessage(session.id, { prompt: 'First run' })
+  await vi.advanceTimersToNextTimerAsync()
+  const second = await runs.sendMessage(session.id, { prompt: 'Second run' })
+
+  const limited = await history.getSession(session.id, { limit_activity: true, message_window: 1 })
+  expect(session.environment_id).toBe('preview')
+  expect(limited.conversation_start?.covered_run_ids).toEqual([second.run.id])
+  expect(limited.events.some((event) => event.kind === 'completed')).toBe(false)
+
+  const after = limited.conversation_start!.live_resume_cursor
+  const onActivity = vi.fn()
+  const onOpen = vi.fn()
+  const close = history.streamEvents(session.id, { cursor: after }, { onActivity, onOpen })
+  await vi.advanceTimersToNextTimerAsync()
+  close()
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(onActivity).toHaveBeenCalledWith(
+    expect.objectContaining({ run_id: second.run.id, kind: 'completed' }),
+  )
+  const older = await history.listActivity(session.id, { run_ids: [first.run.id] })
+  expect(older).toHaveProperty('next_cursor', null)
+  expect(older.events.every((event) => event.run_id === first.run.id)).toBe(true)
+})
