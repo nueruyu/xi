@@ -5,7 +5,7 @@ import { parsePolicy } from '@/infrastructure/environments'
 
 export interface MockRepositoryContext {
   session: Session
-  policy?: SessionPolicy
+  policy: SessionPolicy
 }
 
 function matches(left: PublicationScope, right: PublicationScope) {
@@ -25,10 +25,8 @@ function policyOperation(sessionId: string, scope: PublicationScope) {
 
 function policyDecision({ session, policy }: MockRepositoryContext, proposal: PublicationProposal) {
   const key = policyOperation(session.id, proposal)
-  for (const text of [policy?.session, policy?.environment]) {
-    const value = parsePolicy(text ?? '', session.repositories)
-      .get(proposal.repository)
-      ?.get(key)
+  for (const text of [policy.session, policy.environment]) {
+    const value = parsePolicy(text, session.repositories).get(proposal.repository)?.get(key)
     if (value) return value
   }
   return undefined

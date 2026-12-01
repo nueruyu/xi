@@ -34,17 +34,13 @@ class SaveEnvironment:
                 current = await self._environments.get(EnvironmentId(environment_id))
                 if current is None:
                     raise NotFoundError("Environment not found.")
-            text = request.repository_policy
-            if text is None:
-                text = current.spec.repository_policy if current else ""
             spec = EnvironmentSpec(
                 request.name.strip(),
-                request.image.strip(),
+                current.spec.image
+                if current and "image" not in request.model_fields_set
+                else request.image.strip(),
                 tuple(self._parse_repository(value) for value in request.repositories),
-                tuple(
-                    dict.fromkeys(host.strip().lower() for host in request.https_hosts)
-                ),
-                text,
+                request.policy_for(current.spec.policy if current else ""),
             )
             environment = (
                 current.reconfigure(spec)

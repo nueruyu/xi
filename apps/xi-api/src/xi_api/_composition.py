@@ -275,12 +275,12 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
-    def get_repository_policy(self) -> session.GetRepositoryPolicy:
-        return session.GetRepositoryPolicy(self.session_repository)
+    def get_session_policy(self) -> session.GetSessionPolicy:
+        return session.GetSessionPolicy(self.session_repository)
 
     @cached_property
-    def save_repository_policy(self) -> session.SaveRepositoryPolicy:
-        return session.SaveRepositoryPolicy(
+    def save_session_policy(self) -> session.SaveSessionPolicy:
+        return session.SaveSessionPolicy(
             self.session_repository, self.transaction_scope
         )
 

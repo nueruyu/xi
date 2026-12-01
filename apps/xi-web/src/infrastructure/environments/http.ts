@@ -3,7 +3,7 @@ import type { Environment } from '@/domain/environment'
 import { request } from '@/infrastructure/http'
 
 interface EnvironmentDTO {
-  repository_policy?: string
+  environment_policy?: string
   id: string
   name: string
   image: string
@@ -13,7 +13,7 @@ interface EnvironmentDTO {
 
 function toEnvironment(dto: EnvironmentDTO): Environment {
   return {
-    repositoryPolicy: dto.repository_policy ?? '',
+    environmentPolicy: dto.environment_policy ?? '',
     id: dto.id,
     name: dto.name,
     image: dto.image,
@@ -36,8 +36,7 @@ export class HttpEnvironmentGateway implements EnvironmentGateway {
         name: input.name,
         image: input.image,
         repositories: input.repositories,
-        https_hosts: input.httpsHosts,
-        repository_policy: input.repositoryPolicy,
+        environment_policy: input.environmentPolicy,
       },
     )
     return toEnvironment(result.environment)

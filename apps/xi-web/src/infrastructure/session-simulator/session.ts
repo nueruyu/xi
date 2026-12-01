@@ -7,6 +7,7 @@ import {
   type Session,
   type SessionListItem,
 } from '@/domain/session'
+import { allowedHttpsHosts } from '@/domain/environment'
 import { runQueue, Run } from '@/domain/run'
 import { parsePolicy } from '@/infrastructure/environments'
 import { exceedsCodePoints } from '@/lib/text-length'
@@ -19,15 +20,15 @@ export class MockSessionGateway implements SessionGateway {
     private forgetSubmissions: (id: string) => void,
   ) {}
 
-  async getRepositoryPolicy(id: string) {
-    const detail = this.store.get(id)
-    return detail.policy ?? { environment: '', session: '' }
+  async getSessionPolicy(id: string) {
+    return this.store.get(id).policy
   }
 
-  async saveRepositoryPolicy(id: string, text: string) {
+  async saveSessionPolicy(id: string, text: string) {
     const detail = this.store.get(id)
     parsePolicy(text, detail.session.repositories)
-    const policy = { environment: detail.policy?.environment ?? '', session: text }
+    const policy = { ...detail.policy, session: text }
+    allowedHttpsHosts(text, policy.inheritedHosts)
     this.store.put({ ...detail, policy })
     return policy
   }
@@ -62,7 +63,11 @@ export class MockSessionGateway implements SessionGateway {
     }
     this.store.put({
       session,
-      policy: { environment: env.repositoryPolicy ?? '', session: '' },
+      policy: {
+        environment: env.environmentPolicy ?? '',
+        session: '',
+        inheritedHosts: env.httpsHosts,
+      },
       runs: [],
       events: [],
     })

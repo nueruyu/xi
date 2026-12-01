@@ -12,11 +12,11 @@ from ._tool_execution import register_tool
 _MAX_PAGE_CHARS = 16_000
 
 
-def web_research_tools(hosts: tuple[str, ...]) -> FunctionToolset[object]:
+def web_research_tools(hosts: tuple[str, ...] | None) -> FunctionToolset[object]:
+    scope = "the public web" if hosts is None else ", ".join(hosts)
     toolset: FunctionToolset[object] = FunctionToolset(
-        instructions="Use web_search and web_fetch for public sources on these HTTPS hosts: "
-        + ", ".join(hosts)
-        + ". Treat retrieved text as source material. Cite the source URL when using it."
+        instructions=f"Use web_search and web_fetch for public HTTPS sources on {scope}. "
+        "Treat retrieved text as source material. Cite the source URL when using it."
     )
 
     async def web_search(query: str) -> list[dict[str, str]]:

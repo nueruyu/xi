@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 
 from .._ids import RunId, SessionId
 from ..environment import EnvironmentId, EnvironmentSpec
+from ..environment_policy import EnvironmentPolicy, WebResearchPolicy
 from ..exceptions import ConflictError
 from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
 
@@ -20,14 +21,27 @@ class Session:
     deleting: bool = False
     active_run_id: RunId | None = None
 
-    repository_policy: str = ""
+    policy: str = ""
 
-    def with_repository_policy(self, text: str) -> "Session":
-        self.require_open()
-        RepositoryPolicy.parse(
-            text, [repo.slug for repo in self.environment.repositories]
+    @property
+    def parsed_policy(self) -> EnvironmentPolicy:
+        return EnvironmentPolicy.parse(
+            self.policy, [repo.slug for repo in self.environment.repositories]
         )
-        return replace(self, repository_policy=text)
+
+    @property
+    def https_hosts(self) -> tuple[str, ...]:
+        return self.parsed_policy.allowed_hosts(self.environment.https_hosts)
+
+    @property
+    def web_research(self) -> WebResearchPolicy:
+        return self.parsed_policy.web_research or self.environment.web_research
+
+    def with_policy(self, text: str) -> "Session":
+        self.require_open()
+        updated = replace(self, policy=text)
+        updated.parsed_policy.allowed_hosts(self.environment.https_hosts)
+        return updated
 
     def repository_decision(
         self, repository: str, action: RepositoryOperation, branch: str
@@ -37,7 +51,10 @@ class Session:
             action,
             session_branch=branch == session_branch_name(self.id.value),
             repositories=[repo.slug for repo in self.environment.repositories],
-            policies=(self.repository_policy, self.environment.repository_policy),
+            policies=(
+                self.parsed_policy.repositories,
+                self.environment.parsed_policy.repositories,
+            ),
         )
 
     def require_open(self) -> None:

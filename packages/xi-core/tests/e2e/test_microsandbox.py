@@ -11,6 +11,7 @@ import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from xi_core import environment as module
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
+from xi_core.domain.environment_policy import DEFAULT_IMAGE
 from xi_core.domain.session import Session, SessionId
 from xi_core.environment import EnvironmentOperationError, open_environment
 from xi_core.git import collect_diff, prepare_repository
@@ -260,7 +261,7 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
             "Python tools",
             "python:3.11",
             (source,),
-            ("pypi.org", "files.pythonhosted.org"),
+            '[network.allowed_https_hosts]\ninherit=false\nadd=["pypi.org", "files.pythonhosted.org"]',
         ),
         "Install Python tools",
         "2026-01-01T00:00:00Z",
@@ -298,6 +299,58 @@ async def test_guest_installs_uv_and_runs_pytest_from_pypi(
             )
             assert tests.exit_code == 0, (tests.stdout, tests.stderr)
             assert "1 passed" in tests.stdout
+    finally:
+        await workspaces.delete(session.id)
+
+
+async def test_session_network_edits_preserve_disk_and_apply_to_guest(
+    repo: Path, tmp_path: Path
+) -> None:
+    source = RepositorySource("example/network")
+    session = Session(
+        SessionId(uuid4().hex),
+        EnvironmentId("test"),
+        EnvironmentSpec("Test", DEFAULT_IMAGE, (source,)),
+        "Network edits",
+        "",
+    )
+    root = tmp_path / "sessions"
+    origin = root / session.id.value / "repositories" / source.slug / "origin.git"
+    origin.parent.mkdir(parents=True)
+    git(repo, "clone", "--bare", str(repo), str(origin))
+    workspaces = MicrosandboxWorkspaces(
+        root,
+        GitHubWorkspaceSetup(author_name="xi", author_email="xi@example.test").open,
+        https_environment=package_trust_environment,
+    )
+    npm = "npm ping --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=8000"
+    offline = session.with_policy("[network.allowed_https_hosts]\ninherit=false")
+    try:
+        async with workspaces.open(session) as workspace:
+            for command in (
+                "python3 -m pip index versions pip --disable-pip-version-check",
+                npm,
+                "echo first > calculator.py && git add calculator.py && echo second >> calculator.py && echo untracked > new.txt && echo outside > /opt/xi-network-marker",
+            ):
+                result = await workspace.execute_command(command, source.slug)
+                assert result.exit_code == 0, (command, result.stderr)
+        async with workspaces.open(offline) as workspace:
+            result = await workspace.execute_command(npm, source.slug)
+            assert result.exit_code != 0
+            result = await workspace.execute_command(
+                "git show :calculator.py && cat calculator.py new.txt /opt/xi-network-marker",
+                source.slug,
+            )
+            assert result.stdout.splitlines() == [
+                "first",
+                "first",
+                "second",
+                "untracked",
+                "outside",
+            ]
+        async with workspaces.open(session) as workspace:
+            result = await workspace.execute_command(npm, source.slug)
+            assert result.exit_code == 0, result.stderr
     finally:
         await workspaces.delete(session.id)
 
@@ -402,7 +455,10 @@ def _recovery_session(identifier: str) -> Session:
         SessionId(identifier),
         EnvironmentId("recovery"),
         EnvironmentSpec(
-            "Recovery", "python:3.11", (RepositorySource("example/recovery"),)
+            "Recovery",
+            "python:3.11",
+            (RepositorySource("example/recovery"),),
+            "[network.allowed_https_hosts]\ninherit = false",
         ),
         "Resume work",
         "2026-01-01T00:00:00Z",
@@ -490,7 +546,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     import httpx
     from xi_core.application.publication import PublicationAuthorizationService
     from xi_core.application.session import (
-        SaveRepositoryPolicy,
+        SaveSessionPolicy,
         SaveSessionPolicyRequest,
     )
     from xi_core.domain.environment import Environment as SavedEnvironment
@@ -527,7 +583,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             SavedEnvironment(session.environment_id, session.environment)
         )
         await sessions.add(session)
-    save = SaveRepositoryPolicy(sessions, transaction)
+    save = SaveSessionPolicy(sessions, transaction)
 
     async def policy(read_line: str, pr: str = "deny") -> None:
         text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'

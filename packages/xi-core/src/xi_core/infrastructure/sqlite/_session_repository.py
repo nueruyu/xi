@@ -22,7 +22,7 @@ class SqliteSessions(SessionRepository):
         async with self._db.write_connection() as connection:
             await connection.execute(
                 """INSERT INTO sessions (
-                    id, environment_id, name, image, repositories, title, created_at, deleting, active_run_id, https_hosts, environment_policy, session_policy
+                    id, environment_id, name, image, repositories, title, created_at, deleting, active_run_id, environment_policy, session_policy, default_https_hosts
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session.id.value,
@@ -36,9 +36,9 @@ class SqliteSessions(SessionRepository):
                     None
                     if session.active_run_id is None
                     else session.active_run_id.value,
-                    json.dumps(spec.https_hosts),
-                    spec.repository_policy,
-                    session.repository_policy,
+                    spec.policy,
+                    session.policy,
+                    json.dumps(spec.default_https_hosts),
                 ),
             )
 
@@ -52,7 +52,7 @@ class SqliteSessions(SessionRepository):
                     None
                     if session.active_run_id is None
                     else session.active_run_id.value,
-                    session.repository_policy,
+                    session.policy,
                     session.id.value,
                 ),
             )

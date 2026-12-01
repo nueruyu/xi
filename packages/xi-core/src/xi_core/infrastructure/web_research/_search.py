@@ -10,16 +10,18 @@ _EXCERPT_LIMIT = 1200
 
 
 async def search_public_pages(
-    query: str, hosts: tuple[str, ...]
+    query: str, hosts: tuple[str, ...] | None
 ) -> list[dict[str, str]]:
     query = query.strip()
-    if not hosts or not 0 < len(query) <= _QUERY_LIMIT:
-        raise ValueError(
-            f"Search requires a configured host and a query of 1 to {_QUERY_LIMIT} characters."
-        )
-    sites = " OR ".join(f"site:{host}" for host in hosts)
-    scope = f"({sites})" if len(hosts) > 1 else sites
-    hits = await asyncio.to_thread(_duckduckgo.search, f"{query} {scope}")
+    if not 0 < len(query) <= _QUERY_LIMIT:
+        raise ValueError(f"Search requires a query of 1 to {_QUERY_LIMIT} characters.")
+    if hosts == ():
+        raise ValueError("No hosts are permitted for web research.")
+    if hosts:
+        sites = " OR ".join(f"site:{host}" for host in hosts)
+        scope = f"({sites})" if len(hosts) > 1 else sites
+        query = f"{query} {scope}"
+    hits = await asyncio.to_thread(_duckduckgo.search, query)
     sources: dict[str, dict[str, str]] = {}
     for item in hits:
         if item.href in sources or not permitted_url(item.href, hosts):
