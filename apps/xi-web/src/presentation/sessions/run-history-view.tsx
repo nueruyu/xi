@@ -1,17 +1,18 @@
 import {
   acceptedFollowUp,
-  type Activity,
+  type HistoryRecord,
   type MessageRef,
+  type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
-import { type TranscriptEntry, type useConversationBodies } from '@/application/history'
+import type { useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
 import { UsageDetails } from './model-usage'
-import { ActivityRow } from './activity-row'
+import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
 import { ToolHistoryButton } from './tool-history-button'
-import { eventMessageId, promptMessageId } from './transcript-message-id'
+import { eventMessageId, promptMessageId } from './history-message-id'
 
 function InstructionBody({
   input,
@@ -38,12 +39,12 @@ function InstructionBody({
   )
 }
 
-export function RunTranscript({
+export function RunHistoryView({
   sessionId,
   run,
   number,
   preview,
-  entries,
+  records,
   tools,
   bodies,
   actions,
@@ -52,11 +53,11 @@ export function RunTranscript({
   run: Run
   number: number
   preview: GenerationPreview | null
-  entries: readonly TranscriptEntry[]
+  records: RunHistory
   tools?: {
     summary: ToolHistorySummary
     expanded: boolean
-    change: (steps?: readonly Activity[]) => void
+    change: (steps?: readonly HistoryRecord[]) => void
   }
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
@@ -68,7 +69,7 @@ export function RunTranscript({
     hasDraft: boolean
   }
 }) {
-  const answer = entries.find((event) => event.kind === 'completed')?.text
+  const answer = records.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
@@ -114,10 +115,10 @@ export function RunTranscript({
         {run.status !== 'queued' && run.status !== 'cancelled' && (
           <UsageDetails scope="Run" usage={run.usage} runId={run.id} />
         )}
-        {entries.map((event) => {
+        {records.map((event) => {
           if (event.kind !== 'follow_up_accepted')
             return (
-              <ActivityRow
+              <HistoryRecordRow
                 key={event.id}
                 sessionId={sessionId}
                 event={event}

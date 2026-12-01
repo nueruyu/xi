@@ -28,6 +28,14 @@ and commit the root lockfile. The independent concept evaluation and provider sm
 Sefia 0.6 series through the root development group. Both packages include `py.typed` for strict type checking
 of their installed imports. There is no coverage-percentage gate yet.
 
+## TypeScript API client
+
+Run `npm run api:generate` from the repository root after changing a public
+xi API request, response, or route. This exports the FastAPI schema through
+`uv` and regenerates `packages/xi-api-client/src/schema.ts`. Commit that file
+with the API change so CI can check it. The client covers the public routes
+in the schema and types the events received over SSE.
+
 ## Formatting
 
 VS Code formats Python with Ruff and TypeScript/TSX with Prettier on save

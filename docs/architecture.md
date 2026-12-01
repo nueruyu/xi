@@ -68,13 +68,13 @@ is separate. It supplies model context for later runs and never checkpoints
 the workspace.
 
 The web conversation keeps the run index and change references available, but
-loads only recent and active transcript activity on opening a session. Older
+loads only recent and active history records on opening a session. Older
 runs are requested by ID in cursor-ordered pages with an explicit continuation.
 The initial read identifies which runs it covers and where live updates resume.
 Fetching a historical page never advances that live cursor. Navigation records
-a destination separately from the runs it must fetch. The viewport virtualizes
-rows from the conversation window and preserves disclosure state by event or
-run ID. Search uses a separate read of searchable entries, while full export
+a destination separately from the runs it must fetch. `RunRange` selects the
+runs available to browse. The viewport virtualizes rows within that range
+and preserves disclosure state by record or run ID. Search uses a separate read of searchable entries, while full export
 is independent of the viewport and its cached pages.
 
 ### Boundaries
@@ -129,16 +129,23 @@ under `xi_core.infrastructure`.
 `xi_api` routes reuse application DTOs and translate exceptions to HTTP. Its
 composition root holds one lazily constructed, instance-cached container. Run
 the API with one server process on loopback. The frontend has domain,
-application, presentation and infrastructure layers grouped by feature. Query
-hooks deal in app models, not HTTP DTOs. A separate composition entry point
-selects HTTP or a browser-only mock implementing the same gateways.
+application, presentation and infrastructure layers grouped by feature.
+`@xi/api-client` owns HTTP and SSE transport. Its operations follow the Python
+API and use types generated from FastAPI's OpenAPI schema. It does not know
+about React, Web models, or caches. The Web composition entry point selects
+adapters that use `XiApiClient` or a browser-only simulator implementing the
+same application gateways. Those gateways express what the Web application
+needs, not the HTTP API shape. Query definitions call them and feature hooks
+consume the queries.
 The frontend contracts in `application/ports` separate session lifecycle and
 policy, run scheduling and instruction delivery, session history, and publication
 approvals. The session history adapter reads the initial session, runs and events
 in one snapshot. The browser simulator shares one store and one execution queue
 across its adapters. `application/session-cache` reconciles snapshots and run
-updates at their event cursors. `history` owns live synchronization, transcript
-and archive loading, message search and change review. `publication` owns
+updates at their event cursors. `history` owns live synchronization, archive
+loading, message search and change review. `SessionHistory` is a sequence of
+`HistoryRecord` values. `RunHistory` is the display projection for one run,
+with the start, progress and result records grouped with their tool call. `publication` owns
 approval decisions and diff previews.
 `application/queries` defines TanStack Query keys and typed read options.
 Feature hooks choose when to fetch, synchronize local state and run mutations.

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { loadArchivedRunActivity } from '@/application/history/load-archived-run-activity'
+import { loadArchivedRunHistory } from '@/application/history/load-archived-run-history'
 import { activity } from '../../../session-fixtures'
 
 it('uses the explicit continuation even when a page is short', async () => {
@@ -9,7 +9,7 @@ it('uses the explicit continuation even when a page is short', async () => {
     .fn()
     .mockResolvedValueOnce({ events: [first], nextCursor: first.id })
     .mockResolvedValueOnce({ events: [second], nextCursor: null })
-  await expect(loadArchivedRunActivity(['r'], read)).resolves.toEqual({
+  await expect(loadArchivedRunHistory(['r'], read)).resolves.toEqual({
     runIds: ['r'],
     events: [first, second],
   })
@@ -21,7 +21,7 @@ it('uses the explicit continuation even when a page is short', async () => {
 
 it('does not mark a requested run as covered if its continuation is invalid', async () => {
   const read = vi.fn().mockResolvedValue({ events: [activity(4, 'text')], nextCursor: 3 })
-  await expect(loadArchivedRunActivity(['r'], read)).rejects.toThrow(
+  await expect(loadArchivedRunHistory(['r'], read)).rejects.toThrow(
     'Invalid run history continuation',
   )
 })

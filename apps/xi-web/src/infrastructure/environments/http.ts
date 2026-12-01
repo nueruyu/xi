@@ -1,17 +1,8 @@
+import type { components, XiApiClient } from '@xi/api-client'
 import type { EnvironmentGateway, EnvironmentInput } from '@/application/ports'
 import type { Environment } from '@/domain/environment'
-import { request } from '@/infrastructure/http'
 
-interface EnvironmentDTO {
-  environment_policy?: string
-  id: string
-  name: string
-  image: string
-  https_hosts: string[]
-  repositories: string[]
-}
-
-function toEnvironment(dto: EnvironmentDTO): Environment {
+function toEnvironment(dto: components['schemas']['EnvironmentPayload']): Environment {
   return {
     environmentPolicy: dto.environment_policy ?? '',
     id: dto.id,
@@ -23,22 +14,23 @@ function toEnvironment(dto: EnvironmentDTO): Environment {
 }
 
 export class HttpEnvironmentGateway implements EnvironmentGateway {
+  constructor(private readonly api: XiApiClient) {}
+
   async listEnvironments(): Promise<readonly Environment[]> {
-    const result = await request<{ environments: EnvironmentDTO[] }>('/environments')
+    const result = await this.api.listEnvironments()
     return result.environments.map(toEnvironment)
   }
 
   async saveEnvironment(input: EnvironmentInput, id?: string): Promise<Environment> {
-    const result = await request<{ environment: EnvironmentDTO }>(
-      id ? `/environments/${encodeURIComponent(id)}` : '/environments',
-      id ? 'PUT' : 'POST',
-      {
-        name: input.name,
-        image: input.image,
-        repositories: input.repositories,
-        environment_policy: input.environmentPolicy,
-      },
-    )
+    const body = {
+      name: input.name,
+      image: input.image,
+      repositories: input.repositories,
+      environment_policy: input.environmentPolicy,
+    }
+    const result = id
+      ? await this.api.updateEnvironment(id, body)
+      : await this.api.createEnvironment(body)
     return toEnvironment(result.environment)
   }
 }

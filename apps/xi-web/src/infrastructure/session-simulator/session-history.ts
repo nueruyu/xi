@@ -1,15 +1,15 @@
 import {
-  recentRunWindowSize,
+  recentRunCount,
   type FullSessionHistory,
   type InitialConversationSnapshot,
-  type LiveActivityBatch,
+  type LiveHistoryBatch,
   type RunHistoryPage,
   type SessionHistoryGateway,
   type SessionSearchEntries,
 } from '@/application/ports'
 import { Run } from '@/domain/run'
 import type { MockSessionStore } from './store'
-import { isSearchableActivity, type MessageRef } from '@/domain/history'
+import { isSearchableHistoryRecord, type MessageRef } from '@/domain/history'
 
 const activityPageSize = 100
 
@@ -19,7 +19,7 @@ export class MockSessionHistoryGateway implements SessionHistoryGateway {
   async getInitialSnapshot(id: string): Promise<InitialConversationSnapshot> {
     const { session, runs, events } = this.store.get(id)
     const included = new Set([
-      ...runs.slice(-recentRunWindowSize).map((run) => run.id),
+      ...runs.slice(-recentRunCount).map((run) => run.id),
       ...runs.filter(Run.isActive).map((run) => run.id),
     ])
     return {
@@ -36,7 +36,7 @@ export class MockSessionHistoryGateway implements SessionHistoryGateway {
 
   async readSessionSearchEntries(id: string): Promise<SessionSearchEntries> {
     const { runs, events } = this.store.get(id)
-    return { runs, events: events.filter(isSearchableActivity) }
+    return { runs, events: events.filter(isSearchableHistoryRecord) }
   }
 
   async readFullSessionHistory(id: string): Promise<FullSessionHistory> {
@@ -59,7 +59,7 @@ export class MockSessionHistoryGateway implements SessionHistoryGateway {
     }
   }
 
-  async readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch> {
+  async readLiveCatchUpPage(id: string, after: number): Promise<LiveHistoryBatch> {
     const events = this.store
       .get(id)
       .events.filter((event) => event.id > after)

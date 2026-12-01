@@ -1,4 +1,4 @@
-import type { Activity } from '@/domain/history'
+import type { HistoryRecord } from '@/domain/history'
 import {
   FileDiffs,
   RetryNotice,
@@ -31,7 +31,7 @@ function RepositoryPatch({
   visible,
 }: {
   sessionId: string
-  event: Activity
+  event: HistoryRecord
   visible: boolean
 }) {
   if (event.kind.endsWith('_summary'))

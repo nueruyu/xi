@@ -29,7 +29,11 @@ def run_routes(container: AppContainer) -> APIRouter:
     ) -> run.SendMessageResponse:
         return await container.send_message.execute(session_id, request)
 
-    @router.post("/{session_id}/runs/{run_id}/follow-ups", status_code=202)
+    @router.post(
+        "/{session_id}/runs/{run_id}/follow-ups",
+        status_code=202,
+        response_class=Response,
+    )
     async def send_follow_up(
         session_id: str, run_id: str, request: run.SendFollowUpRequest
     ) -> Response:
@@ -41,7 +45,9 @@ def run_routes(container: AppContainer) -> APIRouter:
         await container.cancel_queued_run.execute(session_id, run_id)
         return Response(status_code=204)
 
-    @router.post("/{session_id}/runs/{run_id}/stop", status_code=202)
+    @router.post(
+        "/{session_id}/runs/{run_id}/stop", status_code=202, response_class=Response
+    )
     async def stop_run(session_id: str, run_id: str) -> Response:
         await container.stop_run.execute(session_id, run_id)
         return Response(status_code=202)

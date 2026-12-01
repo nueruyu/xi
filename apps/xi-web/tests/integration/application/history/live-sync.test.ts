@@ -1,7 +1,7 @@
 import {
   refreshRuns,
   reconcileInitialSnapshot,
-  receiveLiveActivity,
+  receiveLiveHistory,
   type CachedSession,
 } from '@/application/session-cache'
 import { QueryClient } from '@tanstack/react-query'
@@ -104,7 +104,7 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
     key,
     (cache) =>
       cache &&
-      receiveLiveActivity(cache, { events: [activity(2, 'cancelled')], receivedThrough: 2 }),
+      receiveLiveHistory(cache, { events: [activity(2, 'cancelled')], receivedThrough: 2 }),
   )
   const getSessionRuns = vi.fn(async () => ({ partial: true, runs: [run('r', 'cancelled')] }))
   await refreshRuns({ getSessionRuns }, client, session.id)

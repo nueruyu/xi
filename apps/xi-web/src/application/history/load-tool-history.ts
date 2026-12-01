@@ -1,10 +1,10 @@
-import type { Activity, ToolHistorySummary } from '@/domain/history'
+import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 
 export async function loadToolHistory(
   summary: ToolHistorySummary,
-  readPage: (after: number) => Promise<readonly Activity[]>,
+  readPage: (after: number) => Promise<readonly HistoryRecord[]>,
 ) {
-  const events: Activity[] = []
+  const events: HistoryRecord[] = []
   let cursor = 0
   while (cursor < summary.throughEventId) {
     const page = await readPage(cursor)

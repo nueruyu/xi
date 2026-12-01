@@ -1,14 +1,14 @@
 import type { SessionSnapshot, SessionConnection, SessionPolicy } from '@/application/ports'
 import { allowedHttpsHosts } from '@/domain/environment'
 import { Run } from '@/domain/run'
-import type { Activity } from '@/domain/history'
+import type { HistoryRecord } from '@/domain/history'
 import type { MockRepositoryContext } from './repository-access'
 
 const storageKey = 'xi.mock.sessions'
-export type NewActivity = Pick<Activity, 'runId' | 'kind' | 'text'> &
-  Partial<Pick<Activity, 'repository' | 'detail' | 'toolCallId' | 'toolState'>>
+export type NewActivity = Pick<HistoryRecord, 'runId' | 'kind' | 'text'> &
+  Partial<Pick<HistoryRecord, 'repository' | 'detail' | 'toolCallId' | 'toolState'>>
 
-type Listener = (event: Activity) => void
+type Listener = (event: HistoryRecord) => void
 type StoredSessionSnapshot = SessionSnapshot & MockRepositoryContext
 
 type SavedSession = Omit<StoredSessionSnapshot, 'policy'> & { policy?: Partial<SessionPolicy> }
@@ -71,7 +71,7 @@ export class MockSessionStore {
 
   record(id: string, input: NewActivity, runs?: readonly Run[]) {
     const state = this.get(id)
-    const event: Activity = {
+    const event: HistoryRecord = {
       repository: null,
       detail: null,
       ...input,

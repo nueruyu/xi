@@ -1,9 +1,14 @@
-import type { Activity, MessageRef, ToolHistorySummary } from '@/domain/history'
+import type {
+  HistoryRecord,
+  MessageRef,
+  SessionHistory,
+  ToolHistorySummary,
+} from '@/domain/history'
 import type { GenerationPreview, Run, SessionUsage } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
-// A compact snapshot includes full messages for the initial conversation page.
-export const recentRunWindowSize = 50
+// The initial run range includes full messages for this many recent runs.
+export const recentRunCount = 50
 // Maximum references accepted by each archive read.
 export const messageBodyBatchSize = 32
 export const characterSummaryBatchSize = 256
@@ -16,7 +21,7 @@ export interface SessionSnapshot {
   sessionUsage?: SessionUsage
   session: Session
   runs: readonly Run[]
-  events: readonly Activity[]
+  events: SessionHistory
 }
 
 export interface InitialConversationSnapshot extends SessionSnapshot {
@@ -27,7 +32,7 @@ export interface InitialConversationSnapshot extends SessionSnapshot {
 
 export interface SessionSearchEntries {
   runs: readonly Run[]
-  events: readonly Activity[]
+  events: SessionHistory
 }
 
 export interface FullSessionHistory extends SessionSnapshot {
@@ -35,17 +40,17 @@ export interface FullSessionHistory extends SessionSnapshot {
 }
 
 export interface RunHistoryPage {
-  events: readonly Activity[]
+  events: readonly HistoryRecord[]
   nextCursor: number | null
 }
 
-export interface ArchivedRunActivity {
+export interface ArchivedRunHistory {
   runIds: readonly string[]
-  events: readonly Activity[]
+  events: readonly HistoryRecord[]
 }
 
-export interface LiveActivityBatch {
-  events: readonly Activity[]
+export interface LiveHistoryBatch {
+  events: readonly HistoryRecord[]
   receivedThrough: number
 }
 
@@ -54,13 +59,13 @@ export interface SessionHistoryGateway {
   readSessionSearchEntries(id: string): Promise<SessionSearchEntries>
   readFullSessionHistory(id: string): Promise<FullSessionHistory>
   readRunHistoryPage(id: string, runIds: readonly string[], after: number): Promise<RunHistoryPage>
-  readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch | null>
+  readLiveCatchUpPage(id: string, after: number): Promise<LiveHistoryBatch | null>
   getToolPage(
     id: string,
     runId: string,
     after: number,
     through: number,
-  ): Promise<readonly Activity[]>
+  ): Promise<readonly HistoryRecord[]>
   getMessageCharacters(
     id: string,
     ids: readonly MessageRef[],
@@ -69,12 +74,12 @@ export interface SessionHistoryGateway {
     id: string,
     ids: readonly MessageRef[],
   ): Promise<ReadonlyMap<MessageRef, string | null>>
-  getEvent(id: string, eventId: number): Promise<Activity>
+  getEvent(id: string, eventId: number): Promise<HistoryRecord>
   getPatch(id: string, eventId: number): Promise<string>
   subscribe(
     id: string,
     after: number,
-    onEvent: (event: Activity) => void,
+    onEvent: (event: HistoryRecord) => void,
     onConnection?: (status: SessionConnection) => void,
     onPreview?: (preview: GenerationPreview | null) => void,
   ): () => void

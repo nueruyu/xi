@@ -9,7 +9,7 @@ import {
 } from '@/application/gateway-context'
 import {
   refreshRuns,
-  receiveLiveActivity,
+  receiveLiveHistory,
   type CachedSession,
   reconcileInitialSnapshot,
 } from '@/application/session-cache'
@@ -28,7 +28,7 @@ export function useLiveHistory(id: string) {
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
   // The frame already refreshes the lightweight session list. Observe its cache
-  // so an external rename does not require another transcript download.
+  // so an external rename does not require another history download.
   const list = useQuery({
     ...sessionQueries.list(sessions),
     enabled: false,
@@ -70,7 +70,7 @@ export function useLiveHistory(id: string) {
         client.setQueryData<CachedSession>(
           key,
           (data) =>
-            data && receiveLiveActivity(data, { events: [event], receivedThrough: event.id }),
+            data && receiveLiveHistory(data, { events: [event], receivedThrough: event.id }),
         )
         if (runTransitions.has(event.kind)) {
           dirty = true

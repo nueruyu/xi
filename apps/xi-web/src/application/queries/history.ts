@@ -1,5 +1,5 @@
 import type {
-  ArchivedRunActivity,
+  ArchivedRunHistory,
   InitialConversationSnapshot,
   MessageTextPart,
   SessionHistoryGateway,
@@ -7,7 +7,7 @@ import type {
 } from '@/application/ports'
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
-import type { MessageRef, Activity, ToolHistorySummary } from '@/domain/history'
+import type { MessageRef, HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import type { SessionExportFile } from '@/application/history'
 import type { CachedSession } from '@/application/session-cache'
 
@@ -35,13 +35,13 @@ export const historyQueries = {
       refetchOnWindowFocus: false,
     }),
 
-  archivedRunActivity: (
+  archivedRunHistory: (
     id: string,
     runIds: readonly string[],
-    load: () => Promise<ArchivedRunActivity>,
+    load: () => Promise<ArchivedRunHistory>,
   ) =>
     queryOptions({
-      queryKey: queryKeys.archivedRunActivity(id, runIds),
+      queryKey: queryKeys.archivedRunHistory(id, runIds),
       queryFn: load,
       staleTime: Infinity,
     }),
@@ -62,7 +62,7 @@ export const historyQueries = {
       refetchInterval: historyCatchUpPollMs,
       queryFn: ({ signal }) => load(signal),
     }),
-  tools: (id: string, summary: ToolHistorySummary, load: () => Promise<readonly Activity[]>) =>
+  tools: (id: string, summary: ToolHistorySummary, load: () => Promise<readonly HistoryRecord[]>) =>
     queryOptions({
       queryKey: queryKeys.tools(id, summary.runId, summary.throughEventId),
       staleTime: Infinity,

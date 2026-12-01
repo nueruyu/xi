@@ -1,39 +1,11 @@
-import type { FollowUp, Run, RunStatus, SessionUsage, ModelUsage } from '@/domain/run'
-import type { Activity, ToolExecutionState } from '@/domain/history'
-import type { PublicationProposal } from '@/domain/publication'
-import type { Session, SessionWorkState } from '@/domain/session'
+import type { components } from '@xi/api-client'
+import type { ModelUsage, Run, SessionUsage } from '@/domain/run'
+import type { HistoryRecord } from '@/domain/history'
+import type { Session } from '@/domain/session'
 
-export interface SessionDTO {
-  id: string
-  environment_id: string
-  environment_name: string
-  repositories: string[]
-  title: string
-  created_at: string
-  deleting: boolean
-}
+type ApiSchemas = components['schemas']
 
-export interface SessionListItemDTO extends SessionDTO {
-  work_state: SessionWorkState | null
-  queued_runs: number
-  last_event_id?: number
-}
-
-interface ModelUsageDTO {
-  unmeasured_requests?: number
-  requests: number
-  tool_calls: number
-  input_tokens: number
-  output_tokens: number
-  cache_read_tokens: number
-  cache_write_tokens: number
-  reasoning_tokens: number
-  cost_usd: string | null
-  peak_context_window_used?: number | null
-  history_tokens_estimate?: number | null
-}
-
-function toUsage(dto: ModelUsageDTO): ModelUsage {
+function toUsage(dto: ApiSchemas['ModelUsage']): ModelUsage {
   return {
     requests: dto.requests,
     unmeasuredRequests: dto.unmeasured_requests ?? 0,
@@ -49,45 +21,15 @@ function toUsage(dto: ModelUsageDTO): ModelUsage {
   }
 }
 
-export interface SessionUsageDTO {
-  recorded: ModelUsageDTO | null
-  missing_runs: number
+export function toSessionUsage(dto?: ApiSchemas['SessionUsage'] | null): SessionUsage | undefined {
+  if (!dto) return undefined
+  return {
+    recorded: dto.recorded ? toUsage(dto.recorded) : undefined,
+    missingRuns: dto.missing_runs,
+  }
 }
 
-export function toSessionUsage(dto?: SessionUsageDTO): SessionUsage | undefined {
-  return (
-    dto && {
-      recorded: dto.recorded ? toUsage(dto.recorded) : undefined,
-      missingRuns: dto.missing_runs,
-    }
-  )
-}
-
-export interface RunDTO {
-  usage?: ModelUsageDTO
-  id: string
-  prompt: string
-  prompt_ref?: string
-  follow_ups: (Pick<FollowUp, 'id' | 'prompt' | 'delivered'> & { prompt_ref?: string })[]
-  status: RunStatus
-  created_at: string
-}
-
-export interface RunEventDTO {
-  id: number
-  run_id: string
-  kind: string
-  text: string
-  text_deferred?: boolean
-  detail_deferred?: boolean
-  tool_state?: ToolExecutionState | null
-  tool_call_id?: string | null
-  observed_at?: string | null
-  detail: string | null
-  repository: string | null
-}
-
-export function toSession(dto: SessionDTO): Session {
+export function toSession(dto: ApiSchemas['SessionDTO']): Session {
   return {
     id: dto.id,
     environmentId: dto.environment_id,
@@ -99,24 +41,24 @@ export function toSession(dto: SessionDTO): Session {
   }
 }
 
-export function toRun(dto: RunDTO): Run {
+export function toRun(dto: ApiSchemas['RunDTO']): Run {
   return {
     id: dto.id,
     prompt: dto.prompt,
-    promptRef: dto.prompt_ref,
+    promptRef: dto.prompt_ref ?? undefined,
     followUps: dto.follow_ups.map((f) => ({
       id: f.id,
       prompt: f.prompt,
       delivered: f.delivered,
-      promptRef: f.prompt_ref,
+      promptRef: f.prompt_ref ?? undefined,
     })),
-    usage: dto.usage && toUsage(dto.usage),
+    usage: dto.usage ? toUsage(dto.usage) : undefined,
     status: dto.status,
     createdAt: dto.created_at,
   }
 }
 
-export function toActivity(dto: RunEventDTO): Activity {
+export function toHistoryRecord(dto: ApiSchemas['SessionTimelineEntryDTO']): HistoryRecord {
   return {
     id: dto.id,
     runId: dto.run_id,
@@ -130,10 +72,4 @@ export function toActivity(dto: RunEventDTO): Activity {
     detail: dto.detail,
     repository: dto.repository,
   }
-}
-
-export interface ProposalDTO extends Omit<PublicationProposal, 'runId' | 'baseBranch'> {
-  can_grant?: boolean
-  run_id: string
-  base_branch: string | null
 }

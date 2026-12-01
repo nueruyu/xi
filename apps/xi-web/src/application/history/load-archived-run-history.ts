@@ -1,11 +1,11 @@
-import type { ArchivedRunActivity, RunHistoryPage } from '@/application/ports'
-import type { Activity } from '@/domain/history'
+import type { ArchivedRunHistory, RunHistoryPage } from '@/application/ports'
+import type { HistoryRecord } from '@/domain/history'
 
-export async function loadArchivedRunActivity(
+export async function loadArchivedRunHistory(
   runIds: readonly string[],
   readPage: (runIds: readonly string[], after: number) => Promise<RunHistoryPage>,
-): Promise<ArchivedRunActivity> {
-  const events: Activity[] = []
+): Promise<ArchivedRunHistory> {
+  const events: HistoryRecord[] = []
   let after = 0
   for (;;) {
     const page = await readPage(runIds, after)

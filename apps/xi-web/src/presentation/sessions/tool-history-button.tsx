@@ -1,5 +1,5 @@
 import { useLoadRunTools } from '@/application/history'
-import type { Activity, ToolHistorySummary } from '@/domain/history'
+import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import { Button } from 'coding-agent-ui'
 
 export function ToolHistoryButton({
@@ -11,7 +11,7 @@ export function ToolHistoryButton({
   sessionId: string
   summary: ToolHistorySummary
   expanded: boolean
-  change: (events?: readonly Activity[]) => void
+  change: (events?: readonly HistoryRecord[]) => void
 }) {
   const load = useLoadRunTools(sessionId, summary)
   return (

@@ -1,9 +1,8 @@
+import { HttpError, type XiApiClient } from '@xi/api-client'
 import type { Run } from '@/domain/run'
 import { UnconfirmedDelivery } from '@/application/run'
-import { toRun, type RunDTO, toSessionUsage, type SessionUsageDTO } from './models'
 import type { RunGateway } from '@/application/ports'
-import { request, HttpError, requestEmpty } from '@/infrastructure/http'
-import { sessionPath } from './path'
+import { toRun, toSessionUsage } from './models'
 
 async function confirmDelivery<T>(operation: Promise<T>): Promise<T> {
   try {
@@ -21,13 +20,10 @@ async function confirmDelivery<T>(operation: Promise<T>): Promise<T> {
 }
 
 export class HttpRunGateway implements RunGateway {
+  constructor(private readonly api: XiApiClient) {}
+
   async getSessionRuns(id: string, after?: number) {
-    const suffix = after === undefined ? '' : '?after=' + after
-    const data = await request<{
-      runs: RunDTO[]
-      partial?: boolean
-      session_usage?: SessionUsageDTO
-    }>(`${sessionPath(id)}/runs${suffix}`)
+    const data = await this.api.listSessionRuns(id, { after })
     return {
       runs: data.runs.map(toRun),
       partial: data.partial === true,
@@ -35,12 +31,9 @@ export class HttpRunGateway implements RunGateway {
     }
   }
 
-  async sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
+  sendMessage(id: string, prompt: string, submissionId?: string): Promise<Run> {
     return confirmDelivery(
-      request<{ run: RunDTO }>(`${sessionPath(id)}/messages`, 'POST', {
-        prompt,
-        submission_id: submissionId,
-      }).then((data) => {
+      this.api.sendMessage(id, { prompt, submission_id: submissionId }).then((data) => {
         if (!data?.run?.id) throw new UnconfirmedDelivery()
         return toRun(data.run)
       }),
@@ -53,19 +46,14 @@ export class HttpRunGateway implements RunGateway {
     prompt: string,
     submissionId?: string,
   ): Promise<void> {
-    await confirmDelivery(
-      requestEmpty(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/follow-ups`, 'POST', {
-        prompt,
-        submission_id: submissionId,
-      }),
-    )
+    await confirmDelivery(this.api.sendFollowUp(id, runId, { prompt, submission_id: submissionId }))
   }
 
-  async stopRun(id: string, runId: string): Promise<void> {
-    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/stop`, 'POST')
+  stopRun(id: string, runId: string): Promise<void> {
+    return this.api.stopRun(id, runId)
   }
 
-  async cancelQueuedRun(id: string, runId: string): Promise<void> {
-    await request<void>(`${sessionPath(id)}/runs/${encodeURIComponent(runId)}/cancel`, 'POST')
+  cancelQueuedRun(id: string, runId: string): Promise<void> {
+    return this.api.cancelQueuedRun(id, runId)
   }
 }

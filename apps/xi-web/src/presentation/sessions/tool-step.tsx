@@ -5,8 +5,8 @@ import { useSessionEvent } from '@/application/history'
 import { formatToolDetail, processResult, toolActivity } from './tool-activity'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
-import type { Activity, TranscriptEntry } from '@/domain/history'
-import { useTranscriptFoldout } from './transcript-foldouts'
+import type { HistoryRecord, RunHistoryRecord } from '@/domain/history'
+import { useHistoryFoldout } from './history-foldouts'
 
 function Elapsed({
   start,
@@ -44,7 +44,7 @@ function ResultOutput({
   result,
   output,
 }: {
-  result: Activity
+  result: HistoryRecord
   output: ReturnType<typeof processResult>
 }) {
   if (!output)
@@ -94,11 +94,11 @@ export function ToolStep({
   runStatus,
 }: {
   sessionId: string
-  call: TranscriptEntry
+  call: RunHistoryRecord
   runStatus: RunStatus
 }) {
   const { result, started } = call
-  const foldout = useTranscriptFoldout(`event-${call.id}`)
+  const foldout = useHistoryFoldout(`event-${call.id}`)
   const { open } = foldout
   const {
     command,

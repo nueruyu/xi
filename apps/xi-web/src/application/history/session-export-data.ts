@@ -1,6 +1,6 @@
 import type { FullSessionHistory } from '@/application/ports'
 import type { FollowUp, Run } from '@/domain/run'
-import { transcriptEventsByRun, type Activity } from '@/domain/history'
+import { groupHistoryRecordsForDisplay, type HistoryRecord } from '@/domain/history'
 
 export type ToolDetail =
   | { kind: 'process'; exitCode: number; stdout: string; stderr: string }
@@ -8,7 +8,7 @@ export type ToolDetail =
 
 export type SessionExportEntry =
   | { kind: 'follow-up'; input: FollowUp }
-  | { kind: 'activity'; event: Activity; toolDetail?: ToolDetail }
+  | { kind: 'activity'; event: HistoryRecord; toolDetail?: ToolDetail }
 
 export interface SessionExportRun {
   run: Run
@@ -25,7 +25,7 @@ export function sessionExportData({
   runs,
   events,
 }: FullSessionHistory): SessionExportData {
-  const byRun = transcriptEventsByRun(events)
+  const byRun = groupHistoryRecordsForDisplay(events)
   return {
     session,
     sessionUsage,
@@ -33,7 +33,7 @@ export function sessionExportData({
   }
 }
 
-function runEntries(run: Run, events: readonly Activity[]): readonly SessionExportEntry[] {
+function runEntries(run: Run, events: readonly HistoryRecord[]): readonly SessionExportEntry[] {
   const entries: SessionExportEntry[] = []
   const followUps = new Map(run.followUps.map((input) => [input.id, input]))
   let lastAssistantText: string | undefined
@@ -55,7 +55,7 @@ function runEntries(run: Run, events: readonly Activity[]): readonly SessionExpo
   return entries
 }
 
-function decodeToolDetail({ kind, detail }: Activity): ToolDetail | undefined {
+function decodeToolDetail({ kind, detail }: HistoryRecord): ToolDetail | undefined {
   if (detail === null || !['tool_result', 'tool_reply', 'tool_rejected'].includes(kind)) return
   // Legacy, truncated and tool-specific payloads fall back to the original detail.
   let value: unknown

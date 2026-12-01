@@ -8,7 +8,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from '
 import { type Match, type useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
-import { transcriptMessageId } from './transcript-message-id'
+import { historyMessageId } from './history-message-id'
 
 const preloadMargin = '180px 0px'
 const followLatestDistancePx = 64
@@ -30,20 +30,20 @@ export function useConversationViewport(
   const [focusedRun, setFocusedRun] = useState<string>()
   const {
     pinnedStartRunId,
-    windowIncludesLatest,
+    rangeIncludesLatest,
     searchFocusTarget,
     prependedRunFocus,
     deferredBodyIds,
-    windowRuns,
+    runsInRange,
     earlierCount,
   } = history
   const [revealedSearch, setRevealedSearch] = useState<typeof searchFocusTarget>(null)
   const searchSettled = !searchFocusTarget || revealedSearch === searchFocusTarget
   const [revealedRunFocus, setRevealedRunFocus] = useState<typeof prependedRunFocus>(null)
   const pendingRunFocus = prependedRunFocus === revealedRunFocus ? null : prependedRunFocus
-  const focusedIndex = windowRuns.findIndex((run) => run.id === focusedRun)
-  const earlierIndex = windowRuns.findIndex((run) => run.id === pendingRunFocus?.runId)
-  const matchIndex = windowRuns.findIndex((run) => run.id === searchFocusTarget?.target.runId)
+  const focusedIndex = runsInRange.findIndex((run) => run.id === focusedRun)
+  const earlierIndex = runsInRange.findIndex((run) => run.id === pendingRunFocus?.runId)
+  const matchIndex = runsInRange.findIndex((run) => run.id === searchFocusTarget?.target.runId)
   const mountedRunIndexes = useCallback(
     (range: Range) => {
       const indexes = new Set(defaultRangeExtractor(range))
@@ -55,9 +55,9 @@ export function useConversationViewport(
     [focusedIndex, earlierIndex, matchIndex],
   )
   const virtualizer = useVirtualizer({
-    count: windowRuns.length,
+    count: runsInRange.length,
     getScrollElement: () => (visible ? panel.current : null),
-    getItemKey: useCallback((index: number) => windowRuns[index].id, [windowRuns]),
+    getItemKey: useCallback((index: number) => runsInRange[index].id, [runsInRange]),
     estimateSize: () => estimatedRunHeightPx,
     gap: runGapPx,
     overscan: 4,
@@ -68,12 +68,14 @@ export function useConversationViewport(
     rangeExtractor: mountedRunIndexes,
   })
   const virtualRows = virtualizer.getVirtualItems()
-  const hasRuns = windowRuns.length > 0
+  const hasRuns = runsInRange.length > 0
   const searchLocation = searchFocusTarget?.target
   const searchReady =
     searchLocation !== undefined &&
     (searchLocation.kind === 'prompt' ||
-      history.byRun.get(searchLocation.runId)?.some((event) => event.id === searchLocation.eventId))
+      history.historyByRun
+        .get(searchLocation.runId)
+        ?.some((event) => event.id === searchLocation.eventId))
 
   useLayoutEffect(() => {
     if (!visible || !list.current) return
@@ -89,7 +91,7 @@ export function useConversationViewport(
 
   useLayoutEffect(() => {
     if (visible && hasRuns && followingLatest.current) virtualizer.scrollToEnd()
-  }, [visible, hasRuns, scrollMargin, pinnedStartRunId, windowIncludesLatest, virtualizer])
+  }, [visible, hasRuns, scrollMargin, pinnedStartRunId, rangeIncludesLatest, virtualizer])
 
   useLayoutEffect(() => {
     if (!visible || !pendingRunFocus || !panel.current) return
@@ -109,7 +111,7 @@ export function useConversationViewport(
     // Reveal the text after measurements and the virtual scroll anchor settle.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        const message = document.getElementById(transcriptMessageId(searchFocusTarget.target))
+        const message = document.getElementById(historyMessageId(searchFocusTarget.target))
         if (!message) return
         message.focus({ preventScroll: true })
         clear = revealMarkdownMatch(viewport, message, searchFocusTarget.query)
@@ -147,14 +149,14 @@ export function useConversationViewport(
     const viewport = panel.current
     if (!visible || !viewport) return
     const distanceFromEnd = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
-    const atLatest = windowIncludesLatest && distanceFromEnd < followLatestDistancePx
+    const atLatest = rangeIncludesLatest && distanceFromEnd < followLatestDistancePx
     followLatest(atLatest)
     if (atLatest || earlierCount === 0) return
 
     const atStart = viewport.scrollTop < loadEarlierDistancePx
     const loadButtonFocused = document.activeElement === earlierButton.current
     if (atStart && !loadButtonFocused && !history.historyFailure) showEarlier(false)
-    else history.pinWindow()
+    else history.pinRunRange()
   }
 
   return {

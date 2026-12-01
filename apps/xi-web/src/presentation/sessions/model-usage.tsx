@@ -1,5 +1,5 @@
 import type { ModelUsage } from '@/domain/run'
-import { useTranscriptFoldout } from './transcript-foldouts'
+import { useHistoryFoldout } from './history-foldouts'
 
 const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -18,7 +18,7 @@ export function UsageDetails({
   usage?: ModelUsage
   missing?: number
 }) {
-  const foldout = useTranscriptFoldout(scope === 'Run' ? `usage-${runId}` : 'session-usage')
+  const foldout = useHistoryFoldout(scope === 'Run' ? `usage-${runId}` : 'session-usage')
   const price = usage?.costUsd
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate

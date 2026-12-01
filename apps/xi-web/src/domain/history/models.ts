@@ -1,7 +1,7 @@
 export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'interrupted'
 export type ToolExecutionState = 'queued' | 'running' | ToolOutcome
 
-export interface Activity {
+export interface HistoryRecord {
   readonly id: number
   readonly runId: string
   readonly kind: string
@@ -15,6 +15,8 @@ export interface Activity {
   readonly detail: string | null
   readonly repository: string | null
 }
+
+export type SessionHistory = readonly HistoryRecord[]
 
 export type MessageRef = number | string
 

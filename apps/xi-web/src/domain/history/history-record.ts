@@ -1,4 +1,4 @@
-import type { Activity, ToolHistorySummary, ToolExecutionState, ToolOutcome } from './models'
+import type { HistoryRecord, ToolHistorySummary, ToolExecutionState, ToolOutcome } from './models'
 
 // Older servers and browser snapshots encode the outcome only in the event kind.
 const legacyOutcomes = new Map<string, ToolOutcome>([
@@ -8,22 +8,25 @@ const legacyOutcomes = new Map<string, ToolOutcome>([
   ['tool_interrupted', 'interrupted'],
 ])
 
-export function toolOutcome(event: Activity): ToolOutcome | undefined {
+export function toolOutcome(event: HistoryRecord): ToolOutcome | undefined {
   const state: ToolExecutionState | undefined = event.toolState
   if (state === undefined) return legacyOutcomes.get(event.kind)
   return state === 'queued' || state === 'running' ? undefined : state
 }
 
-export function toolUpdateField(event: Activity) {
+export function toolUpdateField(event: HistoryRecord) {
   if (event.kind === 'tool_progress') return 'progress'
   if (event.toolState === 'running' || event.kind === 'tool_started') return 'started'
   if (toolOutcome(event)) return 'result'
 }
 
-export function appendActivity(events: readonly Activity[], event: Activity): readonly Activity[] {
+export function appendHistoryRecord(
+  events: readonly HistoryRecord[],
+  event: HistoryRecord,
+): readonly HistoryRecord[] {
   const field = toolUpdateField(event)
   if (event.toolCallId && (field === 'progress' || field === 'result')) {
-    const isSameCall = (entry: Activity) =>
+    const isSameCall = (entry: HistoryRecord) =>
       entry.toolCallId === event.toolCallId && entry.runId === event.runId
     const preview = events.find((entry) => entry.kind === 'tool_progress' && isSameCall(entry))
     if (
@@ -49,10 +52,10 @@ export function appendActivity(events: readonly Activity[], event: Activity): re
 
 export function restoreLoadedToolHistory(
   summaries: readonly ToolHistorySummary[],
-  previous: readonly Activity[],
+  previous: readonly HistoryRecord[],
 ) {
   const toolsByRun = new Map(
-    summaries.map((summary) => [summary.runId, { summary, events: [] as Activity[] }]),
+    summaries.map((summary) => [summary.runId, { summary, events: [] as HistoryRecord[] }]),
   )
   if (toolsByRun.size) {
     for (const event of previous) {
@@ -61,7 +64,7 @@ export function restoreLoadedToolHistory(
         group.events.push(event)
     }
   }
-  const restored: Activity[] = []
+  const restored: HistoryRecord[] = []
   const remaining: ToolHistorySummary[] = []
   for (const { summary, events } of toolsByRun.values()) {
     if (events.length === summary.eventCount && events.at(-1)?.id === summary.throughEventId)

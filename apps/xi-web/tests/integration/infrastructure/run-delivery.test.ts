@@ -1,3 +1,4 @@
+import { XiApiClient } from '@xi/api-client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HttpRunGateway } from '@/infrastructure/session-api'
 import { UnconfirmedDelivery } from '@/application/run'
@@ -7,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 it.each(['queue', 'follow-up'] as const)(
   'retries an uncertain %s with the original path, prompt and submission ID',
   async (target) => {
-    const gateway = new HttpRunGateway()
+    const gateway = new HttpRunGateway(new XiApiClient())
     const send =
       target === 'queue'
         ? () => gateway.sendMessage('s', 'Inspect', 'key')

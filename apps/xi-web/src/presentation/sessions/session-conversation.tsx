@@ -3,8 +3,8 @@ import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
 import { Button, TabsContent } from 'coding-agent-ui'
-import { RunTranscript } from './run-transcript'
-import { TranscriptFoldouts } from './transcript-foldouts'
+import { RunHistoryView } from './run-history-view'
+import { HistoryFoldouts } from './history-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
 
 export function SessionConversation({
@@ -69,30 +69,26 @@ export function SessionConversation({
           </p>
         </div>
       )}
-      <TranscriptFoldouts>
+      <HistoryFoldouts>
         {history.runCount > 0 && (
-          <div
-            ref={viewport.list}
-            className="transcript-window"
-            style={{ height: viewport.listHeight }}
-          >
+          <div ref={viewport.list} className="history-list" style={{ height: viewport.listHeight }}>
             {viewport.virtualRows.map((item) => {
-              const run = history.windowRuns[item.index]
+              const run = history.runsInRange[item.index]
               const toolHistory = history.toolHistoryByRun.get(run.id)
               return (
                 <div
-                  className="transcript-item"
+                  className="history-run"
                   key={run.id}
                   data-index={item.index}
                   ref={viewport.measureRun}
                   style={{ transform: `translateY(${item.start - viewport.scrollMargin}px)` }}
                 >
-                  <RunTranscript
+                  <RunHistoryView
                     sessionId={sessionId}
                     run={run}
                     preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
-                    number={history.windowStartIndex + item.index + 1}
-                    entries={history.byRun.get(run.id) ?? []}
+                    number={history.rangeStartIndex + item.index + 1}
+                    records={history.historyByRun.get(run.id) ?? []}
                     bodies={bodies}
                     tools={
                       toolHistory && {
@@ -113,7 +109,7 @@ export function SessionConversation({
             })}
           </div>
         )}
-      </TranscriptFoldouts>
+      </HistoryFoldouts>
       {history.laterCount > 0 && (
         <Button
           type="button"

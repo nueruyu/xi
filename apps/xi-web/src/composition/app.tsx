@@ -1,3 +1,4 @@
+import { XiApiClient } from '@xi/api-client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { GatewayProvider } from '@/application/gateway-context'
@@ -16,14 +17,15 @@ import { createSessionSimulator } from '@/infrastructure/session-simulator'
 import { router } from './router'
 
 const mock = import.meta.env.MODE === 'mock'
-const environmentGateway = mock ? new MockEnvironmentGateway() : new HttpEnvironmentGateway()
+const api = new XiApiClient()
+const environmentGateway = mock ? new MockEnvironmentGateway() : new HttpEnvironmentGateway(api)
 const sessionGateways = mock
   ? createSessionSimulator(environmentGateway)
   : {
-      sessions: new HttpSessionGateway(),
-      runs: new HttpRunGateway(),
-      history: new HttpSessionHistoryGateway(),
-      publications: new HttpPublicationGateway(),
+      sessions: new HttpSessionGateway(api),
+      runs: new HttpRunGateway(api),
+      history: new HttpSessionHistoryGateway(api),
+      publications: new HttpPublicationGateway(api),
     }
 const gateways = {
   environmentDrafts: browserEnvironmentDrafts(),

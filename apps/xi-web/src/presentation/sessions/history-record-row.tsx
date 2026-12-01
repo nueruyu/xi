@@ -2,16 +2,16 @@ import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
-import type { TranscriptEntry } from '@/application/history'
+import type { RunHistoryRecord } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
 import { MessageMarkdown } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
-import { useTranscriptFoldout } from './transcript-foldouts'
-import { eventMessageId } from './transcript-message-id'
+import { useHistoryFoldout } from './history-foldouts'
+import { eventMessageId } from './history-message-id'
 
-function StandaloneTool({ sessionId, event }: { sessionId: string; event: TranscriptEntry }) {
-  const foldout = useTranscriptFoldout(`event-${event.id}`)
+function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHistoryRecord }) {
+  const foldout = useHistoryFoldout(`event-${event.id}`)
   const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
   if (!event.detail && !event.detailDeferred)
     return (
@@ -41,8 +41,8 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: Transc
   )
 }
 
-function ToolReply({ event }: { event: TranscriptEntry }) {
-  const foldout = useTranscriptFoldout(`event-${event.id}`)
+function ToolReply({ event }: { event: RunHistoryRecord }) {
+  const foldout = useHistoryFoldout(`event-${event.id}`)
   return (
     <details className="activity-row" {...foldout}>
       <summary>
@@ -53,7 +53,7 @@ function ToolReply({ event }: { event: TranscriptEntry }) {
   )
 }
 
-export function ActivityRow({
+export function HistoryRecordRow({
   sessionId,
   event,
   status,
@@ -61,7 +61,7 @@ export function ActivityRow({
   requestMessage,
 }: {
   sessionId: string
-  event: TranscriptEntry
+  event: RunHistoryRecord
   status: RunStatus
   loading: boolean
   requestMessage: (id: number) => void

@@ -1,41 +1,34 @@
+import { HttpError, type GetSessionQuery, type XiApiClient } from '@xi/api-client'
 import {
   type MessageTextPart,
   type SessionSnapshot,
   type SessionConnection,
-  recentRunWindowSize,
+  recentRunCount,
   type InitialConversationSnapshot,
   type FullSessionHistory,
   type SessionSearchEntries,
   type RunHistoryPage,
-  type LiveActivityBatch,
+  type LiveHistoryBatch,
   type SessionHistoryGateway,
 } from '@/application/ports'
 import { Run, type GenerationPreview } from '@/domain/run'
-import { isSearchableActivity, type Activity, type MessageRef } from '@/domain/history'
-import {
-  toActivity,
-  toSession,
-  toRun,
-  toSessionUsage,
-  type SessionUsageDTO,
-  type RunDTO,
-  type RunEventDTO,
-  type SessionDTO,
-} from './models'
-import { request, HttpError } from '@/infrastructure/http'
-import { sessionPath } from './path'
+import { isSearchableHistoryRecord, type HistoryRecord, type MessageRef } from '@/domain/history'
+import { toHistoryRecord, toSession, toRun, toSessionUsage } from './models'
 
-async function readMessageText(id: string, refs: readonly MessageRef[], part: MessageTextPart) {
+async function readMessageText(
+  api: XiApiClient,
+  id: string,
+  refs: readonly MessageRef[],
+  part: MessageTextPart,
+) {
   const events = refs.filter((ref): ref is number => typeof ref === 'number')
   const instructions = refs.filter((ref): ref is string => typeof ref === 'string')
   const result = new Map<MessageRef, string | null>()
   if (events.length) {
-    const params = new URLSearchParams(events.map((eventId) => ['ids', String(eventId)]))
-    if (part === 'characters') params.set('bucketed', 'true')
     try {
-      const data = await request<Record<string, string | null>>(
-        `${sessionPath(id)}/${part === 'characters' ? 'message-characters' : 'message-bodies'}?${params}`,
-      )
+      const data = await (part === 'characters'
+        ? api.getMessageCharacters(id, { ids: events, bucketed: true })
+        : api.getMessageBodies(id, { ids: events }))
       for (const [key, value] of Object.entries(data)) result.set(Number(key), value)
     } catch (error) {
       if (
@@ -48,38 +41,37 @@ async function readMessageText(id: string, refs: readonly MessageRef[], part: Me
     }
   }
   if (instructions.length) {
-    const data = await request<Record<string, string | null>>(
-      `${sessionPath(id)}/instruction-text`,
-      'POST',
-      {
-        ids: instructions,
-        characters_only: part === 'characters',
-        bucketed: part === 'characters',
-      },
-    )
+    const data = await api.getInstructionText(id, {
+      ids: instructions,
+      characters_only: part === 'characters',
+      bucketed: part === 'characters',
+    })
     for (const [key, value] of Object.entries(data)) result.set(key, value)
   }
   return result
 }
 
 const closedStreamRetryMs = 3000
-const compactHistory = `?compact=true&defer_patch_inputs=true&message_window=${recentRunWindowSize}&defer_old_instructions=true`
-
-interface ConversationStartDTO {
-  covered_run_ids: string[]
-  live_resume_cursor: number
-}
+const compactHistory = {
+  compact: true,
+  defer_patch_inputs: true,
+  message_window: recentRunCount,
+  defer_old_instructions: true,
+  defer_old_tools: true,
+} satisfies GetSessionQuery
 
 export class HttpSessionHistoryGateway implements SessionHistoryGateway {
+  constructor(private readonly api: XiApiClient) {}
+
   async getInitialSnapshot(id: string): Promise<InitialConversationSnapshot> {
-    const { snapshot, start } = await this.readSnapshot(
-      id,
-      compactHistory + '&defer_old_tools=true&limit_activity=true',
-    )
+    const { snapshot, start } = await this.readSnapshot(id, {
+      ...compactHistory,
+      limit_activity: true,
+    })
     // Older servers ignore limit_activity and do not send coverage metadata.
     const coveredRunIds = start?.covered_run_ids ?? [
       ...new Set([
-        ...snapshot.runs.slice(-recentRunWindowSize).map((run) => run.id),
+        ...snapshot.runs.slice(-recentRunCount).map((run) => run.id),
         ...snapshot.runs.filter(Run.isActive).map((run) => run.id),
       ]),
     ]
@@ -103,28 +95,22 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
   }
 
   async readSessionSearchEntries(id: string): Promise<SessionSearchEntries> {
-    const { snapshot } = await this.readSnapshot(id, compactHistory + '&defer_old_tools=true')
-    return { runs: snapshot.runs, events: snapshot.events.filter(isSearchableActivity) }
+    const { snapshot } = await this.readSnapshot(id, compactHistory)
+    return { runs: snapshot.runs, events: snapshot.events.filter(isSearchableHistoryRecord) }
   }
 
   async readFullSessionHistory(id: string): Promise<FullSessionHistory> {
-    const { snapshot } = await this.readSnapshot(id, '')
+    const { snapshot } = await this.readSnapshot(id)
     return { ...snapshot, scope: 'full' }
   }
 
-  private async readSnapshot(id: string, query: string) {
-    const data = await request<{
-      session: SessionDTO
-      runs: RunDTO[]
-      session_usage?: SessionUsageDTO
-      events: RunEventDTO[]
-      conversation_start?: ConversationStartDTO
-    }>(sessionPath(id) + query)
+  private async readSnapshot(id: string, query?: GetSessionQuery) {
+    const data = await this.api.getSession(id, query)
     const snapshot: SessionSnapshot = {
       session: toSession(data.session),
       sessionUsage: toSessionUsage(data.session_usage),
       runs: data.runs.map(toRun),
-      events: data.events.map(toActivity),
+      events: data.events.map(toHistoryRecord),
     }
     return { snapshot, start: data.conversation_start }
   }
@@ -134,19 +120,19 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
     runIds: readonly string[],
     after: number,
   ): Promise<RunHistoryPage> {
-    const params = activityQuery(after)
-    for (const runId of runIds) params.append('run_ids', runId)
-    const page = await request<{ events: RunEventDTO[]; next_cursor: number | null }>(
-      `${sessionPath(id)}/activity?${params}`,
-    )
-    return { events: page.events.map(toActivity), nextCursor: page.next_cursor }
+    const page = await this.api.listActivity(id, {
+      cursor: after,
+      defer_patch_inputs: true,
+      run_ids: [...runIds],
+    })
+    if (!('next_cursor' in page)) throw new Error('Invalid run history continuation.')
+    return { events: page.events.map(toHistoryRecord), nextCursor: page.next_cursor }
   }
 
-  async readLiveCatchUpPage(id: string, after: number): Promise<LiveActivityBatch | null> {
-    const params = activityQuery(after)
+  async readLiveCatchUpPage(id: string, after: number): Promise<LiveHistoryBatch | null> {
     try {
-      const data = await request<{ events: RunEventDTO[] }>(`${sessionPath(id)}/activity?${params}`)
-      const events = data.events.map(toActivity)
+      const data = await this.api.listActivity(id, { cursor: after, defer_patch_inputs: true })
+      const events = data.events.map(toHistoryRecord)
       return { events, receivedThrough: events.at(-1)?.id ?? after }
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) return null
@@ -155,72 +141,73 @@ export class HttpSessionHistoryGateway implements SessionHistoryGateway {
   }
 
   async getToolPage(id: string, runId: string, after: number, through: number) {
-    const url = `${sessionPath(id)}/runs/${encodeURIComponent(runId)}/tools?cursor=${after}&through=${through}`
-    const data = await request<{ events: RunEventDTO[] }>(url)
-    return data.events.map(toActivity)
+    const data = await this.api.getToolActivity(id, runId, { cursor: after, through })
+    return data.events.map(toHistoryRecord)
   }
 
   getMessageCharacters(id: string, ids: readonly MessageRef[]) {
-    return readMessageText(id, ids, 'characters')
+    return readMessageText(this.api, id, ids, 'characters')
   }
 
   getMessageBodies(id: string, ids: readonly MessageRef[]) {
-    return readMessageText(id, ids, 'body')
+    return readMessageText(this.api, id, ids, 'body')
   }
 
   async getEvent(id: string, eventId: number) {
-    return toActivity(await request<RunEventDTO>(`${sessionPath(id)}/events/${eventId}`))
+    return toHistoryRecord(await this.api.getEvent(id, eventId))
   }
 
   getPatch(id: string, eventId: number) {
-    return request<string>(`${sessionPath(id)}/patches/${eventId}`)
+    return this.api.getPatch(id, eventId)
   }
 
   subscribe(
     id: string,
     after: number,
-    onEvent: (event: Activity) => void,
+    onEvent: (event: HistoryRecord) => void,
     onConnection?: (status: SessionConnection) => void,
     onPreview?: (preview: GenerationPreview | null) => void,
   ): () => void {
-    let source: EventSource
+    let disconnect: () => void
     let retry: number | undefined
     let cursor = after
-    function connect() {
-      const previews = onPreview ? '&include_preview=true' : ''
-      source = new EventSource(
-        `/api${sessionPath(id)}/events?cursor=${cursor}&compact=true&defer_patch_inputs=true${previews}`,
+    const connect = () => {
+      disconnect = this.api.streamEvents(
+        id,
+        {
+          cursor,
+          compact: true,
+          defer_patch_inputs: true,
+          include_preview: onPreview ? true : undefined,
+        },
+        {
+          onOpen: () => onConnection?.('live'),
+          onError: (closed) => {
+            onPreview?.(null)
+            onConnection?.('disconnected')
+            // Browsers retry dropped streams, but close permanently on some HTTP errors.
+            if (closed) retry = window.setTimeout(connect, closedStreamRetryMs)
+          },
+          onGenerationPreview: (preview) =>
+            onPreview?.(
+              preview && {
+                runId: preview.run_id,
+                text: preview.text,
+                toolName: preview.tool_name ?? null,
+              },
+            ),
+          onActivity: (event) => {
+            const entry = toHistoryRecord(event)
+            cursor = Math.max(cursor, entry.id)
+            onEvent(entry)
+          },
+        },
       )
-      source.onopen = () => onConnection?.('live')
-      source.onerror = () => {
-        onPreview?.(null)
-        onConnection?.('disconnected')
-        // Browsers retry dropped streams, but close permanently on some HTTP errors.
-        if (source.readyState === EventSource.CLOSED)
-          retry = window.setTimeout(connect, closedStreamRetryMs)
-      }
-      source.addEventListener('generation_preview', (event: MessageEvent<string>) => {
-        const data = JSON.parse(event.data) as {
-          run_id: string
-          text: string
-          tool_name: string | null
-        } | null
-        onPreview?.(data && { runId: data.run_id, text: data.text, toolName: data.tool_name })
-      })
-      source.addEventListener('activity', (event: MessageEvent<string>) => {
-        const entry = toActivity(JSON.parse(event.data) as RunEventDTO)
-        cursor = Math.max(cursor, entry.id)
-        onEvent(entry)
-      })
     }
     connect()
     return () => {
       window.clearTimeout(retry)
-      source.close()
+      disconnect()
     }
   }
-}
-
-function activityQuery(after: number) {
-  return new URLSearchParams({ cursor: String(after), defer_patch_inputs: 'true' })
 }

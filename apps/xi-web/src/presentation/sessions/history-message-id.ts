@@ -8,7 +8,7 @@ export function eventMessageId(eventId: number) {
   return 'event-' + eventId
 }
 
-export function transcriptMessageId(location: MessageLocation) {
+export function historyMessageId(location: MessageLocation) {
   return location.kind === 'prompt'
     ? promptMessageId(location.runId)
     : eventMessageId(location.eventId)

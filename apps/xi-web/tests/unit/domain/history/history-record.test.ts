@@ -1,21 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
-  type Activity,
-  appendActivity,
+  type HistoryRecord,
+  appendHistoryRecord,
   reviewChanges,
-  activityByRun,
+  buildRunHistories,
   restoreLoadedToolHistory,
 } from '@/domain/history'
 
-function activity(id: number, text: string, repository = 'example/xi'): Activity {
+function activity(id: number, text: string, repository = 'example/xi'): HistoryRecord {
   return { id, text, kind: 'diff', runId: 'run', detail: null, repository }
 }
 
 describe('session activity', () => {
   it('merges reconnects without duplicating or reordering activity', () => {
     const events = [activity(2, 'second')]
-    expect(appendActivity(events, events[0])).toBe(events)
-    expect(appendActivity(events, activity(1, 'first')).map((event) => event.id)).toEqual([1, 2])
+    expect(appendHistoryRecord(events, events[0])).toBe(events)
+    expect(appendHistoryRecord(events, activity(1, 'first')).map((event) => event.id)).toEqual([
+      1, 2,
+    ])
   })
 
   it('keeps the latest diff for each repository, including an empty diff', () => {
@@ -26,12 +28,12 @@ describe('session activity', () => {
 })
 
 it('pairs interleaved tool results by invocation, preserving older entries and narrative order', () => {
-  const event = (id: number, kind: string, toolCallId?: string): Activity => ({
+  const event = (id: number, kind: string, toolCallId?: string): HistoryRecord => ({
     ...activity(id, 'shell'),
     kind,
     toolCallId,
   })
-  const entries = activityByRun([
+  const entries = buildRunHistories([
     event(1, 'tool_call', 'a'),
     event(2, 'text'),
     event(3, 'tool_call', 'b'),
@@ -67,7 +69,7 @@ it('resolves shared patches against their own run and preserves independently em
 it.each(['tool_result', 'tool_error', 'tool_cancelled', 'tool_interrupted'])(
   'discards stale previews after %s, including on reconnect',
   (terminalKind) => {
-    const event = (id: number, kind: string, runId = 'one'): Activity => ({
+    const event = (id: number, kind: string, runId = 'one'): HistoryRecord => ({
       ...activity(id, 'build_project'),
       kind,
       runId,
@@ -76,14 +78,14 @@ it.each(['tool_result', 'tool_error', 'tool_cancelled', 'tool_interrupted'])(
     })
     const call = event(1, 'tool_call')
     const other = event(2, 'tool_progress', 'another-run')
-    let entries: readonly Activity[] = [call, other, event(3, 'tool_progress')]
-    entries = appendActivity(entries, event(5, 'tool_progress'))
+    let entries: readonly HistoryRecord[] = [call, other, event(3, 'tool_progress')]
+    entries = appendHistoryRecord(entries, event(5, 'tool_progress'))
     expect(entries.map((item) => item.id)).toEqual([1, 2, 5])
-    expect(appendActivity(entries, event(4, 'tool_progress'))).toBe(entries)
-    expect(activityByRun(entries).get('one')?.[0].progress?.id).toBe(5)
-    entries = appendActivity(entries, event(6, terminalKind))
+    expect(appendHistoryRecord(entries, event(4, 'tool_progress'))).toBe(entries)
+    expect(buildRunHistories(entries).get('one')?.[0].progress?.id).toBe(5)
+    entries = appendHistoryRecord(entries, event(6, terminalKind))
     expect(entries.map((item) => item.id)).toEqual([1, 2, 6])
-    expect(appendActivity(entries, event(4, 'tool_progress'))).toBe(entries)
+    expect(appendHistoryRecord(entries, event(4, 'tool_progress'))).toBe(entries)
   },
 )
 

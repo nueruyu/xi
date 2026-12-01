@@ -1,16 +1,16 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
-type TranscriptFoldoutKey = `event-${number}` | `usage-${string}` | 'session-usage'
+type HistoryFoldoutKey = `event-${number}` | `usage-${string}` | 'session-usage'
 
 interface Foldouts {
-  open: ReadonlySet<TranscriptFoldoutKey>
-  set: (key: TranscriptFoldoutKey, open: boolean) => void
+  open: ReadonlySet<HistoryFoldoutKey>
+  set: (key: HistoryFoldoutKey, open: boolean) => void
 }
 
 const context = createContext<Foldouts | null>(null)
 
-export function TranscriptFoldouts({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<ReadonlySet<TranscriptFoldoutKey>>(() => new Set())
+export function HistoryFoldouts({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<ReadonlySet<HistoryFoldoutKey>>(() => new Set())
   const value = useMemo<Foldouts>(
     () => ({
       open,
@@ -28,7 +28,7 @@ export function TranscriptFoldouts({ children }: { children: ReactNode }) {
   return <context.Provider value={value}>{children}</context.Provider>
 }
 
-export function useTranscriptFoldout(key: TranscriptFoldoutKey) {
+export function useHistoryFoldout(key: HistoryFoldoutKey) {
   const foldouts = useContext(context)
   const [local, setLocal] = useState(false)
   return {
