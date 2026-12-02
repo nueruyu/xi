@@ -116,7 +116,9 @@ export function SessionChanges({
         {scopes.length > 1 ? (
           <Select items={scopes} value={review.run ?? ''} onValueChange={review.select}>
             <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm">
-              <SelectValue />
+              <SelectValue>
+                {scopes.find((scope) => scope.value === (review.run ?? ''))?.shortLabel}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent align="start">
               {scopes.map((scope) => (

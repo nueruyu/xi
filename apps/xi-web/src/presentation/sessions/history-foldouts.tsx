@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
-type HistoryFoldoutKey = `reads-${number}` | `event-${number}` | `usage-${string}` | 'session-usage'
+type HistoryFoldoutKey = `tools-${number}` | `event-${number}` | `usage-${string}` | 'session-usage'
 
 interface Foldouts {
   open: ReadonlySet<HistoryFoldoutKey>

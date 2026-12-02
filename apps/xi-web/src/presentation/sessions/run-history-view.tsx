@@ -5,8 +5,9 @@ import {
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
+import { ChevronRight, GitCompareArrows } from 'lucide-react'
 import { useMemo } from 'react'
-import { groupReadActivity, ReadActivity } from './read-activity'
+import { groupToolActivity, ToolActivityGroup } from './tool-activity-group'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
@@ -64,7 +65,7 @@ export function RunHistoryView({
   }
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
-    review?: () => void
+    review?: { open: () => void; repositories: string[] }
     cancel?: () => void
     cancelling: boolean
     deleting: boolean
@@ -73,7 +74,7 @@ export function RunHistoryView({
 }) {
   const answer = records.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
-  const entries = useMemo(() => (active ? records : groupReadActivity(records)), [active, records])
+  const entries = useMemo(() => groupToolActivity(records), [records])
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
@@ -82,37 +83,21 @@ export function RunHistoryView({
         className="user-message copy-group"
         data-deferred-instruction={run.promptRef}
       >
-        <span>YOU</span>
+        <span>You</span>
         <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
       </div>
       <div className="agent-message">
-        <div className="run-heading copy-group">
-          <strong>xi</strong>
-          <span className={`status status-${run.status}`}>{run.status}</span>
-          {tools && <ToolHistoryButton sessionId={sessionId} {...tools} />}
-          {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
-          {actions.cancel && (
-            <Button
-              type="button"
-              className="cancel-queued"
-              size="xs"
-              variant="outline"
-              disabled={actions.cancelling}
-              onClick={actions.cancel}
-            >
-              Cancel queued run
-            </Button>
-          )}
-        </div>
-        {run.status !== 'queued' && run.status !== 'cancelled' && (
-          <UsageDetails scope="Run" usage={run.usage} runId={run.id} />
+        {tools && (
+          <div className="archived-tools">
+            <ToolHistoryButton sessionId={sessionId} {...tools} />
+          </div>
         )}
         {entries.map((event) => {
-          if ('reads' in event)
+          if ('calls' in event)
             return (
-              <ReadActivity
-                key={event.reads[0].id}
-                reads={event.reads}
+              <ToolActivityGroup
+                key={event.calls[0].id}
+                calls={event.calls}
                 sessionId={sessionId}
                 status={run.status}
               />
@@ -139,7 +124,7 @@ export function RunHistoryView({
               data-deferred-instruction={instruction.promptRef}
             >
               <span>
-                YOU ·{' '}
+                You ·{' '}
                 {instruction.delivered
                   ? 'Delivered'
                   : active
@@ -162,23 +147,46 @@ export function RunHistoryView({
             </div>
           )
         })}
-        {actions.review && (
-          <Button
-            className="review-run"
-            size="xs"
-            variant="ghost"
-            type="button"
-            onClick={actions.review}
-          >
-            View run changes
-          </Button>
-        )}
         {preview && (
           <div className="generation-preview">
             {preview.toolName && <span className="quiet">Preparing {preview.toolName}</span>}
             {preview.toolName ? <pre>{preview.text}</pre> : <div>{preview.text}</div>}
           </div>
         )}
+        <footer className="run-footer copy-group">
+          <span className={`status status-${run.status}`}>{run.status}</span>
+          {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
+          {actions.review && (
+            <Button
+              className="review-run"
+              size="xs"
+              variant="ghost"
+              onClick={actions.review.open}
+              title={actions.review.repositories.join(', ')}
+            >
+              <GitCompareArrows size={14} /> View run changes{' '}
+              <span className="review-target">
+                {actions.review.repositories.length === 1
+                  ? actions.review.repositories[0]
+                  : actions.review.repositories.length + ' repos'}
+              </span>
+              <ChevronRight size={12} />
+            </Button>
+          )}
+          {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
+          {actions.cancel && (
+            <Button
+              type="button"
+              className="cancel-queued"
+              size="xs"
+              variant="outline"
+              disabled={actions.cancelling}
+              onClick={actions.cancel}
+            >
+              Cancel queued run
+            </Button>
+          )}
+        </footer>
       </div>
     </article>
   )

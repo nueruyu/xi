@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { HistoryRecordRow } from '@/presentation/sessions/history-record-row'
 import { toolActivity } from '@/presentation/sessions/tool-activity'
-import { groupReadActivity } from '@/presentation/sessions/read-activity'
+import { groupToolActivity } from '@/presentation/sessions/tool-activity-group'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -103,11 +103,35 @@ it('groups adjacent successful reads while preserving messages and failures in p
   const search = { ...read, id: 3, toolCallId: 'b', text: 'search_files' }
   const message = activity(5, 'text')
   const failure = { ...read, id: 6, toolCallId: 'c', result: timeout }
-  expect(groupReadActivity([read, search, message, read, failure, search])).toEqual([
-    { reads: [read, search] },
+  expect(groupToolActivity([read, search, message, read, failure, search])).toEqual([
+    { calls: [read, search] },
     message,
-    { reads: [read] },
+    { calls: [read] },
     failure,
-    { reads: [search] },
+    { calls: [search] },
+  ])
+})
+
+it('groups completed edits and successful commands but keeps unsuccessful or unknown exits visible', () => {
+  const edit = {
+    ...call,
+    text: 'apply_patch',
+    toolCallId: 'edit',
+    result: activity(2, 'tool_result'),
+  }
+  const shell = {
+    ...call,
+    toolCallId: 'cmd',
+    result: { ...activity(4, 'tool_result'), detail: '{"exit_code":0,"stdout":"","stderr":""}' },
+  }
+  const failed = {
+    ...shell,
+    result: { ...shell.result, detail: '{"exit_code":1,"stdout":"","stderr":"failed"}' },
+  }
+  const unknown = { ...shell, result: activity(6, 'tool_result') }
+  expect(groupToolActivity([edit, shell, failed, unknown])).toEqual([
+    { calls: [edit, shell] },
+    failed,
+    unknown,
   ])
 })

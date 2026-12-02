@@ -91,18 +91,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <header className="session-header">
           <h1 title={session.title}>{session.title}</h1>
           <div className="session-header-actions">
-            <details className="session-context">
-              <summary>
-                <Layers2 size={14} /> {session.repositories.length}{' '}
-                {session.repositories.length === 1 ? 'repo' : 'repos'}
-              </summary>
-              <div>
-                <strong>{session.environmentName}</strong>
-                {session.repositories.map((repo) => (
-                  <code key={repo}>{repo}</code>
-                ))}
-              </div>
-            </details>
             <FindMessage
               sessionId={sessionId}
               runs={runs}
@@ -238,6 +226,24 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               onRevoke={(scope) => approvals.revoke(scope)}
             />
             <SessionComposer
+              context={
+                <details className="session-context">
+                  <summary>
+                    <Layers2 size={14} />{' '}
+                    <span className="context-name">{session.environmentName}</span>
+                    <span className="context-count">
+                      {session.repositories.length}{' '}
+                      {session.repositories.length === 1 ? 'repo' : 'repos'}
+                    </span>
+                  </summary>
+                  <div>
+                    <strong>{session.environmentName}</strong>
+                    {session.repositories.map((repo) => (
+                      <code key={repo}>{repo}</code>
+                    ))}
+                  </div>
+                </details>
+              }
               sessionId={sessionId}
               currentRunId={current?.id}
               stopping={stopping}

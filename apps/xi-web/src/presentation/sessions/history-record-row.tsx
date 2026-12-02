@@ -71,6 +71,7 @@ export function HistoryRecordRow({
   if (
     [
       'queued',
+      'started',
       'diff',
       'diff_unavailable',
       'diff_summary',
@@ -84,6 +85,7 @@ export function HistoryRecordRow({
   if (isAssistantMessage(event)) {
     return (
       <div
+        className={event.kind === 'completed' ? 'answer-text' : 'progress-text'}
         tabIndex={-1}
         id={eventMessageId(event.id)}
         data-deferred-message={event.textDeferred ? event.id : undefined}

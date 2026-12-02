@@ -80,6 +80,7 @@ export function SessionConversation({
             {viewport.virtualRows.map((item) => {
               const run = history.runsInRange[item.index]
               const toolHistory = history.toolHistoryByRun.get(run.id)
+              const changes = history.changes.runs.get(run.id)
               return (
                 <div
                   className="history-run"
@@ -105,7 +106,10 @@ export function SessionConversation({
                     actions={{
                       deleting,
                       focusComposer,
-                      review: history.changes.runs.has(run.id) ? () => review(run.id) : undefined,
+                      review: changes && {
+                        open: () => review(run.id),
+                        repositories: [...changes.keys()],
+                      },
                       cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,
                       cancelling: controls.cancellingId === run.id,
                     }}

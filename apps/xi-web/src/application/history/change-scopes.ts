@@ -9,7 +9,11 @@ export function changeScopes(
   firstRunNumber = 1,
 ) {
   return [
-    { value: '', label: 'Workspace since session start' },
+    {
+      value: '',
+      label: 'Workspace since session start',
+      shortLabel: 'Workspace since session start',
+    },
     ...runs
       .flatMap((run, index) => {
         if (!changes.runs.has(run.id)) return []
@@ -17,6 +21,7 @@ export function changeScopes(
         return [
           {
             value: run.id,
+            shortLabel: `Run ${firstRunNumber + index}`,
             label: `Run ${firstRunNumber + index} · ${prompt.length > promptLabelLength ? prompt.slice(0, promptLabelLength - 1) + '…' : prompt}`,
           },
         ]

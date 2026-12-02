@@ -194,6 +194,9 @@ test('finds another session needing approval from a collapsed sidebar', async ({
   await page.getByRole('textbox', { name: 'Instruction' }).fill('Open a pull request')
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await expect(page.getByRole('heading', { name: 'Approval required' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Open Session 0, waiting for approval' }),
+  ).toHaveCount(0)
   const toggle = page.getByRole('button', { name: 'Toggle sessions sidebar' })
   await toggle.click()
   await page.getByRole('link', { name: 'Session 1', exact: true }).click()

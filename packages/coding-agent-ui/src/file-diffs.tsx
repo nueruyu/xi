@@ -5,7 +5,7 @@ import { Button } from './button.js'
 import { CopyButton } from './copy-button.js'
 
 import { matchingLines } from './literal-pattern.js'
-import { parseGitPatch } from './git-patch.js'
+import { parseGitPatch, patchLineKind } from './git-patch.js'
 
 const pageSize = 200
 const DiffTokens = lazy(() =>
@@ -34,6 +34,7 @@ function FileDiff({
     line < 0 ? 0 : Math.max(0, Math.min(line - pageSize / 2, file.lines.length - pageSize))
   const end = line < 0 ? limit : start + pageSize
   const visible = useMemo(() => file.lines.slice(start, end), [file.lines, start, end])
+  const visibleHunk = file.hunk < 0 ? -1 : Math.max(0, file.hunk - start)
   useLayoutEffect(() => {
     const saved = readingPosition.current
     if (!term && saved && pane.current) {
@@ -136,11 +137,21 @@ function FileDiff({
             )}
             <pre ref={pane} tabIndex={0} aria-label={'Diff for ' + file.path}>
               <code>
-                <Suspense fallback={visible.join('\n')}>
+                <Suspense
+                  fallback={visible.map((text, index) => (
+                    <span
+                      key={index}
+                      className={'diff-line ' + patchLineKind(text, index, visibleHunk)}
+                    >
+                      {text}
+                      {'\n'}
+                    </span>
+                  ))}
+                >
                   <DiffTokens
                     path={file.path}
                     lines={visible}
-                    hunk={file.hunk < 0 ? -1 : Math.max(0, file.hunk - start)}
+                    hunk={visibleHunk}
                     insideHunk={file.hunk >= 0 && start > file.hunk}
                     selected={line < 0 ? -1 : line - start}
                     query={term}
