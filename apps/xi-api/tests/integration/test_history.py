@@ -937,3 +937,78 @@ def test_history_rejects_cursors_and_event_ids_outside_storage_range(
         boundary = client.get(replay, headers={"last-event-id": str(past_end - 1)})
         assert boundary.status_code == 200
         assert boundary.text == "event: replay_end\ndata: 1\n\n"
+
+
+def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        path = "/api/sessions/" + create_session(client, env)
+        runs = [
+            client.post(
+                path + "/messages", json={"prompt": f"Instruction {index}"}
+            ).json()["run"]["id"]
+            for index in range(66)
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status='completed'")
+            db.execute("UPDATE runs SET status='running' WHERE id=?", (runs[0],))
+            db.execute("UPDATE sessions SET active_run_id=?", (runs[0],))
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
+                [(run, f"{i} " + "x" * 992) for run in runs for i in range(12)],
+            )
+            db.execute(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'completed', ?)",
+                (runs[-1], "long answer " * 500),
+            )
+            db.execute(
+                "INSERT INTO run_events(run_id, kind, text, repository) VALUES (?, 'diff', 'patch', 'repo')",
+                (runs[0],),
+            )
+        latest = client.get(path, params={"run_page": "latest"}).json()
+        page = latest["conversation_page"]
+        assert page["total_runs"] == len(runs)
+        assert page["active_run_id"] == runs[0]
+        assert page["active_status"] == "running"
+        assert latest["session_usage"]["missing_runs"] == len(runs)
+        start = page["first_run_number"] - 1
+        assert 0 < len(latest["runs"]) < 50
+        assert [run["id"] for run in latest["runs"]] == runs[start:]
+        assert set(event["run_id"] for event in latest["events"]) == {
+            runs[0],
+            *runs[start:],
+        }
+        assert any(event.get("text_deferred") for event in latest["events"])
+        assert (
+            next(event for event in latest["events"] if event["kind"] == "diff")["text"]
+            == ""
+        )
+        assert (
+            latest["conversation_start"]["live_resume_cursor"]
+            == latest["events"][-1]["id"]
+        )
+
+        older = client.get(
+            path, params={"run_page": "before", "run_anchor": runs[start]}
+        ).json()
+        old_start = older["conversation_page"]["first_run_number"] - 1
+        assert [run["id"] for run in older["runs"]] == runs[old_start:start]
+        assert older["conversation_start"]["live_resume_cursor"] == 0
+
+        later = client.get(
+            path, params={"run_page": "after", "run_anchor": runs[start - 1]}
+        ).json()
+        assert [run["id"] for run in later["runs"]] == runs[start:]
+        target = client.get(
+            path, params={"run_page": "at", "run_anchor": runs[8]}
+        ).json()
+        assert target["runs"][0]["id"] == runs[8]
+        assert target["conversation_page"]["first_run_number"] == 9
+        assert len(client.get(path).json()["runs"]) == len(runs)

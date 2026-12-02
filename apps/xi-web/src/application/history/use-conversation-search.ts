@@ -26,19 +26,25 @@ export function useConversationSearch(
   open: boolean,
   term: string,
   limit: number,
+  hasUnloadedRuns: boolean,
+  paged: boolean,
 ) {
   const api = useXiApi().history
   const client = useQueryClient()
-  const needsArchive = open && term !== '' && runs.length > recentRunCount
-  const archive = useQuery({
-    ...historyQueries.conversationSearch(api, sessionId, (entries) =>
-      reconcileSearchEntries(
-        entries,
-        client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
-      ),
+  const needsArchive = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
+  const archive = useQuery(
+    historyQueries.conversationSearch(
+      api,
+      sessionId,
+      (entries) =>
+        reconcileSearchEntries(
+          entries,
+          client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
+        ),
+      needsArchive,
+      !paged || open,
     ),
-    enabled: needsArchive,
-  })
+  )
   const archiveReady = !needsArchive || archive.data !== undefined
   const worker = useRef<Worker | null>(null)
   const sequence = useRef(0)
@@ -54,7 +60,17 @@ export function useConversationSearch(
     if (!archive.data) return searchSource(runs, buildRunHistories(events))
 
     // Use the current runs and history, filling in text and older events from the index.
-    const indexedRuns = retainInstructionText(runs, archive.data.runs)
+    const currentRuns = new Map(runs.map((run) => [run.id, run]))
+    const indexedRuns = retainInstructionText(
+      archive.data.runs
+        .map((run) => {
+          const current = currentRuns.get(run.id)
+          currentRuns.delete(run.id)
+          return current ?? run
+        })
+        .concat([...currentRuns.values()]),
+      archive.data.runs,
+    )
     const currentWithText = restoreDeferredMessages(events, archive.data.events)
     const indexedEvents = mergeRunHistoryRecords(currentWithText, archive.data.events)
     return searchSource(indexedRuns, buildRunHistories(indexedEvents))
@@ -82,7 +98,16 @@ export function useConversationSearch(
     (read) => read?.isError,
   )
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      if (paged)
+        client.removeQueries({
+          queryKey: queryKeys.conversationSearch(sessionId),
+          type: 'inactive',
+        })
+      setResult(null)
+      setFailed(false)
+      return
+    }
     const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), {
       type: 'module',
     })
@@ -92,7 +117,7 @@ export function useConversationSearch(
       instance.terminate()
       worker.current = null
     }
-  }, [open])
+  }, [open, paged, client, sessionId])
   useEffect(() => {
     worker.current?.postMessage(messages)
   }, [messages])

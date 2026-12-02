@@ -67,15 +67,20 @@ A failed run does not erase a successful push or PR. The Pydantic step history
 is separate. It supplies model context for later runs and never checkpoints
 the workspace.
 
-The web conversation keeps the run index and change references available, but
-loads only recent and active history records on opening a session. Older
-runs are requested by ID in cursor-ordered pages with an explicit continuation.
-The initial read identifies which runs it covers and where live updates resume.
-Fetching a historical page never advances that live cursor. Navigation records
-a destination separately from the runs it must fetch. `RunRange` selects the
-runs available to browse. The viewport virtualizes rows within that range
-and preserves disclosure state by record or run ID. Search uses a separate read of searchable entries, while full export
-is independent of the viewport and its cached pages.
+The web conversation opens on a page of recent runs and their history records.
+The server fits runs into an estimated 256 KiB page, limited to 50 runs, and
+defers long message bodies, large tool details, and captured patches. A single
+run remains readable if its compact history alone exceeds the page target.
+Older and newer pages are fetched relative to a run ID. Run count, queue
+summary, and the live resume cursor do not depend on which page is visible.
+Historical reads do not advance the live cursor.
+
+The browser retains a contiguous, virtualized range around the reader. When
+that range grows beyond its estimated 2 MiB or 200-run budget, it drops data
+from the opposite end while keeping the scroll anchor. Removed pages can be
+fetched again from the remaining boundary. Search, change review, and full
+export use separate, on-demand reads. The instruction composer subscribes to
+draft text independently of the conversation.
 
 ### Boundaries
 
@@ -137,8 +142,8 @@ mock runs locally with a shared session store and execution queue. The package
 does not depend on React, Web models, or caches. The Web composition entry point
 chooses the implementation. Query definitions call the API directly and convert
 responses into Web models. Feature hooks consume those queries and own their
-application flow. The initial history read requests the session, runs and events
-in one snapshot. `application/session-cache` reconciles snapshots and run
+application flow. The initial history read requests the session and a page of
+runs and events in one snapshot. `application/session-cache` reconciles snapshots and run
 updates at their event cursors. `history` owns live synchronization, archive
 loading, message search and change review. `SessionHistory` is a sequence of
 `HistoryRecord` values. `RunHistory` is the display projection for one run,

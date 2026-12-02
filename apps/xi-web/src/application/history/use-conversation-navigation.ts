@@ -1,16 +1,25 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
-import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
+import {
+  recentRunCount,
+  type ConversationPageInfo,
+  type ConversationRequest,
+  type SessionSearchEntries,
+} from '@/application/read-models'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
+  mergeConversationPage,
   recordArchivedRunHistory,
   restoreDeferredMessages,
+  retainInstructionText,
   type CachedSession,
 } from '@/application/session-cache'
 import type { Run } from '@/domain/run'
 import type { Match } from './conversation-search'
 import { runRangeBounds, type RunRange } from './run-range'
+
+type SearchIndexText = Pick<SessionSearchEntries, 'runs' | 'events'>
 
 type SearchFocusTarget = Pick<Match, 'target' | 'query'>
 
@@ -19,10 +28,14 @@ type ConversationDestination =
   | { kind: 'later'; endBeforeRunId: string | null }
   | { kind: 'match'; range: RunRange; focus: SearchFocusTarget }
 
-interface ConversationNavigationRequest {
-  destination: ConversationDestination
-  requiredRunIds: readonly string[]
-}
+type ConversationNavigationRequest =
+  | { destination: ConversationDestination; requiredRunIds: readonly string[] }
+  | {
+      page: ConversationRequest
+      focus?: SearchFocusTarget
+      focusAddedRun?: boolean
+      matchText?: SearchIndexText
+    }
 
 type NavigationState =
   | { status: 'idle' }
@@ -32,7 +45,11 @@ type NavigationState =
 const latestRunRange: RunRange = { pinnedStartRunId: null, endBeforeRunId: null }
 const contextRunsBeforeMatch = 3
 
-export function useConversationNavigation(sessionId: string, runs: readonly Run[]) {
+export function useConversationNavigation(
+  sessionId: string,
+  runs: readonly Run[],
+  page?: ConversationPageInfo,
+) {
   const api = useXiApi().history
   const client = useQueryClient()
   const snapshotKey = queryKeys.sessionSnapshot(sessionId)
@@ -42,7 +59,9 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
   const [prependedRunFocus, setPrependedRunFocus] = useState<{ runId: string } | null>(null)
   const activeRequest = useRef<ConversationNavigationRequest | null>(null)
   const [navigation, setNavigation] = useState<NavigationState>({ status: 'idle' })
-  const { start, end } = runRangeBounds(runs, range)
+  const { start, end } = page ? { start: 0, end: runs.length } : runRangeBounds(runs, range)
+  const earlier = page ? page.firstRunNumber - 1 : start
+  const later = page ? Math.max(0, page.totalRuns - earlier - runs.length) : runs.length - end
 
   async function readMissingRunHistory(requiredRunIds: readonly string[]) {
     const loaded = new Set(client.getQueryData<CachedSession>(snapshotKey)?.runIdsWithLoadedHistory)
@@ -83,7 +102,38 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     activeRequest.current = request
     setNavigation({ status: 'loading', request })
     try {
-      await readMissingRunHistory(request.requiredRunIds)
+      if ('page' in request) {
+        const result = await client.fetchQuery(
+          historyQueries.conversationPage(api, sessionId, request.page),
+        )
+        if (activeRequest.current !== request) return
+        if (!result.conversationPage) throw new Error('Invalid conversation page.')
+        client.setQueryData<CachedSession>(
+          snapshotKey,
+          (snapshot) =>
+            snapshot &&
+            mergeConversationPage(
+              snapshot,
+              request.matchText
+                ? {
+                    ...result,
+                    runs: retainInstructionText(result.runs, request.matchText.runs),
+                    events: restoreDeferredMessages(result.events, request.matchText.events),
+                  }
+                : result,
+              request.page,
+            ),
+        )
+        if (request.focusAddedRun && result.runs.length) {
+          setPrependedRunFocus({ runId: result.runs.at(-1)!.id })
+        }
+        if (request.focus) {
+          setSearchFocusTarget(request.focus)
+          setPrependedRunFocus(null)
+        }
+      } else {
+        await readMissingRunHistory(request.requiredRunIds)
+      }
     } catch (error) {
       if (activeRequest.current !== request) return
       activeRequest.current = null
@@ -99,11 +149,16 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     if (activeRequest.current !== request) return
     activeRequest.current = null
     setNavigation({ status: 'idle' })
-    commitDestination(request.destination)
+    if ('destination' in request) commitDestination(request.destination)
   }
 
   function showEarlier(focusAddedRun = false) {
-    if (start === 0 || activeRequest.current) return
+    if (earlier === 0 || activeRequest.current) return
+    if (page) {
+      if (runs[0])
+        void navigate({ page: { direction: 'before', anchor: runs[0].id }, focusAddedRun })
+      return
+    }
     const first = Math.max(0, start - recentRunCount)
     void navigate({
       destination: {
@@ -116,7 +171,12 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
   }
 
   function showLater() {
-    if (end === runs.length || activeRequest.current) return
+    if (later === 0 || activeRequest.current) return
+    if (page) {
+      const last = runs.at(-1)
+      if (last) void navigate({ page: { direction: 'after', anchor: last.id } })
+      return
+    }
     const nextEnd = end + recentRunCount
     void navigate({
       destination: { kind: 'later', endBeforeRunId: runs[nextEnd]?.id ?? null },
@@ -125,6 +185,38 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
   }
 
   function showMatch({ target, query }: Match) {
+    if (page) {
+      const focus = { target, query }
+      const entries = client.getQueryData<SessionSearchEntries>(
+        queryKeys.conversationSearch(sessionId),
+      )
+      const matchText = entries && {
+        runs: entries.runs.filter((run) => run.id === target.runId),
+        events:
+          target.kind === 'event'
+            ? entries.events.filter((event) => event.id === target.eventId)
+            : [],
+      }
+      if (runs.some((run) => run.id === target.runId)) {
+        if (matchText)
+          client.setQueryData<CachedSession>(
+            snapshotKey,
+            (snapshot) =>
+              snapshot && {
+                ...snapshot,
+                runs: retainInstructionText(snapshot.runs, matchText.runs),
+                events: restoreDeferredMessages(snapshot.events, matchText.events),
+              },
+          )
+        activeRequest.current = null
+        setNavigation({ status: 'idle' })
+        setSearchFocusTarget(focus)
+        setPrependedRunFocus(null)
+      } else {
+        void navigate({ page: { direction: 'at', anchor: target.runId }, focus, matchText })
+      }
+      return
+    }
     const index = runs.findIndex((run) => run.id === target.runId)
     if (index < 0) return
     const first = Math.max(0, index - contextRunsBeforeMatch)
@@ -145,6 +237,7 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     setRange(latestRunRange)
     setPrependedRunFocus(null)
     setSearchFocusTarget(null)
+    if (page && later > 0) void navigate({ page: { direction: 'latest' } })
   }
 
   function pinRunRange() {
@@ -157,7 +250,11 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
   return {
     bounds: { start, end },
     pinnedStartRunId: range.pinnedStartRunId,
-    rangeIncludesLatest: end === runs.length,
+    rangeIncludesLatest: later === 0,
+    paged: page !== undefined,
+    rangeStartIndex: earlier,
+    earlierCount: Math.min(earlier, recentRunCount),
+    laterCount: Math.min(later, recentRunCount),
     searchFocusTarget,
     prependedRunFocus,
     loadingHistory: navigation.status === 'loading',

@@ -3,7 +3,11 @@ import type { reviewChanges } from '@/domain/history'
 
 const promptLabelLength = 60
 
-export function changeScopes(runs: readonly Run[], changes: ReturnType<typeof reviewChanges>) {
+export function changeScopes(
+  runs: readonly Run[],
+  changes: ReturnType<typeof reviewChanges>,
+  firstRunNumber = 1,
+) {
   return [
     { value: '', label: 'Workspace since session start' },
     ...runs
@@ -13,7 +17,7 @@ export function changeScopes(runs: readonly Run[], changes: ReturnType<typeof re
         return [
           {
             value: run.id,
-            label: `Run ${index + 1} · ${prompt.length > promptLabelLength ? prompt.slice(0, promptLabelLength - 1) + '…' : prompt}`,
+            label: `Run ${firstRunNumber + index} · ${prompt.length > promptLabelLength ? prompt.slice(0, promptLabelLength - 1) + '…' : prompt}`,
           },
         ]
       })

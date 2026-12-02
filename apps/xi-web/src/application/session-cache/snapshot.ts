@@ -14,6 +14,7 @@ import {
   type ToolHistorySummary,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
+import { boundConversation, reconcilePagedSnapshot, workspaceChange } from './conversation-page'
 
 export type CachedSession = SessionSnapshot & {
   liveResumeCursor: number
@@ -26,11 +27,15 @@ export function receiveLiveHistory(
   snapshot: CachedSession,
   { events, receivedThrough }: LiveHistoryBatch,
 ): CachedSession {
-  return {
+  const known = snapshot.conversationPage ? new Set(snapshot.runs.map((run) => run.id)) : null
+  const visible = known
+    ? events.filter((event) => known.has(event.runId) || workspaceChange(event))
+    : events
+  return boundConversation({
     ...snapshot,
-    events: events.reduce(appendHistoryRecord, snapshot.events),
+    events: visible.reduce(appendHistoryRecord, snapshot.events),
     liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
-  }
+  })
 }
 
 export function mergeRunHistoryRecords(
@@ -98,14 +103,11 @@ export function mergeRunPage(
 }
 
 export function reconcileInitialSnapshot(
-  {
-    coveredRunIds,
-    liveResumeCursor,
-    toolHistorySummaries,
-    ...snapshot
-  }: InitialConversationSnapshot,
+  incoming: InitialConversationSnapshot,
   current?: CachedSession,
 ): CachedSession {
+  if (incoming.conversationPage) return reconcilePagedSnapshot(incoming, current)
+  const { coveredRunIds, liveResumeCursor, toolHistorySummaries, ...snapshot } = incoming
   if (!current)
     return {
       ...snapshot,

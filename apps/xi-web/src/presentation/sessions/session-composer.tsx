@@ -1,17 +1,25 @@
 import { composerLabels } from './composer-labels'
 import type { RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
-import type { useInstructionComposer } from '@/application/run'
+import { useInstructionComposer } from '@/application/run'
 import { isComposing } from 'coding-agent-ui/text'
 import { Button } from 'coding-agent-ui'
 
 export function SessionComposer({
-  composer,
+  sessionId,
+  currentRunId,
+  stopping,
+  deleting,
+  onSent,
   input,
   active,
   waiting,
 }: {
-  composer: ReturnType<typeof useInstructionComposer>
+  sessionId: string
+  currentRunId?: string
+  stopping: boolean
+  deleting: boolean
+  onSent: () => void
   input: RefObject<HTMLTextAreaElement | null>
   active: boolean
   waiting: boolean
@@ -24,11 +32,16 @@ export function SessionComposer({
     canAddToCurrent,
     sending,
     retrying,
-    deleting,
     overLimit,
     retryIsFollowUp,
     error,
-  } = composer
+  } = useInstructionComposer(
+    sessionId,
+    currentRunId ? { id: currentRunId } : undefined,
+    stopping,
+    deleting,
+    onSent,
+  )
   const { shortcut, submitLabel, hint } = composerLabels({
     retrying,
     retryIsFollowUp,

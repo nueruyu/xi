@@ -1,7 +1,12 @@
 from ...domain.session import Session
 from ..history import SessionTimelineEntryDTO, timeline_entry_dto
 from ..run import run_dto
-from ._dto import ConversationStartDTO, GetSessionResponse, SessionDTO
+from ._dto import (
+    ConversationPageDTO,
+    ConversationStartDTO,
+    GetSessionResponse,
+    SessionDTO,
+)
 from ._view import SessionDetail, SessionView
 
 
@@ -31,6 +36,7 @@ def session_dto(view: SessionView) -> SessionDTO:
 
 def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
     start = detail.conversation_start
+    page = detail.conversation_page
     events = [timeline_entry_dto(event) for event in detail.timeline]
     if detail.tool_history_summaries:
         # Keep the legacy wire representation for clients requesting deferred tools.
@@ -47,6 +53,15 @@ def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
         )
         events.sort(key=lambda event: event.id)
     return GetSessionResponse(
+        conversation_page=ConversationPageDTO(
+            first_run_number=page.first_run_number,
+            total_runs=page.total_runs,
+            active_run_id=page.active_run_id.value if page.active_run_id else None,
+            active_status=page.active_status,
+            queued_runs=page.queued_runs,
+        )
+        if page
+        else None,
         history_through=detail.history_through,
         conversation_start=ConversationStartDTO(
             covered_run_ids=[run_id.value for run_id in start.covered_run_ids],

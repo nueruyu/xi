@@ -5,7 +5,7 @@ from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
 from ...domain.session import SessionId
 from ..history import SessionTimelineEntry, ToolHistorySummary
-from ..run import RunView
+from ..run import RunView, SessionUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +33,25 @@ class ConversationStart:
     live_resume_cursor: int
 
 
+ConversationPageDirection = Literal["latest", "before", "after", "at"]
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationPageRequest:
+    direction: ConversationPageDirection
+    anchor: RunId | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationPage:
+    first_run_number: int
+    total_runs: int
+    active_run_id: RunId | None
+    active_status: Literal["running", "stopping"] | None
+    queued_runs: int
+    session_usage: SessionUsage | None
+
+
 @dataclass(frozen=True, slots=True)
 class SessionDetail:
     session: SessionView
@@ -41,3 +60,4 @@ class SessionDetail:
     history_through: int | None = None
     conversation_start: ConversationStart | None = None
     tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
+    conversation_page: ConversationPage | None = None

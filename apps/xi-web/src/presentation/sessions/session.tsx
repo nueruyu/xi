@@ -8,7 +8,7 @@ import {
   useSessionConversation,
 } from '@/application/history'
 import { usePublicationApprovals } from '@/application/publication'
-import { useInstructionComposer, useRunControls } from '@/application/run'
+import { useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
 import { UsageDetails } from './model-usage'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
@@ -43,8 +43,15 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     runs,
     query.data?.events ?? noEvents,
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
+    query.data?.conversationPage,
   )
-  const review = useReviewSelection(runs, history.changes)
+  const review = useReviewSelection(
+    sessionId,
+    runs,
+    query.data?.events ?? noEvents,
+    query.data?.conversationPage?.firstRunNumber ?? 1,
+    tab === 'changes' && query.data?.conversationPage !== undefined,
+  )
   const viewport = useConversationViewport(history, tab === 'conversation')
   const bodies = useConversationBodies(
     sessionId,
@@ -52,18 +59,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     history.deferredBodyIds,
     viewport.nearby,
   )
-  const controls = useRunControls(sessionId, runs)
+  const controls = useRunControls(sessionId, runs, query.data?.conversationPage)
   const approvals = usePublicationApprovals(sessionId, controls)
-  const composer = useInstructionComposer(
-    sessionId,
-    controls.current,
-    controls.stopping,
-    query.data?.session.deleting ?? false,
-    () => {
-      viewport.jumpToLatest()
-      setTab('conversation')
-    },
-  )
 
   if (query.isLoading)
     return (
@@ -108,6 +105,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               sessionId={sessionId}
               runs={runs}
               events={query.data.events}
+              hasUnloadedRuns={history.runCount > runs.length}
+              paged={history.paged}
               onChoose={(match) => {
                 viewport.showMatch(match)
                 setTab('conversation')
@@ -215,14 +214,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         viewport={viewport}
         bodies={bodies}
         controls={controls}
-        draft={{
-          reuse: (prompt) => {
-            composer.append(prompt)
-            input.current?.focus()
-          },
-          canReuse: composer.canReuseInstruction,
-          hasDraft: Boolean(composer.text),
-        }}
+        deleting={session.deleting}
+        focusComposer={() => input.current?.focus()}
         review={(runId) => {
           review.select(runId)
           setTab('changes')
@@ -256,7 +249,14 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           onRevoke={(scope) => approvals.revoke(scope)}
         />
         <SessionComposer
-          composer={composer}
+          sessionId={sessionId}
+          currentRunId={current?.id}
+          stopping={stopping}
+          deleting={session.deleting}
+          onSent={() => {
+            viewport.jumpToLatest()
+            setTab('conversation')
+          }}
           input={input}
           active={active}
           waiting={approvals.pending.length > 0}

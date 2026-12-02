@@ -11,6 +11,7 @@ import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
 import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
+import { ReuseInstruction } from './reuse-instruction'
 import { ToolHistoryButton } from './tool-history-button'
 import { eventMessageId, promptMessageId } from './history-message-id'
 
@@ -64,9 +65,8 @@ export function RunHistoryView({
     review?: () => void
     cancel?: () => void
     cancelling: boolean
-    reuse: (prompt: string) => void
-    canReuse: boolean
-    hasDraft: boolean
+    deleting: boolean
+    focusComposer: () => void
   }
 }) {
   const answer = records.find((event) => event.kind === 'completed')?.text
@@ -151,15 +151,12 @@ export function RunHistoryView({
                 request={bodies.request}
               />
               {!instruction.delivered && !active && !instruction.promptRef && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={!actions.canReuse}
-                  onClick={() => actions.reuse(instruction.prompt)}
-                >
-                  {actions.hasDraft ? 'Append to draft' : 'Use in draft'}
-                </Button>
+                <ReuseInstruction
+                  sessionId={sessionId}
+                  prompt={instruction.prompt}
+                  deleting={actions.deleting}
+                  onReuse={actions.focusComposer}
+                />
               )}
             </div>
           )

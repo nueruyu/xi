@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._view import SessionDetail, SessionListItem
+from ._view import ConversationPageRequest, SessionDetail, SessionListItem
 
 
 class SessionQueryService(ABC):
@@ -19,10 +19,12 @@ class SessionQueryService(ABC):
         defer_patch_inputs: bool = False,
         include_events: bool = True,
         run_previews: bool = False,
+        changes_index: bool = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
         limit_activity: bool = False,
         message_window: int | None = None,
+        page: ConversationPageRequest | None = None,
     ) -> SessionDetail | None: ...
 
     @abstractmethod

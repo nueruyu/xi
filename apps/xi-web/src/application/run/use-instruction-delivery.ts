@@ -16,10 +16,13 @@ interface DeliveryState {
   error?: string
 }
 
+export const instructionMutationKey = (sessionId: string) =>
+  ['instruction-delivery', sessionId] as const
+
 export function useInstructionDelivery(sessionId: string, submissionId?: string) {
   const api = useXiApi().runs
   const client = useQueryClient()
-  const mutationKey = ['instruction-delivery', sessionId] as const
+  const mutationKey = instructionMutationKey(sessionId)
   const delivery = useMutation({
     mutationKey,
     ...runQueries.sendInstruction(api, sessionId),

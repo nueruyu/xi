@@ -425,6 +425,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ConversationPageDTO */
+        ConversationPageDTO: {
+            /** First Run Number */
+            first_run_number: number;
+            /** Total Runs */
+            total_runs: number;
+            /** Active Run Id */
+            active_run_id: string | null;
+            /** Active Status */
+            active_status: ("running" | "stopping") | null;
+            /** Queued Runs */
+            queued_runs: number;
+        };
         /** ConversationStartDTO */
         ConversationStartDTO: {
             /** Covered Run Ids */
@@ -511,6 +524,7 @@ export interface components {
         };
         /** GetSessionResponse */
         GetSessionResponse: {
+            conversation_page?: components["schemas"]["ConversationPageDTO"] | null;
             session_usage?: components["schemas"]["SessionUsage"] | null;
             /** History Through */
             history_through?: number | null;
@@ -979,10 +993,13 @@ export interface operations {
                 include_events?: boolean;
                 /** @description Return a run index with single-line prompt previews, without follow-ups or activity. */
                 run_previews?: boolean;
+                changes_index?: boolean;
                 defer_old_tools?: boolean;
                 defer_old_instructions?: boolean;
                 limit_activity?: boolean;
                 message_window?: number | null;
+                run_page?: ("latest" | "before" | "after" | "at") | null;
+                run_anchor?: string | null;
             };
             header?: never;
             path: {

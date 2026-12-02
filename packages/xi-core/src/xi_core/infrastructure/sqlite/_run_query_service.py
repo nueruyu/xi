@@ -33,6 +33,8 @@ async def read_run_views(
     after: int | None = None,
     previews: bool = False,
     instruction_window: int | None = None,
+    run_ids: tuple[str, ...] | None = None,
+    defer_long_instructions: bool = False,
 ) -> tuple[RunView, ...]:
     values: tuple[str | int, ...] = params
     predicate = ""
@@ -43,9 +45,15 @@ async def read_run_views(
         predicate = """ IN (SELECT e.run_id FROM run_events e JOIN runs changed ON changed.id = e.run_id
                              WHERE changed.session_id = ? AND e.id > ?)"""
         values += (*params, after)
+    elif run_ids is not None:
+        predicate = " IN (SELECT value FROM json_each(?))"
+        values += (json.dumps(run_ids),)
     columns = "i.prompt AS prompt, NULL AS prompt_ref"
     join_run = ""
-    if instruction_window is not None:
+    if defer_long_instructions:
+        deferred = "length(CAST(i.prompt AS BLOB)) > 1024"
+        columns = f"CASE WHEN {deferred} THEN substr(i.prompt,1,160) ELSE i.prompt END AS prompt, CASE WHEN {deferred} THEN i.id END AS prompt_ref"
+    elif instruction_window is not None:
         cutoff = await connection.execute_fetchall(
             "SELECT rowid FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1 OFFSET ?",
             (*params, instruction_window),
@@ -98,6 +106,22 @@ async def read_run_views(
             async for row in cursor
         ]
     return tuple(runs)
+
+
+async def read_session_usage(
+    connection: Connection, session_id: str
+) -> SessionUsage | None:
+    rows = await connection.execute_fetchall(
+        "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ? ORDER BY r.rowid",
+        (session_id,),
+    )
+    return SessionUsage.from_runs(
+        (
+            cast(RunStatus, row["status"]),
+            usage_json.validate_json(row["summary"]) if row["summary"] else None,
+        )
+        for row in rows
+    )
 
 
 class SqliteRunQueryService(RunQueryService):
@@ -206,19 +230,7 @@ class SqliteRunQueryService(RunQueryService):
                 usage = SessionUsage.from_runs((run.status, run.usage) for run in runs)
             else:
                 # A delta carries totals for the whole session, without loading older instructions.
-                rows = await connection.execute_fetchall(
-                    "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ? ORDER BY r.rowid",
-                    params,
-                )
-                usage = SessionUsage.from_runs(
-                    (
-                        cast(RunStatus, row["status"]),
-                        usage_json.validate_json(row["summary"])
-                        if row["summary"]
-                        else None,
-                    )
-                    for row in rows
-                )
+                usage = await read_session_usage(connection, session_id.value)
             return SessionRunPage(runs, usage)
 
     async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None:

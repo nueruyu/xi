@@ -1,11 +1,15 @@
-import type { MessageTextPart } from '@/application/read-models'
+import type { ConversationRequest, MessageTextPart } from '@/application/read-models'
 import type { MessageRef } from '@/domain/history'
 
 export const queryKeys = {
   environments: ['environments'] as const,
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
+  conversationPage: (id: string, request: ConversationRequest) =>
+    ['conversation-page', id, request] as const,
+  changesIndex: (id: string, open: boolean) => ['changes-index', id, open] as const,
   conversationSearch: (id: string) => ['conversation-search', id] as const,
+  closedConversationSearch: (id: string) => ['closed-conversation-search', id] as const,
   archivedRunHistory: (id: string, runIds: readonly string[]) =>
     ['archived-run-history', id, runIds] as const,
   sessionExport: (id: string) => ['session-export', id] as const,

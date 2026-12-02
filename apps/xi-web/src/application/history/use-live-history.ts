@@ -4,12 +4,13 @@ import {
   readLiveCatchUpPage,
   sessionQueries,
 } from '@/application/queries'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { GenerationPreview } from '@/domain/run'
 import { useXiApi } from '@/application/api-context'
 import {
   refreshRuns,
+  releaseHistoryDetails,
   receiveLiveHistory,
   type CachedSession,
   reconcileInitialSnapshot,
@@ -111,6 +112,13 @@ export function useLiveHistory(id: string) {
     return () => window.clearTimeout(timer)
   }, [ready, connection, receivedCursor, serverCursor, list.dataUpdatedAt])
   const detail = query.data
+  const previous = useRef<CachedSession>(undefined)
+  useEffect(() => {
+    if (detail?.conversationPage && previous.current?.session.id === id)
+      releaseHistoryDetails(client, id, previous.current, detail)
+    previous.current = detail
+  }, [client, detail, id])
+  useEffect(() => () => releaseHistoryDetails(client, id), [client, id])
   const data =
     detail && summary && detail.session.title !== summary.title
       ? { ...detail, session: { ...detail.session, title: summary.title } }
