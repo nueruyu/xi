@@ -13,12 +13,14 @@ import httpx
 
 from ...application.publication import PublicationAuthorizationService
 from ...domain.environment import RepositorySource
+from ...domain.environment_policy import WebResearchPolicy
 from ...domain.publication import PublicationProposal, PublicationTarget, ReadProposal
 from ...domain.run import RunId
 from ...domain.session import Session
 from ...environment import Environment
+from ..guest_bridge import GuestBridge, Handler
 from ._app import InstallationToken, missing_app
-from ._bridge import github_bridge, offline_command, prepare_github_cli
+from ._bridge import SHELL_GITHUB_ENV, GitHubBridge, prepare_github_cli
 from ._proxy import GitHubProxy
 from ._repositories import (
     PreparedRepository,
@@ -36,8 +38,10 @@ class GitHubWorkspaceSetup:
         author_name: str,
         author_email: str,
         authorization: PublicationAuthorizationService | None = None,
+        xic: Callable[[RunId, WebResearchPolicy], Handler] | None = None,
         github_token: InstallationToken = missing_app,
     ) -> None:
+        self._xic = xic
         self._github_token = github_token
         self._authorization = authorization
         self._author_name = author_name
@@ -56,15 +60,24 @@ class GitHubWorkspaceSetup:
             }
             repositories: dict[str, PreparedRepository] = {}
             shell_command: PrepareCommand = plain_command
+            handlers: dict[str, Handler] = {}
+            github_enabled = authorize is not None and bool(sources)
             if authorize is not None and sources:
-                await run_guest_command(env, ("mkdir", "-p", "/workspace"))
                 client = await stack.enter_async_context(httpx.AsyncClient(timeout=90))
-                proxy = GitHubProxy(sources, authorize, client, self._github_token)
-                shell_command = (
-                    partial(github_bridge, env, proxy)
-                    if await prepare_github_cli(env)
-                    else offline_command
+                github = GitHubBridge(
+                    GitHubProxy(sources, authorize, client, self._github_token)
                 )
+                handlers.update(api=github.handle, git=github.handle)
+            if run_id is not None and self._xic is not None:
+                handlers["xic"] = self._xic(run_id, session.web_research)
+            if handlers:
+                bridge = GuestBridge(
+                    env, handlers, SHELL_GITHUB_ENV if github_enabled else ""
+                )
+                await bridge.install()
+                if github_enabled:
+                    await prepare_github_cli(env)
+                shell_command = bridge.command
 
             async def prepare(slug: str) -> PreparedRepository | None:
                 source = sources.get(slug)

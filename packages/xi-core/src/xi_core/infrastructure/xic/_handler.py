@@ -1,0 +1,154 @@
+import argparse
+import asyncio
+import json
+from dataclasses import dataclass, field
+
+import aiohttp
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from ...application.publication import PublishChanges
+from ...application.workspace import (
+    ApplyWorkspacePatch,
+    CommitChanges,
+    ListWorkspaceFiles,
+    ReadProjectInstructions,
+    ReadWorkspaceFile,
+    SearchWorkspaceFiles,
+)
+from ...domain.environment_policy import WebResearchPolicy
+from ...domain.run import RunId
+from ..guest_bridge import Reply, Request
+from ..web_research import read_public_page, search_public_pages
+from ..web_research.exceptions import SearchUnavailable
+from ._arguments import parsers
+
+_COMMANDS = parsers()
+
+
+class _Call(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    args: list[str]
+    input: str
+
+
+@dataclass
+class XicRequestHandler:
+    run: RunId
+    research: WebResearchPolicy
+    read: ReadWorkspaceFile
+    search: SearchWorkspaceFiles
+    patch: ApplyWorkspacePatch
+    files: ListWorkspaceFiles
+    instructions: ReadProjectInstructions
+    commit: CommitChanges
+    publication: PublishChanges | None = None
+    _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+
+    async def handle(
+        self, request: Request, data: bytes, repository: str | None
+    ) -> Reply:
+        if (
+            request.method != "POST"
+            or request.path != "/_xic"
+            or len(data) > 1024 * 1024
+        ):
+            raise ValueError("Invalid xic request.")
+        try:
+            call = _Call.model_validate_json(data)
+        except ValidationError:
+            raise ValueError("Invalid xic arguments.") from None
+        async with self._lock:
+            result = await self.execute(call.args, call.input, repository)
+        return Reply(200, "text/plain; charset=utf-8", (result + "\n").encode())
+
+    async def execute(self, args: list[str], stdin: str, repository: str | None) -> str:
+        if not args or args in (["--help"], ["-h"]):
+            return "Usage: xic COMMAND [ARGS]\n" + "\n".join(
+                f"  {name:<20} {parser.description}"
+                for name, parser in _COMMANDS.items()
+            )
+        name, *rest = args
+        parser = _COMMANDS.get(name)
+        if parser is None:
+            raise ValueError("Unknown command. Run xic --help.")
+        if rest in (["--help"], ["-h"]):
+            return parser.format_help().rstrip()
+        options = parser.parse_args(rest)
+        if name in ("web-search", "web-fetch"):
+            if self.research.mode == "disabled":
+                raise PermissionError("Web research is disabled for this session.")
+            hosts = (
+                self.research.allowed_hosts
+                if self.research.mode == "allowlist"
+                else None
+            )
+            try:
+                if name == "web-search":
+                    return json.dumps(
+                        await search_public_pages(options.query, hosts),
+                        ensure_ascii=False,
+                    )
+                if options.offset < 0:
+                    raise ValueError("Choose a nonnegative page offset.")
+                source, text = await read_public_page(options.url, hosts)
+            except SearchUnavailable as error:
+                raise ValueError(str(error)) from error
+            except (aiohttp.ClientError, TimeoutError, OSError, LookupError) as error:
+                raise ValueError(
+                    "Page retrieval failed. Check the URL or try again later."
+                ) from error
+            end = options.offset + 16000
+            return json.dumps(
+                {
+                    "url": source,
+                    "text": text[options.offset : end],
+                    "next_offset": end if end < len(text) else None,
+                },
+                ensure_ascii=False,
+            )
+        repo = options.repo or repository
+        if not repo:
+            raise ValueError("Select a repository with --repo owner/name.")
+        match name:
+            case "read":
+                return await self.read.execute(
+                    self.run, repo, options.path, options.start_line, options.line_count
+                )
+            case "search":
+                return await self.search.execute(
+                    self.run,
+                    repo,
+                    options.query,
+                    options.path,
+                    options.regex,
+                    options.max_matches,
+                )
+            case "apply-patch":
+                return await self.patch.execute(self.run, repo, stdin)
+            case "project-instructions":
+                return await self.instructions.execute(
+                    self.run, repo, options.directory
+                )
+            case "list":
+                return await self.files.execute(
+                    self.run, repo, options.pattern, options.offset, options.limit
+                )
+            case "commit":
+                return await self.commit.execute(self.run, repo, options.message)
+            case "push" | "create-pull-request":
+                return await self._publish(name, repo, options)
+            case _:
+                raise ValueError("Unknown xic command.")
+
+    async def _publish(self, name: str, repo: str, options: argparse.Namespace) -> str:
+        if self.publication is None:
+            raise PermissionError("Publication is unavailable.")
+        if name == "push":
+            result = await self.publication.push(self.run, repo)
+        else:
+            result = await self.publication.open_pull_request(
+                self.run, repo, options.title, options.body
+            )
+        if result is None:
+            raise PermissionError("Publication was denied. Do not retry.")
+        return result

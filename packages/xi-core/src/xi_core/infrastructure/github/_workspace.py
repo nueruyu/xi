@@ -94,7 +94,6 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         )
         slug = repository.lower() if repository else None
         async with (
-            self._writes,
             self.shell_command(slug, command) as prepared,
             command_preview(report_output) as on_output,
         ):

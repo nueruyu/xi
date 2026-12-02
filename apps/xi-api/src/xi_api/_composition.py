@@ -14,6 +14,7 @@ from xi_core.application import (
     tool_execution,
     workspace,
 )
+from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.github import (
@@ -24,6 +25,7 @@ from xi_core.infrastructure.github import (
     GitWorkspace,
     parse_repository,
 )
+from xi_core.infrastructure.guest_bridge import Handler
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
@@ -48,6 +50,7 @@ from xi_core.infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
+from xi_core.infrastructure.xic import XicRequestHandler
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +142,7 @@ class AppContainer:
                 author_name=self.settings.author_name,
                 author_email=self.settings.author_email,
                 authorization=self.publication_authorization,
+                xic=self._xic,
                 github_token=GitHubApp(
                     self.settings.github_app_client_id,
                     self.settings.github_app_private_key,
@@ -237,6 +241,20 @@ class AppContainer:
             self.transaction_scope,
         )
 
+    def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
+        resolve = self.workspaces.attached
+        return XicRequestHandler(
+            run_id,
+            research,
+            workspace.ReadWorkspaceFile(resolve),
+            workspace.SearchWorkspaceFiles(resolve),
+            workspace.ApplyWorkspacePatch(resolve),
+            workspace.ListWorkspaceFiles(resolve),
+            workspace.ReadProjectInstructions(resolve),
+            self.commit_changes,
+            self.publish_changes,
+        ).handle
+
     @cached_property
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
@@ -246,14 +264,7 @@ class AppContainer:
             self.settings.model,
             CodingTools(
                 self.execute_workspace_command,
-                self.commit_changes,
-                workspace.ReadWorkspaceFile(self.workspaces.attached),
-                workspace.SearchWorkspaceFiles(self.workspaces.attached),
-                workspace.ApplyWorkspacePatch(self.workspaces.attached),
-                workspace.ListWorkspaceFiles(self.workspaces.attached),
-                workspace.ReadProjectInstructions(self.workspaces.attached),
                 self.report_tool_progress,
-                self.publish_changes,
             ).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,

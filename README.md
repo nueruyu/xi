@@ -16,7 +16,7 @@ Microsandbox VM and keeps its edited files between turns.
 
 ## Setup
 
-Requires Python 3.11+, uv, Node.js 24+, and GitHub CLI for publication. Real runs
+Building from source requires Python 3.11+, uv, Go 1.21+, Node.js 24+, and GitHub CLI for publication. Real runs
 also need a host that supports Microsandbox (Linux with accessible KVM or macOS
 Apple Silicon) and an image with Git and the project toolchain.
 
@@ -78,7 +78,7 @@ Each run records model requests, successful tool calls, and token usage as respo
 
 Each tool execution gets an ID from xi. The agent waits up to 10 seconds for the initial result. A slow call continues in the background and delivers its result to the original model call. The agent can perform independent work, report progress, inspect one execution with `get_tool_status`, list the run’s executions with `list_tool_executions`, or use `wait_tools` to wait for a completion. A running command supplies a bounded preview of stdout and stderr. Commands and workspace mutations run one at a time because they share the checkout and GitHub relay. Wait for a write to complete before reading its effects. The guest shell has a 10-minute execution deadline.
 
-Web research is enabled for public HTTPS sites by default in new environments. No search account or API key is required. `web_search` sends the query to DuckDuckGo and returns up to five distinct sources. `web_fetch` reads a public HTTPS page and returns its text and source URL. The Web research policy applies to search results, fetched pages and redirects. If search is unavailable, the agent can fetch a known URL.
+Web research is enabled for public HTTPS sites by default in new environments. No search account or API key is required. `xic web-search` sends the query to DuckDuckGo and returns up to five distinct sources. `xic web-fetch` reads a public HTTPS page and returns its text and source URL. The Web research policy applies to search results, fetched pages and redirects. If search is unavailable, the agent can fetch a known URL.
 
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
@@ -147,8 +147,7 @@ and expire when the server restarts.
 
 Inside a repository, use `git fetch origin`, `git push origin HEAD`,
 `gh pr view 56`, or `gh pr diff 56`. The host authenticates Git and GitHub API calls with
-short-lived App installation tokens. Guest images need
-Python 3 and Git. Install gh in the image, or use a Linux host with a matching
+short-lived App installation tokens. Guest images need Git. xi supplies a Linux guest binary for x86_64 and ARM64. Install gh in the image, or use a Linux host with a matching
 architecture and gh available. The proxy travels over the VM control channel,
 including in offline environments. It supports one branch per push and PRs
 within the same repository.

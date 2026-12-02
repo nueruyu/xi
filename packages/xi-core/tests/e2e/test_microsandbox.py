@@ -381,7 +381,33 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         prepared = PreparedRepository(
             source, repo, base, "main", "xi/test", git_repo.workspace.path
         )
-        workspace = GitWorkspace(env, {source.slug: prepared})
+        from unittest.mock import Mock
+
+        from xi_core.application.workspace import ApplyWorkspacePatch, ReadWorkspaceFile
+        from xi_core.domain.environment_policy import WebResearchPolicy
+        from xi_core.domain.run import RunId
+        from xi_core.infrastructure.guest_bridge import GuestBridge
+        from xi_core.infrastructure.xic import XicRequestHandler
+
+        run_id = RunId("files")
+
+        def resolve(id: RunId) -> GitWorkspace:
+            assert id == run_id
+            return workspace
+
+        xic = XicRequestHandler(
+            run_id,
+            WebResearchPolicy("disabled"),
+            ReadWorkspaceFile(resolve),
+            Mock(),
+            ApplyWorkspacePatch(resolve),
+            Mock(),
+            Mock(),
+            Mock(),
+        )
+        bridge = GuestBridge(env, {"xic": xic.handle})
+        await bridge.install()
+        workspace = GitWorkspace(env, {source.slug: prepared}, bridge.command)
         assert "calculator.py:" in await workspace.search_files(
             source.slug, "def add", ".", False, 10
         )
@@ -409,13 +435,12 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             output = await asyncio.wait_for(command, timeout=15)
         assert output.exit_code == 0 and output.stdout == "started\nfinished\n"
         start = await workspace.snapshot(source.slug, run_start=True)
-        await workspace.apply_patch(
+        update = await workspace.execute_command(
+            "xic apply-patch <<'PATCH'\n--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated\nPATCH\n"
+            "xic read metadata.txt --line-count 1",
             source.slug,
-            "--- a/metadata.txt\n+++ b/metadata.txt\n@@ -1 +1 @@\n-$Format:%H$\n+updated",
         )
-        assert (
-            await workspace.read_file(source.slug, "metadata.txt", 1, 1) == "1\tupdated"
-        )
+        assert update.exit_code == 0 and "1\tupdated" in update.stdout, update.stderr
         end = await workspace.snapshot(source.slug, run_start=False)
         patch = await workspace.diff(source.slug, start, end)
         assert isinstance(patch, str) and "+updated" in patch
@@ -827,3 +852,45 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             assert (viewed.exit_code, viewed.stdout.strip()) == (0, "Stack")
     finally:
         await runtime.delete(session.id)
+
+
+async def test_xic_disconnect_and_parallel_shells_without_guest_python() -> None:
+    from xi_core.infrastructure.guest_bridge import GuestBridge, Reply, Request
+
+    waiting, disconnected = asyncio.Event(), asyncio.Event()
+
+    async def handle(request: Request, data: bytes, repository: str | None) -> Reply:
+        if b'"wait"' in data:
+            waiting.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                disconnected.set()
+        return Reply(200, "text/plain", b"ready\n")
+
+    async with open_environment(image="alpine:3.21") as env:
+        bridge = GuestBridge(env, {"xic": handle})
+        await bridge.install()
+        workspace = GitWorkspace(env, {}, bridge.command)
+        first = asyncio.create_task(
+            workspace.execute_command(
+                "command -v python3 && exit 1; xic wait & child=$!; "
+                'while [ ! -f /tmp/release ]; do sleep 0.1; done; kill "$child"; wait "$child"; '
+                "while [ ! -f /tmp/disconnected ]; do sleep 0.1; done; xic ready",
+                None,
+            )
+        )
+        try:
+            async with asyncio.timeout(40):
+                await waiting.wait()
+                second = await workspace.execute_command(
+                    "xic ready && touch /tmp/release", None
+                )
+                assert second.exit_code == 0 and second.stdout == "ready\n"
+                await disconnected.wait()
+                await env.write("/tmp/disconnected", b"done")
+                result = await first
+                assert result.exit_code == 0 and result.stdout == "ready\n"
+        finally:
+            first.cancel()
+            await asyncio.gather(first, return_exceptions=True)
