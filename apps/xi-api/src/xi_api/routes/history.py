@@ -128,7 +128,13 @@ def history_routes(container: AppContainer) -> APIRouter:
     ) -> history.SessionTimelineEntryDTO:
         return await container.get_session_event.execute(session_id, event_id)
 
-    @router.get("/{session_id}/events")
+    @router.get(
+        "/{session_id}/events",
+        response_class=StreamingResponse,
+        responses={
+            200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}
+        },
+    )
     async def stream_events(
         session_id: str,
         request: Request,

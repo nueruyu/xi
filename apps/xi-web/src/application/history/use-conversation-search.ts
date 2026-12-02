@@ -1,37 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { recentRunWindowSize, type SessionSearchEntries } from '@/application/ports'
+import { useXiApi } from '@/application/api-context'
+import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
-  mergeArchivedActivity,
+  mergeRunHistoryRecords,
   reconcileSearchEntries,
   restoreDeferredMessages,
   retainInstructionText,
 } from '@/application/session-cache'
 import type { Run } from '@/domain/run'
-import { activityByRun, type Activity } from '@/domain/history'
+import { buildRunHistories, type HistoryRecord } from '@/domain/history'
 import { archiveSearchFilter } from './search-characters'
 import { searchSource } from './search-source'
 import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
-import { useMessageBodies, useMessageCharacters } from './transcript-queries'
+import { useMessageBodies, useMessageCharacters } from './history-hooks'
 
 const emptySource: ReturnType<typeof searchSource> = { messages: [], deferred: [] }
 
 export function useConversationSearch(
   sessionId: string,
   runs: readonly Run[],
-  events: readonly Activity[],
+  events: readonly HistoryRecord[],
   open: boolean,
   term: string,
   limit: number,
 ) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
-  const needsArchive = open && term !== '' && runs.length > recentRunWindowSize
+  const needsArchive = open && term !== '' && runs.length > recentRunCount
   const archive = useQuery({
-    ...historyQueries.conversationSearch(gateway, sessionId, (entries) =>
+    ...historyQueries.conversationSearch(api, sessionId, (entries) =>
       reconcileSearchEntries(
         entries,
         client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
@@ -51,13 +51,13 @@ export function useConversationSearch(
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(() => {
     if (!open || !archiveReady) return emptySource
-    if (!archive.data) return searchSource(runs, activityByRun(events))
+    if (!archive.data) return searchSource(runs, buildRunHistories(events))
 
-    // Use the current runs and activity, filling in text and older events from the index.
+    // Use the current runs and history, filling in text and older events from the index.
     const indexedRuns = retainInstructionText(runs, archive.data.runs)
     const currentWithText = restoreDeferredMessages(events, archive.data.events)
-    const indexedEvents = mergeArchivedActivity(currentWithText, archive.data.events)
-    return searchSource(indexedRuns, activityByRun(indexedEvents))
+    const indexedEvents = mergeRunHistoryRecords(currentWithText, archive.data.events)
+    return searchSource(indexedRuns, buildRunHistories(indexedEvents))
   }, [open, archiveReady, archive.data, runs, events])
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []

@@ -1,19 +1,21 @@
-export { appendActivity, restoreLoadedToolHistory, toolOutcome } from './activity'
+export { appendHistoryRecord, restoreLoadedToolHistory, toolOutcome } from './history-record'
 export { reviewChanges } from './changes'
 export {
   acceptedFollowUp,
   isAssistantMessage,
-  isSearchableActivity,
-  activityByRun,
-  transcriptEventsByRun,
-  conversationActivity,
-  type TranscriptEntry,
-  type TranscriptToolState,
-  transcriptToolState,
-} from './transcript'
+  isSearchableHistoryRecord,
+  buildRunHistories,
+  groupHistoryRecordsForDisplay,
+  buildConversationHistory,
+  type RunHistory,
+  type RunHistoryRecord,
+  type DisplayedToolState,
+  displayedToolState,
+} from './run-history'
 
 export type {
-  Activity,
+  HistoryRecord,
+  SessionHistory,
   MessageRef,
   ToolExecutionState,
   ToolHistorySummary,

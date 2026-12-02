@@ -1,19 +1,17 @@
 import { environmentQueries, queryKeys } from '@/application/queries'
-import { useEnvironmentGateway } from '@/application/gateway-context'
+import { useXiApi } from '@/application/api-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { EnvironmentInput } from '@/application/ports'
 
 export function useEnvironments() {
-  const gateway = useEnvironmentGateway()
-  return useQuery(environmentQueries.list(gateway))
+  const api = useXiApi().environments
+  return useQuery(environmentQueries.list(api))
 }
 
 export function useSaveEnvironment() {
-  const gateway = useEnvironmentGateway()
+  const api = useXiApi().environments
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ input, id }: { input: EnvironmentInput; id?: string }) =>
-      gateway.saveEnvironment(input, id),
+    ...environmentQueries.save(api),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.environments }),
   })
 }

@@ -1,55 +1,67 @@
+import type { SessionHistoryApi } from '@xi/api-client'
+import { toHistoryRecord } from '@/application/api-mapping'
 import type {
-  ArchivedRunActivity,
+  FullSessionHistory,
   InitialConversationSnapshot,
   MessageTextPart,
-  SessionHistoryGateway,
   SessionSearchEntries,
-} from '@/application/ports'
+} from '@/application/read-models'
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
-import type { MessageRef, Activity, ToolHistorySummary } from '@/domain/history'
+import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import type { SessionExportFile } from '@/application/history'
 import type { CachedSession } from '@/application/session-cache'
+import { loadArchivedRunHistory } from './load-archived-run-history'
+import { loadToolHistory } from './load-tool-history'
+import {
+  getToolPage,
+  readFullSessionHistory,
+  readInitialSnapshot,
+  readMessageText,
+  readRunHistoryPage,
+  readSessionSearchEntries,
+} from './history-reads'
 
 const historyCatchUpPollMs = 2000
 
 export const historyQueries = {
   initialSnapshot: (
-    gateway: Pick<SessionHistoryGateway, 'getInitialSnapshot'>,
+    api: Pick<SessionHistoryApi, 'getSession'>,
     id: string,
     reconcile: (snapshot: InitialConversationSnapshot) => CachedSession,
   ) =>
     queryOptions({
       queryKey: queryKeys.sessionSnapshot(id),
-      queryFn: async () => reconcile(await gateway.getInitialSnapshot(id)),
+      queryFn: async () => reconcile(await readInitialSnapshot(api, id)),
     }),
 
   conversationSearch: (
-    gateway: SessionHistoryGateway,
+    api: SessionHistoryApi,
     id: string,
     reconcile: (entries: SessionSearchEntries) => SessionSearchEntries,
   ) =>
     queryOptions({
       queryKey: queryKeys.conversationSearch(id),
-      queryFn: async () => reconcile(await gateway.readSessionSearchEntries(id)),
+      queryFn: async () => reconcile(await readSessionSearchEntries(api, id)),
       refetchOnWindowFocus: false,
     }),
 
-  archivedRunActivity: (
-    id: string,
-    runIds: readonly string[],
-    load: () => Promise<ArchivedRunActivity>,
-  ) =>
+  archivedRunHistory: (api: SessionHistoryApi, id: string, runIds: readonly string[]) =>
     queryOptions({
-      queryKey: queryKeys.archivedRunActivity(id, runIds),
-      queryFn: load,
+      queryKey: queryKeys.archivedRunHistory(id, runIds),
+      queryFn: () =>
+        loadArchivedRunHistory(runIds, (ids, after) => readRunHistoryPage(api, id, ids, after)),
       staleTime: Infinity,
     }),
 
-  sessionExport: (id: string, load: () => Promise<SessionExportFile>) =>
+  sessionExport: (
+    api: SessionHistoryApi,
+    id: string,
+    render: (snapshot: FullSessionHistory) => SessionExportFile,
+  ) =>
     queryOptions({
       queryKey: queryKeys.sessionExport(id),
-      queryFn: load,
+      queryFn: async () => render(await readFullSessionHistory(api, id)),
       gcTime: 0,
       refetchOnMount: 'always',
       refetchOnWindowFocus: false,
@@ -62,14 +74,21 @@ export const historyQueries = {
       refetchInterval: historyCatchUpPollMs,
       queryFn: ({ signal }) => load(signal),
     }),
-  tools: (id: string, summary: ToolHistorySummary, load: () => Promise<readonly Activity[]>) =>
+  tools: (
+    api: Pick<SessionHistoryApi, 'getToolActivity'>,
+    id: string,
+    summary: ToolHistorySummary,
+  ) =>
     queryOptions({
       queryKey: queryKeys.tools(id, summary.runId, summary.throughEventId),
       staleTime: Infinity,
-      queryFn: load,
+      queryFn: () =>
+        loadToolHistory(summary, (after) =>
+          getToolPage(api, id, summary.runId, after, summary.throughEventId),
+        ),
     }),
   messageText: (
-    gateway: SessionHistoryGateway,
+    api: SessionHistoryApi,
     id: string,
     ids: readonly MessageRef[],
     part: MessageTextPart,
@@ -79,9 +98,7 @@ export const historyQueries = {
       queryKey: queryKeys.messageText(id, ids, part),
       enabled: ids.length > 0,
       queryFn: async () => {
-        const values = await (part === 'characters'
-          ? gateway.getMessageCharacters(id, ids)
-          : gateway.getMessageBodies(id, ids))
+        const values = await readMessageText(api, id, ids, part)
         if (
           !ids.every(
             (key) =>
@@ -94,16 +111,16 @@ export const historyQueries = {
         return ids.length
       },
     }),
-  event: (gateway: SessionHistoryGateway, id: string, eventId: number) =>
+  event: (api: SessionHistoryApi, id: string, eventId: number) =>
     queryOptions({
       queryKey: queryKeys.event(id, eventId),
-      queryFn: () => gateway.getEvent(id, eventId),
+      queryFn: async () => toHistoryRecord(await api.getEvent(id, eventId)),
       staleTime: Infinity,
     }),
-  patch: (gateway: SessionHistoryGateway, id: string, eventId: number) =>
+  patch: (api: SessionHistoryApi, id: string, eventId: number) =>
     queryOptions({
       queryKey: queryKeys.patch(id, eventId),
-      queryFn: () => gateway.getPatch(id, eventId),
+      queryFn: () => api.getPatch(id, eventId),
       staleTime: Infinity,
     }),
 }

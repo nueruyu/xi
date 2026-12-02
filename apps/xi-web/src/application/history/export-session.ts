@@ -1,4 +1,4 @@
-import type { SessionHistoryGateway } from '@/application/ports'
+import type { FullSessionHistory } from '@/application/read-models'
 import { sessionExportData } from './session-export-data'
 import { renderSessionMarkdown } from './session-export-markdown'
 
@@ -7,11 +7,7 @@ export interface SessionExportFile {
   readonly markdown: string
 }
 
-export async function exportSession(
-  history: Pick<SessionHistoryGateway, 'readFullSessionHistory'>,
-  sessionId: string,
-): Promise<SessionExportFile> {
-  const snapshot = await history.readFullSessionHistory(sessionId)
+export function exportSession(snapshot: FullSessionHistory): SessionExportFile {
   return {
     filename: `xi-session-${snapshot.session.id}.md`,
     markdown: renderSessionMarkdown(sessionExportData(snapshot)),

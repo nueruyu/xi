@@ -1,16 +1,16 @@
 import { queryKeys, runQueries } from '@/application/queries'
 import type { QueryClient } from '@tanstack/react-query'
-import type { RunGateway } from '@/application/ports'
+import type { RunApi } from '@xi/api-client'
 import { mergeRunPage, type CachedSession } from './snapshot'
 
 export async function refreshRuns(
-  gateway: Pick<RunGateway, 'getSessionRuns'>,
+  api: Pick<RunApi, 'listSessionRuns'>,
   client: QueryClient,
   id: string,
 ) {
   try {
     const page = await client.fetchQuery(
-      runQueries.list(gateway, id, () =>
+      runQueries.list(api, id, () =>
         client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
       ),
     )

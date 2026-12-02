@@ -3,7 +3,7 @@ import {
   type MessageRef,
   acceptedFollowUp,
   isAssistantMessage,
-  type TranscriptEntry,
+  type RunHistory,
 } from '@/domain/history'
 import type { MessageLocation, SearchMessage } from './conversation-search'
 
@@ -13,10 +13,7 @@ export interface DeferredMessage {
   characters?: string | null
 }
 
-export function searchSource(
-  runs: readonly Run[],
-  byRun: ReadonlyMap<string, readonly TranscriptEntry[]>,
-) {
+export function searchSource(runs: readonly Run[], byRun: ReadonlyMap<string, RunHistory>) {
   const messages: SearchMessage[] = []
   const deferred: DeferredMessage[] = []
   function instruction(input: InstructionText, runIndex: number, target: MessageLocation) {

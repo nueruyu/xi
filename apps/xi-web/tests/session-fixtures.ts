@@ -1,6 +1,6 @@
 import type { Session } from '@/domain/session'
 import type { Run, RunStatus } from '@/domain/run'
-import type { Activity } from '@/domain/history'
+import type { HistoryRecord } from '@/domain/history'
 
 export const session: Session = {
   id: 's',
@@ -16,6 +16,6 @@ export function run(id: string, status: RunStatus): Run {
   return { id, status, prompt: id, followUps: [], createdAt: 'today' }
 }
 
-export function activity(id: number, kind: string): Activity {
+export function activity(id: number, kind: string): HistoryRecord {
   return { id, kind, runId: 'r', text: kind, detail: null, repository: null }
 }

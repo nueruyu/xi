@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react'
 import type { Run } from '@/domain/run'
 import {
-  type Activity,
+  type HistoryRecord,
+  type SessionHistory,
   type ToolHistorySummary,
-  conversationActivity,
+  buildConversationHistory,
   reviewChanges,
 } from '@/domain/history'
-import { recentRunWindowSize } from '@/application/ports'
-import { deferredBodyIds } from './conversation-window'
+import { recentRunCount } from '@/application/read-models'
+import { deferredBodyIds } from './run-range'
 import { useConversationNavigation } from './use-conversation-navigation'
 
 export function useSessionConversation(
   sessionId: string,
   runs: readonly Run[],
-  events: readonly Activity[],
+  events: SessionHistory,
   toolHistorySummaries: readonly ToolHistorySummary[],
 ) {
   const {
@@ -21,18 +22,18 @@ export function useSessionConversation(
     ...navigation
   } = useConversationNavigation(sessionId, runs)
   const [expandedToolGroupsByRunId, setExpandedToolGroupsByRunId] = useState<
-    ReadonlyMap<string, readonly Activity[]>
+    ReadonlyMap<string, readonly HistoryRecord[]>
   >(new Map())
 
-  const windowRuns = useMemo(() => runs.slice(start, end), [runs, start, end])
-  const activity = useMemo(
-    () => conversationActivity(events, toolHistorySummaries, expandedToolGroupsByRunId),
+  const runsInRange = useMemo(() => runs.slice(start, end), [runs, start, end])
+  const history = useMemo(
+    () => buildConversationHistory(events, toolHistorySummaries, expandedToolGroupsByRunId),
     [events, toolHistorySummaries, expandedToolGroupsByRunId],
   )
   const changes = useMemo(() => reviewChanges(events), [events])
-  const deferred = useMemo(() => deferredBodyIds(windowRuns, events), [windowRuns, events])
+  const deferred = useMemo(() => deferredBodyIds(runsInRange, events), [runsInRange, events])
 
-  function changeExpandedTools(runId: string, steps?: readonly Activity[]) {
+  function changeExpandedTools(runId: string, steps?: readonly HistoryRecord[]) {
     setExpandedToolGroupsByRunId((previous) => {
       const next = new Map(previous)
       if (steps) next.set(runId, steps)
@@ -42,16 +43,16 @@ export function useSessionConversation(
   }
 
   return {
-    ...activity,
+    ...history,
     ...navigation,
     changes,
-    windowStartIndex: start,
-    windowRuns,
+    rangeStartIndex: start,
+    runsInRange,
     expandedToolGroupsByRunId,
     deferredBodyIds: deferred,
     runCount: runs.length,
-    earlierCount: Math.min(start, recentRunWindowSize),
-    laterCount: Math.min(recentRunWindowSize, runs.length - end),
+    earlierCount: Math.min(start, recentRunCount),
+    laterCount: Math.min(recentRunCount, runs.length - end),
     changeExpandedTools,
   }
 }

@@ -1,11 +1,11 @@
 import type { RunStatus } from '@/domain/run'
 import {
   toolOutcome,
-  transcriptToolState,
-  type Activity,
+  displayedToolState,
+  type HistoryRecord,
   type ToolOutcome,
-  type TranscriptToolState,
-  type TranscriptEntry,
+  type DisplayedToolState,
+  type RunHistoryRecord,
 } from '@/domain/history'
 
 function fields(detail: string | null): Record<string, unknown> | null {
@@ -27,7 +27,7 @@ export function formatToolDetail(detail: string): string {
   return data ? JSON.stringify(data, null, 2) : detail
 }
 
-export function processResult(result?: Activity) {
+export function processResult(result?: HistoryRecord) {
   if (!result || toolOutcome(result) !== 'completed') return null
   const data = fields(result.detail)
   if (typeof data?.exit_code !== 'number') return null
@@ -44,7 +44,7 @@ export const terminalToolLabels: Record<ToolOutcome, string> = {
   interrupted: 'Interrupted',
 }
 
-const toolLabels: Record<TranscriptToolState, string> = {
+const toolLabels: Record<DisplayedToolState, string> = {
   ...terminalToolLabels,
   waiting: 'Waiting',
   running: 'Running',
@@ -52,9 +52,9 @@ const toolLabels: Record<TranscriptToolState, string> = {
   unknown: 'No result',
 }
 
-export function toolActivity(call: TranscriptEntry, runStatus: RunStatus) {
+export function toolActivity(call: RunHistoryRecord, runStatus: RunStatus) {
   const { result, progress } = call
-  const state = transcriptToolState(call, runStatus)
+  const state = displayedToolState(call, runStatus)
   const args = fields(call.detail)
   const command = typeof args?.command === 'string' ? args.command : null
   const description = command ?? args?.query ?? args?.path ?? args?.repository

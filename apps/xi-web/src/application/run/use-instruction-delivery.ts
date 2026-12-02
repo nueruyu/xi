@@ -1,8 +1,8 @@
 import { useMutation, useMutationState, useQueryClient, type Mutation } from '@tanstack/react-query'
 import { settleDraft } from './draft'
 import type { InstructionDraft } from './instruction-draft'
-import { UnconfirmedDelivery } from './delivery-error'
-import { useRunGateway } from '@/application/gateway-context'
+import { runQueries, UnconfirmedDelivery } from '@/application/queries'
+import { useXiApi } from '@/application/api-context'
 import { refreshRuns } from '@/application/session-cache'
 
 interface InstructionAttempt {
@@ -17,24 +17,21 @@ interface DeliveryState {
 }
 
 export function useInstructionDelivery(sessionId: string, submissionId?: string) {
-  const gateway = useRunGateway()
+  const api = useXiApi().runs
   const client = useQueryClient()
   const mutationKey = ['instruction-delivery', sessionId] as const
   const delivery = useMutation({
     mutationKey,
-    mutationFn: async ({ draft, runId }: InstructionAttempt) => {
-      if (runId === null) await gateway.sendMessage(sessionId, draft.text, draft.submissionId)
-      else await gateway.sendFollowUp(sessionId, runId, draft.text, draft.submissionId)
-    },
+    ...runQueries.sendInstruction(api, sessionId),
     onSuccess: (_, { draft }) => {
       settleDraft(sessionId, draft.submissionId, 'delivered')
-      return refreshRuns(gateway, client, sessionId)
+      return refreshRuns(api, client, sessionId)
     },
     onError: (error, { draft, runId }) => {
       if (!(error instanceof UnconfirmedDelivery)) {
         settleDraft(sessionId, draft.submissionId, 'rejected')
       }
-      if (runId !== null) return refreshRuns(gateway, client, sessionId)
+      if (runId !== null) return refreshRuns(api, client, sessionId)
     },
   })
   // The mutation cache outlives a composer instance, including during navigation.

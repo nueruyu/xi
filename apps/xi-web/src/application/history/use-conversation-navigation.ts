@@ -1,24 +1,23 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useSessionHistoryGateway } from '@/application/gateway-context'
-import { recentRunWindowSize, type SessionSearchEntries } from '@/application/ports'
+import { useXiApi } from '@/application/api-context'
+import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
 import { historyQueries, queryKeys } from '@/application/queries'
 import {
-  recordArchivedActivity,
+  recordArchivedRunHistory,
   restoreDeferredMessages,
   type CachedSession,
 } from '@/application/session-cache'
 import type { Run } from '@/domain/run'
 import type { Match } from './conversation-search'
-import { conversationWindowBounds, type ConversationWindow } from './conversation-window'
-import { loadArchivedRunActivity } from './load-archived-run-activity'
+import { runRangeBounds, type RunRange } from './run-range'
 
 type SearchFocusTarget = Pick<Match, 'target' | 'query'>
 
 type ConversationDestination =
   | { kind: 'earlier'; startRunId: string; focusRunId?: string }
   | { kind: 'later'; endBeforeRunId: string | null }
-  | { kind: 'match'; window: ConversationWindow; focus: SearchFocusTarget }
+  | { kind: 'match'; range: RunRange; focus: SearchFocusTarget }
 
 interface ConversationNavigationRequest {
   destination: ConversationDestination
@@ -30,34 +29,28 @@ type NavigationState =
   | { status: 'loading'; request: ConversationNavigationRequest }
   | { status: 'failed'; request: ConversationNavigationRequest; message: string }
 
-const latestWindow: ConversationWindow = { pinnedStartRunId: null, endBeforeRunId: null }
+const latestRunRange: RunRange = { pinnedStartRunId: null, endBeforeRunId: null }
 const contextRunsBeforeMatch = 3
 
 export function useConversationNavigation(sessionId: string, runs: readonly Run[]) {
-  const gateway = useSessionHistoryGateway()
+  const api = useXiApi().history
   const client = useQueryClient()
   const snapshotKey = queryKeys.sessionSnapshot(sessionId)
 
-  const [window, setWindow] = useState(latestWindow)
+  const [range, setRange] = useState(latestRunRange)
   const [searchFocusTarget, setSearchFocusTarget] = useState<SearchFocusTarget | null>(null)
   const [prependedRunFocus, setPrependedRunFocus] = useState<{ runId: string } | null>(null)
   const activeRequest = useRef<ConversationNavigationRequest | null>(null)
   const [navigation, setNavigation] = useState<NavigationState>({ status: 'idle' })
-  const { start, end } = conversationWindowBounds(runs, window)
+  const { start, end } = runRangeBounds(runs, range)
 
   async function readMissingRunHistory(requiredRunIds: readonly string[]) {
-    const loaded = new Set(
-      client.getQueryData<CachedSession>(snapshotKey)?.runIdsWithLoadedActivity,
-    )
+    const loaded = new Set(client.getQueryData<CachedSession>(snapshotKey)?.runIdsWithLoadedHistory)
     const missing = requiredRunIds.filter((runId) => !loaded.has(runId))
     if (!missing.length) return
 
     const archive = await client.fetchQuery(
-      historyQueries.archivedRunActivity(sessionId, missing, () =>
-        loadArchivedRunActivity(missing, (runIds, after) =>
-          gateway.readRunHistoryPage(sessionId, runIds, after),
-        ),
-      ),
+      historyQueries.archivedRunHistory(api, sessionId, missing),
     )
     const search = client.getQueryData<SessionSearchEntries>(
       queryKeys.conversationSearch(sessionId),
@@ -65,21 +58,21 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     const events = search ? restoreDeferredMessages(archive.events, search.events) : archive.events
     client.setQueryData<CachedSession>(
       snapshotKey,
-      (snapshot) => snapshot && recordArchivedActivity(snapshot, { ...archive, events }),
+      (snapshot) => snapshot && recordArchivedRunHistory(snapshot, { ...archive, events }),
     )
   }
 
   function commitDestination(destination: ConversationDestination) {
     switch (destination.kind) {
       case 'earlier':
-        setWindow((current) => ({ ...current, pinnedStartRunId: destination.startRunId }))
+        setRange((current) => ({ ...current, pinnedStartRunId: destination.startRunId }))
         if (destination.focusRunId) setPrependedRunFocus({ runId: destination.focusRunId })
         break
       case 'later':
-        setWindow((current) => ({ ...current, endBeforeRunId: destination.endBeforeRunId }))
+        setRange((current) => ({ ...current, endBeforeRunId: destination.endBeforeRunId }))
         break
       case 'match':
-        setWindow(destination.window)
+        setRange(destination.range)
         setSearchFocusTarget(destination.focus)
         setPrependedRunFocus(null)
         break
@@ -111,7 +104,7 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
 
   function showEarlier(focusAddedRun = false) {
     if (start === 0 || activeRequest.current) return
-    const first = Math.max(0, start - recentRunWindowSize)
+    const first = Math.max(0, start - recentRunCount)
     void navigate({
       destination: {
         kind: 'earlier',
@@ -124,7 +117,7 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
 
   function showLater() {
     if (end === runs.length || activeRequest.current) return
-    const nextEnd = end + recentRunWindowSize
+    const nextEnd = end + recentRunCount
     void navigate({
       destination: { kind: 'later', endBeforeRunId: runs[nextEnd]?.id ?? null },
       requiredRunIds: runs.slice(end, nextEnd).map((run) => run.id),
@@ -135,11 +128,11 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     const index = runs.findIndex((run) => run.id === target.runId)
     if (index < 0) return
     const first = Math.max(0, index - contextRunsBeforeMatch)
-    const end = first + recentRunWindowSize
+    const end = first + recentRunCount
     void navigate({
       destination: {
         kind: 'match',
-        window: { pinnedStartRunId: runs[first].id, endBeforeRunId: runs[end]?.id ?? null },
+        range: { pinnedStartRunId: runs[first].id, endBeforeRunId: runs[end]?.id ?? null },
         focus: { target, query },
       },
       requiredRunIds: runs.slice(first, end).map((run) => run.id),
@@ -149,22 +142,22 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
   function showLatest() {
     activeRequest.current = null
     setNavigation({ status: 'idle' })
-    setWindow(latestWindow)
+    setRange(latestRunRange)
     setPrependedRunFocus(null)
     setSearchFocusTarget(null)
   }
 
-  function pinWindow() {
+  function pinRunRange() {
     const firstRun = runs[start]
-    if (!firstRun || window.pinnedStartRunId !== null) return
-    setWindow((current) => ({ ...current, pinnedStartRunId: firstRun.id }))
+    if (!firstRun || range.pinnedStartRunId !== null) return
+    setRange((current) => ({ ...current, pinnedStartRunId: firstRun.id }))
   }
 
   const failure = navigation.status === 'failed' ? navigation : null
   return {
     bounds: { start, end },
-    pinnedStartRunId: window.pinnedStartRunId,
-    windowIncludesLatest: end === runs.length,
+    pinnedStartRunId: range.pinnedStartRunId,
+    rangeIncludesLatest: end === runs.length,
     searchFocusTarget,
     prependedRunFocus,
     loadingHistory: navigation.status === 'loading',
@@ -178,6 +171,6 @@ export function useConversationNavigation(sessionId: string, runs: readonly Run[
     showLater,
     showMatch,
     showLatest,
-    pinWindow,
+    pinRunRange,
   }
 }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ActivityRow } from '@/presentation/sessions/activity-row'
+import { HistoryRecordRow } from '@/presentation/sessions/history-record-row'
 import { toolActivity } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
@@ -15,7 +15,7 @@ const timeout = {
 
 it('shows the shell error immediately while the run is still running', () => {
   const html = renderToStaticMarkup(
-    <ActivityRow
+    <HistoryRecordRow
       sessionId="s"
       event={timeout}
       status="running"

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { loadToolHistory } from '@/application/history/load-tool-history'
+import { loadToolHistory } from '@/application/queries/load-tool-history'
 import { activity } from '../../../session-fixtures'
 
 const call = activity(2, 'tool_call')

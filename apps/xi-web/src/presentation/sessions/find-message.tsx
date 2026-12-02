@@ -2,10 +2,10 @@ import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useConversationSearch, type Match } from '@/application/history'
-import type { Activity } from '@/domain/history'
+import type { HistoryRecord } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
-import { transcriptMessageId } from './transcript-message-id'
+import { historyMessageId } from './history-message-id'
 
 const matchesPerPage = 30
 
@@ -23,7 +23,7 @@ export function FindMessage({
 }: {
   sessionId: string
   runs: readonly Run[]
-  events: readonly Activity[]
+  events: readonly HistoryRecord[]
   onChoose: (match: Match) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -50,7 +50,7 @@ export function FindMessage({
     }
   }, [open, matches, current, canChooseFirst, needsHistory])
   function choose(match: Match) {
-    chosen.current = transcriptMessageId(match.target)
+    chosen.current = historyMessageId(match.target)
     onChoose(match)
     setOpen(false)
   }
@@ -120,7 +120,7 @@ export function FindMessage({
         )}
         <div className="session-matches">
           {matches.slice(0, limit).map((m) => (
-            <button type="button" key={transcriptMessageId(m.target)} onClick={() => choose(m)}>
+            <button type="button" key={historyMessageId(m.target)} onClick={() => choose(m)}>
               <strong>
                 Run {m.runIndex + 1} · {m.speaker}
               </strong>

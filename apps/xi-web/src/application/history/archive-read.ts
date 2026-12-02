@@ -1,4 +1,4 @@
-import { characterSummaryBatchSize, messageBodyBatchSize } from '@/application/ports'
+import { characterSummaryBatchSize, messageBodyBatchSize } from '@/application/read-models'
 import type { Match } from './conversation-search'
 import type { DeferredMessage } from './search-source'
 

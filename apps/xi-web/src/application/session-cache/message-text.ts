@@ -1,4 +1,4 @@
-import type { MessageTextPart, SessionSearchEntries } from '@/application/ports'
+import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
 import type { InstructionText, Run } from '@/domain/run'
 import type { MessageRef } from '@/domain/history'
 

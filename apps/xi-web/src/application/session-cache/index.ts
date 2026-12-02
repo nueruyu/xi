@@ -1,9 +1,9 @@
 export { refreshRuns } from './refresh-runs'
 export {
-  mergeArchivedActivity,
+  mergeRunHistoryRecords,
   mergeRunPage,
-  recordArchivedActivity,
-  receiveLiveActivity,
+  recordArchivedRunHistory,
+  receiveLiveHistory,
   reconcileInitialSnapshot,
   reconcileSearchEntries,
   restoreDeferredMessages,

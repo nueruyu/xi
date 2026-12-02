@@ -1,16 +1,16 @@
 import type {
-  ArchivedRunActivity,
+  ArchivedRunHistory,
   InitialConversationSnapshot,
-  LiveActivityBatch,
+  LiveHistoryBatch,
   SessionSearchEntries,
   SessionSnapshot,
-} from '@/application/ports'
+} from '@/application/read-models'
 import type { Run, SessionUsage } from '@/domain/run'
 import {
-  appendActivity,
+  appendHistoryRecord,
   isAssistantMessage,
   restoreLoadedToolHistory,
-  type Activity,
+  type HistoryRecord,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
@@ -18,25 +18,25 @@ import { retainInstructionText } from './message-text'
 export type CachedSession = SessionSnapshot & {
   liveResumeCursor: number
   runUpdateCursor: number
-  runIdsWithLoadedActivity: readonly string[]
+  runIdsWithLoadedHistory: readonly string[]
   toolHistorySummaries: readonly ToolHistorySummary[]
 }
 
-export function receiveLiveActivity(
+export function receiveLiveHistory(
   snapshot: CachedSession,
-  { events, receivedThrough }: LiveActivityBatch,
+  { events, receivedThrough }: LiveHistoryBatch,
 ): CachedSession {
   return {
     ...snapshot,
-    events: events.reduce(appendActivity, snapshot.events),
+    events: events.reduce(appendHistoryRecord, snapshot.events),
     liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
   }
 }
 
-export function mergeArchivedActivity(
-  current: readonly Activity[],
-  archive: readonly Activity[],
-): readonly Activity[] {
+export function mergeRunHistoryRecords(
+  current: readonly HistoryRecord[],
+  archive: readonly HistoryRecord[],
+): readonly HistoryRecord[] {
   if (!archive.length) return current
   const byId = new Map(archive.map((event) => [event.id, event]))
   for (const event of current) byId.set(event.id, event)
@@ -44,11 +44,11 @@ export function mergeArchivedActivity(
 }
 
 export function restoreDeferredMessages(
-  events: readonly Activity[],
-  previous: readonly Activity[],
-): readonly Activity[] {
+  events: readonly HistoryRecord[],
+  previous: readonly HistoryRecord[],
+): readonly HistoryRecord[] {
   if (!events.some((event) => event.textDeferred)) return events
-  const previousMessages = new Map<number, Activity>()
+  const previousMessages = new Map<number, HistoryRecord>()
   for (const event of previous) {
     if (isAssistantMessage(event) && (!event.textDeferred || event.searchCharacters !== undefined))
       previousMessages.set(event.id, event)
@@ -61,16 +61,14 @@ export function restoreDeferredMessages(
   })
 }
 
-export function recordArchivedActivity(
+export function recordArchivedRunHistory(
   snapshot: CachedSession,
-  archive: ArchivedRunActivity,
+  archive: ArchivedRunHistory,
 ): CachedSession {
   return {
     ...snapshot,
-    events: mergeArchivedActivity(snapshot.events, archive.events),
-    runIdsWithLoadedActivity: [
-      ...new Set([...snapshot.runIdsWithLoadedActivity, ...archive.runIds]),
-    ],
+    events: mergeRunHistoryRecords(snapshot.events, archive.events),
+    runIdsWithLoadedHistory: [...new Set([...snapshot.runIdsWithLoadedHistory, ...archive.runIds])],
     toolHistorySummaries: snapshot.toolHistorySummaries.filter(
       (group) => !archive.runIds.includes(group.runId),
     ),
@@ -113,27 +111,27 @@ export function reconcileInitialSnapshot(
       ...snapshot,
       liveResumeCursor,
       runUpdateCursor: liveResumeCursor,
-      runIdsWithLoadedActivity: coveredRunIds,
+      runIdsWithLoadedHistory: coveredRunIds,
       toolHistorySummaries,
     }
   const refreshed = restoreDeferredMessages(snapshot.events, current.events)
   const covered = new Set(coveredRunIds)
-  const archivedRuns = new Set(current.runIdsWithLoadedActivity.filter((id) => !covered.has(id)))
+  const archivedRuns = new Set(current.runIdsWithLoadedHistory.filter((id) => !covered.has(id)))
   const archive = current.events.filter(
     (event) => archivedRuns.has(event.runId) && event.id <= liveResumeCursor,
   )
   const afterSnapshot = current.events.filter((event) => event.id > liveResumeCursor)
   const keepCurrentRuns = current.runUpdateCursor > liveResumeCursor
   const tools = restoreLoadedToolHistory(toolHistorySummaries, current.events)
-  const events = mergeArchivedActivity(refreshed, [...archive, ...tools.restored])
+  const events = mergeRunHistoryRecords(refreshed, [...archive, ...tools.restored])
   return {
     ...snapshot,
     runs: keepCurrentRuns ? current.runs : retainInstructionText(snapshot.runs, current.runs),
     sessionUsage: keepCurrentRuns ? current.sessionUsage : snapshot.sessionUsage,
     runUpdateCursor: keepCurrentRuns ? current.runUpdateCursor : liveResumeCursor,
-    events: afterSnapshot.reduce(appendActivity, events),
+    events: afterSnapshot.reduce(appendHistoryRecord, events),
     liveResumeCursor: Math.max(liveResumeCursor, current.liveResumeCursor),
-    runIdsWithLoadedActivity: [...archivedRuns, ...covered],
+    runIdsWithLoadedHistory: [...archivedRuns, ...covered],
     toolHistorySummaries: tools.remaining,
   }
 }
