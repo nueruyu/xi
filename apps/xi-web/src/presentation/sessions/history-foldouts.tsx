@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
-type HistoryFoldoutKey = `event-${number}` | `usage-${string}` | 'session-usage'
+type HistoryFoldoutKey = `reads-${number}` | `event-${number}` | `usage-${string}` | 'session-usage'
 
 interface Foldouts {
   open: ReadonlySet<HistoryFoldoutKey>
@@ -28,9 +28,9 @@ export function HistoryFoldouts({ children }: { children: ReactNode }) {
   return <context.Provider value={value}>{children}</context.Provider>
 }
 
-export function useHistoryFoldout(key: HistoryFoldoutKey) {
+export function useHistoryFoldout(key: HistoryFoldoutKey, initiallyOpen = false) {
   const foldouts = useContext(context)
-  const [local, setLocal] = useState(false)
+  const [local, setLocal] = useState(initiallyOpen)
   return {
     open: foldouts ? foldouts.open.has(key) : local,
     onToggle: ({ currentTarget }: React.ToggleEvent<HTMLDetailsElement>) => {

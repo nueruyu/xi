@@ -18,7 +18,10 @@ export function UsageDetails({
   usage?: ModelUsage
   missing?: number
 }) {
-  const foldout = useHistoryFoldout(scope === 'Run' ? `usage-${runId}` : 'session-usage')
+  const foldout = useHistoryFoldout(
+    scope === 'Run' ? `usage-${runId}` : 'session-usage',
+    scope === 'Session',
+  )
   const price = usage?.costUsd
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate

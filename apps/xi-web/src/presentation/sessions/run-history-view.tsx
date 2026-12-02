@@ -5,6 +5,8 @@ import {
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
+import { useMemo } from 'react'
+import { groupReadActivity, ReadActivity } from './read-activity'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
@@ -71,6 +73,7 @@ export function RunHistoryView({
 }) {
   const answer = records.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
+  const entries = useMemo(() => (active ? records : groupReadActivity(records)), [active, records])
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
@@ -88,17 +91,6 @@ export function RunHistoryView({
           <span className={`status status-${run.status}`}>{run.status}</span>
           {tools && <ToolHistoryButton sessionId={sessionId} {...tools} />}
           {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
-          {actions.review && (
-            <Button
-              className="review-run"
-              size="xs"
-              variant="ghost"
-              type="button"
-              onClick={actions.review}
-            >
-              View run changes
-            </Button>
-          )}
           {actions.cancel && (
             <Button
               type="button"
@@ -115,7 +107,16 @@ export function RunHistoryView({
         {run.status !== 'queued' && run.status !== 'cancelled' && (
           <UsageDetails scope="Run" usage={run.usage} runId={run.id} />
         )}
-        {records.map((event) => {
+        {entries.map((event) => {
+          if ('reads' in event)
+            return (
+              <ReadActivity
+                key={event.reads[0].id}
+                reads={event.reads}
+                sessionId={sessionId}
+                status={run.status}
+              />
+            )
           if (event.kind !== 'follow_up_accepted')
             return (
               <HistoryRecordRow
@@ -161,6 +162,17 @@ export function RunHistoryView({
             </div>
           )
         })}
+        {actions.review && (
+          <Button
+            className="review-run"
+            size="xs"
+            variant="ghost"
+            type="button"
+            onClick={actions.review}
+          >
+            View run changes
+          </Button>
+        )}
         {preview && (
           <div className="generation-preview">
             {preview.toolName && <span className="quiet">Preparing {preview.toolName}</span>}

@@ -129,7 +129,10 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
   restarted = true
   await expect(page.getByText('Stopped during restart')).toBeVisible({ timeout: 10000 })
   await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
+  await page.getByRole('button', { name: 'Session actions' }).click()
+  await page.getByRole('menuitem', { name: 'Session usage' }).click()
   await expect(page.getByText('Session cost · $0.00034', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByText('Run cost · $0.00034', { exact: true })).toBeVisible()
   await expect(composer).toHaveValue('Continue')
   expect(cursors.slice(0, 2)).toEqual(['1', '1'])
@@ -246,7 +249,7 @@ test('follows a growing generation preview only while reading the latest run', a
     }, text)
 
   await page.goto('http://localhost:5174/sessions/s')
-  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const panel = page.getByRole('region', { name: 'Conversation' })
   await expect(panel.getByText('Task 59', { exact: true })).toBeInViewport()
   const bottomGap = () =>
     panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)

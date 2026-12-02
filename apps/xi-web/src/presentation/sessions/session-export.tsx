@@ -1,15 +1,11 @@
-import { Download, FileOutput } from 'lucide-react'
-import { useState } from 'react'
+import { Download } from 'lucide-react'
 import { useSessionExport } from '@/application/history'
 import {
   Button,
   CopyButton,
-  Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
-  DialogTrigger,
   RetryNotice,
 } from 'coding-agent-ui'
 
@@ -45,23 +41,13 @@ function ExportActions({ sessionId }: { sessionId: string }) {
 }
 
 export function SessionExport({ sessionId }: { sessionId: string }) {
-  const [open, setOpen] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button size="sm" variant="ghost" aria-label="Export session" title="Export session" />
-        }
-      >
-        <FileOutput size={16} />
-      </DialogTrigger>
-      <DialogContent className="workbench-dialog">
-        <DialogTitle>Export session</DialogTitle>
-        <DialogDescription>
-          All runs, messages, tool calls, and recorded results as Markdown.
-        </DialogDescription>
-        {open && <ExportActions sessionId={sessionId} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogTitle>Export session</DialogTitle>
+      <DialogDescription>
+        All runs, messages, tool calls, and recorded results as Markdown.
+      </DialogDescription>
+      <ExportActions sessionId={sessionId} />
+    </>
   )
 }

@@ -62,7 +62,12 @@ export function toolActivity(call: RunHistoryRecord, runStatus: RunStatus) {
   const preview = progress && !result ? fields(progress.detail) : null
   const running = state === 'running' || state === 'stopping'
   const failed = state === 'failed' || (processOutput !== null && processOutput.code !== 0)
-  const failure = state === 'failed' ? result?.detail?.split('\n', 1)[0] : null
+  const failure =
+    state === 'failed'
+      ? result?.detail?.split('\n', 1)[0]
+      : failed
+        ? (processOutput?.stderr || processOutput?.stdout)?.trimEnd().split('\n').at(-1)
+        : null
   return {
     command,
     description,

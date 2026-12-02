@@ -57,7 +57,7 @@ export function useConversationViewport(
   )
   const virtualizer = useVirtualizer({
     count: runsInRange.length,
-    getScrollElement: () => (visible ? panel.current : null),
+    getScrollElement: () => panel.current,
     getItemKey: useCallback((index: number) => runsInRange[index].id, [runsInRange]),
     estimateSize: () => estimatedRunHeightPx,
     gap: runGapPx,

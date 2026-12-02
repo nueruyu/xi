@@ -8,6 +8,7 @@ import { NewSession } from './new-session'
 import { ThemeSelect } from './theme'
 import { SessionMenu } from './session-menu'
 import { useMobileSidebar } from './mobile-sidebar'
+import { ToolbarContext } from './workspace-toolbar'
 import { useSidebar } from './sidebar-state'
 
 const workLabels = {
@@ -28,6 +29,7 @@ export function Frame() {
   const list = useSessions()
   const waitingForApproval = list.data?.filter((session) => session.workState === 'approval') ?? []
   const matchRoute = useMatchRoute()
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const newSession = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -97,7 +99,16 @@ export function Frame() {
             void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
           }}
         />
-        <div className="sidebar-section">SESSIONS</div>
+        <div className="sidebar-section">
+          <span>Sessions</span>{' '}
+          <FindSession
+            sessions={list}
+            onChoose={(id) => {
+              closeSidebar()
+              void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
+            }}
+          />
+        </div>
         <nav aria-label="Sessions" className="session-list">
           {list.isError && <p role="alert">{list.error.message}</p>}
           {list.data?.length === 0 && <p className="quiet">No sessions yet</p>}
@@ -137,14 +148,18 @@ export function Frame() {
             </div>
           ))}
         </nav>
-        <Link
-          className="settings-link"
-          activeProps={{ className: 'active', 'aria-current': 'page' }}
-          to="/environments"
-          onClick={closeSidebar}
-        >
-          <Settings size={16} /> Environments
-        </Link>
+        <div className="sidebar-footer">
+          <Link
+            className="settings-link"
+            activeProps={{ className: 'active', 'aria-current': 'page' }}
+            to="/environments"
+            onClick={closeSidebar}
+          >
+            <Settings size={16} /> Environments
+          </Link>
+          <ThemeSelect />
+          {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
+        </div>
       </aside>
       <main className="main" inert={mobile && open}>
         <div className="topbar">
@@ -159,30 +174,22 @@ export function Frame() {
           >
             <PanelLeft size={17} />
           </Button>
-          <span className="workspace-label">Workspace</span>
-          {waitingForApproval[0] && (
+
+          {!open && waitingForApproval[0] && (
             <Link
               className="approval-shortcut"
               to="/sessions/$sessionId"
               params={{ sessionId: waitingForApproval[0].id }}
               aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}
             >
-              <GitPullRequest size={14} /> {waitingForApproval.length} awaiting approval
+              <GitPullRequest size={14} /> {waitingForApproval.length}
             </Link>
           )}
-          <div className="workspace-actions">
-            <FindSession
-              sessions={list}
-              onChoose={(id) => {
-                closeSidebar()
-                void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
-              }}
-            />
-            <ThemeSelect />
-          </div>
-          {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
+          <div className="toolbar-slot" ref={setToolbar} />
         </div>
-        <Outlet />
+        <ToolbarContext.Provider value={toolbar}>
+          <Outlet />
+        </ToolbarContext.Provider>
       </main>
     </div>
   )

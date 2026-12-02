@@ -45,9 +45,9 @@ test('opens the conversation without a patch request and reuses the reviewed sna
   await expect(page.getByRole('heading', { name: session.title })).toBeVisible()
   expect(patchReads).toBe(0)
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('tab', { name: 'Changes' }).click()
+    await page.getByRole('button', { name: 'Changes', exact: true }).click()
     await expect(page.getByLabel('Diff for demo')).toContainText('+reviewed line')
-    await page.getByRole('tab', { name: 'Conversation' }).click()
+    await page.getByRole('button', { name: 'Close changes' }).click()
   }
   expect(patchReads).toBe(1)
 })
@@ -255,7 +255,7 @@ test('a late archive response does not reopen history after jumping to latest', 
   })
 
   await page.goto('http://localhost:5174/sessions/s')
-  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const panel = page.getByRole('region', { name: 'Conversation' })
   const latestInstruction = panel.getByText('Instruction 59', { exact: true })
   await expect(latestInstruction).toBeInViewport()
   await panel.evaluate((node) => {

@@ -56,7 +56,7 @@ export function SessionComposer({
         className="composer"
         onSubmit={(event) => {
           event.preventDefault()
-          submit(false)
+          submit(canAddToCurrent)
         }}
       >
         <textarea
@@ -84,19 +84,20 @@ export function SessionComposer({
         />
         <div className="composer-tools">
           <span className="send-shortcut">
-            <kbd>Ctrl ↵</kbd> {shortcut}
+            <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} ↵</kbd> {shortcut}
           </span>
           <div className="composer-actions">
             <Button
               size="sm"
               variant={canAddToCurrent ? 'outline' : 'default'}
-              type="submit"
+              type={canAddToCurrent ? 'button' : 'submit'}
+              onClick={canAddToCurrent ? () => submit(false) : undefined}
               disabled={!canSend}
             >
               {sending ? 'Sending…' : submitLabel}
             </Button>
             {canAddToCurrent && (
-              <Button size="sm" type="button" disabled={!canSend} onClick={() => submit(true)}>
+              <Button size="sm" type="submit" disabled={!canSend}>
                 Add to current run
               </Button>
             )}

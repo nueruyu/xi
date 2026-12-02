@@ -2,7 +2,7 @@ import type { GenerationPreview } from '@/domain/run'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
-import { Button, TabsContent } from 'coding-agent-ui'
+import { Button } from 'coding-agent-ui'
 import { RunHistoryView } from './run-history-view'
 import { HistoryFoldouts } from './history-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
@@ -29,10 +29,11 @@ export function SessionConversation({
   review: (runId: string) => void
 }) {
   return (
-    <TabsContent
-      value="conversation"
+    <div
+      role="region"
+      aria-label="Conversation"
+      tabIndex={0}
       className="feed"
-      keepMounted
       ref={viewport.panel}
       onScroll={viewport.onScroll}
       onFocusCapture={(event) => {
@@ -127,6 +128,6 @@ export function SessionConversation({
           {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
         </Button>
       )}
-    </TabsContent>
+    </div>
   )
 }

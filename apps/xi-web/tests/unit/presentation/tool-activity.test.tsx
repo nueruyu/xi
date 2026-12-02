@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { HistoryRecordRow } from '@/presentation/sessions/history-record-row'
 import { toolActivity } from '@/presentation/sessions/tool-activity'
+import { groupReadActivity } from '@/presentation/sessions/read-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -62,6 +63,7 @@ it('uses the exit result ahead of run status and progress', () => {
   }
   expect(toolActivity({ ...call, result, progress }, 'stopping')).toMatchObject({
     state: 'Exit 1',
+    failure: 'err',
     failed: true,
     command: 'git status',
     processOutput: { code: 1, stdout: 'out', stderr: 'err' },
@@ -94,4 +96,18 @@ it('distinguishes acceptance from the start of an individual tool', () => {
     state: 'Cancelled',
     running: false,
   })
+})
+
+it('groups adjacent successful reads while preserving messages and failures in place', () => {
+  const read = { ...call, text: 'read_file', toolCallId: 'a', result: activity(2, 'tool_result') }
+  const search = { ...read, id: 3, toolCallId: 'b', text: 'search_files' }
+  const message = activity(5, 'text')
+  const failure = { ...read, id: 6, toolCallId: 'c', result: timeout }
+  expect(groupReadActivity([read, search, message, read, failure, search])).toEqual([
+    { reads: [read, search] },
+    message,
+    { reads: [read] },
+    failure,
+    { reads: [search] },
+  ])
 })
