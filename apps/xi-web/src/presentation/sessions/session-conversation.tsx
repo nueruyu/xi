@@ -14,7 +14,8 @@ export function SessionConversation({
   viewport,
   bodies,
   controls,
-  draft,
+  deleting,
+  focusComposer,
   review,
 }: {
   sessionId: string
@@ -23,7 +24,8 @@ export function SessionConversation({
   viewport: ReturnType<typeof useConversationViewport>
   bodies: ReturnType<typeof useConversationBodies>
   controls: ReturnType<typeof useRunControls>
-  draft: { reuse: (prompt: string) => void; canReuse: boolean; hasDraft: boolean }
+  deleting: boolean
+  focusComposer: () => void
   review: (runId: string) => void
 }) {
   return (
@@ -57,7 +59,9 @@ export function SessionConversation({
         >
           {history.loadingHistory
             ? 'Loading history…'
-            : `Show ${history.earlierCount} earlier runs`}
+            : history.paged
+              ? 'Show earlier runs'
+              : `Show ${history.earlierCount} earlier runs`}
         </Button>
       )}
       {history.runCount === 0 && (
@@ -98,7 +102,8 @@ export function SessionConversation({
                       }
                     }
                     actions={{
-                      ...draft,
+                      deleting,
+                      focusComposer,
                       review: history.changes.runs.has(run.id) ? () => review(run.id) : undefined,
                       cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,
                       cancelling: controls.cancellingId === run.id,
@@ -119,7 +124,7 @@ export function SessionConversation({
           aria-disabled={history.loadingHistory}
           onClick={history.showLater}
         >
-          Show {history.laterCount} later runs
+          {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
         </Button>
       )}
     </TabsContent>

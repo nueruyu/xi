@@ -64,6 +64,24 @@ export function settleDraft(
   draftStore(sessionId).setState((current) => afterDelivery(current, submissionId, outcome), true)
 }
 
+export function appendToDraft(sessionId: string, prompt: string) {
+  draftStore(sessionId).setState((current) => {
+    if (current?.attemptedRun !== undefined) return current
+    return newDraft(current?.text ? current.text + '\n\n' + prompt : prompt)
+  }, true)
+}
+
+function newDraft(text: string): InstructionDraft | null {
+  return text ? { text, submissionId: crypto.randomUUID() } : null
+}
+
+export function useDraftSelector<T>(
+  sessionId: string,
+  selector: (draft: InstructionDraft | null) => T,
+) {
+  return useStore(draftStore(sessionId), selector)
+}
+
 export function useSessionDraft(sessionId: string) {
   const store = draftStore(sessionId)
   const draft = useStore(store)
@@ -79,7 +97,7 @@ export function useSessionDraft(sessionId: string) {
     setText(text: string) {
       store.setState((current) => {
         if (current?.text === text) return current
-        return text ? { text, submissionId: crypto.randomUUID() } : null
+        return newDraft(text)
       }, true)
     },
   }

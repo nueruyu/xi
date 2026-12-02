@@ -4,6 +4,8 @@ export {
   messageBodyBatchSize,
   recentRunCount,
   type ArchivedRunHistory,
+  type ConversationPageInfo,
+  type ConversationRequest,
   type FullSessionHistory,
   type InitialConversationSnapshot,
   type LiveHistoryBatch,

@@ -6,6 +6,7 @@ from aiosqlite import Row
 
 from ...application.history import ToolHistorySummary
 from ...application.session import (
+    ConversationPageRequest,
     ConversationStart,
     SessionDetail,
     SessionListItem,
@@ -15,6 +16,7 @@ from ...application.session import (
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
 from ._rows import repository_names
 from ._run_query_service import read_run_views
@@ -149,10 +151,12 @@ class SqliteSessionQueryService(SessionQueryService):
         defer_patch_inputs: bool = False,
         include_events: bool = True,
         run_previews: bool = False,
+        changes_index: bool = False,
         defer_old_tools: bool = False,
         defer_old_instructions: bool = False,
         limit_activity: bool = False,
         message_window: int | None = None,
+        page: ConversationPageRequest | None = None,
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
@@ -163,14 +167,32 @@ class SqliteSessionQueryService(SessionQueryService):
             session_row = next(iter(sessions), None)
             if session_row is None:
                 return None
+            if page is not None:
+                return await read_conversation_page(
+                    connection, _session_view(session_row), page, self._formats
+                )
             runs = await read_run_views(
                 connection,
                 params,
-                previews=run_previews,
+                previews=run_previews or changes_index,
                 instruction_window=message_window
                 if compact and defer_old_instructions and not run_previews
                 else None,
             )
+            if changes_index:
+                rows = await connection.execute_fetchall(
+                    timeline_sql(False, True)
+                    + """ WHERE runs.session_id = :session
+                          AND e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
+                                         'run_diff', 'run_diff_summary', 'run_diff_unavailable')
+                          ORDER BY e.id""",
+                    {"session": session_id.value, "formats": self._formats},
+                )
+                return SessionDetail(
+                    _session_view(session_row),
+                    runs,
+                    tuple(timeline_entry(row) for row in rows),
+                )
             if run_previews or not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
             bindings = {"session": session_id.value, "formats": self._formats}

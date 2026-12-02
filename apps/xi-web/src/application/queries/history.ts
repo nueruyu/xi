@@ -1,6 +1,7 @@
 import type { SessionHistoryApi } from '@xi/api-client'
 import { toHistoryRecord } from '@/application/api-mapping'
 import type {
+  ConversationRequest,
   FullSessionHistory,
   InitialConversationSnapshot,
   MessageTextPart,
@@ -15,6 +16,8 @@ import { loadArchivedRunHistory } from './load-archived-run-history'
 import { loadToolHistory } from './load-tool-history'
 import {
   getToolPage,
+  readChangeIndex,
+  readConversationPage,
   readFullSessionHistory,
   readInitialSnapshot,
   readMessageText,
@@ -32,18 +35,40 @@ export const historyQueries = {
   ) =>
     queryOptions({
       queryKey: queryKeys.sessionSnapshot(id),
+      gcTime: 0,
       queryFn: async () => reconcile(await readInitialSnapshot(api, id)),
+    }),
+
+  conversationPage: (api: SessionHistoryApi, id: string, request: ConversationRequest) =>
+    queryOptions({
+      queryKey: queryKeys.conversationPage(id, request),
+      queryFn: () => readConversationPage(api, id, request),
+      gcTime: 0,
+    }),
+
+  changeIndex: (api: SessionHistoryApi, id: string, open: boolean) =>
+    queryOptions({
+      queryKey: queryKeys.changesIndex(id, open),
+      queryFn: () => readChangeIndex(api, id),
+      enabled: open,
+      gcTime: 0,
     }),
 
   conversationSearch: (
     api: SessionHistoryApi,
     id: string,
     reconcile: (entries: SessionSearchEntries) => SessionSearchEntries,
+    enabled: boolean,
+    retainIndex: boolean,
   ) =>
     queryOptions({
-      queryKey: queryKeys.conversationSearch(id),
+      queryKey: retainIndex
+        ? queryKeys.conversationSearch(id)
+        : queryKeys.closedConversationSearch(id),
+      enabled,
       queryFn: async () => reconcile(await readSessionSearchEntries(api, id)),
       refetchOnWindowFocus: false,
+      gcTime: retainIndex ? undefined : 0,
     }),
 
   archivedRunHistory: (api: SessionHistoryApi, id: string, runIds: readonly string[]) =>

@@ -67,6 +67,13 @@ export function SessionChanges({
   const { diffs, scopes } = review
   return (
     <TabsContent value="changes" className="feed">
+      {review.indexError && (
+        <RetryNotice
+          message={review.indexError.message}
+          label="Retry change list"
+          retry={review.retryIndex}
+        />
+      )}
       {scopes.length > 1 && (
         <Select items={scopes} value={review.run ?? ''} onValueChange={review.select}>
           <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm">
@@ -84,7 +91,13 @@ export function SessionChanges({
       {activeRun && !review.run && (
         <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>
       )}
-      {diffs.size === 0 && <p className="quiet">No workspace changes have been recorded yet.</p>}
+      {diffs.size === 0 && (
+        <p className="quiet">
+          {review.loadingIndex
+            ? 'Loading changes…'
+            : 'No workspace changes have been recorded yet.'}
+        </p>
+      )}
       {[...diffs].map(([repository, event]) => (
         <section className="diff panel" key={repository}>
           <h2>{repository}</h2>

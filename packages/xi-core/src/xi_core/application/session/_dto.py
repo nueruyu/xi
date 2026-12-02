@@ -44,7 +44,18 @@ class ConversationStartDTO(BaseModel):
     live_resume_cursor: int
 
 
+class ConversationPageDTO(BaseModel):
+    first_run_number: int
+    total_runs: int
+    active_run_id: str | None
+    active_status: Literal["running", "stopping"] | None
+    queued_runs: int
+
+
 class GetSessionResponse(BaseModel):
+    conversation_page: ConversationPageDTO | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     session_usage: SessionUsage | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

@@ -621,11 +621,11 @@ test('opens a long conversation at the latest run and preserves the reader when 
   await panel.evaluate((node) => {
     node.scrollTop = 0
   })
-  await expect(panel.getByRole('button', { name: 'Show 21 earlier runs' })).toBeAttached()
+  await expect(panel.getByRole('button', { name: 'Show earlier runs' })).toBeAttached()
   await expect(first).toBeInViewport()
   expect(await panel.getByRole('article').count()).toBeLessThan(20)
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
-  const older = panel.getByRole('button', { name: 'Show 21 earlier runs' })
+  const older = panel.getByRole('button', { name: 'Show earlier runs' })
   // Keyboard users can activate the control without a pointer or a wheel.
   await older.focus()
   await page.keyboard.press('Enter')
@@ -842,4 +842,42 @@ test('restores an older environment draft with its explicit host list', async ({
   await expect(page.getByLabel('Environment name')).toHaveValue('Saved draft')
   await expect(page.getByLabel('Environment policy (TOML)')).toHaveValue(/read = "deny"/)
   await expect(page.getByText(/VM HTTPS hosts:/)).toHaveText('VM HTTPS hosts: mirror.example.org')
+})
+
+test('releases distant history and can return to the latest run on a narrow screen', async ({
+  page,
+}) => {
+  const seed = history().at(-1)!
+  const runs = Array.from({ length: 231 }, (_, i) => ({
+    ...seed.runs[0],
+    id: 'window-' + i,
+    prompt: 'Window task ' + i,
+  }))
+  const events = runs.map((run, i) => ({ ...seed.events[0], id: i + 1, runId: run.id }))
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.addInitScript(
+    (item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    { ...seed, runs, events },
+  )
+  await page.goto('/sessions/long')
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel.getByText('Window task 230', { exact: true })).toBeInViewport()
+
+  const earlier = panel.getByRole('button', { name: 'Show earlier runs' })
+  for (const number of [181, 131, 81, 31]) {
+    await earlier.focus()
+    await page.keyboard.press('Enter')
+    await expect(panel.getByRole('article', { name: 'Run ' + number, exact: true })).toBeFocused()
+  }
+  await expect(panel.getByRole('button', { name: 'Show later runs' })).toBeAttached()
+  const composer = page.getByRole('textbox', { name: 'Instruction' })
+  await composer.focus()
+  const scrollTop = await panel.evaluate((node) => node.scrollTop)
+  await composer.pressSequentially('A draft while reading history')
+  await expect(composer).toHaveValue('A draft while reading history')
+  expect(await panel.evaluate((node) => node.scrollTop)).toBe(scrollTop)
+
+  await page.getByRole('button', { name: 'Jump to latest' }).click()
+  await expect(panel.getByText('Window task 230', { exact: true })).toBeInViewport()
+  await expect(composer).toHaveValue('A draft while reading history')
 })

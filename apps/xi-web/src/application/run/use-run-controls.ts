@@ -4,10 +4,16 @@ import { useXiApi } from '@/application/api-context'
 import { runQueries } from '@/application/queries'
 import { refreshRuns } from '@/application/session-cache'
 
-export function useRunControls(sessionId: string, runs: readonly Run[]) {
+type QueueSummary = {
+  current?: Pick<Run, 'id' | 'status'>
+  queuedCount: number
+}
+
+export function useRunControls(sessionId: string, runs: readonly Run[], queue?: QueueSummary) {
   const stop = useStopRun(sessionId)
   const cancel = useCancelQueuedRun(sessionId)
-  const { current, active, queuedCount } = runQueue(runs)
+  const { current, queuedCount } = queue ?? runQueue(runs)
+  const active = Boolean(current) || queuedCount > 0
   const stopping = current?.status === 'stopping' || stop.isPending
   return {
     current,

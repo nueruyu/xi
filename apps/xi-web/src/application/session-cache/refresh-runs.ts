@@ -8,16 +8,17 @@ export async function refreshRuns(
   client: QueryClient,
   id: string,
 ) {
+  const snapshotKey = queryKeys.sessionSnapshot(id)
+  if (client.getQueryData<CachedSession>(snapshotKey)?.conversationPage) {
+    await client.invalidateQueries({ queryKey: snapshotKey }, { cancelRefetch: false })
+    return
+  }
   try {
     const page = await client.fetchQuery(
-      runQueries.list(api, id, () =>
-        client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
-      ),
+      runQueries.list(api, id, () => client.getQueryData<CachedSession>(snapshotKey)),
     )
-    client.setQueryData<CachedSession>(queryKeys.sessionSnapshot(id), (current) =>
-      mergeRunPage(current, page),
-    )
+    client.setQueryData<CachedSession>(snapshotKey, (current) => mergeRunPage(current, page))
   } catch {
-    await client.invalidateQueries({ queryKey: queryKeys.sessionSnapshot(id) })
+    await client.invalidateQueries({ queryKey: snapshotKey })
   }
 }

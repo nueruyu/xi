@@ -24,7 +24,13 @@ export function ToolHistoryButton({
         aria-disabled={load.isPending}
         onClick={() => {
           if (expanded) change()
-          else if (!load.isPending) load.mutate(undefined, { onSuccess: change })
+          else if (!load.isPending)
+            load.mutate(undefined, {
+              onSuccess: (records) => {
+                change(records)
+                load.reset()
+              },
+            })
         }}
       >
         {expanded

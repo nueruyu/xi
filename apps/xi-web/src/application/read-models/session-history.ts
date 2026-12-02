@@ -12,7 +12,19 @@ export type MessageTextPart = 'body' | 'characters'
 
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
+export type ConversationDirection = 'latest' | 'before' | 'after' | 'at'
+export type ConversationRequest =
+  { direction: 'latest' } | { direction: Exclude<ConversationDirection, 'latest'>; anchor: string }
+
+export interface ConversationPageInfo {
+  firstRunNumber: number
+  totalRuns: number
+  current?: { id: string; status: 'running' | 'stopping' }
+  queuedCount: number
+}
+
 export interface SessionSnapshot {
+  conversationPage?: ConversationPageInfo
   sessionUsage?: SessionUsage
   session: Session
   runs: readonly Run[]

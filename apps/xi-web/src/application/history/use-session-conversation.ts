@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Run } from '@/domain/run'
 import {
   type HistoryRecord,
@@ -7,7 +7,7 @@ import {
   buildConversationHistory,
   reviewChanges,
 } from '@/domain/history'
-import { recentRunCount } from '@/application/read-models'
+import type { ConversationPageInfo } from '@/application/read-models'
 import { deferredBodyIds } from './run-range'
 import { useConversationNavigation } from './use-conversation-navigation'
 
@@ -16,14 +16,24 @@ export function useSessionConversation(
   runs: readonly Run[],
   events: SessionHistory,
   toolHistorySummaries: readonly ToolHistorySummary[],
+  page?: ConversationPageInfo,
 ) {
   const {
     bounds: { start, end },
     ...navigation
-  } = useConversationNavigation(sessionId, runs)
+  } = useConversationNavigation(sessionId, runs, page)
   const [expandedToolGroupsByRunId, setExpandedToolGroupsByRunId] = useState<
     ReadonlyMap<string, readonly HistoryRecord[]>
   >(new Map())
+
+  useEffect(() => {
+    if (!page) return
+    const retained = new Set(runs.map((run) => run.id))
+    setExpandedToolGroupsByRunId((groups) => {
+      if ([...groups.keys()].every((id) => retained.has(id))) return groups
+      return new Map([...groups].filter(([id]) => retained.has(id)))
+    })
+  }, [page, runs])
 
   const runsInRange = useMemo(() => runs.slice(start, end), [runs, start, end])
   const history = useMemo(
@@ -46,13 +56,10 @@ export function useSessionConversation(
     ...history,
     ...navigation,
     changes,
-    rangeStartIndex: start,
     runsInRange,
     expandedToolGroupsByRunId,
     deferredBodyIds: deferred,
-    runCount: runs.length,
-    earlierCount: Math.min(start, recentRunCount),
-    laterCount: Math.min(recentRunCount, runs.length - end),
+    runCount: page?.totalRuns ?? runs.length,
     changeExpandedTools,
   }
 }

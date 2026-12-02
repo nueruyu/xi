@@ -1,6 +1,7 @@
 import { HttpError, type GetSessionQuery, type SessionHistoryApi } from '@xi/api-client'
 import {
   recentRunCount,
+  type ConversationRequest,
   type FullSessionHistory,
   type InitialConversationSnapshot,
   type LiveHistoryBatch,
@@ -25,9 +26,19 @@ export async function readInitialSnapshot(
   api: Pick<SessionHistoryApi, 'getSession'>,
   id: string,
 ): Promise<InitialConversationSnapshot> {
+  return readConversationPage(api, id, { direction: 'latest' })
+}
+
+export async function readConversationPage(
+  api: Pick<SessionHistoryApi, 'getSession'>,
+  id: string,
+  request: ConversationRequest,
+): Promise<InitialConversationSnapshot> {
   const { snapshot, start } = await readSnapshot(api, id, {
     ...compactHistory,
     limit_activity: true,
+    run_page: request.direction,
+    run_anchor: 'anchor' in request ? request.anchor : undefined,
   })
   // Older servers ignore limit_activity and do not send coverage metadata.
   const coveredRunIds = start?.covered_run_ids ?? [
@@ -63,6 +74,11 @@ export async function readSessionSearchEntries(
   return { runs: snapshot.runs, events: snapshot.events.filter(isSearchableHistoryRecord) }
 }
 
+export async function readChangeIndex(api: Pick<SessionHistoryApi, 'getSession'>, id: string) {
+  const { snapshot } = await readSnapshot(api, id, { changes_index: true })
+  return snapshot
+}
+
 export async function readFullSessionHistory(
   api: Pick<SessionHistoryApi, 'getSession'>,
   id: string,
@@ -77,7 +93,19 @@ async function readSnapshot(
   query?: GetSessionQuery,
 ) {
   const data = await api.getSession(id, query)
+  const page = data.conversation_page
   const snapshot: SessionSnapshot = {
+    conversationPage: page
+      ? {
+          firstRunNumber: page.first_run_number,
+          totalRuns: page.total_runs,
+          current:
+            page.active_run_id && page.active_status
+              ? { id: page.active_run_id, status: page.active_status }
+              : undefined,
+          queuedCount: page.queued_runs,
+        }
+      : undefined,
     session: toSession(data.session),
     sessionUsage: toSessionUsage(data.session_usage),
     runs: data.runs.map(toRun),

@@ -25,6 +25,7 @@ export function useConversationViewport(
   const list = useRef<HTMLDivElement>(null)
   const earlierButton = useRef<HTMLButtonElement>(null)
   const followingLatest = useRef(true)
+  const jumpPending = useRef(false)
   const [awayFromLatest, setAwayFromLatest] = useState(false)
   const [scrollMargin, setScrollMargin] = useState(0)
   const [focusedRun, setFocusedRun] = useState<string>()
@@ -90,7 +91,17 @@ export function useConversationViewport(
   }, [visible, hasRuns, earlierCount])
 
   useLayoutEffect(() => {
-    if (visible && hasRuns && followingLatest.current) virtualizer.scrollToEnd()
+    if (
+      visible &&
+      hasRuns &&
+      rangeIncludesLatest &&
+      (followingLatest.current || jumpPending.current)
+    ) {
+      jumpPending.current = false
+      followingLatest.current = true
+      setAwayFromLatest(false)
+      virtualizer.scrollToEnd()
+    }
   }, [visible, hasRuns, scrollMargin, pinnedStartRunId, rangeIncludesLatest, virtualizer])
 
   useLayoutEffect(() => {
@@ -133,21 +144,24 @@ export function useConversationViewport(
   }
   function showEarlier(focusPrevious: boolean) {
     if (history.loadingHistory || earlierCount === 0) return
+    jumpPending.current = false
     followLatest(false)
     history.showEarlier(focusPrevious)
   }
   function showMatch(match: Match) {
+    jumpPending.current = false
     followLatest(false)
     history.showMatch(match)
   }
   function jumpToLatest() {
+    jumpPending.current = !rangeIncludesLatest
     history.showLatest()
     followLatest(true)
-    virtualizer.scrollToEnd()
+    if (rangeIncludesLatest) virtualizer.scrollToEnd()
   }
   function onScroll() {
     const viewport = panel.current
-    if (!visible || !viewport) return
+    if (!visible || !viewport || (jumpPending.current && !history.historyFailure)) return
     const distanceFromEnd = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
     const atLatest = rangeIncludesLatest && distanceFromEnd < followLatestDistancePx
     followLatest(atLatest)

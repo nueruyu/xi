@@ -7,7 +7,7 @@ import { useInstructionDelivery } from './use-instruction-delivery'
 
 export function useInstructionComposer(
   sessionId: string,
-  current: Run | undefined,
+  current: Pick<Run, 'id'> | undefined,
   stopping: boolean,
   deleting: boolean,
   onSent: () => void,
@@ -20,8 +20,6 @@ export function useInstructionComposer(
   const canSend = Boolean(text.trim()) && !sending && !overLimit && !deleting
   const currentRunId = stopping ? undefined : current?.id
 
-  const canReuseInstruction = !sending && !retrying && !deleting
-
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
     const runId = deliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
@@ -29,14 +27,9 @@ export function useInstructionComposer(
     send({ draft, runId }, { onSuccess: onSent })
   }
 
-  function append(prompt: string) {
-    if (canReuseInstruction) setText(text ? text + '\n\n' + prompt : prompt)
-  }
-
   return {
     text,
     setText,
-    append,
     submit,
     canSend,
     sending,
@@ -44,7 +37,6 @@ export function useInstructionComposer(
     overLimit,
     deleting,
     canAddToCurrent: !sending && !retrying && currentRunId !== undefined,
-    canReuseInstruction,
     retryIsFollowUp: typeof draft?.attemptedRun === 'string',
     error,
   }

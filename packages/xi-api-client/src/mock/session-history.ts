@@ -19,6 +19,7 @@ import {
   sessionUsageDto,
   type StoredRun,
 } from './models.js'
+import { mockConversationPage, runPromptRef } from './conversation-page.js'
 import type { MockSessionStore } from './store.js'
 
 const activityPageSize = 100
@@ -31,7 +32,24 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
   constructor(private readonly store: MockSessionStore) {}
 
   async getSession(id: string, query?: GetSessionQuery): Promise<ApiSchemas['GetSessionResponse']> {
-    const { session, runs, events, sessionUsage } = this.store.get(id)
+    const snapshot = this.store.get(id)
+    if (query?.run_page) return mockConversationPage(snapshot, query.run_page, query.run_anchor)
+    const { session, runs, events, sessionUsage } = snapshot
+    if (query?.changes_index)
+      return {
+        session: sessionDto(session),
+        runs: runs.map(runPreview),
+        events: events
+          .filter((event) => /^(run_)?diff/.test(event.kind))
+          .map((event) => {
+            const dto = eventDto(event)
+            if (event.kind === 'diff' || event.kind === 'run_diff') {
+              dto.text = ''
+              dto.detail ??= 'deferred'
+            }
+            return dto
+          }),
+      }
     const includeActivity = query?.include_events !== false && !query?.run_previews
     const coveredRuns =
       includeActivity && query?.limit_activity
@@ -122,9 +140,11 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     const { runs } = this.store.get(id)
     const values: Record<string, string | null> = Object.create(null)
     for (const run of runs) {
-      for (const input of [run, ...run.followUps]) {
-        if (input.promptRef && ids.includes(input.promptRef))
-          values[input.promptRef] = characters_only ? null : input.prompt
+      const ref = runPromptRef(run)
+      if (ids.includes(ref)) values[ref] = characters_only ? null : run.prompt
+      for (const input of run.followUps) {
+        const ref = input.promptRef ?? input.id
+        if (ids.includes(ref)) values[ref] = characters_only ? null : input.prompt
       }
     }
     return values
