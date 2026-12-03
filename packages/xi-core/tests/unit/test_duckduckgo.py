@@ -81,6 +81,34 @@ async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
     )
 
 
+async def test_search_discards_obvious_downloads_but_keeps_web_pages() -> None:
+    hits = [
+        TextResult(
+            title="Wheel",
+            href="https://files.example.org/pkg/example.whl",
+            body="Python package wheel",
+        ),
+        TextResult(
+            title="Wheel metadata",
+            href="https://files.example.org/pkg/example.whl.metadata",
+            body="Package metadata",
+        ),
+        TextResult(
+            title="Source archive",
+            href="https://files.example.org/pkg/example.tar.gz",
+            body="Source archive",
+        ),
+        TextResult(title="Guide", href=_PAGE, body="Usage"),
+    ]
+    with patch(
+        "xi_core.infrastructure.web_research._search._duckduckgo.search",
+        return_value=hits,
+    ):
+        assert await search_public_pages("python", None) == [
+            {"url": _PAGE, "title": "Guide", "excerpt": "Usage"}
+        ]
+
+
 async def test_limit_counts_distinct_permitted_results_after_unwrapping() -> None:
     out_of_scope = [
         {
