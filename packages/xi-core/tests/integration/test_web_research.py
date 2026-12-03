@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import MagicMock, patch
@@ -5,19 +6,11 @@ from unittest.mock import MagicMock, patch
 import aiohttp
 import pytest
 from ddgs.results import TextResult
-from pydantic_ai import Agent
-from pydantic_ai.messages import (
-    ModelMessage,
-    ModelRequest,
-    ModelResponse,
-    TextPart,
-    ToolCallPart,
-    ToolReturnPart,
-)
-from pydantic_ai.models.function import AgentInfo, FunctionModel
-from xi_core.infrastructure.pydantic_agent._web_research import web_research_tools
+from xi_core.domain.environment_policy import WebResearchPolicy
+from xi_core.domain.run import RunId
 from xi_core.infrastructure.web_research import search_public_pages
 from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
+from xi_core.infrastructure.xic import XicRequestHandler
 from yarl import URL
 
 _HOST = "docs.example.org"
@@ -27,25 +20,28 @@ _PAGE = f"https://{_HOST}/guide"
 async def call_research(
     name: str, *, hosts: tuple[str, ...] | None = (_HOST,), **arguments: str | int
 ) -> object:
-    returned: list[object] = []
-
-    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        assert {tool.name for tool in info.function_tools} == {
-            "web_search",
-            "web_fetch",
-        }
-        last = messages[-1]
-        assert isinstance(last, ModelRequest)
-        for part in last.parts:
-            if isinstance(part, ToolReturnPart):
-                returned.append(part.content)
-                return ModelResponse(parts=[TextPart("Done")])
-        return ModelResponse(parts=[ToolCallPart(name, arguments)])
-
-    await Agent(FunctionModel(model), toolsets=[web_research_tools(hosts)]).run(
-        "Read the documentation"
+    handler = XicRequestHandler(
+        RunId("run"),
+        WebResearchPolicy("allowlist", hosts)
+        if hosts is not None
+        else WebResearchPolicy("public"),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
     )
-    return returned[0]
+    args = [
+        name.replace("_", "-"),
+        str(arguments.get("query", arguments.get("url", ""))),
+    ]
+    if "offset" in arguments:
+        args += ["--offset", str(arguments["offset"])]
+    try:
+        return json.loads(await handler.execute(args, "", None))
+    except ValueError as error:
+        return str(error)
 
 
 async def test_search_scopes_queries_and_results_only_in_allowlist_mode() -> None:
@@ -73,7 +69,7 @@ async def test_search_scopes_queries_and_results_only_in_allowlist_mode() -> Non
 async def test_search_engine_failure_is_a_tool_result() -> None:
     error = SearchUnavailable("Search provider is temporarily unavailable.")
     with patch(
-        "xi_core.infrastructure.pydantic_agent._web_research.search_public_pages",
+        "xi_core.infrastructure.xic._handler.search_public_pages",
         side_effect=error,
     ):
         result = await call_research("web_search", query="model usage")

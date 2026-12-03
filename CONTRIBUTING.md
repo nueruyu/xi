@@ -1,6 +1,6 @@
 # Contributing
 
-Requires Python 3.11+ and uv. Run commands from the repository root; there is one
+Requires Python 3.11+ and uv on the build host. Run commands from the repository root; there is one
 virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 

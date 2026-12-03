@@ -39,6 +39,7 @@ from xi_core.domain.environment import (
     EnvironmentSpec,
     RepositorySource,
 )
+from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import (
     Instruction,
     InstructionId,
@@ -47,6 +48,7 @@ from xi_core.domain.run import (
 )
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.github import GitHubWorkspaceSetup, PreparedRepository
+from xi_core.infrastructure.guest_bridge import Handler
 from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
@@ -64,6 +66,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.xic import XicRequestHandler
 
 pytestmark = pytest.mark.coding_e2e
 
@@ -130,10 +133,24 @@ async def test_llm_creates_and_verifies_calculator(
         "xi_core.infrastructure.github._workspace_setup.prepare_origin",
         use_local_origin,
     )
+
+    def xic(run_id: RunId, policy: WebResearchPolicy) -> Handler:
+        resolve = runtime.attached
+        return XicRequestHandler(
+            run_id,
+            policy,
+            ReadWorkspaceFile(resolve),
+            SearchWorkspaceFiles(resolve),
+            ApplyWorkspacePatch(resolve),
+            ListWorkspaceFiles(resolve),
+            ReadProjectInstructions(resolve),
+            CommitChanges(resolve, observations.record),
+        ).handle
+
     runtime = MicrosandboxWorkspaces(
         tmp_path / "vms",
         GitHubWorkspaceSetup(
-            author_name="xi Test", author_email="xi@example.test"
+            author_name="xi Test", author_email="xi@example.test", xic=xic
         ).open,
         https_environment=package_trust_environment,
     )
@@ -169,12 +186,6 @@ async def test_llm_creates_and_verifies_calculator(
         model,
         CodingTools(
             ExecuteWorkspaceCommand(runtime.attached),
-            CommitChanges(runtime.attached, observations.record),
-            ReadWorkspaceFile(runtime.attached),
-            SearchWorkspaceFiles(runtime.attached),
-            ApplyWorkspacePatch(runtime.attached),
-            ListWorkspaceFiles(runtime.attached),
-            ReadProjectInstructions(runtime.attached),
             report_progress,
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),

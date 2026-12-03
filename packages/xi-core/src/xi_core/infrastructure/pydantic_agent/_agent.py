@@ -34,7 +34,6 @@ from ._history import PydanticStepHistory
 from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
-from ._web_research import web_research_tools
 
 
 class _LiveFollowUps:
@@ -159,10 +158,6 @@ class PydanticCodingAgent(CodingAgent):
             self._tools(request.run_id),
             execution_controls(request.run_id, self._list_tools, self._wait_tools),
         ]
-        research = request.web_research
-        if research.mode != "disabled":
-            hosts = research.allowed_hosts if research.mode == "allowlist" else None
-            toolsets.append(web_research_tools(hosts))
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",

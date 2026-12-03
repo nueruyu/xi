@@ -34,7 +34,6 @@ class PerformRun:
                         repo.slug for repo in started.session.environment.repositories
                     ),
                     tuple(await self._runs.previous(run)),
-                    web_research=started.session.web_research,
                 )
             )
         finally:

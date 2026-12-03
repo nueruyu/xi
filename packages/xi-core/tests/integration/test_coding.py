@@ -113,6 +113,7 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.xic import XicRequestHandler
 
 
 class _Workbench:
@@ -189,22 +190,29 @@ class _Workbench:
         finally:
             await self.cleanup.stop(request.run_id)
 
-    def agent(
-        self, model: Model, publication: PublishChanges | None = None
-    ) -> PydanticCodingAgent:
+    def xic(
+        self, run: RunId, publication: PublishChanges | None = None
+    ) -> XicRequestHandler:
+        resolve = self.workspace.attached
+        return XicRequestHandler(
+            run,
+            self.session.web_research,
+            ReadWorkspaceFile(resolve),
+            SearchWorkspaceFiles(resolve),
+            ApplyWorkspacePatch(resolve),
+            ListWorkspaceFiles(resolve),
+            ReadProjectInstructions(resolve),
+            CommitChanges(resolve, self.observations.record),
+            publication,
+        )
+
+    def agent(self, model: Model) -> PydanticCodingAgent:
         return PydanticCodingAgent(
             self.history,
             model,
             CodingTools(
                 ExecuteWorkspaceCommand(self.workspace.attached),
-                CommitChanges(self.workspace.attached, self.observations.record),
-                ReadWorkspaceFile(self.workspace.attached),
-                SearchWorkspaceFiles(self.workspace.attached),
-                ApplyWorkspacePatch(self.workspace.attached),
-                ListWorkspaceFiles(self.workspace.attached),
-                ReadProjectInstructions(self.workspace.attached),
                 self.report_progress,
-                publication,
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
@@ -230,7 +238,7 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
         messages: list[ModelMessage], _: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
-            yield {0: DeltaToolCall(name="apply_patch", json_args='{"patch":"--- a')}
+            yield {0: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
             yield {0: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
             yield {0: DeltaToolCall(json_args='"}')}
@@ -251,7 +259,7 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
-            GenerationPreview("preview", "patch: --- a\n+++ b", "apply_patch")
+            GenerationPreview("preview", "command: --- a\n+++ b", "shell")
         )
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
@@ -285,12 +293,6 @@ async def test_inference_keeps_history_without_opening_a_workspace(
         "get_tool_status": {"execution_id"},
         "list_tool_executions": set(),
         "wait_tools": {"execution_ids", "timeout_seconds"},
-        "commit": {"repository", "message"},
-        "read_file": {"repository", "path", "start_line", "line_count"},
-        "search_files": {"repository", "query", "path", "regex", "max_matches"},
-        "apply_patch": {"repository", "patch"},
-        "list_files": {"repository", "pattern", "offset", "limit"},
-        "project_instructions": {"repository", "directory"},
     }
 
     store = SqliteStepStore(
@@ -314,7 +316,7 @@ async def test_inference_keeps_history_without_opening_a_workspace(
 
 
 @pytest.mark.parametrize("decision", ["allow", "deny", "stop_during_push"])
-async def test_model_calls_the_publication_use_case(
+async def test_xic_calls_the_publication_use_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -386,34 +388,6 @@ async def test_model_calls_the_publication_use_case(
     )
     monkeypatch.setattr(pull_requests, "create", create)
 
-    async def stream(
-        messages: list[ModelMessage], info: AgentInfo
-    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-        tool = next(
-            tool for tool in info.function_tools if tool.name == "create_pull_request"
-        )
-        assert set(tool.parameters_json_schema["properties"]) == {
-            "repository",
-            "title",
-            "body",
-        }
-        if any(
-            isinstance(message, ModelRequest)
-            and any(isinstance(part, ToolReturnPart) for part in message.parts)
-            for message in messages
-        ):
-            yield (
-                "Publication denied." if decision == "deny" else "Pull request opened."
-            )
-        else:
-            yield {
-                0: DeltaToolCall(
-                    name="create_pull_request",
-                    json_args='{"repository":"example/one","title":"Change","body":"Tested"}',
-                    tool_call_id="publish",
-                )
-            }
-
     authorization = PublicationAuthorizationService(
         InMemoryPublicationConfirmationInbox()
     )
@@ -429,9 +403,15 @@ async def test_model_calls_the_publication_use_case(
         record,
         workbench.transaction,
     )
-    agent = workbench.agent(FunctionModel(stream_function=stream), publication)
+    handler = workbench.xic(request.run_id, publication)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
-        task = asyncio.create_task(workbench.infer(agent, request))
+        task = asyncio.create_task(
+            handler.execute(
+                ["create-pull-request", "Change", "--body", "Tested"],
+                "",
+                repo.source.slug,
+            )
+        )
         try:
             async with asyncio.timeout(5):
                 while not (
@@ -472,22 +452,17 @@ async def test_model_calls_the_publication_use_case(
                     )
                     steps.append("confirmed PR")
                     assert authorization.decide(workbench.session.id, pr.id, "once")
-                assert await task == (
-                    "Publication denied."
-                    if decision == "deny"
-                    else "Pull request opened."
-                )
+                if decision == "deny":
+                    with pytest.raises(PermissionError, match="denied"):
+                        await task
+                else:
+                    assert await task == "https://github.com/example/one/pull/1"
         finally:
             complete_push.set()
             if not task.done():
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
 
-    assert any(
-        isinstance(event.observed, ToolCall)
-        and "example/one" in event.observed.arguments
-        for event in workbench.events
-    )
     if decision == "allow":
         assert steps == ["confirmed", "push", "confirmed PR", "pr"]
         assert confirmed == [
@@ -507,14 +482,6 @@ async def test_model_calls_the_publication_use_case(
         assert steps == ["confirmed", "push"]
         assert confirmed == [PublishedCommit(request.run_id, target, "b" * 40)]
 
-    if decision != "stop_during_push":
-        expected_output = "PR was not opened" if decision == "deny" else "/pull/1"
-        assert any(
-            isinstance(event.observed, ToolFinished)
-            and event.observed.outcome == "completed"
-            and expected_output in event.observed.detail
-            for event in workbench.events
-        )
     assert any(
         isinstance(event.observed, WorkspaceDiff) and event.observed.patch == "+code"
         for event in workbench.events
@@ -694,10 +661,16 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
     monkeypatch.setattr(GitWorkspace, "execute_command", execute)
     monkeypatch.setattr(GitWorkspace, "commit_changes", commit)
-    model = AgentTestModel(call_tools=["shell", "commit"], custom_output_text="Done")
+    model = AgentTestModel(call_tools=["shell"], custom_output_text="Done")
     agent = workbench.agent(model)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
         assert await workbench.infer(agent, request) == "Done"
+        assert (
+            await workbench.xic(request.run_id).execute(
+                ["commit", "message"], "", workbench.source.slug
+            )
+            == "a" * 40
+        )
     assert len(calls) == 2
     observed = [event.observed for event in workbench.events]
     call = next(
@@ -1046,44 +1019,17 @@ async def test_workspace_tool_errors_do_not_exhaust_the_run(
     monkeypatch.setattr(ApplyWorkspacePatch, "execute", apply)
     monkeypatch.setattr(ReadWorkspaceFile, "execute", read)
 
-    async def stream(
-        messages: list[ModelMessage], _: AgentInfo
-    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
-        results = [
-            part
-            for msg in messages
-            if isinstance(msg, ModelRequest)
-            for part in msg.parts
-            if isinstance(part, ToolReturnPart)
-        ]
-        if len(results) == 3:
-            assert [r.outcome for r in results] == ["failed", "failed", "success"]
-            yield "Done"
-        else:
-            value = ["invalid", "ambiguous", "corrected"][len(results)]
-            yield {
-                0: DeltaToolCall(
-                    name=tool,
-                    json_args=json.dumps(
-                        {"repository": "example/one", argument: value}
-                    ),
-                    tool_call_id=value,
-                )
-            }
+    xic = workbench.xic(request.run_id)
 
-    assert (
-        await workbench.infer(
-            workbench.agent(FunctionModel(stream_function=stream)), request
-        )
-        == "Done"
-    )
-    errors = [
-        event.call_id
-        for observation in workbench.events
-        if isinstance(event := observation.observed, (ModelToolResponse, ToolFinished))
-        and event.outcome == "failed"
-    ]
-    assert errors == ["invalid", "ambiguous"]
+    async def invoke(value: str) -> str:
+        if tool == "apply_patch":
+            return await xic.execute(["apply-patch"], value, "example/one")
+        return await xic.execute(["read", value], "", "example/one")
+
+    for value in ("invalid", "ambiguous"):
+        with pytest.raises(ValueError):
+            await invoke(value)
+    assert await invoke("corrected") in ("Applied", "File contents")
 
 
 def _execution_id(receipt: object) -> str:
@@ -1242,7 +1188,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     } == {"wait_tools", "get_tool_status", "list_tool_executions"}
 
 
-async def test_stop_cancels_running_and_queued_shell_invocations(
+async def test_stop_cancels_both_running_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -1319,7 +1265,8 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
                 {
                     "execution_id": _execution_id(receipts["second"]),
                     "tool": "shell",
-                    "status": "queued",
+                    "status": "running",
+                    "progress": {"stdout": "collecting tests", "stderr": ""},
                 },
             ]
             received.set()
@@ -1336,7 +1283,7 @@ async def test_stop_cancels_running_and_queued_shell_invocations(
         with pytest.raises(asyncio.CancelledError):
             await task
     assert cancelled.is_set()
-    assert started == ["first"]
+    assert sorted(started) == ["first", "second"]
 
 
 async def test_reused_model_call_id_records_the_refusal_without_settling_twice(

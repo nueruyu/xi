@@ -1,0 +1,77 @@
+import asyncio
+import re
+from typing import cast
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from aiohttp import web
+from xi_core.domain.environment_policy import WebResearchPolicy
+from xi_core.domain.run import RunId
+from xi_core.environment import Environment
+from xi_core.infrastructure.guest_bridge import GuestBridge, Reply, Request
+from xi_core.infrastructure.xic import XicRequestHandler
+
+
+async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> None:
+    entered, cancelled = asyncio.Event(), asyncio.Event()
+    read = AsyncMock()
+
+    async def read_file(
+        run: RunId, repo: str, path: str, start: int, count: int
+    ) -> str:
+        assert run == RunId("run") and repo == "example/one"
+        if path == "slow":
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+        return path
+
+    read.execute.side_effect = read_file
+    xic = XicRequestHandler(
+        RunId("run"),
+        WebResearchPolicy("disabled"),
+        read,
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+    )
+
+    async def github(request: Request, data: bytes, repo: str | None) -> Reply:
+        return Reply(200, "text/plain", b"github")
+
+    bridge = GuestBridge(Mock(spec=Environment), {"xic": xic.handle, "api": github})
+
+    async def call(key: str, file: str | None = None) -> web.Response:
+        body = f"2\n4:read{len(file)}:{file}".encode() if file else b""
+        request = Mock(
+            spec=web.Request,
+            raw_path=f"/_xi/{key}/xic" if file else "/user",
+            method="POST",
+            content_length=len(body),
+            headers={"Authorization": "token " + key},
+            read=AsyncMock(return_value=body),
+        )
+        return await bridge.dispatch(cast(web.Request, request))
+
+    async with asyncio.timeout(5), bridge.command("example/one", "true") as command:
+        match = re.search(r"XI_SHELL_KEY=([0-9a-f]+)", command)
+        assert match
+        key = match[1]
+        slow = asyncio.create_task(call(key, "slow"))
+        await entered.wait()
+        abandoned = asyncio.create_task(call(key, "abandoned"))
+        await asyncio.sleep(0)
+        abandoned.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await abandoned
+        next_call = asyncio.create_task(call(key, "next"))
+        assert (await call(key)).body == b"github"
+        assert read.execute.await_count == 1
+        slow.cancel()
+        assert (await next_call).body == b"next\n"
+        assert cancelled.is_set() and read.execute.await_count == 2
+    assert (await call(key)).status == 403
