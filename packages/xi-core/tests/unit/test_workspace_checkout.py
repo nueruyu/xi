@@ -2,12 +2,12 @@ import asyncio
 from unittest.mock import Mock
 
 import pytest
-from xi_core.environment import Environment
-from xi_core.infrastructure.github import (
+from xi_core.infrastructure.workbench import (
     GitWorkspace,
-    PreparedRepository,
     _repository_files,
 )
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
+from xi_sandbox import Environment
 
 
 async def test_read_that_installs_a_checkout_waits_for_workspace_writes(

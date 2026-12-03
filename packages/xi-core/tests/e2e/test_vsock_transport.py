@@ -5,8 +5,9 @@ from tempfile import TemporaryDirectory
 
 import pytest
 from xi_core.domain.environment_policy import DEFAULT_IMAGE
-from xi_core.environment import open_environment
-from xi_core.infrastructure.guest_bridge import GuestBridge, Reply, Request
+from xi_core.infrastructure.workbench._guest_tools import open_guest_tools
+from xi_sandbox import open_environment
+from xi_sandbox.guest_bridge import Reply, Request
 
 pytestmark = pytest.mark.sandbox_e2e
 
@@ -28,8 +29,10 @@ async def test_default_image_transfers_large_response_while_another_client_waits
     with TemporaryDirectory(prefix="xi-vs-") as directory:
         socket = Path(directory) / "host.sock"
         async with open_environment(image=DEFAULT_IMAGE, bridge_socket=socket) as env:
-            bridge = GuestBridge(env, {"xic": handle})
-            async with bridge.open(), bridge.command(None, "xic wait") as wait:
+            async with (
+                open_guest_tools(env, {"xic": handle}) as bridge,
+                bridge.command(None, "xic wait") as wait,
+            ):
                 first = asyncio.create_task(env.execute(["sh", "-ec", wait]))
                 try:
                     async with asyncio.timeout(15):

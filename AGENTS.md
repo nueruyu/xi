@@ -5,14 +5,25 @@ package boundaries.
 
 - `xi-cli` and `xi-api` may depend on `xi-core`, never the reverse. Keep
   application logic in use cases and wire concrete adapters in the entry point.
+- `xi-git` and `xi-sandbox` do not depend on another xi package.
+  `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi-core` infrastructure.
 - In TypeScript, use filenames without leading underscores. Import from a
   feature's `index.ts` outside the feature.
+- In Python, prefix implementation modules with `_` when their public symbols
+  are exported from the package's `__init__.py`. Leave names unprefixed for
+  modules that callers import directly.
 - Group Python use cases under each feature's `_use_cases/` package. Export
   them through the feature's `__init__.py`.
 - Define layer exceptions in `exceptions.py` and import them from that module.
   Do not re-export them from `__init__.py`.
 - Give each use case, aggregate, and repository contract or implementation
   its own file. Plain data models may share a file. Use value objects for domain IDs.
+- Use named constants for limits, timeouts, and application-specific protocol
+  values whose meaning is not evident at the point of use. Share a constant
+  when multiple components enforce the same rule.
+- When variants share the same flow, define their differences in one table or
+  configuration and process them uniformly. Keep genuinely different behaviors
+  explicit. The configuration can live in code.
 - Prefer small, direct code over speculative abstractions. Do not reimplement
   Pydantic AI's coding-agent loop or change the Sefia-based concept benchmark
   to migrate the coding agent.

@@ -14,19 +14,10 @@ from xi_core.application import (
     tool_execution,
     workspace,
 )
+from xi_core.domain.environment import RepositorySource
 from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import (
-    GitHubApp,
-    GitHubPublicationGateway,
-    GitHubPullRequests,
-    GitHubWorkspaceSetup,
-    GitWorkspace,
-    parse_repository,
-)
-from xi_core.infrastructure.guest_bridge import Handler
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -50,7 +41,15 @@ from xi_core.infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
+from xi_core.infrastructure.workbench import (
+    GitHubPublicationGateway,
+    GitWorkspace,
+    MicrosandboxWorkspaces,
+    WorkbenchSetup,
+)
 from xi_core.infrastructure.xic import XicRequestHandler
+from xi_github import GitHubApp, GitHubPullRequests, parse_repository
+from xi_sandbox.guest_bridge import Handler
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +137,7 @@ class AppContainer:
     def workspaces(self) -> MicrosandboxWorkspaces[GitWorkspace]:
         return MicrosandboxWorkspaces(
             self.settings.data / "workspaces",
-            GitHubWorkspaceSetup(
+            WorkbenchSetup(
                 author_name=self.settings.author_name,
                 author_email=self.settings.author_email,
                 authorization=self.publication_authorization,
@@ -278,7 +277,9 @@ class AppContainer:
     @cached_property
     def save_environment(self) -> environment.SaveEnvironment:
         return environment.SaveEnvironment(
-            self.environment_repository, self.transaction_scope, parse_repository
+            self.environment_repository,
+            self.transaction_scope,
+            lambda value: RepositorySource(parse_repository(value)),
         )
 
     @cached_property

@@ -2,8 +2,10 @@ import argparse
 import asyncio
 import json
 from dataclasses import dataclass, field
+from http import HTTPStatus
 
 import aiohttp
+from xi_sandbox.guest_bridge import Reply, Request
 
 from ...application.publication import PublishChanges
 from ...application.workspace import (
@@ -16,23 +18,27 @@ from ...application.workspace import (
 )
 from ...domain.environment_policy import WebResearchPolicy
 from ...domain.run import RunId
-from ..guest_bridge import Reply, Request
+from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
 from ..web_research import read_public_page, search_public_pages
 from ..web_research.exceptions import SearchUnavailable
 from ._arguments import parsers
+from ._protocol import MAX_XIC_REQUEST_BYTES, XIC_REQUEST_PATH
 
 _COMMANDS = parsers()
+_MAX_ARG_COUNT_DIGITS = 6
+_MAX_ARG_LENGTH_HEADER_BYTES = 8
+_WEB_PAGE_CHARS = 16_000
 
 
 def _decode_call(data: bytes) -> tuple[list[str], str]:
     try:
         count, body = data.split(b"\n", 1)
-        if not count.isdigit() or len(count) > 6:
+        if not count.isdigit() or len(count) > _MAX_ARG_COUNT_DIGITS:
             raise ValueError
         offset = 0
         args: list[str] = []
         for _ in range(int(count)):
-            end = body.index(b":", offset, offset + 8)
+            end = body.index(b":", offset, offset + _MAX_ARG_LENGTH_HEADER_BYTES)
             length = body[offset:end]
             if not length.isdigit():
                 raise ValueError
@@ -40,8 +46,8 @@ def _decode_call(data: bytes) -> tuple[list[str], str]:
             if offset > len(body):
                 raise ValueError
             args.append(body[end + 1 : offset].decode())
-        if len(body) - offset > 96 * 1024:
-            raise ValueError("patch exceeds 96 KiB")
+        if len(body) - offset > MAX_PATCH_BYTES:
+            raise ValueError(f"patch exceeds {MAX_PATCH_KIB} KiB")
         return args, body[offset:].decode()
     except (ValueError, UnicodeError) as error:
         raise ValueError(f"Invalid xic arguments: {error}") from None
@@ -65,14 +71,16 @@ class XicRequestHandler:
     ) -> Reply:
         if (
             request.method != "POST"
-            or request.path != "/_xic"
-            or len(data) > 1024 * 1024
+            or request.path != XIC_REQUEST_PATH
+            or len(data) > MAX_XIC_REQUEST_BYTES
         ):
             raise ValueError("Invalid xic request.")
         args, stdin = _decode_call(data)
         async with self._lock:
             result = await self.execute(args, stdin, repository)
-        return Reply(200, "text/plain; charset=utf-8", (result + "\n").encode())
+        return Reply(
+            HTTPStatus.OK, "text/plain; charset=utf-8", (result + "\n").encode()
+        )
 
     async def execute(self, args: list[str], stdin: str, repository: str | None) -> str:
         if not args or args in (["--help"], ["-h"]):
@@ -110,7 +118,7 @@ class XicRequestHandler:
                 raise ValueError(
                     "Page retrieval failed. Check the URL or try again later."
                 ) from error
-            end = options.offset + 16000
+            end = options.offset + _WEB_PAGE_CHARS
             return json.dumps(
                 {
                     "url": source,

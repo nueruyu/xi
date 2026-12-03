@@ -47,9 +47,6 @@ from xi_core.domain.run import (
     RunId,
 )
 from xi_core.domain.session import Session, SessionId
-from xi_core.infrastructure.github import GitHubWorkspaceSetup, PreparedRepository
-from xi_core.infrastructure.guest_bridge import Handler
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -66,7 +63,13 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.workbench import (
+    MicrosandboxWorkspaces,
+    WorkbenchSetup,
+)
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
 from xi_core.infrastructure.xic import XicRequestHandler
+from xi_sandbox.guest_bridge import Handler
 
 pytestmark = pytest.mark.coding_e2e
 
@@ -130,7 +133,7 @@ async def test_llm_creates_and_verifies_calculator(
         )
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.github._workspace_setup.prepare_origin",
+        "xi_core.infrastructure.workbench._workspace_setup.prepare_origin",
         use_local_origin,
     )
 
@@ -149,7 +152,7 @@ async def test_llm_creates_and_verifies_calculator(
 
     runtime = MicrosandboxWorkspaces(
         tmp_path / "vms",
-        GitHubWorkspaceSetup(
+        WorkbenchSetup(
             author_name="xi Test", author_email="xi@example.test", xic=xic
         ).open,
         https_environment=package_trust_environment,

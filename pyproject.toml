@@ -2,10 +2,21 @@
 package = false
 
 [tool.uv.workspace]
-members = ["apps/xi-cli", "apps/xi-api", "packages/xi-core", "packages/toml-policy"]
+members = [
+    "apps/xi-cli",
+    "apps/xi-api",
+    "packages/xi-core",
+    "packages/xi-git",
+    "packages/xi-github",
+    "packages/xi-sandbox",
+    "packages/toml-policy",
+]
 
 [tool.uv.sources]
 xi-core = { workspace = true }
+xi-git = { workspace = true }
+xi-github = { workspace = true }
+xi-sandbox = { workspace = true }
 toml-policy = { workspace = true }
 
 [dependency-groups]
@@ -23,6 +34,9 @@ testpaths = [
     "apps/xi-cli/tests",
     "apps/xi-api/tests",
     "packages/xi-core/tests",
+    "packages/xi-git/tests",
+    "packages/xi-github/tests",
+    "packages/xi-sandbox/tests",
     "packages/toml-policy/tests",
     "evals",
 ]
@@ -48,8 +62,14 @@ include = [
     "apps/xi-api/tests",
     "apps/xi-cli/tests",
     "packages/xi-core/src",
+    "packages/xi-git/src",
+    "packages/xi-github/src",
+    "packages/xi-sandbox/src",
     "packages/toml-policy/src",
     "packages/xi-core/tests",
+    "packages/xi-git/tests",
+    "packages/xi-github/tests",
+    "packages/xi-sandbox/tests",
     "packages/toml-policy/tests",
     "evals",
 ]
@@ -61,12 +81,15 @@ typeCheckingMode = "strict"
 reportUnnecessaryTypeIgnoreComment = true
 executionEnvironments = [
     { root = "packages/xi-core/tests", reportPrivateUsage = false },
+    { root = "packages/xi-git/tests", reportPrivateUsage = false },
+    { root = "packages/xi-github/tests", reportPrivateUsage = false },
+    { root = "packages/xi-sandbox/tests", reportPrivateUsage = false },
     { root = "." },
 ]
 
 [tool.coverage.run]
 branch = true
-source = ["xi_cli", "xi_core", "xi_api", "toml_policy"]
+source = ["xi_cli", "xi_core", "xi_api", "xi_git", "xi_github", "xi_sandbox", "toml_policy"]
 
 [tool.coverage.report]
 show_missing = true

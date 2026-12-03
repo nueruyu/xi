@@ -82,16 +82,6 @@ from xi_core.domain.run import (
 )
 from xi_core.domain.session import Session, SessionId
 from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
-from xi_core.environment import Environment
-from xi_core.infrastructure.github import (
-    GitHubPublicationGateway,
-    GitHubPullRequest,
-    GitHubPullRequests,
-    GitHubWorkspaceSetup,
-    GitWorkspace,
-    PreparedRepository,
-)
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
 from xi_core.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -113,7 +103,16 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.workbench import (
+    GitHubPublicationGateway,
+    GitWorkspace,
+    MicrosandboxWorkspaces,
+    WorkbenchSetup,
+)
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
 from xi_core.infrastructure.xic import XicRequestHandler
+from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
+from xi_sandbox import Environment
 
 
 class _Workbench:
@@ -138,7 +137,7 @@ class _Workbench:
         self.report_progress = ReportToolProgress(self.queries, recorder)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
-            GitHubWorkspaceSetup(author_name="xi", author_email="xi@example.test").open,
+            WorkbenchSetup(author_name="xi", author_email="xi@example.test").open,
             https_environment=package_trust_environment,
         )
         self.history = PydanticStepHistory(path / "history", self.runs)
@@ -364,9 +363,21 @@ async def test_xic_calls_the_publication_use_case(
         return "+code"
 
     async def create(
-        selected: PreparedRepository, title: str, body: str
+        repository: str,
+        *,
+        head: str,
+        base: str,
+        title: str,
+        body: str,
+        token: InstallationToken,
     ) -> GitHubPullRequest:
-        assert selected == repo and title == "Change" and body == "Tested"
+        assert (repository, head, base, token) == (
+            repo.source.slug,
+            repo.branch,
+            repo.base_branch,
+            repo.token,
+        )
+        assert title == "Change" and body == "Tested"
         assert steps == ["confirmed", "push", "confirmed PR"]
         steps.append("pr")
         return GitHubPullRequest(
@@ -383,7 +394,7 @@ async def test_xic_calls_the_publication_use_case(
         return "b" * 40 if "push" in steps else None
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.github._publication_gateway.remote_head",
+        "xi_core.infrastructure.workbench._publication_gateway.remote_head",
         remote_head,
     )
     monkeypatch.setattr(pull_requests, "create", create)

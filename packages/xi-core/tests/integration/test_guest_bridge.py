@@ -7,9 +7,10 @@ import pytest
 from aiohttp import web
 from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
-from xi_core.environment import Environment
-from xi_core.infrastructure.guest_bridge import GuestBridge, Reply, Request
+from xi_core.infrastructure.workbench._guest_tools import guest_tools_bridge
 from xi_core.infrastructure.xic import XicRequestHandler
+from xi_sandbox import Environment
+from xi_sandbox.guest_bridge import Reply, Request
 
 
 async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> None:
@@ -41,9 +42,14 @@ async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> 
     )
 
     async def github(request: Request, data: bytes, repo: str | None) -> Reply:
+        assert request.service == "api"
+        assert request.headers == {}
+        assert repo == "example/one"
         return Reply(200, "text/plain", b"github")
 
-    bridge = GuestBridge(Mock(spec=Environment), {"xic": xic.handle, "api": github})
+    bridge = guest_tools_bridge(
+        Mock(spec=Environment), {"xic": xic.handle, "api": github}
+    )
 
     async def call(key: str, file: str | None = None) -> web.Response:
         body = f"2\n4:read{len(file)}:{file}".encode() if file else b""

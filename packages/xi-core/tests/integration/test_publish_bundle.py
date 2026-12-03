@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 from xi_core.domain.environment import RepositorySource
-from xi_core.infrastructure.github import (
+from xi_core.infrastructure.workbench._repositories import (
     PreparedRepository,
-    create_seed_bundle,
     push_bundle,
 )
+from xi_git import create_seed_bundle
 
 
 def _git(*args: str, cwd: Path | None = None) -> str:
@@ -34,7 +34,7 @@ async def test_publish_preserves_guest_commit_without_host_checkout(
     )
 
     seed, bundle = tmp_path / "seed.bundle", tmp_path / "changes.bundle"
-    await create_seed_bundle(selected, seed)
+    await create_seed_bundle(selected.origin, seed)
     _git("clone", "--quiet", "--branch", branch, str(seed), str(guest))
     _git("switch", "--quiet", "-c", selected.branch, cwd=guest)
     assert _git("rev-parse", "HEAD", cwd=guest) == base
@@ -63,7 +63,7 @@ async def test_publish_preserves_guest_commit_without_host_checkout(
         pushed.append(revision)
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.github._repositories.push_commit", push_to_local
+        "xi_core.infrastructure.workbench._repositories.push_commit", push_to_local
     )
     with pytest.raises(ValueError, match="selected commit"):
         await push_bundle(selected, bundle, expected_head=base)
@@ -82,8 +82,8 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
 ) -> None:
     from unittest.mock import AsyncMock
 
-    from xi_core.environment import Environment
-    from xi_core.infrastructure.github import GitWorkspace
+    from xi_core.infrastructure.workbench import GitWorkspace
+    from xi_sandbox import Environment
 
     repo = PreparedRepository(
         RepositorySource("example/one"),
@@ -107,41 +107,6 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
         await workspace.push(repo, expected_commit="b" * 40)
 
 
-async def test_reusing_a_pull_request_keeps_its_existing_title(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from xi_core.infrastructure.github import GitHubPullRequest, GitHubPullRequests
-
-    async def read_token(repositories: tuple[str, ...], access: str) -> str:
-        assert repositories == ("example/one",) and access == "read"
-        return "read-only"
-
-    repo = PreparedRepository(
-        RepositorySource("example/one"),
-        tmp_path / "origin.git",
-        "a" * 40,
-        "main",
-        "xi/session-one",
-        "/workspace/example/one",
-        read_token,
-    )
-
-    async def command(*args: str, extra_env: dict[str, str]) -> str:
-        assert extra_env["GH_TOKEN"] == "read-only"
-        assert args[:3] == ("gh", "pr", "list")
-        assert args[-2:] == ("--json", "url,title")
-        return (
-            '[{"url":"https://github.com/example/one/pull/1","title":"Existing title"}]'
-        )
-
-    monkeypatch.setattr(
-        "xi_core.infrastructure.github._repositories.host_command", command
-    )
-    assert await GitHubPullRequests().create(
-        repo, "New title", "Body"
-    ) == GitHubPullRequest("https://github.com/example/one/pull/1", "Existing title")
-
-
 async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -150,12 +115,9 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
 
     from xi_core.domain.publication import PublicationTarget, PushProposal
     from xi_core.domain.run import RunId
-    from xi_core.environment import CommandResult, Environment
-    from xi_core.infrastructure.github import (
-        GitHubPublicationGateway,
-        GitHubPullRequests,
-        GitWorkspace,
-    )
+    from xi_core.infrastructure.workbench import GitHubPublicationGateway, GitWorkspace
+    from xi_github import GitHubPullRequests
+    from xi_sandbox import CommandResult, Environment
 
     source = RepositorySource("example/one")
     base = _git("rev-parse", "HEAD", cwd=repo)
