@@ -167,6 +167,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             sessionId={sessionId}
             history={history}
             preview={query.preview}
+            waitingRun={
+              workState === 'running' && query.connection === 'live' ? current?.id : undefined
+            }
             viewport={viewport}
             bodies={bodies}
             controls={controls}
@@ -191,11 +194,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 {current && queuedCount > 0 && (
                   <span className="queued-count">{queuedCount} queued</span>
                 )}
-                <span
-                  className="run-flag"
-                  role="status"
-                  data-working={workState === 'running' && query.connection === 'live'}
-                >
+                <span className="run-flag" role="status">
                   <span /> {workStateLabels[workState]}
                 </span>
                 {current && (

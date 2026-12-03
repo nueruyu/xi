@@ -11,6 +11,7 @@ import { groupToolActivity, ToolActivityGroup } from './tool-activity-group'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
+import { StreamingPreview } from './streaming-preview'
 import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
@@ -48,6 +49,7 @@ export function RunHistoryView({
   run,
   number,
   preview,
+  waitingForResponse,
   records,
   tools,
   bodies,
@@ -56,6 +58,7 @@ export function RunHistoryView({
   sessionId: string
   run: Run
   number: number
+  waitingForResponse: boolean
   preview: GenerationPreview | null
   records: RunHistory
   tools?: {
@@ -74,6 +77,11 @@ export function RunHistoryView({
 }) {
   const answer = records.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
+  const thinking =
+    waitingForResponse &&
+    !preview &&
+    !answer &&
+    !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const entries = useMemo(() => groupToolActivity(records), [records])
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
@@ -147,14 +155,20 @@ export function RunHistoryView({
             </div>
           )
         })}
-        {preview && (
-          <div className="generation-preview">
-            {preview.toolName && <span className="quiet">Preparing {preview.toolName}</span>}
-            {preview.toolName ? <pre>{preview.text}</pre> : <div>{preview.text}</div>}
-          </div>
-        )}
+        {preview && <StreamingPreview key={preview.toolName ?? ''} preview={preview} />}
         <footer className="run-footer copy-group">
-          <span className={`status status-${run.status}`}>{run.status}</span>
+          {thinking ? (
+            <span className="thinking-indicator" role="status">
+              <span aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>{' '}
+              Thinking…
+            </span>
+          ) : (
+            <span className={`status status-${run.status}`}>{run.status}</span>
+          )}
           {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
           {actions.review && (
             <Button

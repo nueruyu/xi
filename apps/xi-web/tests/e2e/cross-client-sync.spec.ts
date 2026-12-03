@@ -217,6 +217,7 @@ test('follows a growing generation preview only while reading the latest run', a
     window.EventSource = class extends NativeEventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options)
+        queueMicrotask(() => this.dispatchEvent(new Event('open')))
         window.addEventListener('test-preview', (event) => {
           this.dispatchEvent(
             new MessageEvent('generation_preview', {
@@ -239,20 +240,56 @@ test('follows a growing generation preview only while reading the latest run', a
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
-  const emit = (text: string) =>
-    page.evaluate((body) => {
-      window.dispatchEvent(
-        new CustomEvent('test-preview', {
-          detail: { run_id: 'r59', tool_name: null, text: body },
-        }),
-      )
-    }, text)
+  const emit = (text: string | null, toolName: string | null = null) =>
+    page.evaluate(
+      ({ body, toolName }) => {
+        window.dispatchEvent(
+          new CustomEvent('test-preview', {
+            detail: body === null ? null : { run_id: 'r59', tool_name: toolName, text: body },
+          }),
+        )
+      },
+      { body: text, toolName },
+    )
 
   await page.goto('http://localhost:5174/sessions/s')
   const panel = page.getByRole('region', { name: 'Conversation' })
   await expect(panel.getByText('Task 59', { exact: true })).toBeInViewport()
   const bottomGap = () =>
     panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)
+  const thinking = panel.getByRole('status').filter({ hasText: 'Thinking' })
+  await expect(thinking).toBeInViewport()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const patch = 'patch: + const writable = true'
+  const patchPreview = panel.locator('.generation-preview pre')
+  await emit(patch, 'apply_patch')
+  await expect(patchPreview).toHaveText(/.+/)
+  const first = (await patchPreview.textContent())!
+  expect(patch.startsWith(first)).toBe(true)
+  await expect(thinking).toBeHidden()
+  await page.clock.runFor(64)
+  const partial = (await patchPreview.textContent())!
+  expect(partial.length).toBeGreaterThan(first.length)
+  expect(partial.length).toBeLessThan(patch.length)
+  expect(patch.startsWith(partial)).toBe(true)
+  await page.clock.runFor(200)
+  await expect(patchPreview).toHaveText(patch)
+  const largePatch = patch + 'x'.repeat(1000)
+  await emit(largePatch, 'apply_patch')
+  await expect(patchPreview).toHaveText(largePatch)
+  await emit(null)
+  await expect(thinking).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await emit(patch, 'apply_patch')
+  await expect(patchPreview).toHaveText(patch)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await emit('First streamed line')
+  const responsePreview = panel.locator('.generation-preview > div')
+  await expect(responsePreview).toHaveText(/^F(i)?$/)
+  await emit('Replacement')
+  await expect(responsePreview).toHaveText('Replacement')
+  await page.clock.resume()
   await emit('First streamed line')
   await expect(panel.getByText('First streamed line', { exact: true })).toBeInViewport()
   const initialHeight = await panel.evaluate((node) => node.scrollHeight)

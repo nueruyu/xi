@@ -11,6 +11,7 @@ export function SessionConversation({
   sessionId,
   history,
   preview,
+  waitingRun,
   viewport,
   bodies,
   controls,
@@ -19,6 +20,7 @@ export function SessionConversation({
   review,
 }: {
   sessionId: string
+  waitingRun?: string
   preview: GenerationPreview | null
   history: ReturnType<typeof useSessionConversation>
   viewport: ReturnType<typeof useConversationViewport>
@@ -92,6 +94,7 @@ export function SessionConversation({
                   <RunHistoryView
                     sessionId={sessionId}
                     run={run}
+                    waitingForResponse={waitingRun === run.id}
                     preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
                     number={history.rangeStartIndex + item.index + 1}
                     records={history.historyByRun.get(run.id) ?? []}
