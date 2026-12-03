@@ -43,6 +43,7 @@ async def remote_head(
         "--",
         remote_url(repository),
         ref,
+        operation="Read GitHub branch",
         extra_env=git_credentials(
             remote_url(repository), await token((repository,), "read")
         ),
@@ -69,9 +70,11 @@ async def push_commit(
         "-c",
         "protocol.https.allow=always",
         "push",
+        "--porcelain",
         "--",
         remote_url(repository),
         f"{sha}:{ref}",
+        operation="Push GitHub branch",
         extra_env=git_credentials(
             remote_url(repository), await token((repository,), "push")
         ),

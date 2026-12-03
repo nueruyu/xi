@@ -166,6 +166,7 @@ class GuestBridge:
                 status=reply.status,
                 body=reply.data,
                 headers={"Content-Type": reply.content_type},
+                reason=reply.reason,
             )
         except (ValueError, PermissionError) as error:
             message = str(error)[:_MAX_ERROR_BODY_CHARS]

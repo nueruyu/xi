@@ -199,6 +199,12 @@ scope until shortly before expiry. Checkout, publication tools and the proxy
 all authenticate as the same App. The guest receives repository data and
 command results. The private key and installation tokens stay on the host.
 
+The workbench publication command identifies the failed stage when reading
+the remote branch, validating or importing a bundle, or pushing to GitHub.
+The host logs and the command result include the exit code and any recognized
+Git rejection reason, such as a non-fast-forward update. Raw Git output,
+arguments and credentials are not included in these diagnostics.
+
 Dulwich decodes Git request packets and validates ref names. xi approves the
 actual branch and new commit before forwarding a single-branch push. For
 GraphQL the host selects the requested operation and reads its repository
