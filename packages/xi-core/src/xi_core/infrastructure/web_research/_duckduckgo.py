@@ -3,7 +3,7 @@
 import logging
 from urllib.parse import parse_qs, urlsplit
 
-from ddgs import DDGS
+from ddgs import DDGS  # pyright: ignore[reportUnknownVariableType]
 from ddgs.exceptions import DDGSException
 from ddgs.results import TextResult
 
