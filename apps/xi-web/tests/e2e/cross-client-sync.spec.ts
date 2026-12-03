@@ -259,6 +259,7 @@ test('follows a growing generation preview only while reading the latest run', a
     panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)
   const thinking = panel.getByRole('status').filter({ hasText: 'Thinking' })
   await expect(thinking).toBeInViewport()
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1000))
   const patch = 'patch: + const writable = true'
@@ -281,7 +282,7 @@ test('follows a growing generation preview only while reading the latest run', a
   await emit(null)
   await expect(thinking).toBeVisible()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'none')
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
   await emit(patch, 'apply_patch')
   await expect(patchPreview).toHaveText(/^p(a)?$/)
   await page.clock.runFor(220)
