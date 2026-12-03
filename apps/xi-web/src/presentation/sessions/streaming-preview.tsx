@@ -9,14 +9,15 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
   const { text, toolName } = preview
   const output = useRef<HTMLSpanElement>(null)
   const previous = useRef('')
+  const deadline = useRef(0)
   useLayoutEffect(() => {
     const node = output.current!
     const shown = node.textContent ?? ''
+    const caughtUp = shown === previous.current
     const appended = text.startsWith(previous.current) && text.startsWith(shown)
     previous.current = text
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const animate = !toolName || (toolName === 'apply_patch' && text.length <= shortPatchLimit)
-    if (!animate || !appended || motion.matches || document.hidden || text.startsWith('…')) {
+    if (!animate || !appended || document.hidden || text.startsWith('…')) {
       node.textContent = text
       return
     }
@@ -26,7 +27,13 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
       : Array.from(delta)
     if (!parts.length) return
     const start = performance.now()
-    const duration = Math.min(revealDurationMs, parts.length * 18)
+    // A burst of incoming updates must not keep restarting the reveal timer.
+    if (caughtUp) deadline.current = start + Math.min(revealDurationMs, parts.length * 18)
+    const duration = deadline.current - start
+    if (duration <= 0) {
+      node.textContent = text
+      return
+    }
     let frame = 0
     let count = 0
     function draw(now: number) {
@@ -45,11 +52,9 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
       node.textContent = text
     }
     draw(start)
-    motion.addEventListener('change', finish)
     document.addEventListener('visibilitychange', finish)
     return () => {
       cancelAnimationFrame(frame)
-      motion.removeEventListener('change', finish)
       document.removeEventListener('visibilitychange', finish)
     }
   }, [text, toolName])

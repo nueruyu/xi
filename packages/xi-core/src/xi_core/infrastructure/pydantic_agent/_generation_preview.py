@@ -36,22 +36,15 @@ def _argument_preview(part: ToolCallPart) -> str:
     )
 
 
-class StreamingResponsePreview:
-    def __init__(self, stream: AgentStream[object, object]) -> None:
-        self.stream = stream
-        self.index: int | None = None
-
-    def read(self) -> GenerationPreview | None:
-        if self.index is None:
-            return None
-        parts = self.stream.response.parts
-        if self.index >= len(parts):
-            return None
-        part = parts[self.index]
-        if isinstance(part, TextPart) and part.content:
-            return GenerationPreview(self.stream.run_id, _tail(part.content))
-        if isinstance(part, ToolCallPart):
-            return GenerationPreview(
-                self.stream.run_id, _argument_preview(part), part.tool_name
-            )
+def generation_preview(
+    stream: AgentStream[object, object], index: int
+) -> GenerationPreview | None:
+    parts = stream.response.parts
+    if index >= len(parts):
         return None
+    part = parts[index]
+    if isinstance(part, TextPart) and part.content:
+        return GenerationPreview(stream.run_id, _tail(part.content))
+    if isinstance(part, ToolCallPart):
+        return GenerationPreview(stream.run_id, _argument_preview(part), part.tool_name)
+    return None

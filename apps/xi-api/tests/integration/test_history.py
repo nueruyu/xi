@@ -37,17 +37,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
     from xi_core.application import run as run_app
     from xi_core.application import session as session_app
 
-    class PreviewAgent(RecordingAgent):
-        preview: GenerationPreview | None = None
-
-        def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
-            assert session_id.value == identifier
-            return self.preview
-
-    agent = PreviewAgent()
     container = make_container(
         Settings(tmp_path),
-        agent=agent,
+        agent=RecordingAgent(),
         delete_workspace=DeletionLog().delete,
     )
     with socket.socket() as bound:
@@ -104,7 +96,15 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         assert '"tool_call_id":"call-one"' in activity
                         assert '"observed_at":"' in activity
                         assert await anext(lines) == ""
-                        agent.preview = GenerationPreview(run.run.id, "part one")
+                        container.event_feed.publish(
+                            SessionId("other"), GenerationPreview("other", "private")
+                        )
+                        container.event_feed.publish(
+                            SessionId(identifier),
+                            GenerationPreview(run.run.id, "part one"),
+                        )
+                        # Both arrive before the SSE writer can resume.
+                        container.event_feed.publish(SessionId(identifier), None)
                         assert await anext(lines) == "event: generation_preview"
                         assert json.loads(
                             (await anext(lines)).removeprefix("data: ")
@@ -114,7 +114,6 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "tool_name": None,
                         }
                         assert await anext(lines) == ""
-                        agent.preview = None
                         assert await anext(lines) == "event: generation_preview"
                         assert await anext(lines) == "data: null"
                         assert await anext(lines) == ""

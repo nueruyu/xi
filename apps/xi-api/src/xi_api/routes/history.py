@@ -170,38 +170,49 @@ def history_routes(container: AppContainer) -> APIRouter:
             result: history.ListSessionEventsResponse,
         ) -> AsyncIterator[str]:
             nonlocal cursor
-            idle = 0
             last_preview = None
-            while not await request.is_disconnected():
-                for event in result.events:
-                    cursor = event.id
-                    yield f"id: {cursor}\nevent: activity\ndata: {event.model_dump_json()}\n\n"
-                if through is not None and (not result.events or cursor >= through):
-                    # The last preview in a snapshot can be replaced while reading it.
-                    yield f"event: replay_end\ndata: {through}\n\n"
-                    return
-                if include_preview and through is None:
-                    preview = container.coding_agent.generation_preview(
-                        SessionId(session_id)
-                    )
-                    if preview and run_id is not None and preview.run_id != run_id:
-                        preview = None
-                    if preview != last_preview:
-                        last_preview = preview
-                        payload = _preview_json.dump_json(preview).decode()
-                        yield f"event: generation_preview\ndata: {payload}\n\n"
-                if result.events:
-                    idle = 0
-                else:
-                    idle += 1
-                    if idle >= 20:
+            with container.event_feed.subscribe(
+                SessionId(session_id), include_preview and through is None
+            ) as updates:
+                page: history.ListSessionEventsResponse | None = result
+                while not await request.is_disconnected():
+                    updates.ready.clear()
+                    if page is not None:
+                        for event in page.events:
+                            cursor = event.id
+                            yield f"id: {cursor}\nevent: activity\ndata: {event.model_dump_json()}\n\n"
+                        if through is not None and (
+                            not page.events or cursor >= through
+                        ):
+                            yield f"event: replay_end\ndata: {through}\n\n"
+                            return
+                        if page.events:
+                            updates.history_changed = True
+                        page = None
+
+                    pending = tuple(updates.previews)
+                    updates.previews.clear()
+                    for preview in pending:
+                        if preview and run_id is not None and preview.run_id != run_id:
+                            preview = None
+                        if preview != last_preview:
+                            last_preview = preview
+                            payload = _preview_json.dump_json(preview).decode()
+                            yield f"event: generation_preview\ndata: {payload}\n\n"
+
+                    if updates.history_changed:
+                        updates.history_changed = False
+                        try:
+                            page = await read_page(cursor)
+                        except NotFoundError:
+                            return
+                        continue
+                    try:
+                        async with asyncio.timeout(10):
+                            await updates.ready.wait()
+                    except TimeoutError:
                         yield ": keepalive\n\n"
-                        idle = 0
-                    await asyncio.sleep(0.5)
-                try:
-                    result = await read_page(cursor)
-                except NotFoundError:
-                    return
+                        updates.history_changed = True
 
         return StreamingResponse(
             stream(await read_page(cursor)),

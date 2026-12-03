@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
-from typing import cast
+from functools import partial
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -9,7 +9,6 @@ from pydantic_ai.messages import (
     ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
-from pydantic_ai.result import AgentStream
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
@@ -29,7 +28,6 @@ from ...application.tool_execution import (
 )
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
-from ._generation_preview import StreamingResponsePreview
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, execution_controls
@@ -98,6 +96,8 @@ class PydanticCodingAgent(CodingAgent):
             [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
         ],
         *,
+        publish_preview: Callable[[SessionId, GenerationPreview | None], None]
+        | None = None,
         submit_tool: SubmitToolExecution,
         list_tools: ListToolExecutions,
         wait_tools: WaitForToolExecutions,
@@ -113,11 +113,7 @@ class PydanticCodingAgent(CodingAgent):
         self._pending = pending
         self._acknowledge = acknowledge
         self._record = record
-        self._previews: dict[SessionId, StreamingResponsePreview] = {}
-
-    def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
-        preview = self._previews.get(session_id)
-        return preview.read() if preview is not None else None
+        self._publish_preview = publish_preview
 
     async def infer(self, request: InferenceRequest) -> str:
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
@@ -133,23 +129,23 @@ class PydanticCodingAgent(CodingAgent):
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
         ) -> None:
-            preview = None
-            if isinstance(events, AgentStream):
-                events = cast(AgentStream[object, object], events)
-                preview = StreamingResponsePreview(events)
-                self._previews[request.session_id] = preview
+            publish = (
+                partial(self._publish_preview, request.session_id)
+                if self._publish_preview is not None
+                else None
+            )
             try:
                 await observe_stream(
                     events,
                     observe,
-                    preview=preview,
+                    publish=publish,
                     delivered=live.delivered,
                     accepted=accepted,
                     proposed=proposed,
                 )
             finally:
-                if preview is not None:
-                    self._previews.pop(request.session_id, None)
+                if publish is not None:
+                    publish(None)
 
         meter = RunMeter(observe)
         history, checkpoint = await self._history.resume(
