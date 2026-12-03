@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 
 import aiohttp
+from xi_git.exceptions import GitCommandError
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...application.publication import PublishChanges
@@ -76,8 +77,17 @@ class XicRequestHandler:
         ):
             raise ValueError("Invalid xic request.")
         args, stdin = _decode_call(data)
-        async with self._lock:
-            result = await self.execute(args, stdin, repository)
+        try:
+            async with self._lock:
+                result = await self.execute(args, stdin, repository)
+        except GitCommandError as error:
+            message = str(error)
+            return Reply(
+                HTTPStatus.BAD_GATEWAY,
+                "text/plain; charset=utf-8",
+                (message + "\n").encode(),
+                reason=message,
+            )
         return Reply(
             HTTPStatus.OK, "text/plain; charset=utf-8", (result + "\n").encode()
         )

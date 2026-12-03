@@ -17,3 +17,4 @@ class Reply:
     status: int
     content_type: str
     data: bytes
+    reason: str | None = None
