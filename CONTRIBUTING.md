@@ -54,6 +54,22 @@ npm run web:format
 CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
 The npm formatting, build and test commands include the UI workspace package.
 
+## Architecture checks
+
+Run these checks from the repository root after installing the development dependencies:
+
+```sh
+uv run --locked --all-packages lint-imports
+uv run --locked ruff check --select N999 apps packages
+npm run web:lint:architecture
+```
+
+Import Linter checks Python package and layer dependencies. Ruff checks Python
+module names. The web check covers the xi-web layer boundaries and requires
+`index.ts` entry points for cross-feature imports. It also checks for leading
+underscores in TypeScript filenames.
+These checks are manual for now.
+
 ## Test layout
 
 Each package and the evaluation suite group tests under their own `tests/`
