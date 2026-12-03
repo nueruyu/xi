@@ -16,7 +16,12 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models import Model
-from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaThinkingPart,
+    DeltaToolCall,
+    FunctionModel,
+)
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi_core.application.publication import (
@@ -223,24 +228,27 @@ class _Workbench:
         )
 
 
-async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
+async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     tmp_path: Path,
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("preview", "Edit a file")
     finish_arguments = asyncio.Event()
+    finish_reasoning = asyncio.Event()
     finish_text = asyncio.Event()
     response = "Answer " * 1000
 
     async def stream(
         messages: list[ModelMessage], _: AgentInfo
-    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+    ) -> AsyncIterator[str | dict[int, DeltaThinkingPart] | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
-            yield {0: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
-            yield {0: DeltaToolCall(json_args="\\n+++ b")}
+            yield {0: DeltaThinkingPart(content="I should inspect the workspace.")}
+            await finish_reasoning.wait()
+            yield {1: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
+            yield {1: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
-            yield {0: DeltaToolCall(json_args='"}')}
+            yield {1: DeltaToolCall(json_args='"}')}
         else:
             yield response
             yield "so far"
@@ -258,7 +266,13 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
-            GenerationPreview("preview", "command: --- a\n+++ b", "shell")
+            GenerationPreview(
+                "preview", "I should inspect the workspace.", kind="reasoning"
+            )
+        )
+        finish_reasoning.set()
+        await wait_for_preview(
+            GenerationPreview("preview", "command: --- a\n+++ b", "shell", kind="tool")
         )
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
@@ -266,6 +280,7 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
             GenerationPreview("preview", "…" + (response + "so far")[-4096:])
         )
     finally:
+        finish_reasoning.set()
         finish_arguments.set()
         finish_text.set()
         result = await task

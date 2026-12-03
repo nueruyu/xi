@@ -112,6 +112,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "run_id": run.run.id,
                             "text": "part one",
                             "tool_name": None,
+                            "kind": "text",
                         }
                         assert await anext(lines) == ""
                         agent.preview = None
