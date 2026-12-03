@@ -1,1 +1,1 @@
-export { usePublicationApprovals, usePublicationDiff } from './queries'
+export { usePublicationApprovals } from './use-publication-approvals'

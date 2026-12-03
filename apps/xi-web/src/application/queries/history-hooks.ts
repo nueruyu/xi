@@ -1,8 +1,10 @@
 import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
-import { exportSession } from './export-session'
+import type { SessionExportFile } from '@/application/history'
+import type { FullSessionHistory } from '@/application/read-models'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
-import { historyQueries, queryKeys } from '@/application/queries'
+import { historyQueries } from './history'
+import { queryKeys } from './keys'
 import { useXiApi } from '@/application/api-context'
 import {
   applyMessageText,
@@ -17,6 +19,11 @@ export function useLoadRunTools(id: string, summary: ToolHistorySummary) {
     gcTime: 0,
     mutationFn: () => client.fetchQuery(historyQueries.tools(api, id, summary)),
   })
+}
+
+export function useChangeIndex(id: string, enabled: boolean) {
+  const api = useXiApi().history
+  return useQuery(historyQueries.changeIndex(api, id, enabled))
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTextPart) {
@@ -58,9 +65,12 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
   return useMessageText(id, ids, 'body')
 }
 
-export function useSessionExport(id: string) {
+export function useSessionExportQuery(
+  id: string,
+  render: (snapshot: FullSessionHistory) => SessionExportFile,
+) {
   const history = useXiApi().history
-  return useQuery(historyQueries.sessionExport(history, id, exportSession))
+  return useQuery(historyQueries.sessionExport(history, id, render))
 }
 
 export function useSessionEvent(id: string, eventId: number) {

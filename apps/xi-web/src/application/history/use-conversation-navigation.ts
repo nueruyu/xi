@@ -1,25 +1,13 @@
 import { useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useXiApi } from '@/application/api-context'
 import {
   recentRunCount,
   type ConversationPageInfo,
   type ConversationRequest,
-  type SessionSearchEntries,
 } from '@/application/read-models'
-import { historyQueries, queryKeys } from '@/application/queries'
-import {
-  mergeConversationPage,
-  recordArchivedRunHistory,
-  restoreDeferredMessages,
-  retainInstructionText,
-  type CachedSession,
-} from '@/application/session-cache'
+import { useConversationNavigationQueries, type SearchIndexText } from '@/application/queries'
 import type { Run } from '@/domain/run'
 import type { Match } from './conversation-search'
 import { runRangeBounds, type RunRange } from './run-range'
-
-type SearchIndexText = Pick<SessionSearchEntries, 'runs' | 'events'>
 
 type SearchFocusTarget = Pick<Match, 'target' | 'query'>
 
@@ -50,9 +38,7 @@ export function useConversationNavigation(
   runs: readonly Run[],
   page?: ConversationPageInfo,
 ) {
-  const api = useXiApi().history
-  const client = useQueryClient()
-  const snapshotKey = queryKeys.sessionSnapshot(sessionId)
+  const queries = useConversationNavigationQueries(sessionId)
 
   const [range, setRange] = useState(latestRunRange)
   const [searchFocusTarget, setSearchFocusTarget] = useState<SearchFocusTarget | null>(null)
@@ -62,24 +48,6 @@ export function useConversationNavigation(
   const { start, end } = page ? { start: 0, end: runs.length } : runRangeBounds(runs, range)
   const earlier = page ? page.firstRunNumber - 1 : start
   const later = page ? Math.max(0, page.totalRuns - earlier - runs.length) : runs.length - end
-
-  async function readMissingRunHistory(requiredRunIds: readonly string[]) {
-    const loaded = new Set(client.getQueryData<CachedSession>(snapshotKey)?.runIdsWithLoadedHistory)
-    const missing = requiredRunIds.filter((runId) => !loaded.has(runId))
-    if (!missing.length) return
-
-    const archive = await client.fetchQuery(
-      historyQueries.archivedRunHistory(api, sessionId, missing),
-    )
-    const search = client.getQueryData<SessionSearchEntries>(
-      queryKeys.conversationSearch(sessionId),
-    )
-    const events = search ? restoreDeferredMessages(archive.events, search.events) : archive.events
-    client.setQueryData<CachedSession>(
-      snapshotKey,
-      (snapshot) => snapshot && recordArchivedRunHistory(snapshot, { ...archive, events }),
-    )
-  }
 
   function commitDestination(destination: ConversationDestination) {
     switch (destination.kind) {
@@ -103,27 +71,9 @@ export function useConversationNavigation(
     setNavigation({ status: 'loading', request })
     try {
       if ('page' in request) {
-        const result = await client.fetchQuery(
-          historyQueries.conversationPage(api, sessionId, request.page),
-        )
+        const result = await queries.readPage(request.page)
         if (activeRequest.current !== request) return
-        if (!result.conversationPage) throw new Error('Invalid conversation page.')
-        client.setQueryData<CachedSession>(
-          snapshotKey,
-          (snapshot) =>
-            snapshot &&
-            mergeConversationPage(
-              snapshot,
-              request.matchText
-                ? {
-                    ...result,
-                    runs: retainInstructionText(result.runs, request.matchText.runs),
-                    events: restoreDeferredMessages(result.events, request.matchText.events),
-                  }
-                : result,
-              request.page,
-            ),
-        )
+        queries.mergePage(result, request.page, request.matchText)
         if (request.focusAddedRun && result.runs.length) {
           setPrependedRunFocus({ runId: result.runs.at(-1)!.id })
         }
@@ -132,7 +82,7 @@ export function useConversationNavigation(
           setPrependedRunFocus(null)
         }
       } else {
-        await readMissingRunHistory(request.requiredRunIds)
+        await queries.readMissingRunHistory(request.requiredRunIds)
       }
     } catch (error) {
       if (activeRequest.current !== request) return
@@ -187,9 +137,7 @@ export function useConversationNavigation(
   function showMatch({ target, query }: Match) {
     if (page) {
       const focus = { target, query }
-      const entries = client.getQueryData<SessionSearchEntries>(
-        queryKeys.conversationSearch(sessionId),
-      )
+      const entries = queries.searchEntries()
       const matchText = entries && {
         runs: entries.runs.filter((run) => run.id === target.runId),
         events:
@@ -198,16 +146,7 @@ export function useConversationNavigation(
             : [],
       }
       if (runs.some((run) => run.id === target.runId)) {
-        if (matchText)
-          client.setQueryData<CachedSession>(
-            snapshotKey,
-            (snapshot) =>
-              snapshot && {
-                ...snapshot,
-                runs: retainInstructionText(snapshot.runs, matchText.runs),
-                events: restoreDeferredMessages(snapshot.events, matchText.events),
-              },
-          )
+        if (matchText) queries.restoreSearchText(matchText)
         activeRequest.current = null
         setNavigation({ status: 'idle' })
         setSearchFocusTarget(focus)

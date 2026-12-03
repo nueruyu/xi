@@ -1,14 +1,12 @@
 import type { ApiSchemas } from '@xi/api-client'
 import {
-  refreshRuns,
   reconcileInitialSnapshot,
   receiveLiveHistory,
   type CachedSession,
 } from '@/application/session-cache'
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
-import { catchUpHistory } from '@/application/history/live-sync'
-import { historyQueries, queryKeys } from '@/application/queries'
+import { catchUpHistory, historyQueries, queryKeys, refreshRuns } from '@/application/queries'
 import type { InitialConversationSnapshot } from '@/application/read-models'
 import { activity, run, session } from '../../../session-fixtures'
 

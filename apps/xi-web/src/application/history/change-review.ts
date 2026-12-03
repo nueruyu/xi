@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
-import { useXiApi } from '@/application/api-context'
-import { historyQueries } from '@/application/queries'
+import { useChangeIndex } from '@/application/queries'
 import { mergeRunHistoryRecords } from '@/application/session-cache'
 import { useMemo, useState } from 'react'
 import type { Run } from '@/domain/run'
@@ -16,8 +14,7 @@ export function useReviewSelection(
   loadIndex: boolean,
 ) {
   const [run, select] = useState<string | null>(null)
-  const api = useXiApi().history
-  const query = useQuery(historyQueries.changeIndex(api, sessionId, loadIndex))
+  const query = useChangeIndex(sessionId, loadIndex)
   const changes = useMemo(
     () => reviewChanges(query.data ? mergeRunHistoryRecords(events, query.data.events) : events),
     [events, query.data],

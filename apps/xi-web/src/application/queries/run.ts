@@ -1,7 +1,17 @@
 import { HttpError, type RunApi } from '@xi/api-client'
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import {
+  mutationOptions,
+  queryOptions,
+  useMutation,
+  useMutationState,
+  useIsMutating,
+  useQueryClient,
+  type Mutation,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { useXiApi } from '@/application/api-context'
 import { toRun, toSessionUsage } from '@/application/api-mapping'
-import type { CachedSession } from '@/application/session-cache'
+import { mergeRunPage, type CachedSession } from '@/application/session-cache'
 import { UnconfirmedDelivery } from './delivery-error'
 import { queryKeys } from './keys'
 
@@ -66,4 +76,95 @@ export const runQueries = {
     mutationOptions({ mutationFn: (runId: string) => api.stopRun(id, runId) }),
   cancel: (api: RunApi, id: string) =>
     mutationOptions({ mutationFn: (runId: string) => api.cancelQueuedRun(id, runId) }),
+}
+
+export async function refreshRuns(
+  api: Pick<RunApi, 'listSessionRuns'>,
+  client: QueryClient,
+  id: string,
+) {
+  const snapshotKey = queryKeys.sessionSnapshot(id)
+  if (client.getQueryData<CachedSession>(snapshotKey)?.conversationPage) {
+    await client.invalidateQueries({ queryKey: snapshotKey }, { cancelRefetch: false })
+    return
+  }
+  try {
+    const page = await client.fetchQuery(
+      runQueries.list(api, id, () => client.getQueryData<CachedSession>(snapshotKey)),
+    )
+    client.setQueryData<CachedSession>(snapshotKey, (current) => mergeRunPage(current, page))
+  } catch {
+    await client.invalidateQueries({ queryKey: snapshotKey })
+  }
+}
+
+export function useCancelQueuedRun(id: string) {
+  const api = useXiApi().runs
+  const client = useQueryClient()
+  return useMutation({
+    ...runQueries.cancel(api, id),
+    onSettled: () => refreshRuns(api, client, id),
+  })
+}
+
+export function useStopRun(id: string) {
+  const api = useXiApi().runs
+  const client = useQueryClient()
+  return useMutation({
+    ...runQueries.stop(api, id),
+    onSettled: () => refreshRuns(api, client, id),
+  })
+}
+
+interface InstructionAttempt {
+  draft: { text: string; submissionId: string }
+  runId: string | null
+}
+
+interface DeliveryState {
+  submissionId?: string
+  sending: boolean
+  error?: string
+}
+
+export function useInstructionDeliveryQuery(
+  sessionId: string,
+  submissionId: string | undefined,
+  settle: (submissionId: string, outcome: 'delivered' | 'rejected') => void,
+) {
+  const api = useXiApi().runs
+  const client = useQueryClient()
+  const mutationKey = queryKeys.instructionDelivery(sessionId)
+  const delivery = useMutation({
+    mutationKey,
+    ...runQueries.sendInstruction(api, sessionId),
+    onSuccess: (_, { draft }) => {
+      settle(draft.submissionId, 'delivered')
+      return refreshRuns(api, client, sessionId)
+    },
+    onError: (error, { draft, runId }) => {
+      if (!(error instanceof UnconfirmedDelivery)) {
+        settle(draft.submissionId, 'rejected')
+      }
+      if (runId !== null) return refreshRuns(api, client, sessionId)
+    },
+  })
+  // The mutation cache outlives a composer instance, including during navigation.
+  const attempts = useMutationState<DeliveryState, Mutation<void, Error, InstructionAttempt>>({
+    filters: { mutationKey, exact: true },
+    select: ({ state }) => ({
+      submissionId: state.variables?.draft.submissionId,
+      sending: state.status === 'pending',
+      error: state.error?.message,
+    }),
+  })
+  return {
+    send: delivery.mutate,
+    sending: attempts.some((attempt) => attempt.sending),
+    error: attempts.filter((attempt) => attempt.submissionId === submissionId).at(-1)?.error,
+  }
+}
+
+export function useSendingInstruction(sessionId: string) {
+  return useIsMutating({ mutationKey: queryKeys.instructionDelivery(sessionId), exact: true }) > 0
 }

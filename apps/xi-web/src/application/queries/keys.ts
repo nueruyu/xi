@@ -14,6 +14,7 @@ export const queryKeys = {
     ['archived-run-history', id, runIds] as const,
   sessionExport: (id: string) => ['session-export', id] as const,
   runs: (id: string) => ['session-runs', id] as const,
+  instructionDelivery: (id: string) => ['instruction-delivery', id] as const,
   policy: (id: string) => ['environment-policy', id] as const,
   catchUp: (id: string) => ['session-catch-up', id] as const,
   tools: (id: string, runId: string, eventId: number) => ['run-tools', id, runId, eventId] as const,

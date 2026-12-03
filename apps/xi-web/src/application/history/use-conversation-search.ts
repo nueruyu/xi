@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useXiApi } from '@/application/api-context'
-import { recentRunCount, type SessionSearchEntries } from '@/application/read-models'
-import { historyQueries, queryKeys } from '@/application/queries'
+import { recentRunCount } from '@/application/read-models'
+import {
+  useConversationArchive,
+  useDiscardConversationArchive,
+  useMessageBodies,
+  useMessageCharacters,
+} from '@/application/queries'
 import {
   mergeRunHistoryRecords,
-  reconcileSearchEntries,
   restoreDeferredMessages,
   retainInstructionText,
 } from '@/application/session-cache'
@@ -15,7 +17,6 @@ import { archiveSearchFilter } from './search-characters'
 import { searchSource } from './search-source'
 import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
-import { useMessageBodies, useMessageCharacters } from './history-hooks'
 
 const emptySource: ReturnType<typeof searchSource> = { messages: [], deferred: [] }
 
@@ -29,22 +30,9 @@ export function useConversationSearch(
   hasUnloadedRuns: boolean,
   paged: boolean,
 ) {
-  const api = useXiApi().history
-  const client = useQueryClient()
   const needsArchive = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
-  const archive = useQuery(
-    historyQueries.conversationSearch(
-      api,
-      sessionId,
-      (entries) =>
-        reconcileSearchEntries(
-          entries,
-          client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(sessionId)),
-        ),
-      needsArchive,
-      !paged || open,
-    ),
-  )
+  const archive = useConversationArchive(sessionId, needsArchive, !paged || open)
+  const discardArchive = useDiscardConversationArchive(sessionId)
   const archiveReady = !needsArchive || archive.data !== undefined
   const worker = useRef<Worker | null>(null)
   const sequence = useRef(0)
@@ -99,11 +87,7 @@ export function useConversationSearch(
   )
   useEffect(() => {
     if (!open) {
-      if (paged)
-        client.removeQueries({
-          queryKey: queryKeys.conversationSearch(sessionId),
-          type: 'inactive',
-        })
+      if (paged) discardArchive()
       setResult(null)
       setFailed(false)
       return
@@ -117,7 +101,7 @@ export function useConversationSearch(
       instance.terminate()
       worker.current = null
     }
-  }, [open, paged, client, sessionId])
+  }, [open, paged, discardArchive])
   useEffect(() => {
     worker.current?.postMessage(messages)
   }, [messages])

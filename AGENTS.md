@@ -11,6 +11,9 @@ package boundaries.
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
   outside that folder. Register additional public entry points in `architecture.json`.
 - In TypeScript, use filenames without leading underscores.
+- In xi-web, keep TanStack Query imports, options, and cache operations in
+  `application/queries`. Feature hooks consume its feature-specific operations.
+  The composition root sets up the query provider.
 - In Python, prefix implementation modules with `_` when their public symbols
   are exported from the package's `__init__.py`. Leave names unprefixed for
   modules that callers import directly.

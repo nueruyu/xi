@@ -52,6 +52,23 @@ export default [
     },
   },
   {
+    files: [`${webSource}/**/*.{ts,tsx}`],
+    ignores: [`${webSource}/application/queries/**`, `${webSource}/composition/app.tsx`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@tanstack/(react-query|query-core)(/|$)',
+              message: 'Keep TanStack Query operations in application/queries.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: [`${webSource}/**/*.{ts,tsx}`, 'packages/*/{src,web}/**/*.{ts,tsx}'],
     plugins: { boundaries },
     settings: {

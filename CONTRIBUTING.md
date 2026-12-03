@@ -69,7 +69,8 @@ npm run web:lint:architecture
 Import Linter checks Python package and layer dependencies. Ruff checks Python
 module names. The architecture tests check layered folder layouts, Python
 feature entry points and re-exports, and Python DTO class names. The web check
-covers the xi-web layer boundaries, feature entry points, and TypeScript filenames.
+covers xi-web layer boundaries, feature entry points, the TanStack Query import
+boundary, and TypeScript filenames.
 
 `architecture.json` lists only the layers that follow the feature or adapter
 layout. The file names listed next to each layer are shared files allowed at its

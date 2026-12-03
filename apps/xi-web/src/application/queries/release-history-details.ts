@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { CachedSession } from './snapshot'
+import type { CachedSession } from '@/application/session-cache'
 
 export function releaseHistoryDetails(
   client: QueryClient,
