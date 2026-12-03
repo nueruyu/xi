@@ -6,8 +6,9 @@ from unittest.mock import MagicMock
 
 import pytest
 from xi_core.domain.environment import RepositorySource
-from xi_core.environment import CommandResult, Environment
-from xi_core.infrastructure.github import GitWorkspace, PreparedRepository
+from xi_core.infrastructure.workbench import GitWorkspace
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
+from xi_sandbox import CommandResult, Environment
 
 _SLUG = "example/one"
 _PATCH = """--- a/tracked.txt

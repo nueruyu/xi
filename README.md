@@ -9,14 +9,17 @@ Microsandbox VM and keeps its edited files between turns.
 
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
-- `packages/xi-core` — application operations, sandbox, and coding agent.
+- `packages/xi-core` — application use cases, workbench adapters, and coding agent.
+- `packages/xi-git` — Git worktrees, bundles, snapshots, diffs, and protocol helpers.
+- `packages/xi-github` — GitHub App authentication, repository proxy, and pull requests.
+- `packages/xi-sandbox` — Microsandbox lifecycle, guest operations, and guest bridge.
 - `apps/xi-cli` — terminal client for the local workbench.
 - `packages/coding-agent-ui` — independent React controls and coding-agent content views.
 - `packages/toml-policy` — independent scoped TOML policy validation and precedence.
 
 ## Setup
 
-Requires Python 3.11+, uv, Node.js 24+, and GitHub CLI for publication. Real runs
+Building from source requires Python 3.11+, uv, Node.js 24+, and GitHub CLI for publication. Real runs
 also need a host that supports Microsandbox (Linux with accessible KVM or macOS
 Apple Silicon) and an image with Git and the project toolchain.
 
@@ -76,9 +79,9 @@ The agent can list paths by glob, read the root and nested `AGENTS.md` guidance 
 
 Each run records model requests, successful tool calls, and token usage as responses arrive. Expand **Run cost** in a response or open **Session actions → Session usage** for the whole session. The amount in USD uses provider pricing when available or the SDK's model price estimate. A missing price or an older run without usage leaves the total unavailable. Counts show the recorded usage so far. Cache and reasoning tokens are already included in the input and output counts. **History tokens (estimated)** is a rough size-based estimate of saved conversation messages, distinct from cumulative input tokens. The peak context-window percentage estimates the highest single-request usage from model responses and the model's known context limit; it is omitted when that limit is unknown. Session usage shows the latest recorded history estimate and the highest context-window usage across its runs. The Changes pane shows a bounded Git diffstat when a patch exceeds 5 MiB.
 
-Each tool execution gets an ID from xi. The agent waits up to 10 seconds for the initial result. A slow call continues in the background and delivers its result to the original model call. The agent can perform independent work, report progress, inspect one execution with `get_tool_status`, list the run’s executions with `list_tool_executions`, or use `wait_tools` to wait for a completion. A running command supplies a bounded preview of stdout and stderr. Commands and workspace mutations run one at a time because they share the checkout and GitHub relay. Wait for a write to complete before reading its effects. The guest shell has a 10-minute execution deadline.
+Each tool execution gets an ID from xi. The agent waits up to 10 seconds for the initial result. A slow call continues in the background and delivers its result to the original model call. The agent can perform independent work, report progress, inspect one execution with `get_tool_status`, list the run’s executions with `list_tool_executions`, or use `wait_tools` to wait for a completion. A running command supplies a bounded preview of stdout and stderr. Shells can overlap. xi serializes `xic` requests within each run. Wait for a write to complete before reading its effects. The guest shell has a 10-minute execution deadline.
 
-Web research is enabled for public HTTPS sites by default in new environments. No search account or API key is required. `web_search` sends the query to DuckDuckGo and returns up to five distinct sources. `web_fetch` reads a public HTTPS page and returns its text and source URL. The Web research policy applies to search results, fetched pages and redirects. If search is unavailable, the agent can fetch a known URL.
+Web research is enabled for public HTTPS sites by default in new environments. No search account or API key is required. `xic web-search` sends the query to DuckDuckGo and returns up to five distinct sources. `xic web-fetch` reads a public HTTPS page and returns its text and source URL. The Web research policy applies to search results, fetched pages and redirects. If search is unavailable, the agent can fetch a known URL.
 
 Press **Ctrl+Enter** (or **Cmd+Enter** on macOS) to send. During a running task the shortcut adds the instruction to the current run. Use **Queue next run** to schedule a separate task. Enter inserts a newline. Messages support GitHub Flavored Markdown. Both **Changes** and the proposed commit preview group diffs by file path. Copy buttons preserve the original Markdown, code, and file patches, including patch lines beyond the visible preview.
 
@@ -147,9 +150,8 @@ and expire when the server restarts.
 
 Inside a repository, use `git fetch origin`, `git push origin HEAD`,
 `gh pr view 56`, or `gh pr diff 56`. The host authenticates Git and GitHub API calls with
-short-lived App installation tokens. Guest images need
-Python 3 and Git. Install gh in the image, or use a Linux host with a matching
-architecture and gh available. The proxy travels over the VM control channel,
+short-lived App installation tokens. Guest images need Git. The shared relay uses socat. When the guest lacks a vsock-enabled socat, xi obtains it from a digest-pinned Alpine tool image through Microsandbox. The first use needs the image cached or accessible to the host. The guest uses sh and curl or BusyBox wget for xic. Install gh in the image, or use a Linux host with a matching
+architecture and gh available. The proxy travels over the VM’s registered vsock port,
 including in offline environments. It supports one branch per push and PRs
 within the same repository.
 
@@ -201,21 +203,22 @@ committed local repository, and uses a Shell capability inside that same VM:
 
 ```python
 from pathlib import Path
-from xi_core.environment import open_environment
-from xi_core.git import collect_diff, prepare_repository
-from xi_core.shell import Shell, ShellResult
+from xi_core.infrastructure.workbench import SandboxGitExecution
+from xi_git import collect_diff, prepare_repository
+from xi_sandbox import Shell, ShellResult, open_environment
 
 
 async def check_repository(
     source: Path, image: str, command: str
 ) -> tuple[ShellResult, bytes]:
     async with open_environment(image=image) as environment:
+        git = SandboxGitExecution(environment)
         repository, base_commit = await prepare_repository(
-            environment, source, path="/workspace/project"
+            git, source, path="/workspace/project"
         )
-        shell = Shell(environment, repository.workspace)
+        shell = Shell(environment, repository.path)
         result = await shell.execute(command)
-        patch = await collect_diff(environment, repository, base_commit=base_commit)
+        patch = await collect_diff(git, repository, base_commit=base_commit)
         return result, patch
 ```
 
@@ -233,7 +236,7 @@ project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbo
 network policy; networking is disabled by default. See the
 [policy example](docs/architecture.md#environment-configuration) for selective access.
 
-VM behavior is not verified here because KVM is unavailable. On supported hardware:
+Verify VM behavior on a host with hardware virtualization:
 
 ```sh
 uv run --locked pytest -m sandbox_e2e -vv

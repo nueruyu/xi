@@ -20,9 +20,8 @@ from microsandbox import (
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
-from xi_core.environment import Environment
-from xi_core.infrastructure.microsandbox import MicrosandboxWorkspaces
-from xi_core.infrastructure.microsandbox._session_sandbox import SessionSandbox
+from xi_core.infrastructure.workbench import MicrosandboxWorkspaces
+from xi_sandbox import Environment, PersistentSandbox
 
 
 @pytest.mark.parametrize("phase", ["normal", "boot", "shutdown"])
@@ -99,7 +98,7 @@ async def test_named_workspace_awaits_native_stop_future(
 
     sandbox.stop = Mock(side_effect=stop)
     monkeypatch.setattr(
-        "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox",
+        "xi_sandbox._persistent_sandbox.Sandbox",
         SimpleNamespace(
             connect_or_create=boot,
             get=AsyncMock(
@@ -145,13 +144,15 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from microsandbox import SandboxStatus
-    from xi_core.infrastructure.microsandbox._session_disk import SessionDisk
+    from xi_sandbox._session_disk import SessionDisk
 
     spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("example/repo"),))
     session = Session(SessionId("s"), EnvironmentId("e"), spec, "Test", "").with_policy(
         "[network.allowed_https_hosts]\ninherit = false"
     )
-    vm = SessionSandbox(tmp_path, session.id)
+    vm = PersistentSandbox(
+        tmp_path / session.id.value, f"xi-session-{session.id.value}"
+    )
     vm.directory.mkdir()
     (vm.directory / "sandbox-id").write_text("original-id")
     original = SimpleNamespace(
@@ -176,16 +177,19 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
             original,
         ]
     )
-    api = "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox"
+    api = "xi_sandbox._persistent_sandbox.Sandbox"
     monkeypatch.setattr(api, SimpleNamespace(get=lookup, connect_or_create=create))
     monkeypatch.setattr(SessionDisk, "capture", capture)
     monkeypatch.setattr(SessionDisk, "image", Mock(return_value="saved-session-disk"))
     with pytest.raises(RuntimeError, match="Boot failed"):
-        await vm.start(session, None)
+        await vm._start(spec.image, spec.https_hosts, session.https_hosts, None)
     original.destroy.assert_not_awaited()
 
     assert (
-        await SessionSandbox(tmp_path, session.id).start(session, None) is replacement
+        await PersistentSandbox(
+            tmp_path / session.id.value, f"xi-session-{session.id.value}"
+        )._start(spec.image, spec.https_hosts, session.https_hosts, None)
+        is replacement
     )
     assert [call.kwargs["image"] for call in create.await_args_list] == [
         "saved-session-disk"
@@ -197,7 +201,7 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
 async def test_overlapping_deletions_of_a_stopped_workspace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    vm = SessionSandbox(tmp_path, SessionId("s"))
+    vm = PersistentSandbox(tmp_path / "s", "xi-session-s")
     vm.directory.mkdir()
     both_lookups = asyncio.Barrier(2)
 
@@ -206,7 +210,7 @@ async def test_overlapping_deletions_of_a_stopped_workspace(
         raise SandboxNotFoundError(name)
 
     monkeypatch.setattr(
-        "xi_core.infrastructure.microsandbox._session_sandbox.Sandbox",
+        "xi_sandbox._persistent_sandbox.Sandbox",
         SimpleNamespace(get=missing_sandbox),
     )
     await asyncio.gather(vm.delete(), vm.delete())
