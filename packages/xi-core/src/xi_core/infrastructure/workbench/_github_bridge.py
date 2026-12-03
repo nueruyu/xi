@@ -1,10 +1,12 @@
 import platform
 import shutil
+from http import HTTPStatus
 from pathlib import Path
 
 import httpx
 from pydantic import ValidationError
 from xi_github import (
+    GIT_SERVICE,
     BranchPush,
     GitHubProxy,
     ProxyRequest,
@@ -22,7 +24,16 @@ from ...domain.publication import (
     PushProposal,
     ReadProposal,
 )
-from ._guest_tools import BIN
+from ._guest_tools import BRIDGE_ROUTE_PREFIX
+from ._paths import GUEST_BIN_DIRECTORY, GUEST_EXECUTABLE_MODE
+
+_GIT_REMOTE_HELPER_PATH = f"{GUEST_BIN_DIRECTORY}/git-remote-xi"
+_GITHUB_CLI_PATH = f"{GUEST_BIN_DIRECTORY}/gh"
+_GIT_REMOTE_HELPER = (
+    '#!/bin/sh\nexec git remote-http "$1" "http://127.0.0.1:${XI_GIT_PORT:?}'
+    f"{BRIDGE_ROUTE_PREFIX}${{XI_SHELL_KEY:?}}/{GIT_SERVICE}/"
+    '${2#https://github.com/}"\n'
+).encode()
 
 
 def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
@@ -38,12 +49,10 @@ def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
 
 
 async def prepare_github_cli(env: Environment) -> None:
-    helper = BIN + "/git-remote-xi"
-    await env.write(
-        helper,
-        b'#!/bin/sh\nexec git remote-http "$1" "http://127.0.0.1:${XI_GIT_PORT:?}/_xi/${XI_SHELL_KEY:?}/git/${2#https://github.com/}"\n',
-    )
-    if (await env.execute(["chmod", "755", helper])).exit_code:
+    await env.write(_GIT_REMOTE_HELPER_PATH, _GIT_REMOTE_HELPER)
+    if (
+        await env.execute(["chmod", GUEST_EXECUTABLE_MODE, _GIT_REMOTE_HELPER_PATH])
+    ).exit_code:
         raise RuntimeError("Could not install Git transport.")
     arch = await env.execute(["sh", "-c", "command -v gh >/dev/null || uname -m"])
     binary = shutil.which("gh")
@@ -52,8 +61,10 @@ async def prepare_github_cli(env: Environment) -> None:
         and platform.system() == "Linux"
         and arch.stdout.strip().decode() == platform.machine()
     ):
-        await env.copy_from_host(Path(binary), BIN + "/gh")
-        if (await env.execute(["chmod", "755", BIN + "/gh"])).exit_code:
+        await env.copy_from_host(Path(binary), _GITHUB_CLI_PATH)
+        if (
+            await env.execute(["chmod", GUEST_EXECUTABLE_MODE, _GITHUB_CLI_PATH])
+        ).exit_code:
             raise RuntimeError("Could not install GitHub CLI.")
 
 
@@ -78,6 +89,8 @@ class GitHubBridge:
             raise ValueError("Invalid GitHub request.") from error
         except (httpx.HTTPError, RuntimeError):
             return Reply(
-                502, "text/plain", b"Check host GitHub authentication and connectivity."
+                HTTPStatus.BAD_GATEWAY,
+                "text/plain",
+                b"Check host GitHub authentication and connectivity.",
             )
         return Reply(result.status, result.content_type, result.data)

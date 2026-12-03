@@ -12,6 +12,8 @@ from uuid import uuid4
 import httpx
 from xi_git.bundle import create_seed_bundle
 from xi_github import (
+    GIT_SERVICE,
+    GITHUB_API_SERVICE,
     GitHubProxy,
     InstallationToken,
     RepositoryOperation,
@@ -31,10 +33,13 @@ from ...domain.publication import (
 )
 from ...domain.run import RunId
 from ...domain.session import Session
+from ..xic import XIC_SERVICE
 from ._github_bridge import GitHubBridge, prepare_github_cli, publication_proposal
 from ._guest_tools import open_guest_tools
 from ._repositories import PreparedRepository, prepare_origin
 from ._workspace import GitWorkspace, PrepareCommand, plain_command, run_guest_command
+
+_GITHUB_PROXY_TIMEOUT_SECONDS = 90
 
 
 class WorkbenchSetup:
@@ -69,7 +74,9 @@ class WorkbenchSetup:
             handlers: dict[str, Handler] = {}
             if authorize is not None and sources:
                 approve = authorize
-                client = await stack.enter_async_context(httpx.AsyncClient(timeout=90))
+                client = await stack.enter_async_context(
+                    httpx.AsyncClient(timeout=_GITHUB_PROXY_TIMEOUT_SECONDS)
+                )
 
                 async def authorize_operation(operation: RepositoryOperation) -> bool:
                     return await approve(publication_proposal(operation))
@@ -79,14 +86,16 @@ class WorkbenchSetup:
                         sources, authorize_operation, client, self._github_token
                     )
                 )
-                handlers.update(api=github.handle, git=github.handle)
+                handlers.update(
+                    {GITHUB_API_SERVICE: github.handle, GIT_SERVICE: github.handle}
+                )
             if run_id is not None and self._xic is not None:
-                handlers["xic"] = self._xic(run_id, session.web_research)
+                handlers[XIC_SERVICE] = self._xic(run_id, session.web_research)
             if handlers:
                 bridge = await stack.enter_async_context(
                     open_guest_tools(env, handlers)
                 )
-                if "api" in handlers:
+                if GITHUB_API_SERVICE in handlers:
                     await prepare_github_cli(env)
                 shell_command = bridge.command
 

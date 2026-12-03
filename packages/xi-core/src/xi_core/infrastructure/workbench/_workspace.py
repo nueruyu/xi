@@ -27,10 +27,16 @@ from ...workspace import DiffStat
 from . import _repository_files
 from ._command_preview import command_preview
 from ._git_execution import SandboxGitExecution
+from ._paths import WORKSPACE_ROOT
 from ._repositories import (
     PreparedRepository,
     push_bundle,
 )
+
+_WORKSPACE_COMMAND_TIMEOUT_SECONDS = 300
+_SHELL_TIMEOUT_SECONDS = 600
+_MAX_PUBLICATION_BUNDLE_BYTES = 64 * 1024 * 1024
+_RUN_START_REF = "refs/xi/run-start"
 
 PrepareCommand = Callable[[str | None, str], AbstractAsyncContextManager[str]]
 
@@ -44,7 +50,9 @@ def plain_command(
 async def run_guest_command(
     env: Environment, argv: Sequence[str], *, cwd: str | None = None
 ) -> str:
-    result = await env.execute(argv, cwd=cwd, timeout=300)
+    result = await env.execute(
+        argv, cwd=cwd, timeout=_WORKSPACE_COMMAND_TIMEOUT_SECONDS
+    )
     if result.exit_code:
         raise RuntimeError(
             result.stderr.decode("utf-8", errors="replace").strip()
@@ -91,7 +99,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput:
         path = (
-            "/workspace"
+            WORKSPACE_ROOT
             if repository is None
             else (await self.repository(repository)).guest_path
         )
@@ -100,7 +108,12 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
             self.shell_command(slug, command) as prepared,
             command_preview(report_output) as on_output,
         ):
-            shell = Shell(self.environment, path, timeout=600, on_output=on_output)
+            shell = Shell(
+                self.environment,
+                path,
+                timeout=_SHELL_TIMEOUT_SECONDS,
+                on_output=on_output,
+            )
             result = await shell.execute(prepared)
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
 
@@ -207,7 +220,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
             with TemporaryDirectory(prefix="xi-publish-") as directory:
                 bundle = Path(directory) / "changes.bundle"
                 await self.environment.download(
-                    guest_bundle, bundle, max_bytes=64 * 1024 * 1024
+                    guest_bundle, bundle, max_bytes=_MAX_PUBLICATION_BUNDLE_BYTES
                 )
                 return await push_bundle(repo, bundle, expected_head=expected_commit)
         finally:
@@ -225,7 +238,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         return await snapshot_worktree(
             SandboxGitExecution(self.environment),
             GitRepository(repo.guest_path),
-            pin_ref="refs/xi/run-start" if run_start else None,
+            pin_ref=_RUN_START_REF if run_start else None,
         )
 
     async def diff(self, repository: str, before: str, after: str) -> str | DiffStat:

@@ -17,6 +17,8 @@ from graphql.language import (
 )
 from pydantic import TypeAdapter
 
+_MAX_GRAPHQL_TOKENS = 16_000
+
 
 @dataclass(frozen=True)
 class GraphRequest:
@@ -29,7 +31,7 @@ def classify_graphql(
 ) -> GraphRequest:
     """Identify repository roots or one creation. GitHub evaluates the result selection."""
     try:
-        document = parse(query, max_tokens=16000)
+        document = parse(query, max_tokens=_MAX_GRAPHQL_TOKENS)
     except (GraphQLError, RecursionError) as exc:
         raise ValueError("Invalid GraphQL document.") from exc
     op = get_operation_ast(document, operation_name)

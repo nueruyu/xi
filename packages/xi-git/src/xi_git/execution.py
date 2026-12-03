@@ -3,6 +3,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+DEFAULT_GIT_TIMEOUT_SECONDS = 30
+DEFAULT_GIT_OUTPUT_BYTES = 1024 * 1024
+
 
 @dataclass(frozen=True, slots=True)
 class CommandResult:
@@ -20,8 +23,8 @@ class GitExecution(ABC):
         argv: Sequence[str],
         *,
         cwd: str | None = None,
-        timeout: float = 30,
-        max_output_bytes: int = 1024 * 1024,
+        timeout: float = DEFAULT_GIT_TIMEOUT_SECONDS,
+        max_output_bytes: int = DEFAULT_GIT_OUTPUT_BYTES,
     ) -> CommandResult: ...
 
     @abstractmethod

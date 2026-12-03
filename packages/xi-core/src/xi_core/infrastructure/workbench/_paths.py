@@ -1,0 +1,3 @@
+WORKSPACE_ROOT = "/workspace"
+GUEST_BIN_DIRECTORY = "/tmp/xi-tools/bin"
+GUEST_EXECUTABLE_MODE = "755"

@@ -14,6 +14,13 @@ from .exceptions import GitError, OutputLimitExceeded
 from .execution import CommandResult, GitExecution
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
+_MAX_PATCH_OUTPUT_BYTES = 5 * 1024 * 1024
+_MAX_BATCH_HEADER_BYTES = 1024
+_REPOSITORY_SETUP_TIMEOUT_SECONDS = 120
+_DEFAULT_WORKTREE_PATH = "/workspace/repo"
+_BASELINE_REF = "refs/xi/baseline"
+# Overall width, filename width, and maximum number of listed files.
+_DIFF_STAT_FORMAT = "--stat=80,50,20"
 
 
 def is_full_object_id(value: str) -> bool:
@@ -34,7 +41,7 @@ class GitRepository:
 
 
 async def prepare_repository(
-    environment: GitExecution, source: Path, *, path: str = "/workspace/repo"
+    environment: GitExecution, source: Path, *, path: str = _DEFAULT_WORKTREE_PATH
 ) -> tuple[GitRepository, str]:
     """Place a clean trusted Git HEAD in an existing VM's unused guest path."""
     target = PurePosixPath(path)
@@ -51,7 +58,9 @@ async def prepare_repository(
     guest_archive = f"/tmp/xi-source-{uuid4().hex}.tar"
 
     async def setup(*args: str, cwd: str | None = repository.path) -> CommandResult:
-        result = await environment.execute(args, cwd=cwd, timeout=120)
+        result = await environment.execute(
+            args, cwd=cwd, timeout=_REPOSITORY_SETUP_TIMEOUT_SECONDS
+        )
         _require_guest_success(result)
         return result
 
@@ -79,7 +88,7 @@ async def prepare_repository(
     if not is_full_object_id(baseline):
         raise GitError("guest returned an invalid baseline commit ID")
     # This ref protects normal amend/rebase + GC; the trusted ID lives outside the VM.
-    await setup("git", "update-ref", "refs/xi/baseline", baseline)
+    await setup("git", "update-ref", _BASELINE_REF, baseline)
     return repository, baseline
 
 
@@ -140,11 +149,11 @@ async def compare_trees(
         result = await environment.execute(
             [*command, "--binary", *trees],
             cwd=repository.path,
-            max_output_bytes=5 * 1024 * 1024,
+            max_output_bytes=_MAX_PATCH_OUTPUT_BYTES,
         )
     except OutputLimitExceeded:
         summary = await environment.execute(
-            [*command, "--stat=80,50,20", *trees],
+            [*command, _DIFF_STAT_FORMAT, *trees],
             cwd=repository.path,
         )
         _require_guest_success(summary)
@@ -168,7 +177,7 @@ async def collect_diff(
     result = await environment.execute(
         ["sh", "-c", _DIFF, "xi-diff", base_commit],
         cwd=repository.path,
-        max_output_bytes=5 * 1024 * 1024,
+        max_output_bytes=_MAX_PATCH_OUTPUT_BYTES,
     )
     _require_guest_success(result)
     return result.stdout
@@ -248,7 +257,7 @@ def create_archive(repo: Path, archive: Path) -> None:
                 mode, kind, oid, size = metadata.split()
                 if kind != b"blob" or mode not in {b"100644", b"100755", b"120000"}:
                     raise GitError("unsupported Git tree entry (including submodules)")
-                if tar.offset + int(size) + 512 > _MAX_ARCHIVE_BYTES:
+                if tar.offset + int(size) + tarfile.BLOCKSIZE > _MAX_ARCHIVE_BYTES:
                     raise GitError("repository archive exceeds 50 MiB limit")
                 content = _read_blob(batch, oid, int(size))
                 info = tarfile.TarInfo(name.decode("utf-8", errors="surrogateescape"))
@@ -281,7 +290,7 @@ def _read_blob(batch: subprocess.Popen[bytes], oid: bytes, size: int) -> bytes:
     assert batch.stdin is not None and batch.stdout is not None
     batch.stdin.write(oid + b"\n")
     batch.stdin.flush()
-    header = batch.stdout.readline(1024).split()
+    header = batch.stdout.readline(_MAX_BATCH_HEADER_BYTES).split()
     if header != [oid, b"blob", str(size).encode("ascii")]:
         raise GitError("invalid Git batch blob header")
     content = batch.stdout.read(size)

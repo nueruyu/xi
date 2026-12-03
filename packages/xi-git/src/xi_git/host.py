@@ -4,11 +4,13 @@ from collections.abc import Mapping
 from contextlib import suppress
 from pathlib import Path
 
+_HOST_COMMAND_TIMEOUT_SECONDS = 300
+
 
 async def host_command(
     *argv: str,
     cwd: Path | None = None,
-    timeout: float = 300,
+    timeout: float = _HOST_COMMAND_TIMEOUT_SECONDS,
     extra_env: Mapping[str, str] | None = None,
 ) -> str:
     env = {

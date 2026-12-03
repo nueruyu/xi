@@ -19,11 +19,23 @@ from microsandbox import (
     Stdin,
 )
 
+from ._defaults import (
+    BRIDGE_VSOCK_PORT,
+    DEFAULT_COMMAND_TIMEOUT_SECONDS,
+    DEFAULT_VM_CPUS,
+    DEFAULT_VM_MEMORY_MIB,
+)
 from .exceptions import CommandOutputLimitExceeded, EnvironmentOperationError
 
 OutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
 
-_MAX_OUTPUT_BYTES = 1024 * 1024
+_DEFAULT_OUTPUT_BYTES = 1024 * 1024
+_DEFAULT_FILE_READ_BYTES = 1024 * 1024
+_MAX_OUTPUT_MIB = 5
+_MAX_FILE_READ_MIB = 5
+_MAX_COMMAND_TIMEOUT_SECONDS = 600
+_TERMINATION_TIMEOUT_SECONDS = 5
+_TIMEOUT_DIAGNOSTIC_BYTES = 2048
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,17 +64,21 @@ class Environment:
         argv: Sequence[str],
         *,
         cwd: str | None = None,
-        timeout: float = 30.0,
-        max_output_bytes: int = _MAX_OUTPUT_BYTES,
+        timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
+        max_output_bytes: int = _DEFAULT_OUTPUT_BYTES,
         on_output: OutputChunk | None = None,
     ) -> CommandResult:
         if not argv or not argv[0]:
             raise ValueError("argv must contain an executable")
-        if not 0 < timeout <= 600:
-            raise ValueError("timeout must be between 0 and 600 seconds")
+        if not 0 < timeout <= _MAX_COMMAND_TIMEOUT_SECONDS:
+            raise ValueError(
+                f"timeout must be between 0 and {_MAX_COMMAND_TIMEOUT_SECONDS} seconds"
+            )
 
-        if not 0 < max_output_bytes <= 5 * 1024 * 1024:
-            raise ValueError("output limit must be between 1 byte and 5 MiB")
+        if not 0 < max_output_bytes <= _MAX_OUTPUT_MIB * 1024 * 1024:
+            raise ValueError(
+                f"output limit must be between 1 byte and {_MAX_OUTPUT_MIB} MiB"
+            )
 
         self._require_usable()
         stream: _CommandStream | None = None
@@ -117,9 +133,7 @@ class Environment:
             message = f"guest command exceeded {timeout} seconds"
             for label, output in (("stdout", stdout), ("stderr", stderr)):
                 if output:
-                    message += (
-                        f"\n{label}: {output[-2048:].decode(errors='replace').rstrip()}"
-                    )
+                    message += f"\n{label}: {output[-_TIMEOUT_DIAGNOSTIC_BYTES:].decode(errors='replace').rstrip()}"
             raise ExecTimeoutError(message) from exc
         finally:
             if stream is None:
@@ -176,10 +190,14 @@ class Environment:
                 "guest execution state unknown; exit the environment context"
             )
 
-    async def read(self, path: str, *, max_bytes: int = 1024 * 1024) -> bytes:
+    async def read(
+        self, path: str, *, max_bytes: int = _DEFAULT_FILE_READ_BYTES
+    ) -> bytes:
         self._require_usable()
-        if not 0 < max_bytes <= 5 * 1024 * 1024:
-            raise ValueError("read limit must be between 1 byte and 5 MiB")
+        if not 0 < max_bytes <= _MAX_FILE_READ_MIB * 1024 * 1024:
+            raise ValueError(
+                f"read limit must be between 1 byte and {_MAX_FILE_READ_MIB} MiB"
+            )
         data = bytearray()
         async for chunk in await self._sandbox.fs.read_stream(path):
             if len(data) + len(chunk) > max_bytes:
@@ -252,7 +270,7 @@ class _CommandStream:
             return
         pending, self._pending = self._pending, None
         try:
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(_TERMINATION_TIMEOUT_SECONDS):
                 # A command may have exited before the kill reached it.
                 with suppress(MicrosandboxError):
                     await self._handle.kill()
@@ -275,8 +293,8 @@ class _CommandStream:
 async def open_environment(
     *,
     image: str,
-    cpus: int = 2,
-    memory: int = 1024,
+    cpus: int = DEFAULT_VM_CPUS,
+    memory: int = DEFAULT_VM_MEMORY_MIB,
     network: Network | None = None,
     bridge_socket: Path | None = None,
 ) -> AsyncGenerator[Environment]:
@@ -287,6 +305,6 @@ async def open_environment(
         cpus=cpus,
         memory=memory,
         network=Network.none() if network is None else network,
-        vsock={str(bridge_socket): 5000} if bridge_socket else None,
+        vsock={str(bridge_socket): BRIDGE_VSOCK_PORT} if bridge_socket else None,
     ) as sandbox:
         yield Environment(sandbox, bridge_socket)

@@ -1,6 +1,10 @@
 import argparse
 from typing import NoReturn
 
+_DEFAULT_LIST_LIMIT = 80
+_DEFAULT_READ_LINE_COUNT = 80
+_DEFAULT_SEARCH_MATCHES = 40
+
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
@@ -30,16 +34,16 @@ def parsers() -> dict[str, _Parser]:
     )
     ls.add_argument("pattern", nargs="?", default="**/*")
     ls.add_argument("--offset", type=int, default=0)
-    ls.add_argument("--limit", type=int, default=80)
+    ls.add_argument("--limit", type=int, default=_DEFAULT_LIST_LIMIT)
     read = command("read", "Read numbered lines from a repository-relative path.")
     read.add_argument("path")
     read.add_argument("--start-line", type=int, default=1)
-    read.add_argument("--line-count", type=int, default=80)
+    read.add_argument("--line-count", type=int, default=_DEFAULT_READ_LINE_COUNT)
     search = command("search", "Search repository files for matching lines.")
     search.add_argument("query")
     search.add_argument("path", nargs="?", default=".")
     search.add_argument("--regex", action="store_true")
-    search.add_argument("--max-matches", type=int, default=40)
+    search.add_argument("--max-matches", type=int, default=_DEFAULT_SEARCH_MATCHES)
     command("project-instructions", "Read applicable AGENTS.md files.").add_argument(
         "directory", nargs="?", default="."
     )

@@ -11,6 +11,7 @@ from xi_github.remote import remote_head as read_remote_head
 
 from ...domain.environment import RepositorySource
 from ...domain.session import session_branch_name
+from ._paths import WORKSPACE_ROOT
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +47,7 @@ async def prepare_origin(
         base,
         head.removeprefix("refs/heads/"),
         session_branch_name(session_id),
-        f"/workspace/{source.slug}",
+        f"{WORKSPACE_ROOT}/{source.slug}",
         token,
     )
 

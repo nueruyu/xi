@@ -18,6 +18,12 @@ package boundaries.
   Do not re-export them from `__init__.py`.
 - Give each use case, aggregate, and repository contract or implementation
   its own file. Plain data models may share a file. Use value objects for domain IDs.
+- Use named constants for limits, timeouts, and application-specific protocol
+  values whose meaning is not evident at the point of use. Share a constant
+  when multiple components enforce the same rule.
+- When variants share the same flow, define their differences in one table or
+  configuration and process them uniformly. Keep genuinely different behaviors
+  explicit. The configuration can live in code.
 - Prefer small, direct code over speculative abstractions. Do not reimplement
   Pydantic AI's coding-agent loop or change the Sefia-based concept benchmark
   to migrate the coding agent.

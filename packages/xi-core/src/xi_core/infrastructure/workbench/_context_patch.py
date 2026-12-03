@@ -3,6 +3,9 @@
 from collections.abc import Awaitable, Callable
 from difflib import unified_diff
 
+BEGIN_PATCH = "*** Begin Patch"
+_END_PATCH = "*** End Patch"
+_UPDATE_FILE_PREFIX = "*** Update File: "
 _FORMAT = (
     "Use a unified diff with --- a/path, +++ b/path and @@ -old,count +new,count @@. "
     "In a Begin Patch envelope, use Update File and unique context around each edit."
@@ -62,16 +65,16 @@ def _update(source: str, lines: list[str]) -> str:
 
 async def unified_update(patch: str, read: Callable[[str], Awaitable[str]]) -> str:
     lines = patch.splitlines()
-    if not lines or lines[0] != "*** Begin Patch" or lines[-1] != "*** End Patch":
+    if not lines or lines[0] != BEGIN_PATCH or lines[-1] != _END_PATCH:
         raise ValueError(_FORMAT)
     index = 1
     records: list[str] = []
     seen: set[str] = set()
     while index < len(lines) - 1:
         header = lines[index]
-        if not header.startswith("*** Update File: "):
+        if not header.startswith(_UPDATE_FILE_PREFIX):
             raise ValueError(_FORMAT)
-        path = header.removeprefix("*** Update File: ")
+        path = header.removeprefix(_UPDATE_FILE_PREFIX)
         if not path or path in seen or any(char in path for char in '\t"\\'):
             raise ValueError(_FORMAT)
         seen.add(path)

@@ -2,7 +2,20 @@ from pathlib import PurePosixPath
 
 from xi_sandbox.environment import Environment
 
-from ._context_patch import unified_update
+from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
+from ._context_patch import BEGIN_PATCH, unified_update
+
+_MAX_LINE_OR_OFFSET = 2**31 - 1
+_MAX_READ_LINES = 200
+_MAX_SEARCH_QUERY_BYTES = 4096
+_MAX_SEARCH_MATCHES = 100
+_MAX_GLOB_BYTES = 1024
+_MAX_LIST_PATHS = 200
+_MAX_GUIDANCE_PATH_BYTES = 4095
+_RESULT_BYTE_BUDGET = 32_000
+_MAX_LINE_BYTES = 2000
+_GUIDANCE_FILE_BYTES = 8192
+_GUIDANCE_TOTAL_BYTES = 24_000
 
 # Check each component in the guest before opening a regular file. Prefixing the
 # name with ./ also keeps awk from interpreting '-' or 'a=b' as an operand.
@@ -18,14 +31,15 @@ if [ ! -f "./$path" ]; then echo 'Regular file not found.' >&2; exit 2; fi
 
 _READ = (
     _REGULAR_FILE
-    + r"""LC_ALL=C awk -v start="$2" -v count="$3" '
+    + r"""LC_ALL=C awk -v start="$2" -v count="$3" -v budget="$4" -v line_limit="$5" '
+    BEGIN { line_prefix_bytes = 12 }
     NR < start { next }
-    NR >= start + count || bytes >= 32000 { print "[Continue at line " NR "]"; exit }
+    NR >= start + count || bytes >= budget { print "[Continue at line " NR "]"; exit }
     index($0, sprintf("%c", 0)) { print "Binary file." > "/dev/stderr"; exit 2 }
     {
-        line = length($0) > 2000 ? substr($0, 1, 2000) " [line truncated]" : $0
+        line = length($0) > line_limit ? substr($0, 1, line_limit) " [line truncated]" : $0
         print NR "\t" line
-        bytes += length(line) + 12
+        bytes += length(line) + line_prefix_bytes
     }
     END { if (NR < start) print "[End of file: " NR " lines]" }
 ' "./$path"
@@ -42,11 +56,12 @@ trap 'rm -f -- "$status"' EXIT
     git -c core.quotePath=false --literal-pathspecs grep --no-color --heading --break --column \
         --full-name -n -I --untracked --no-textconv "$3" -e "$1" -- "$2" || code=$?
     printf '%s\n' "$code" > "$status"
-} | LC_ALL=C awk -v limit="$4" '
+} | LC_ALL=C awk -v limit="$4" -v budget="$5" -v line_limit="$6" '
+    BEGIN { excerpt_shift_column = 512; leading_context_bytes = 120 }
     function excerpt(line, column,    start, end) {
-        if (length(line) <= 2000) return line
-        start = column > 512 ? column - 120 : 1
-        end = start + 2000
+        if (length(line) <= line_limit) return line
+        start = column > excerpt_shift_column ? column - leading_context_bytes : 1
+        end = start + line_limit
         # Use byte offsets from Git, and keep UTF-8 characters intact.
         while (substr(line, start, 1) ~ /[\200-\277]/) start++
         while (substr(line, end, 1) ~ /[\200-\277]/) end--
@@ -56,7 +71,7 @@ trap 'rm -f -- "$status"' EXIT
     # Git puts each quoted filename on its own line and a blank line between files.
     /^$/ { path = ""; next }
     path == "" { path = $0; next }
-    count >= limit || bytes >= 32000 {
+    count >= limit || bytes >= budget {
         if (!more++) print "[More matches: narrow the query or path.]"
         next
     }
@@ -82,11 +97,11 @@ git -c core.quotePath=false ls-files --deleted -- ":(top,glob)$1" > "$dir/delete
     code=0
     git -c core.quotePath=false ls-files --cached --others --exclude-standard --deduplicate -- ":(top,glob)$1" || code=$?
     printf '%s\n' "$code" > "$dir/status"
-} | LC_ALL=C awk -v offset="$2" -v limit="$3" '
+} | LC_ALL=C awk -v offset="$2" -v limit="$3" -v budget="$4" '
     FILENAME != "-" { deleted[$0] = 1; next }
     $0 in deleted { next }
     ++seen <= offset { next }
-    count >= limit || bytes + length($0) > 32000 {
+    count >= limit || bytes + length($0) > budget {
         if (!more++) print "[More files: continue with offset " (offset + count) "]"
         next
     }
@@ -100,7 +115,8 @@ _GUIDANCE = r"""set -eu
 dir=.
 rest=$1
 found=0
-budget=24000
+budget=$2
+file_budget=$3
 while :; do
     file=${dir#./}/AGENTS.md
     if [ "$dir" = . ]; then file=AGENTS.md; fi
@@ -111,7 +127,7 @@ while :; do
         found=1
         printf '\n[%s]\n' "$file"
         size=$(wc -c < "./$file")
-        take=8192
+        take=$file_budget
         if [ "$budget" -lt "$take" ]; then take=$budget; fi
         if [ "$size" -lt "$take" ]; then take=$size; fi
         head -c "$take" "./$file"
@@ -157,9 +173,23 @@ async def _run(env: Environment, root: str, script: str, *args: str) -> str:
 async def read_file(
     env: Environment, root: str, path: str, start_line: int, line_count: int
 ) -> str:
-    if not 1 <= start_line <= 2**31 - 1 or not 1 <= line_count <= 200:
-        raise ValueError("Use a positive start line and request 1 to 200 lines.")
-    return await _run(env, root, _READ, _path(path), str(start_line), str(line_count))
+    if (
+        not 1 <= start_line <= _MAX_LINE_OR_OFFSET
+        or not 1 <= line_count <= _MAX_READ_LINES
+    ):
+        raise ValueError(
+            f"Use a positive start line and request 1 to {_MAX_READ_LINES} lines."
+        )
+    return await _run(
+        env,
+        root,
+        _READ,
+        _path(path),
+        str(start_line),
+        str(line_count),
+        str(_RESULT_BYTE_BUDGET),
+        str(_MAX_LINE_BYTES),
+    )
 
 
 async def search_files(
@@ -168,11 +198,13 @@ async def search_files(
     if (
         not query
         or any(ch in query for ch in ("\n", "\0"))
-        or len(query.encode()) > 4096
+        or len(query.encode()) > _MAX_SEARCH_QUERY_BYTES
     ):
-        raise ValueError("Search for a single nonempty pattern of up to 4096 bytes.")
-    if not 1 <= max_matches <= 100:
-        raise ValueError("Request between 1 and 100 matches.")
+        raise ValueError(
+            f"Search for a single nonempty pattern of up to {_MAX_SEARCH_QUERY_BYTES} bytes."
+        )
+    if not 1 <= max_matches <= _MAX_SEARCH_MATCHES:
+        raise ValueError(f"Request between 1 and {_MAX_SEARCH_MATCHES} matches.")
     return await _run(
         env,
         root,
@@ -181,13 +213,15 @@ async def search_files(
         _path(path, allow_root=True),
         "-E" if regex else "-F",
         str(max_matches),
+        str(_RESULT_BYTE_BUDGET),
+        str(_MAX_LINE_BYTES),
     )
 
 
 async def apply_patch(env: Environment, root: str, patch: str) -> str:
-    if not patch.strip() or "\x00" in patch or len(patch.encode()) > 96 * 1024:
-        raise ValueError("Provide a unified text diff of up to 96 KiB.")
-    if patch.startswith("*** Begin Patch"):
+    if not patch.strip() or "\x00" in patch or len(patch.encode()) > MAX_PATCH_BYTES:
+        raise ValueError(f"Provide a unified text diff of up to {MAX_PATCH_KIB} KiB.")
+    if patch.startswith(BEGIN_PATCH):
 
         async def read(path: str) -> str:
             result = await env.execute(
@@ -199,9 +233,9 @@ async def apply_patch(env: Environment, root: str, patch: str) -> str:
             return result.stdout.decode("utf-8")
 
         patch = await unified_update(patch, read)
-        if len(patch.encode()) > 96 * 1024:
+        if len(patch.encode()) > MAX_PATCH_BYTES:
             raise ValueError(
-                "Generated diff exceeds 96 KiB. Split the edit into smaller patches."
+                f"Generated diff exceeds {MAX_PATCH_KIB} KiB. Split the edit into smaller patches."
             )
     # Git requires the patch record terminator even when the file itself has no final newline.
     await _run(env, root, _APPLY, patch if patch.endswith("\n") else patch + "\n")
@@ -211,18 +245,35 @@ async def apply_patch(env: Environment, root: str, patch: str) -> str:
 async def list_files(
     env: Environment, root: str, pattern: str, offset: int, limit: int
 ) -> str:
-    if len(pattern.encode()) > 1024 or "\n" in pattern:
-        raise ValueError("Use a repository-relative glob of up to 1024 bytes.")
-    if not 0 <= offset <= 2**31 - 1 or not 1 <= limit <= 200:
+    if len(pattern.encode()) > _MAX_GLOB_BYTES or "\n" in pattern:
         raise ValueError(
-            "Use a nonnegative offset and request between 1 and 200 paths."
+            f"Use a repository-relative glob of up to {_MAX_GLOB_BYTES} bytes."
         )
-    return await _run(env, root, _LIST, _path(pattern), str(offset), str(limit))
+    if not 0 <= offset <= _MAX_LINE_OR_OFFSET or not 1 <= limit <= _MAX_LIST_PATHS:
+        raise ValueError(
+            f"Use a nonnegative offset and request between 1 and {_MAX_LIST_PATHS} paths."
+        )
+    return await _run(
+        env,
+        root,
+        _LIST,
+        _path(pattern),
+        str(offset),
+        str(limit),
+        str(_RESULT_BYTE_BUDGET),
+    )
 
 
 async def project_instructions(env: Environment, root: str, directory: str) -> str:
-    if len(directory.encode()) > 4095:
+    if len(directory.encode()) > _MAX_GUIDANCE_PATH_BYTES:
         raise ValueError("Directory path is too long.")
     return (
-        await _run(env, root, _GUIDANCE, _path(directory, allow_root=True))
+        await _run(
+            env,
+            root,
+            _GUIDANCE,
+            _path(directory, allow_root=True),
+            str(_GUIDANCE_TOTAL_BYTES),
+            str(_GUIDANCE_FILE_BYTES),
+        )
     ).removeprefix("\n")

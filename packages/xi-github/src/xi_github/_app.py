@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
@@ -10,6 +11,11 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 Access = Literal["read", "push", "pull_request"]
 InstallationToken = Callable[[tuple[str, ...], Access], Awaitable[str]]
+_TOKEN_REFRESH_MARGIN = timedelta(minutes=1)
+_JWT_CLOCK_SKEW = timedelta(seconds=60)
+_JWT_LIFETIME = timedelta(minutes=9)
+_APP_HTTP_TIMEOUT_SECONDS = 20
+
 _PERMISSIONS: dict[Access, dict[str, str]] = {
     "read": {"contents": "read", "pull_requests": "read"},
     "push": {"contents": "write"},
@@ -59,15 +65,15 @@ class GitHubApp:
             )
         now = datetime.now(UTC)
         cached = self._tokens.get((slugs, access))
-        if cached and cached.expires_at > now + timedelta(minutes=1):
+        if cached and cached.expires_at > now + _TOKEN_REFRESH_MARGIN:
             return cached.token.get_secret_value()
         try:
             key = await asyncio.to_thread(self._private_key.read_bytes)
             signed = jwt.encode(
                 {
                     "iss": self._client_id,
-                    "iat": now - timedelta(seconds=60),
-                    "exp": now + timedelta(minutes=9),
+                    "iat": now - _JWT_CLOCK_SKEW,
+                    "exp": now + _JWT_LIFETIME,
                 },
                 key,
                 algorithm="RS256",
@@ -79,14 +85,14 @@ class GitHubApp:
         async with httpx.AsyncClient(
             base_url="https://api.github.com",
             transport=self._transport,
-            timeout=20,
+            timeout=_APP_HTTP_TIMEOUT_SECONDS,
             headers={
                 "Authorization": "Bearer " + signed,
                 "Accept": "application/vnd.github+json",
             },
         ) as client:
             response = await client.get(f"/repos/{slugs[0]}/installation")
-            if response.status_code != 200:
+            if response.status_code != HTTPStatus.OK:
                 raise RuntimeError(
                     f"GitHub App installation lookup failed for {slugs[0]} (HTTP {response.status_code}). Check the App installation and repository selection."
                 )
@@ -109,7 +115,7 @@ class GitHubApp:
                         "permissions": permissions,
                     },
                 )
-                if response.status_code != 201:
+                if response.status_code != HTTPStatus.CREATED:
                     raise RuntimeError(
                         f"GitHub App token request failed (HTTP {response.status_code}). Check the installation permissions."
                     )

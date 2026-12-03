@@ -2,7 +2,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from xi_git.exceptions import OutputLimitExceeded
-from xi_git.execution import CommandResult, GitExecution
+from xi_git.execution import (
+    DEFAULT_GIT_OUTPUT_BYTES,
+    DEFAULT_GIT_TIMEOUT_SECONDS,
+    CommandResult,
+    GitExecution,
+)
 from xi_sandbox.environment import Environment
 from xi_sandbox.exceptions import CommandOutputLimitExceeded
 
@@ -16,8 +21,8 @@ class SandboxGitExecution(GitExecution):
         argv: Sequence[str],
         *,
         cwd: str | None = None,
-        timeout: float = 30,
-        max_output_bytes: int = 1024 * 1024,
+        timeout: float = DEFAULT_GIT_TIMEOUT_SECONDS,
+        max_output_bytes: int = DEFAULT_GIT_OUTPUT_BYTES,
     ) -> CommandResult:
         try:
             result = await self._environment.execute(

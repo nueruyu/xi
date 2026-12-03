@@ -3,6 +3,7 @@ import json
 import re
 import zlib
 from collections.abc import Awaitable, Callable, Collection, Mapping
+from http import HTTPStatus
 from urllib.parse import SplitResult, quote, urlsplit
 
 import httpx
@@ -17,10 +18,17 @@ from ._operations import (
     RepositoryOperation,
     RepositoryRead,
 )
-from ._proxy_protocol import MAX_TRANSFER, ProxyReply, ProxyRequest
+from ._proxy_protocol import (
+    GIT_SERVICE,
+    GITHUB_API_SERVICE,
+    MAX_TRANSFER,
+    ProxyReply,
+    ProxyRequest,
+)
 from ._source import validate_repository
 
 _API = "https://api.github.com"
+_MAX_GRAPHQL_REQUEST_BYTES = 256 * 1024
 _SHA = r"[0-9a-f]{40}"
 _SLUG = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
 _OBJECT = TypeAdapter(dict[str, object])
@@ -91,7 +99,11 @@ class GitHubProxy:
         async with self._client.stream(
             method, url, headers=headers, content=data, follow_redirects=False
         ) as response:
-            if 300 <= response.status_code < 400:
+            if (
+                HTTPStatus.MULTIPLE_CHOICES
+                <= response.status_code
+                < HTTPStatus.BAD_REQUEST
+            ):
                 raise ValueError("GitHub redirects are not forwarded.")
             body = bytearray()
             async for chunk in response.aiter_bytes():
@@ -121,7 +133,7 @@ class GitHubProxy:
         ):
             raise ValueError("Unsupported GitHub request path or encoding.")
         if req.encoding:
-            if req.service != "git" or req.encoding != "gzip":
+            if req.service != GIT_SERVICE or req.encoding != "gzip":
                 raise ValueError("Unsupported request encoding.")
             inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
             try:
@@ -130,9 +142,9 @@ class GitHubProxy:
                 raise ValueError("Invalid Git compression.") from error
             if len(data) > MAX_TRANSFER or not inflater.eof or inflater.unused_data:
                 raise ValueError("Invalid compressed Git request.")
-        if req.service == "git":
+        if req.service == GIT_SERVICE:
             return await self._handle_git(req, url, data)
-        if req.service != "api":
+        if req.service != GITHUB_API_SERVICE:
             raise ValueError("Unknown proxy service.")
         if req.method == "GET" and req.path == "/" and not data:
             slug = self._selected_repository(repository)
@@ -190,7 +202,7 @@ class GitHubProxy:
         )
 
     async def _handle_graphql(self, data: bytes, repository: str | None) -> ProxyReply:
-        if len(data) > 256 * 1024:
+        if len(data) > _MAX_GRAPHQL_REQUEST_BYTES:
             raise ValueError("GitHub query exceeds the limit.")
         payload = _OBJECT.validate_json(data)
         query = payload.get("query")
@@ -267,9 +279,9 @@ class GitHubProxy:
             response = await self._send(
                 (slug,), "read", "GET", f"{_API}/repos/{slug}", {}
             )
-            if response.status in (403, 404):
+            if response.status in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND):
                 continue
-            if response.status != 200:
+            if response.status != HTTPStatus.OK:
                 raise ValueError(
                     "GitHub could not resolve the pull request repository."
                 )
@@ -316,7 +328,7 @@ class GitHubProxy:
 
     async def _metadata(self, slug: str, path: str) -> dict[str, object]:
         result = await self._send((slug,), "read", "GET", _API + path, {})
-        if result.status != 200:
+        if result.status != HTTPStatus.OK:
             raise ValueError(
                 "GitHub could not resolve the repository or pushed branch."
             )

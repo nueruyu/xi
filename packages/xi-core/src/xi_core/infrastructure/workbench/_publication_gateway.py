@@ -17,6 +17,9 @@ from ...domain.run import RunId
 from ._repositories import PreparedRepository, remote_head
 from ._workspace import GitWorkspace
 
+_DIFF_TIMEOUT_SECONDS = 30
+_MAX_REVIEW_DIFF_BYTES = 1024 * 1024
+
 
 class GitHubPublicationGateway(PublicationGateway):
     def __init__(
@@ -67,8 +70,8 @@ class GitHubPublicationGateway(PublicationGateway):
                 "--",
             ),
             cwd=repo.guest_path,
-            timeout=30,
-            max_output_bytes=1024 * 1024,
+            timeout=_DIFF_TIMEOUT_SECONDS,
+            max_output_bytes=_MAX_REVIEW_DIFF_BYTES,
         )
         if result.exit_code:
             raise RuntimeError("Git could not read the proposed commit.")

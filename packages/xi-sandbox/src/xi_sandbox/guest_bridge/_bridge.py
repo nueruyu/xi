@@ -2,10 +2,12 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from uuid import uuid4
 
 from aiohttp import web
 
+from .._defaults import BRIDGE_VSOCK_PORT
 from ..environment import Environment
 from ._protocol import MAX_BODY, Reply, Request
 from ._socat import socat_command
@@ -13,6 +15,14 @@ from ._socat import socat_command
 Handler = Callable[[Request, bytes, str | None], Awaitable[Reply]]
 Route = Callable[[web.Request], tuple[str, str, str]]
 ShellEnvironment = Callable[[int, str, str], str]
+_VSOCK_HOST_CID = 2
+_LISTENER_STARTUP_TIMEOUT_SECONDS = 10
+_MAX_ACTIVE_REQUESTS_PER_SHELL = 16
+_MAX_PATH_CHARS = 8192
+_MAX_ERROR_BODY_CHARS = 2048
+_MAX_ERROR_REASON_CHARS = 200
+_GUEST_BRIDGE_DIRECTORY_PREFIX = "/tmp/xi-shell-"
+
 # Match the listener to its process, including when another guest service
 # already owns a loopback port. Linux publishes the port in hexadecimal.
 _LISTENER_PORT = r"""
@@ -55,7 +65,7 @@ class GuestBridge:
         self._unix_listener = unix_listener
         self._shells: dict[str, _Shell] = {}
         self._port = 0
-        self._directory = "/tmp/xi-shell-" + uuid4().hex
+        self._directory = _GUEST_BRIDGE_DIRECTORY_PREFIX + uuid4().hex
 
     @property
     def directory(self) -> str:
@@ -82,7 +92,7 @@ class GuestBridge:
             stack.push_async_callback(runner.cleanup)
             await web.UnixSite(runner, str(env.bridge_socket)).start()
             pid_file = directory + "/listener.pid"
-            upstream = "VSOCK-CONNECT:2:5000"
+            upstream = f"VSOCK-CONNECT:{_VSOCK_HOST_CID}:{BRIDGE_VSOCK_PORT}"
             await stack.enter_async_context(
                 env.open_process(
                     [
@@ -98,7 +108,8 @@ class GuestBridge:
                 )
             )
             ready = await env.execute(
-                ["sh", "-c", _LISTENER_PORT, "sh", pid_file], timeout=10
+                ["sh", "-c", _LISTENER_PORT, "sh", pid_file],
+                timeout=_LISTENER_STARTUP_TIMEOUT_SECONDS,
             )
             if ready.exit_code:
                 raise RuntimeError("Guest relay failed to start.")
@@ -118,7 +129,7 @@ class GuestBridge:
                         "sh",
                         socket,
                     ],
-                    timeout=10,
+                    timeout=_LISTENER_STARTUP_TIMEOUT_SECONDS,
                 )
             yield
 
@@ -130,14 +141,14 @@ class GuestBridge:
         handler = self._handlers.get(service)
         shell = self._shells.get(key)
         if shell is None or handler is None:
-            return web.Response(status=403)
-        if len(shell.active) >= 16:
-            return web.Response(status=429)
+            return web.Response(status=HTTPStatus.FORBIDDEN)
+        if len(shell.active) >= _MAX_ACTIVE_REQUESTS_PER_SHELL:
+            return web.Response(status=HTTPStatus.TOO_MANY_REQUESTS)
         task = asyncio.current_task()
         assert task is not None
         shell.active.add(task)
         try:
-            if len(path) > 8192:
+            if len(path) > _MAX_PATH_CHARS:
                 raise ValueError("Guest bridge request path is too long.")
             req = Request(
                 service=service,
@@ -157,14 +168,20 @@ class GuestBridge:
                 headers={"Content-Type": reply.content_type},
             )
         except (ValueError, PermissionError) as error:
-            message = str(error)[:2048]
+            message = str(error)[:_MAX_ERROR_BODY_CHARS]
             # BusyBox wget includes the reason phrase in its error output.
-            reason = "".join(c if " " <= c <= "~" else " " for c in message[:200])
-            return web.Response(status=403, text=message + "\n", reason=reason)
+            reason = "".join(
+                c if " " <= c <= "~" else " " for c in message[:_MAX_ERROR_REASON_CHARS]
+            )
+            return web.Response(
+                status=HTTPStatus.FORBIDDEN, text=message + "\n", reason=reason
+            )
         except web.HTTPException:
             raise
         except Exception:
-            return web.Response(status=502, text="Host operation failed.\n")
+            return web.Response(
+                status=HTTPStatus.BAD_GATEWAY, text="Host operation failed.\n"
+            )
         finally:
             shell.active.discard(task)
 

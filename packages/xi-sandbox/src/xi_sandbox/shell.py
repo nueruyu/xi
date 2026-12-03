@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
 from .environment import Environment, OutputChunk
 
 
@@ -16,7 +17,7 @@ class Shell:
         environment: Environment,
         cwd: str,
         *,
-        timeout: float = 30.0,
+        timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
         on_output: OutputChunk | None = None,
     ) -> None:
         self._environment = environment
