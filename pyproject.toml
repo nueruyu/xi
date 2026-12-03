@@ -28,6 +28,7 @@ dev = [
     "ruff>=0.15.16",
     "pyright>=1.1.410",
     "import-linter>=2.17,<3",
+    "grimp>=3.20,<4",
 ]
 
 [tool.pytest.ini_options]

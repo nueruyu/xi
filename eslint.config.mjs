@@ -1,16 +1,35 @@
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import babel from '@babel/eslint-parser'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
+import architecture from './architecture.json' with { type: 'json' }
 
 const webSource = 'apps/xi-web/src'
-const featureLayers = ['domain', 'application', 'infrastructure', 'presentation']
+const { typescript } = architecture
+const layerRoots = Object.keys(typescript.layers)
+const featureLayers = layerRoots.map((root) => ({ type: basename(root), pattern: `${root}/*` }))
 const forbiddenLayers = {
   domain: ['application', 'infrastructure', 'presentation', 'composition'],
   application: ['infrastructure', 'presentation', 'composition'],
   infrastructure: ['presentation', 'composition'],
   presentation: ['infrastructure', 'composition'],
 }
+
+const additionalEntryPoints = typescript.additionalEntryPoints.map((path) => {
+  const layer = layerRoots.find((root) => path.startsWith(`${root}/`))
+  if (
+    !layer ||
+    !/\.tsx?$/.test(path) ||
+    !path.split('/').every((part) => /^[\w-][\w.-]*$/.test(part))
+  ) {
+    throw new Error(`Invalid TypeScript public entry point in architecture.json: ${path}`)
+  }
+  const [feature, ...file] = path.slice(layer.length + 1).split('/')
+  if (!file.length) {
+    throw new Error(`A TypeScript public entry point must be inside a feature: ${path}`)
+  }
+  return { to: { element: { path: `${layer}/${feature}`, fileInternalPath: file.join('/') } } }
+})
 
 export default [
   { ignores: ['**/dist/**'] },
@@ -33,15 +52,16 @@ export default [
     },
   },
   {
-    files: [`${webSource}/**/*.{ts,tsx}`],
+    files: [`${webSource}/**/*.{ts,tsx}`, 'packages/*/{src,web}/**/*.{ts,tsx}'],
     plugins: { boundaries },
     settings: {
       'boundaries/root-path': import.meta.dirname,
       'boundaries/elements': [
-        ...featureLayers.map((type) => ({ type, pattern: `${webSource}/${type}/*` })),
+        ...featureLayers,
         { type: 'composition', pattern: `${webSource}/composition` },
         { type: 'shared', pattern: `${webSource}/lib` },
         { type: 'entry', pattern: webSource },
+        { type: 'workspace', pattern: 'packages/*/{src,web}' },
       ],
       'import/resolver': {
         typescript: {
@@ -57,7 +77,7 @@ export default [
           default: 'allow',
           policies: [
             {
-              disallow: featureLayers.map((type) => ({
+              disallow: featureLayers.map(({ type }) => ({
                 to: {
                   element: {
                     type,
@@ -67,8 +87,9 @@ export default [
                 },
               })),
               message:
-                'Import {{to.element.path}} through index.ts, not {{to.element.fileInternalPath}}, when outside the feature.',
+                'Use a public entry point of {{to.element.path}}, not {{to.element.fileInternalPath}}, when outside the feature.',
             },
+            ...(additionalEntryPoints.length ? [{ allow: additionalEntryPoints }] : []),
             ...Object.entries(forbiddenLayers).map(([from, to]) => ({
               from: { element: { type: from } },
               disallow: to.map((type) => ({ to: { element: { type } } })),

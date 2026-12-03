@@ -22,6 +22,7 @@ members = [
 
 [manifest.dependency-groups]
 dev = [
+    { name = "grimp", specifier = ">=3.20,<4" },
     { name = "import-linter", specifier = ">=2.17,<3" },
     { name = "pyright", specifier = ">=1.1.410" },
     { name = "pytest", specifier = ">=8.0" },
