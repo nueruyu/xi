@@ -68,7 +68,7 @@ class MicrosandboxWorkspaces(Generic[T]):
 
         try:
             async with self._prepare(
-                Environment(sandbox), vm.directory, session, run_id
+                Environment(sandbox, vm.bridge_socket), vm.directory, session, run_id
             ) as workspace:
                 yield workspace
         finally:

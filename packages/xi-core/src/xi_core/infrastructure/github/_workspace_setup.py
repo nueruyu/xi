@@ -74,7 +74,7 @@ class GitHubWorkspaceSetup:
                 bridge = GuestBridge(
                     env, handlers, SHELL_GITHUB_ENV if github_enabled else ""
                 )
-                await bridge.install()
+                await stack.enter_async_context(bridge.open())
                 if github_enabled:
                     await prepare_github_cli(env)
                 shell_command = bridge.command

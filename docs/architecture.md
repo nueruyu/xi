@@ -107,7 +107,7 @@ call returns a receipt with the xi execution ID and current state. Status,
 listing and waiting use recorded launch IDs to scope access to the current run.
 The SDK delivers the original result to the model's original call ID.
 SDK tool metadata preserves each tool’s registered name and concurrency policy.
-Shell executions can overlap. Each shell owns its relay connection. Requests from
+Shell executions can overlap. Each shell receives a short-lived key bound to its repository on the host. Requests from
 `xic` run in arrival order within a Run, including time spent waiting for approval.
 Running commands can report a bounded preview to the live execution and timeline.
 The Pydantic AI adapter delivers results
@@ -159,8 +159,7 @@ The composition root supplies the workspace preparation function and guest
 HTTPS client settings to Microsandbox. The VM adapter owns boot, network
 policy, attachment and shutdown. Integrations can use a managed process pipe
 for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
-configuration and publication. The guest_bridge adapter carries correlated requests,
-responses and client disconnects over the relay stream. The xic adapter binds
+configuration and publication. The guest_bridge adapter serves HTTP on a session-private host Unix socket registered with Microsandbox on vsock port 5000. Guest socat listeners forward Git and xic from loopback and gh from its configured Unix socket. Closing a client cancels its pending request. Closing a shell revokes its key and cancels its outstanding handlers. The xic adapter binds
 workspace, publication and Web research commands to the trusted Run. Run change tracking consumes
 workspace baselines, snapshots and diffs.
 
@@ -176,9 +175,7 @@ seeds the guest with the origin branches. The repository's canonical remote
 and its Git HTTP transport are configured on each run, including resumed VMs.
 The active session branch is `xi/session-<id>`.
 
-Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
-framed Microsandbox exec stream connects both to the host during a workspace
-shell command. Closing the command cancels a pending proxy approval.
+Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. Both listeners forward requests through the same vsock port to the host HTTP server. Closing the command cancels a pending proxy approval.
 
 The host signs an App JWT to look up the installation and request a token for
 the selected repositories and operation. It caches tokens under that exact

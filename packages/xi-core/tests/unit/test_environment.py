@@ -262,6 +262,7 @@ async def test_open_environment_lifecycle(
         "cpus": 2,
         "memory": 1024,
         "network": Network.none(),
+        "vsock": None,
     }
 
 
@@ -432,6 +433,7 @@ async def test_open_environment_passes_trusted_resource_and_network_policy(
         "cpus": 4,
         "memory": 2048,
         "network": policy,
+        "vsock": None,
     }
     sdk.__aexit__.assert_awaited_once()
 

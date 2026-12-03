@@ -48,7 +48,8 @@ class GuestProcess:
 class Environment:
     """Concrete microVM operations for trusted application code, not model tools."""
 
-    def __init__(self, sandbox: Sandbox) -> None:
+    def __init__(self, sandbox: Sandbox, bridge_socket: Path | None = None) -> None:
+        self.bridge_socket = bridge_socket
         self._sandbox = sandbox
         self._usable = True
 
@@ -283,6 +284,7 @@ async def open_environment(
     cpus: int = 2,
     memory: int = 1024,
     network: Network | None = None,
+    bridge_socket: Path | None = None,
 ) -> AsyncGenerator[Environment]:
     """Own one temporary VM for a task; do not pass host mounts or credentials."""
     async with await Sandbox.create(
@@ -291,5 +293,6 @@ async def open_environment(
         cpus=cpus,
         memory=memory,
         network=Network.none() if network is None else network,
+        vsock={str(bridge_socket): 5000} if bridge_socket else None,
     ) as sandbox:
-        yield Environment(sandbox)
+        yield Environment(sandbox, bridge_socket)

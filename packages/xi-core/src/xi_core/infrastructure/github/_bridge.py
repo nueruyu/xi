@@ -11,7 +11,7 @@ from ._proxy import GitHubProxy
 from ._proxy_protocol import ProxyRequest
 
 SHELL_GITHUB_ENV = (
-    "export GH_TOKEN=xi-guest-relay GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1; "
+    "export GH_TOKEN=$XI_SHELL_KEY GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1; "
 )
 
 
@@ -19,7 +19,7 @@ async def prepare_github_cli(env: Environment) -> None:
     helper = BIN + "/git-remote-xi"
     await env.write(
         helper,
-        b'#!/bin/sh\nexec git remote-http "$1" "http://127.0.0.1:${XI_GIT_PORT:?}/${2#https://github.com/}"\n',
+        b'#!/bin/sh\nexec git remote-http "$1" "http://127.0.0.1:${XI_GIT_PORT:?}/_xi/${XI_SHELL_KEY:?}/git/${2#https://github.com/}"\n',
     )
     if (await env.execute(["chmod", "755", helper])).exit_code:
         raise RuntimeError("Could not install Git transport.")
