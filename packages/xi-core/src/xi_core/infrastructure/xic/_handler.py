@@ -4,7 +4,6 @@ import json
 from dataclasses import dataclass, field
 
 import aiohttp
-from pydantic import BaseModel, ConfigDict, ValidationError
 
 from ...application.publication import PublishChanges
 from ...application.workspace import (
@@ -25,10 +24,27 @@ from ._arguments import parsers
 _COMMANDS = parsers()
 
 
-class _Call(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    args: list[str]
-    input: str
+def _decode_call(data: bytes) -> tuple[list[str], str]:
+    try:
+        count, body = data.split(b"\n", 1)
+        if not count.isdigit() or len(count) > 6:
+            raise ValueError
+        offset = 0
+        args: list[str] = []
+        for _ in range(int(count)):
+            end = body.index(b":", offset, offset + 8)
+            length = body[offset:end]
+            if not length.isdigit():
+                raise ValueError
+            offset = end + 1 + int(length)
+            if offset > len(body):
+                raise ValueError
+            args.append(body[end + 1 : offset].decode())
+        if len(body) - offset > 96 * 1024:
+            raise ValueError("patch exceeds 96 KiB")
+        return args, body[offset:].decode()
+    except (ValueError, UnicodeError) as error:
+        raise ValueError(f"Invalid xic arguments: {error}") from None
 
 
 @dataclass
@@ -53,12 +69,9 @@ class XicRequestHandler:
             or len(data) > 1024 * 1024
         ):
             raise ValueError("Invalid xic request.")
-        try:
-            call = _Call.model_validate_json(data)
-        except ValidationError:
-            raise ValueError("Invalid xic arguments.") from None
+        args, stdin = _decode_call(data)
         async with self._lock:
-            result = await self.execute(call.args, call.input, repository)
+            result = await self.execute(args, stdin, repository)
         return Reply(200, "text/plain; charset=utf-8", (result + "\n").encode())
 
     async def execute(self, args: list[str], stdin: str, repository: str | None) -> str:

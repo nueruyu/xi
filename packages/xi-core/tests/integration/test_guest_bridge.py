@@ -1,13 +1,13 @@
 import asyncio
-import json
-import struct
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+import re
+from typing import cast
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+from aiohttp import web
 from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
-from xi_core.environment import Environment, GuestProcess
+from xi_core.environment import Environment
 from xi_core.infrastructure.guest_bridge import GuestBridge, Reply, Request
 from xi_core.infrastructure.xic import XicRequestHandler
 
@@ -43,51 +43,35 @@ async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> 
     async def github(request: Request, data: bytes, repo: str | None) -> Reply:
         return Reply(200, "text/plain", b"github")
 
-    env = Mock(spec=Environment)
-    incoming: asyncio.Queue[bytes] = asyncio.Queue()
-    outgoing: asyncio.Queue[bytes] = asyncio.Queue()
+    bridge = GuestBridge(Mock(spec=Environment), {"xic": xic.handle, "api": github})
 
-    async def stream() -> AsyncGenerator[bytes]:
-        while True:
-            yield await incoming.get()
-
-    @asynccontextmanager
-    async def open_process(argv: Sequence[str]) -> AsyncGenerator[GuestProcess]:
-        yield GuestProcess(stream(), outgoing.put)
-
-    env.open_process = open_process
-
-    def frame(service: str, id: int = 0, path: str = "") -> None:
-        meta = json.dumps(
-            {
-                "service": service,
-                "id": id,
-                "port": 3000,
-                "method": "POST",
-                "path": "/_xic",
-            }
-        ).encode()
-        data = (
-            json.dumps({"args": ["read", path], "input": ""}).encode() if path else b""
+    async def call(key: str, file: str | None = None) -> web.Response:
+        body = f"2\n4:read{len(file)}:{file}".encode() if file else b""
+        request = Mock(
+            spec=web.Request,
+            raw_path=f"/_xi/{key}/xic" if file else "/user",
+            method="POST",
+            content_length=len(body),
+            headers={"Authorization": "token " + key},
+            read=AsyncMock(return_value=body),
         )
-        incoming.put_nowait(struct.pack("!II", len(meta), len(data)) + meta + data)
+        return await bridge.dispatch(cast(web.Request, request))
 
-    async def take_reply(id: int) -> bytes:
-        header = await outgoing.get()
-        assert json.loads(header[8:])["id"] == id
-        return await outgoing.get()
-
-    bridge = GuestBridge(env, {"xic": xic.handle, "api": github})
-    frame("ready")
-    async with asyncio.timeout(5), bridge.command("example/one", "true"):
-        frame("xic", 1, "slow")
+    async with asyncio.timeout(5), bridge.command("example/one", "true") as command:
+        match = re.search(r"XI_SHELL_KEY=([0-9a-f]+)", command)
+        assert match
+        key = match[1]
+        slow = asyncio.create_task(call(key, "slow"))
         await entered.wait()
-        frame("xic", 2, "abandoned")
-        frame("cancel", 2)
-        frame("xic", 3, "next")
-        frame("api", 4)
-        assert await take_reply(4) == b"github"
+        abandoned = asyncio.create_task(call(key, "abandoned"))
+        await asyncio.sleep(0)
+        abandoned.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await abandoned
+        next_call = asyncio.create_task(call(key, "next"))
+        assert (await call(key)).body == b"github"
         assert read.execute.await_count == 1
-        frame("cancel", 1)
-        assert await take_reply(3) == b"next\n"
+        slow.cancel()
+        assert (await next_call).body == b"next\n"
         assert cancelled.is_set() and read.execute.await_count == 2
+    assert (await call(key)).status == 403

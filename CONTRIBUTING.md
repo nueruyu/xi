@@ -1,6 +1,6 @@
 # Contributing
 
-Requires Python 3.11+, uv and Go 1.21+ on the build host. Building xi-core compiles its static Linux guest relay and CLI for amd64 and arm64, including for editable installs. Run commands from the repository root; there is one
+Requires Python 3.11+ and uv on the build host. Run commands from the repository root; there is one
 virtual workspace, root `.venv`, and committed `uv.lock` for the Python packages.
 CI uses Python 3.11 and uv 0.12.23.
 

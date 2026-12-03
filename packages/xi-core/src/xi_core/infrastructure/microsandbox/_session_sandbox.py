@@ -1,5 +1,8 @@
 import asyncio
+import hashlib
+import os
 import shutil
+import stat
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
@@ -45,6 +48,21 @@ class SessionSandbox:
         self._original = f"xi-session-{session_id.value}"
         self._disk = SessionDisk(self.directory)
 
+    @property
+    def bridge_socket(self) -> Path:
+        # A private, stable short path also fits Darwin's sockaddr_un.
+        parent = Path("/tmp") / f"xi-vsock-{os.getuid()}"
+        parent.mkdir(mode=0o700, exist_ok=True)
+        info = parent.lstat()
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o077
+        ):
+            raise RuntimeError("Insecure xi vsock directory.")
+        name = hashlib.sha256(os.fsencode(self.directory.resolve())).hexdigest()[:32]
+        return parent / (name + ".sock")
+
     async def start(
         self,
         session: Session,
@@ -65,7 +83,7 @@ class SessionSandbox:
                 if self._disk.exists
                 else self._original
             )
-            record = BootRecord(name, None, hosts)
+            record = BootRecord(name, None, hosts, str(self.bridge_socket))
             record.save(self.directory)
             sandbox = await Sandbox.connect_or_create(
                 name,
@@ -76,6 +94,7 @@ class SessionSandbox:
                 cpus=2,
                 detached=True,
                 network=guest_network(hosts),
+                vsock={str(self.bridge_socket): 5000},
                 env=https_environment(_GUEST_CA_FILE)
                 if hosts and https_environment
                 else None,
@@ -95,7 +114,9 @@ class SessionSandbox:
         # If capture completed before a crash, the session-owned copy is authoritative.
         if record.name == self._original and self._disk.exists:
             return False
-        return set(hosts) == set(record.https_hosts)
+        return set(hosts) == set(record.https_hosts) and record.bridge_socket == str(
+            self.bridge_socket
+        )
 
     async def _preserve_work(
         self, handle: SandboxHandle | None, record: BootRecord

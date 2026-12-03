@@ -376,7 +376,16 @@ async def test_guest_process_can_be_read_to_its_natural_exit() -> None:
 
 async def test_guest_repository_file_tools(repo: Path) -> None:
     source = RepositorySource("example/calculator")
-    async with open_environment(image="python:3.11") as env:
+    from contextlib import AsyncExitStack
+    from tempfile import TemporaryDirectory
+
+    async with AsyncExitStack() as stack:
+        directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
+        env = await stack.enter_async_context(
+            open_environment(
+                bridge_socket=Path(directory) / "host.sock", image="python:3.11"
+            )
+        )
         git_repo, base = await prepare_repository(env, repo)
         prepared = PreparedRepository(
             source, repo, base, "main", "xi/test", git_repo.workspace.path
@@ -406,7 +415,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             Mock(),
         )
         bridge = GuestBridge(env, {"xic": xic.handle})
-        await bridge.install()
+        await stack.enter_async_context(bridge.open())
         workspace = GitWorkspace(env, {source.slug: prepared}, bridge.command)
         assert "calculator.py:" in await workspace.search_files(
             source.slug, "def add", ".", False, 10
@@ -860,7 +869,7 @@ async def test_xic_disconnect_and_parallel_shells_without_guest_python() -> None
     waiting, disconnected = asyncio.Event(), asyncio.Event()
 
     async def handle(request: Request, data: bytes, repository: str | None) -> Reply:
-        if b'"wait"' in data:
+        if data == b"1\n4:wait":
             waiting.set()
             try:
                 await asyncio.Event().wait()
@@ -868,9 +877,18 @@ async def test_xic_disconnect_and_parallel_shells_without_guest_python() -> None
                 disconnected.set()
         return Reply(200, "text/plain", b"ready\n")
 
-    async with open_environment(image="alpine:3.21") as env:
+    from contextlib import AsyncExitStack
+    from tempfile import TemporaryDirectory
+
+    async with AsyncExitStack() as stack:
+        directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
+        env = await stack.enter_async_context(
+            open_environment(
+                bridge_socket=Path(directory) / "host.sock", image="alpine:3.21"
+            )
+        )
         bridge = GuestBridge(env, {"xic": handle})
-        await bridge.install()
+        await stack.enter_async_context(bridge.open())
         workspace = GitWorkspace(env, {}, bridge.command)
         first = asyncio.create_task(
             workspace.execute_command(

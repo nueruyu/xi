@@ -12,6 +12,7 @@ class BootRecord(NamedTuple):
     name: str
     sandbox_id: str | None
     https_hosts: tuple[str, ...]
+    bridge_socket: str | None = None
 
     @classmethod
     def load(
@@ -19,8 +20,8 @@ class BootRecord(NamedTuple):
     ) -> "BootRecord":
         record = directory / _BOOT_RECORD
         if record.exists():
-            name, sandbox_id, hosts = json.loads(record.read_text())
-            return cls(name, sandbox_id, tuple(hosts))
+            name, sandbox_id, hosts, *endpoint = json.loads(record.read_text())
+            return cls(name, sandbox_id, tuple(hosts), *endpoint)
         legacy = directory / _LEGACY_SANDBOX_ID
         return cls(
             original_name,
