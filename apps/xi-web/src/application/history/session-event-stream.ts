@@ -40,6 +40,7 @@ export function subscribeToSessionHistory(
               runId: preview.run_id,
               text: preview.text,
               toolName: preview.tool_name ?? null,
+              kind: preview.kind ?? (preview.tool_name ? 'tool' : 'text'),
             },
           ),
         onActivity: (event) => {

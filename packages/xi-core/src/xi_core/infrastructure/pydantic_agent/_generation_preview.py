@@ -1,7 +1,7 @@
 import json
 
 from pydantic import TypeAdapter, ValidationError
-from pydantic_ai.messages import TextPart, ToolCallPart
+from pydantic_ai.messages import TextPart, ThinkingPart, ToolCallPart
 from pydantic_ai.result import AgentStream
 
 from ...application.run import GenerationPreview
@@ -50,8 +50,15 @@ class StreamingResponsePreview:
         part = parts[self.index]
         if isinstance(part, TextPart) and part.content:
             return GenerationPreview(self.stream.run_id, _tail(part.content))
+        if isinstance(part, ThinkingPart) and part.content:
+            return GenerationPreview(
+                self.stream.run_id, _tail(part.content), kind="reasoning"
+            )
         if isinstance(part, ToolCallPart):
             return GenerationPreview(
-                self.stream.run_id, _argument_preview(part), part.tool_name
+                self.stream.run_id,
+                _argument_preview(part),
+                part.tool_name,
+                kind="tool",
             )
         return None

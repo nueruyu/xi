@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Literal
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
@@ -19,6 +20,7 @@ class GenerationPreview:
     run_id: str
     text: str
     tool_name: str | None = None
+    kind: Literal["text", "reasoning", "tool"] = "text"
 
 
 class CodingAgent(ABC):

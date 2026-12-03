@@ -13,6 +13,7 @@ import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
 import { ReuseInstruction } from './reuse-instruction'
 import { ToolHistoryButton } from './tool-history-button'
+import { GenerationPreviewView } from './generation-preview-view'
 import { eventMessageId, promptMessageId } from './history-message-id'
 
 function InstructionBody({
@@ -162,10 +163,7 @@ export function RunHistoryView({
           )
         })}
         {preview && (
-          <div className="generation-preview">
-            {preview.toolName && <span className="quiet">Preparing {preview.toolName}</span>}
-            {preview.toolName ? <pre>{preview.text}</pre> : <div>{preview.text}</div>}
-          </div>
+          <GenerationPreviewView preview={preview} />
         )}
       </div>
     </article>

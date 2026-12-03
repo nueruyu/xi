@@ -236,14 +236,17 @@ test('follows a growing generation preview only while reading the latest run', a
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
-  const emit = (text: string) =>
-    page.evaluate((body) => {
-      window.dispatchEvent(
-        new CustomEvent('test-preview', {
-          detail: { run_id: 'r59', tool_name: null, text: body },
-        }),
-      )
-    }, text)
+  const emit = (text: string, kind: 'text' | 'reasoning' = 'text') =>
+    page.evaluate(
+      ({ body, previewKind }) => {
+        window.dispatchEvent(
+          new CustomEvent('test-preview', {
+            detail: { run_id: 'r59', tool_name: null, text: body, kind: previewKind },
+          }),
+        )
+      },
+      { body: text, previewKind: kind },
+    )
 
   await page.goto('http://localhost:5174/sessions/s')
   const panel = page.getByRole('tabpanel', { name: 'Conversation' })
@@ -271,4 +274,6 @@ test('follows a growing generation preview only while reading the latest run', a
   await jump.click()
   await expect.poll(bottomGap).toBeLessThan(3)
   await expect(panel.locator('.generation-preview')).toContainText('Longer preview line')
+  await emit('Reasoning preview', 'reasoning')
+  await expect(panel.locator('.reasoning-preview')).toContainText('Reasoning preview')
 })

@@ -833,6 +833,11 @@ export interface components {
              * @default null
              */
             tool_name?: string | null;
+            /**
+             * Kind
+             * @default text
+             */
+            kind?: 'text' | 'reasoning' | 'tool';
         };
     };
     responses: never;
