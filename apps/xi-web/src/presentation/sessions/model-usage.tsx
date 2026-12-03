@@ -22,7 +22,43 @@ export function UsageDetails({
     scope === 'Run' ? `usage-${runId}` : 'session-usage',
     scope === 'Session',
   )
-  const price = usage?.costUsd
+  return (
+    <details className="model-usage" {...foldout}>
+      <summary>
+        {scope} cost · {formatCost(usage?.costUsd)}
+      </summary>
+      <UsageBreakdown usage={usage} missing={missing} estimateLabel />
+    </details>
+  )
+}
+
+export function SessionUsage({ usage, missing }: { usage?: ModelUsage; missing?: number }) {
+  return (
+    <section className="session-usage" aria-label="Session usage">
+      <div className="session-cost">
+        <h2>Estimated model cost (USD)</h2>
+        <strong>{formatCost(usage?.costUsd)}</strong>
+      </div>
+      <UsageBreakdown usage={usage} missing={missing} />
+    </section>
+  )
+}
+
+function formatCost(price?: number | null) {
+  let amount = 'Unavailable'
+  if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
+  return amount
+}
+
+function UsageBreakdown({
+  usage,
+  missing = 0,
+  estimateLabel = false,
+}: {
+  usage?: ModelUsage
+  missing?: number
+  estimateLabel?: boolean
+}) {
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate
   const peakContextWindowPercent =
@@ -50,51 +86,44 @@ export function UsageDetails({
         ? []
         : [['Peak context window', peakContextWindowPercent] as const]),
     ] as const)
-  let amount = 'Unavailable'
-  if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
   return (
-    <details className="model-usage" {...foldout}>
-      <summary>
-        {scope} cost · {amount}
-      </summary>
-      <div>
-        <strong>Estimated model cost (USD)</strong>
-        {rows && (
-          <dl>
-            {rows.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {!usage && <p>No model usage recorded.</p>}
-        {usage && usage.unmeasuredRequests > 0 && (
-          <p>
-            The provider omitted token counts for {count.format(usage.unmeasuredRequests)} model
-            request(s).
-          </p>
-        )}
-        {usage && price == null && <p>Pricing is incomplete.</p>}
-        {usage && peakContextWindow != null && (
-          <p>
-            Peak context window is estimated from model responses and the model&apos;s known context
-            limit.
-          </p>
-        )}
-        {usage && historyTokensEstimate != null && (
-          <p>
-            History tokens are a rough size-based estimate of saved conversation messages, distinct
-            from cumulative input tokens.
-          </p>
-        )}
-        {missing > 0 && (
-          <p>
-            Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.
-          </p>
-        )}
-      </div>
-    </details>
+    <div>
+      {estimateLabel && <strong>Estimated model cost (USD)</strong>}
+      {rows && (
+        <dl>
+          {rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {!usage && <p>No model usage recorded.</p>}
+      {usage && usage.unmeasuredRequests > 0 && (
+        <p>
+          The provider omitted token counts for {count.format(usage.unmeasuredRequests)} model
+          request(s).
+        </p>
+      )}
+      {usage && usage.costUsd == null && <p>Pricing is incomplete.</p>}
+      {usage && peakContextWindow != null && (
+        <p>
+          Peak context window is estimated from model responses and the model&apos;s known context
+          limit.
+        </p>
+      )}
+      {usage && historyTokensEstimate != null && (
+        <p>
+          History tokens are a rough size-based estimate of saved conversation messages, distinct
+          from cumulative input tokens.
+        </p>
+      )}
+      {missing > 0 && (
+        <p>
+          Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.
+        </p>
+      )}
+    </div>
   )
 }

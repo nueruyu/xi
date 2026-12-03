@@ -54,15 +54,15 @@ test('keeps session controls on screen and preserves the reader’s scroll posit
   await page.goto('/sessions/long')
   const panel = page.getByRole('region', { name: 'Conversation' })
   await expect(panel.getByText('Instruction 39', { exact: true })).toBeInViewport()
-  await expect(page.getByRole('button', { name: 'Changes', exact: true })).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Session details', exact: true })).toBeInViewport()
   await expect(page.getByRole('textbox', { name: 'Instruction' })).toBeInViewport()
   await panel.evaluate((node) => {
     node.scrollTop = 0
   })
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
   await expect(panel.getByText('Instruction 0', { exact: true })).toBeInViewport()
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
-  await page.getByRole('button', { name: 'Close changes' }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  await page.getByRole('button', { name: 'Close session details' }).click()
   await expect(panel.getByText('Instruction 0', { exact: true })).toBeInViewport()
   await page.getByRole('textbox', { name: 'Instruction' }).fill('A new instruction')
   await page.getByRole('button', { name: 'Send instruction' }).click()
@@ -87,11 +87,11 @@ test('returns to the same reading position and draft after a full-width mobile r
   })
   await expect(page.getByRole('button', { name: 'Jump to latest' })).toBeVisible()
   const position = await panel.evaluate((node) => node.scrollTop)
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
   await expect(panel).toBeHidden()
   await expect(draft).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Expand changes' })).toBeHidden()
-  await page.getByRole('button', { name: 'Close changes' }).click()
+  await expect(page.getByRole('button', { name: 'Expand session details' })).toBeHidden()
+  await page.getByRole('button', { name: 'Close session details' }).click()
   await expect(draft).toHaveValue('Keep this draft')
   await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBe(position)
 })
@@ -236,6 +236,14 @@ test('keeps approval actions and the composer available on short screens', async
     for (const control of [allow, deny]) await expect(control).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Escape')
   }
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click()
+  await expect(input).toBeHidden()
+  const review = page.getByRole('button', { name: 'Review request' })
+  await expect(review).toBeInViewport()
+  await review.click()
+  await expect(allow).toBeInViewport()
+  await page.keyboard.press('Escape')
 })
 
 test('keeps unsaved environment edits while switching and confirms saving', async ({ page }) => {
@@ -329,7 +337,7 @@ test('selects conversation content and file paths independently of workbench con
     })
     await page.mouse.move(left + 1, y)
     await page.mouse.down()
-    await page.mouse.move(right - 1, y, { steps: 8 })
+    await page.mouse.move(right + 1, y, { steps: 8 })
     await page.mouse.up()
     return page.evaluate(() => window.getSelection()?.toString())
   }
@@ -342,7 +350,7 @@ test('selects conversation content and file paths independently of workbench con
   await page.getByText('Tool result · shell').click()
   expect(await dragText(page.getByText('all tests passed'))).toBe('all tests passed')
 
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
   const file = page.locator('.file-diff')
   expect(await dragText(file.locator('summary code'))).toBe('main.py')
   await expect(file.locator('pre')).toBeVisible()
@@ -434,7 +442,7 @@ test('groups changes by file path, including renames, and expands files independ
     },
   )
   await page.goto('/sessions/session-0')
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
   const rename = page.locator('.file-diff').filter({ hasText: 'new file.py' })
   const source = page.locator('.file-diff').filter({ hasText: 'src/main.py' })
   await expect(rename.locator('summary')).toContainText('new file.py')
@@ -553,14 +561,18 @@ test('opens an individual run comparison and switches back to cumulative changes
   await page.goto('/sessions/long')
   await expect(page.getByRole('button', { name: 'View run changes' })).toHaveCount(2)
   await page.getByRole('button', { name: 'View run changes' }).first().click()
-  await expect(page.getByRole('button', { name: 'Close changes' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Close session details' })).toBeFocused()
   const scope = page.getByRole('combobox', { name: 'Change comparison' })
   await expect(scope).toContainText('Run 2')
   await expect(page.locator('.file-diff summary')).toContainText('one.py')
   await scope.click()
   await page.getByRole('option', { name: /Run 3/ }).click()
   await expect(page.getByText('No changes.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click()
+  await page.getByRole('tab', { name: 'Changes', exact: true }).click()
+  await expect(scope).toContainText('Run 3')
+  await scope.click()
+  await page.getByRole('option', { name: 'Workspace since session start' }).click()
   await expect(scope).toContainText('Workspace since session start')
   await expect(page.locator('.file-diff summary')).toContainText('all.py')
 })
@@ -596,7 +608,7 @@ test('copies Markdown, code and the full file patch without including controls',
   await copy('Copy instruction', run.prompt)
   await copy('Copy code', code)
   await copy('Copy answer as Markdown', answer)
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
   const file = page.locator('.file-diff')
   await expect(file.getByText('+line 240', { exact: true })).toHaveCount(0)
   await copy('Copy patch for code.py', patch)
@@ -815,7 +827,7 @@ test('finds a line past the displayed diff and restores the previous reading pos
   )
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/sessions/long')
-  await page.getByRole('button', { name: 'Changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
   const pane = page.getByLabel('Diff for demo.js')
   const input = page.getByRole('searchbox', { name: 'Find a line in demo.js' })
   await expect(pane.getByText('+const value = 4499', { exact: true })).toHaveCount(0)
@@ -945,4 +957,45 @@ test('resizes the sessions sidebar by pointer or keyboard and restores the deskt
   await expect(handle).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(sidebar).toHaveCSS('width', '316px')
+})
+
+test('resizes the details pane and restores the split when returning from a narrow screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(
+    (item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    history().at(-1)!,
+  )
+  await page.goto('/sessions/long')
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  const pane = page.getByRole('complementary', { name: 'Session details' })
+  const splitter = page.getByRole('separator', { name: 'Resize session details' })
+  const detailsWidth = async () => (await pane.boundingBox())!.width
+  const original = await detailsWidth()
+  const bounds = (await splitter.boundingBox())!
+  const x = bounds.x + bounds.width / 2
+  const y = bounds.y + bounds.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 72, y, { steps: 3 })
+  await page.mouse.up()
+  await expect.poll(detailsWidth).toBe(original + 72)
+  await splitter.press('ArrowRight')
+  const preferred = original + 56
+  await expect.poll(detailsWidth).toBe(preferred)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(splitter).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Conversation' })).toBeHidden()
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Usage' })).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(splitter).toBeVisible()
+  await expect.poll(detailsWidth).toBe(preferred)
+  await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  await expect.poll(detailsWidth).toBe(preferred)
 })

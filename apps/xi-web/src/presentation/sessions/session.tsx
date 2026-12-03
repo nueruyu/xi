@@ -1,6 +1,6 @@
 import { sessionWorkState, type SessionWorkState } from '@/domain/session'
-import { CodeXml, Layers2, Square } from 'lucide-react'
-import { useRef } from 'react'
+import { Layers2, PanelRight, Square } from 'lucide-react'
+import { useRef, type CSSProperties } from 'react'
 import {
   useConversationBodies,
   useReviewSelection,
@@ -19,7 +19,10 @@ import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
-import { useChangesPane } from './use-changes-pane'
+import { SessionPane } from './session-pane'
+import { SessionPolicyEditor } from './session-policy-editor'
+import { SessionUsage } from './model-usage'
+import { useSessionPane } from './use-session-pane'
 import { useConversationViewport } from './use-conversation-viewport'
 
 const workStateLabels: Record<SessionWorkState, string> = {
@@ -35,7 +38,7 @@ const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = useChangesPane()
+  const pane = useSessionPane()
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
     sessionId,
@@ -49,7 +52,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     runs,
     query.data?.events ?? noEvents,
     query.data?.conversationPage?.firstRunNumber ?? 1,
-    pane.open && query.data?.conversationPage !== undefined,
+    pane.open && pane.tab === 'changes' && query.data?.conversationPage !== undefined,
   )
   const viewport = useConversationViewport(history, !pane.coversConversation)
   const bodies = useConversationBodies(
@@ -63,7 +66,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
 
   function openChanges(runId: string | null) {
     review.select(runId)
-    pane.show()
+    pane.show('changes')
   }
   if (query.isLoading)
     return (
@@ -104,24 +107,17 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             />
             <Button
               ref={pane.trigger}
-              className="changes-trigger"
               variant={pane.open ? 'secondary' : 'outline'}
               size="sm"
-              aria-label="Changes"
+              aria-label="Session details"
               aria-expanded={pane.open}
-              aria-controls="session-changes"
-              onClick={() => (pane.open && !review.run ? pane.hide() : openChanges(null))}
+              aria-controls="session-details"
+              onClick={() => (pane.open ? pane.hide() : pane.show())}
             >
-              <CodeXml />
-              <span>Changes</span>
+              <PanelRight />
+              <span>Details</span>
             </Button>
-            <SessionActions
-              sessionId={sessionId}
-              repositories={session.repositories}
-              hasRuns={history.runCount > 0}
-              usage={query.data.sessionUsage?.recorded}
-              missing={query.data.sessionUsage?.missingRuns}
-            />
+            <SessionActions sessionId={sessionId} />
           </div>
         </header>
       </WorkspaceToolbar>
@@ -157,10 +153,25 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         )}
         {controls.error && <p role="alert">{controls.error}</p>}
       </div>
+      <PublicationApprovals
+        sessionId={sessionId}
+        pending={approvals.pending}
+        grants={approvals.grants}
+        busy={approvals.busy}
+        notice={
+          approvals.decisionExpired
+            ? 'This request is no longer pending. Check the run for the outcome.'
+            : undefined
+        }
+        error={approvals.error}
+        onDecide={(approvalId, decision) => approvals.decide({ approvalId, decision })}
+        onRevoke={(scope) => approvals.revoke(scope)}
+      />
       <div
         className="session-body"
         ref={pane.measure}
-        data-review={pane.open ? (pane.coversConversation ? 'expanded' : 'open') : undefined}
+        data-details={pane.open ? (pane.coversConversation ? 'full' : 'split') : undefined}
+        style={{ '--details-width': pane.width + 'px' } as CSSProperties}
       >
         <div className="conversation-column" inert={pane.coversConversation}>
           <SessionConversation
@@ -210,20 +221,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
                 )}
               </div>
             )}
-            <PublicationApprovals
-              sessionId={sessionId}
-              pending={approvals.pending}
-              grants={approvals.grants}
-              busy={approvals.busy}
-              notice={
-                approvals.decisionExpired
-                  ? 'This request is no longer pending. Check the run for the outcome.'
-                  : undefined
-              }
-              error={approvals.error}
-              onDecide={(approvalId, decision) => approvals.decide({ approvalId, decision })}
-              onRevoke={(scope) => approvals.revoke(scope)}
-            />
             <SessionComposer
               context={
                 <details className="session-context">
@@ -257,18 +254,38 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             />
           </div>
         </div>
-        {pane.open && (
-          <SessionChanges
-            sessionId={sessionId}
-            review={review}
-            activeRun={Boolean(current)}
-            canExpand={pane.canSplit}
-            expanded={pane.expanded}
-            toggleExpanded={pane.toggleExpanded}
-            close={pane.hide}
-            closeRef={pane.closeButton}
+        {pane.open && !pane.coversConversation && (
+          <div
+            className="session-details-splitter"
+            role="separator"
+            tabIndex={0}
+            aria-label="Resize session details"
+            aria-controls="session-details"
+            aria-orientation="vertical"
+            {...pane.splitter}
           />
         )}
+        <SessionPane
+          pane={pane}
+          changes={
+            <SessionChanges sessionId={sessionId} review={review} activeRun={Boolean(current)} />
+          }
+          usage={
+            <SessionUsage
+              usage={query.data.sessionUsage?.recorded}
+              missing={query.data.sessionUsage?.missingRuns}
+            />
+          }
+          settings={
+            <SessionPolicyEditor
+              key={sessionId}
+              sessionId={sessionId}
+              active={pane.open && pane.tab === 'settings'}
+              environment={session.environmentName}
+              repositories={session.repositories}
+            />
+          }
+        />
       </div>
     </section>
   )

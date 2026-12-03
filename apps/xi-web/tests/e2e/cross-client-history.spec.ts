@@ -45,9 +45,9 @@ test('opens the conversation without a patch request and reuses the reviewed sna
   await expect(page.getByRole('heading', { name: session.title })).toBeVisible()
   expect(patchReads).toBe(0)
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: 'Changes', exact: true }).click()
+    await page.getByRole('button', { name: 'Session details', exact: true }).click()
     await expect(page.getByLabel('Diff for demo')).toContainText('+reviewed line')
-    await page.getByRole('button', { name: 'Close changes' }).click()
+    await page.getByRole('button', { name: 'Close session details' }).click()
   }
   expect(patchReads).toBe(1)
 })

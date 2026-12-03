@@ -1,36 +1,49 @@
-import type { RefObject } from 'react'
-import type { useSessionPolicyEditor } from '@/application/session'
+import { useSessionPolicyEditor } from '@/application/session'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from 'coding-agent-ui'
+import { Button, RetryNotice } from 'coding-agent-ui'
 
 export function SessionPolicyEditor({
-  editor,
-  finalFocus,
+  sessionId,
+  active,
+  environment,
   repositories,
 }: {
-  editor: ReturnType<typeof useSessionPolicyEditor>
-  finalFocus: RefObject<HTMLButtonElement | null>
+  sessionId: string
+  active: boolean
+  environment: string
   repositories: readonly string[]
 }) {
-  const { open, changeOpen, query, setDraft, canSave, submit, saving, error, text } = editor
+  const { query, setDraft, canSave, submit, saving, saved, error, text } = useSessionPolicyEditor(
+    sessionId,
+    active,
+  )
+
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent finalFocus={finalFocus} className="workbench-dialog environment-dialog">
-        <DialogHeader>
-          <DialogTitle>Environment policy</DialogTitle>
-          <DialogDescription>Policy changes take effect on the next run.</DialogDescription>
-        </DialogHeader>
+    <div className="session-settings">
+      <section className="session-environment">
+        <h2>Environment</h2>
+        <p>{environment}</p>
+        {repositories.length > 0 && (
+          <ul aria-label="Session repositories">
+            {repositories.map((repository) => (
+              <li key={repository}>
+                <code>{repository}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="session-environment">
+        <h2>Environment policy</h2>
+        <p className="quiet">Policy changes take effect on the next run.</p>
         {query.isPending && <p role="status">Loading settings…</p>}
-        {query.error && <p role="alert">{query.error.message}</p>}
+        {query.error && (
+          <RetryNotice
+            message={query.error.message}
+            label="Retry settings"
+            retry={() => void query.refetch()}
+          />
+        )}
         {query.data && (
           <form
             className="dialog-form"
@@ -58,17 +71,15 @@ export function SessionPolicyEditor({
               onChange={setDraft}
             />
             {error && <p role="alert">{error}</p>}
-            <DialogFooter>
-              <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
-                Close
-              </DialogClose>
-              <Button type="submit" disabled={!canSave}>
+            <div className="session-settings-actions">
+              <Button type="submit" size="sm" disabled={!canSave}>
                 Save changes
               </Button>
-            </DialogFooter>
+              {saved && <p role="status">Settings saved.</p>}
+            </div>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+      </section>
+    </div>
   )
 }
