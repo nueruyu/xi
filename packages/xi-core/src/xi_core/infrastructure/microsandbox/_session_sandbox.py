@@ -6,6 +6,7 @@ import stat
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
+from tempfile import gettempdir
 from uuid import uuid4
 
 from microsandbox import Sandbox, SandboxHandle, SandboxNotFoundError, SandboxStatus
@@ -51,7 +52,9 @@ class SessionSandbox:
     @property
     def bridge_socket(self) -> Path:
         # A private, stable short path also fits Darwin's sockaddr_un.
-        parent = Path("/tmp") / f"xi-vsock-{os.getuid()}"
+        parent = Path(gettempdir()) / f"xi-vsock-{os.getuid()}"
+        if len(os.fsencode(parent)) + 39 >= 104:
+            parent = Path("/tmp") / f"xi-vsock-{os.getuid()}"
         parent.mkdir(mode=0o700, exist_ok=True)
         info = parent.lstat()
         if (

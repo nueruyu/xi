@@ -175,9 +175,7 @@ seeds the guest with the origin branches. The repository's canonical remote
 and its Git HTTP transport are configured on each run, including resumed VMs.
 The active session branch is `xi/session-<id>`.
 
-Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. A
-framed Microsandbox exec stream connects both to the host during a workspace
-shell command. Closing the command cancels a pending proxy approval.
+Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. Both listeners forward requests through the same vsock port to the host HTTP server. Closing the command cancels a pending proxy approval.
 
 The host signs an App JWT to look up the installation and request a token for
 the selected repositories and operation. It caches tokens under that exact

@@ -13,7 +13,23 @@ from ._socat import socat_command
 
 Handler = Callable[[Request, bytes, str | None], Awaitable[Reply]]
 BIN = "/tmp/xi-tools/bin"
-_PORT = 15000
+# Match the listener to its process, including when another guest service
+# already owns a loopback port. Linux publishes the port in hexadecimal.
+_LISTENER_PORT = r"""
+while :; do
+    if read -r pid < "$1" 2>/dev/null; then
+        test -d "/proc/$pid" || exit 1
+        for fd in /proc/"$pid"/fd/*; do
+            link=$(readlink "$fd") || continue
+            case "$link" in socket:\[*\]) ;; *) continue;; esac
+            inode=${link#*\[}; inode=${inode%\]}
+            port=$(awk -v i="$inode" '$4 == "0A" && $10 == i { print substr($2, 10) }' /proc/net/tcp)
+            if [ -n "$port" ]; then printf '%s' "$port"; exit; fi
+        done
+    fi
+    sleep 0.05
+done
+"""
 
 
 @dataclass
@@ -30,6 +46,7 @@ class GuestBridge:
         self._handlers = handlers
         self._shell_env = shell_env
         self._shells: dict[str, _Shell] = {}
+        self._port = 0
         self._directory = "/tmp/xi-shell-" + uuid4().hex
 
     @asynccontextmanager
@@ -57,25 +74,48 @@ class GuestBridge:
             await runner.setup()
             stack.push_async_callback(runner.cleanup)
             await web.UnixSite(runner, str(env.bridge_socket)).start()
-            listeners = [f"TCP4-LISTEN:{_PORT},bind=127.0.0.1,reuseaddr,fork"]
-            if "api" in self._handlers:
-                listeners.append(f"UNIX-LISTEN:{directory}/gh.sock,mode=0600,fork")
-                await env.write(
-                    directory + "/config.yml",
-                    f"http_unix_socket: {directory}/gh.sock\n".encode(),
+            pid_file = directory + "/listener.pid"
+            upstream = "VSOCK-CONNECT:2:5000"
+            await stack.enter_async_context(
+                env.open_process(
+                    [
+                        "sh",
+                        "-c",
+                        'echo $$ > "$1"; shift; exec "$@"',
+                        "sh",
+                        pid_file,
+                        *socat,
+                        "TCP4-LISTEN:0,bind=127.0.0.1,fork",
+                        upstream,
+                    ]
                 )
-            for listener in listeners:
-                await stack.enter_async_context(
-                    env.open_process([*socat, listener, "VSOCK-CONNECT:2:5000"])
-                )
-            ready = "grep -qi ':3A98 .* 0A ' /proc/net/tcp"
-            if "api" in self._handlers:
-                ready += f" && test -S {directory}/gh.sock"
-            result = await env.execute(
-                ["sh", "-ec", f"until {ready}; do sleep 0.05; done"], timeout=10
             )
-            if result.exit_code:
+            ready = await env.execute(
+                ["sh", "-c", _LISTENER_PORT, "sh", pid_file], timeout=10
+            )
+            if ready.exit_code:
                 raise RuntimeError("Guest relay failed to start.")
+            self._port = int(ready.stdout.strip(), 16)
+            if "api" in self._handlers:
+                socket = directory + "/gh.sock"
+                await env.write(
+                    directory + "/config.yml", f"http_unix_socket: {socket}\n".encode()
+                )
+                await stack.enter_async_context(
+                    env.open_process(
+                        [*socat, f"UNIX-LISTEN:{socket},mode=0600,fork", upstream]
+                    )
+                )
+                await env.execute(
+                    [
+                        "sh",
+                        "-ec",
+                        'until test -S "$1"; do sleep 0.05; done',
+                        "sh",
+                        socket,
+                    ],
+                    timeout=10,
+                )
             yield
 
     async def dispatch(self, request: web.Request) -> web.Response:
@@ -121,7 +161,7 @@ class GuestBridge:
         except (ValueError, PermissionError) as error:
             message = str(error)[:2048]
             # BusyBox wget includes the reason phrase in its error output.
-            reason = " ".join(message.encode("ascii", "replace").decode().split())[:200]
+            reason = "".join(c if " " <= c <= "~" else " " for c in message[:200])
             return web.Response(status=403, text=message + "\n", reason=reason)
         except web.HTTPException:
             raise
@@ -138,7 +178,7 @@ class GuestBridge:
         shell = self._shells[key] = _Shell(repository)
         try:
             yield (
-                f'export PATH={BIN}:"$PATH" XI_SHELL_KEY={key} XI_GIT_PORT={_PORT} '
+                f'export PATH={BIN}:"$PATH" XI_SHELL_KEY={key} XI_GIT_PORT={self._port} '
                 f"GH_CONFIG_DIR={self._directory}; " + self._shell_env + command
             )
         finally:
