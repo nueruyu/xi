@@ -36,6 +36,15 @@ jobs:
       - name: Ruff format
         run: uv run --locked ruff format --check .
 
+      - name: Python module naming
+        run: uv run --locked ruff check --select N999 apps packages
+
+      - name: Python dependency boundaries
+        run: uv run --locked --all-packages lint-imports
+
+      - name: Architecture tests
+        run: uv run --locked --all-packages pytest tests/architecture
+
       - name: Pyright strict
         run: uv run --locked pyright
 
@@ -80,6 +89,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: TypeScript architecture lint
+        run: npm run web:lint:architecture
       - name: Prettier format
         run: npm run web:format:check
       - run: npm run web:build

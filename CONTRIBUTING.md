@@ -56,7 +56,8 @@ The npm formatting, build and test commands include the UI workspace package.
 
 ## Architecture checks
 
-Run these checks from the repository root after installing the development dependencies:
+CI runs these checks in the existing Python and web jobs. To run them locally,
+install the development dependencies and run the following from the repository root:
 
 ```sh
 uv run --locked --all-packages lint-imports
@@ -69,7 +70,6 @@ Import Linter checks Python package and layer dependencies. Ruff checks Python
 module names. The architecture tests check layered folder layouts, Python
 feature entry points and re-exports, and Python DTO class names. The web check
 covers the xi-web layer boundaries, feature entry points, and TypeScript filenames.
-These checks are manual for now.
 
 `architecture.json` lists only the layers that follow the feature or adapter
 layout. The file names listed next to each layer are shared files allowed at its
