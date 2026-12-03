@@ -5,6 +5,8 @@ package boundaries.
 
 - `xi-cli` and `xi-api` may depend on `xi-core`, never the reverse. Keep
   application logic in use cases and wire concrete adapters in the entry point.
+- `xi-git` and `xi-sandbox` do not depend on another xi package.
+  `xi-github` may use `xi-git`. Keep workbench-specific integration in `xi-api`.
 - In TypeScript, use filenames without leading underscores. Import from a
   feature's `index.ts` outside the feature.
 - Group Python use cases under each feature's `_use_cases/` package. Export

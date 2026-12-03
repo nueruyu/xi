@@ -18,6 +18,9 @@ uv run --locked pyright
 uv run --locked pytest
 uv run --locked pytest --cov=xi_cli --cov=xi_core --cov-branch --cov-report=term-missing:skip-covered --cov-report=xml
 uv build --package xi-core
+uv build --package xi-git
+uv build --package xi-github
+uv build --package xi-sandbox
 uv build --package xi-cli
 uv build --package xi-api
 uv build --package toml-policy
@@ -68,7 +71,7 @@ markers. Vitest and Playwright discover their separate web test directories.
 
 ## Sandbox E2E (opt-in, no LLM)
 
-Microsandbox 0.7.11 is pinned in `xi-core`. Its wheels bundle the runtime: no
+Microsandbox 0.7.11 is pinned in `xi-sandbox`. Its wheels bundle the runtime: no
 separate service is required. The released wheels cover Linux x86_64/ARM64
 (glibc 2.28+) and macOS Apple Silicon (macOS 11+). A real VM requires accessible
 Linux `/dev/kvm` or Apple Silicon virtualization. Windows wheels are upstream
@@ -83,8 +86,8 @@ uv run --locked pytest -m sandbox_e2e -vv
 
 The `sandbox_e2e` marker boots real VMs and runs without a provider key.
 The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
-on Linux/KVM when a pull request changes `xi-core`, `toml-policy`, the root
-Python dependency configuration or lockfile, or the workflow itself. This
+on Linux/KVM when a pull request changes `xi-api`, one of its workbench
+packages, the root Python dependency configuration or lockfile, or the workflow itself. This
 covers changes to transitive code as well as to the VM adapter. It exercises guest editing, GitHub
 operations, host checkout isolation, package downloads, command timeouts,
 cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
@@ -116,12 +119,14 @@ Diffs are returned as exact bytes, including non-UTF-8 text and Git binary patch
 No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
 socket, or host source mounts are provided to the VM.
 
-API ownership is split across `environment.py` (VM/process/binary FS operations),
-`workspace.py` (Workspace path only), `shell.py` (only `execute(command)` as a
-model-facing text capability), and `git.py` (GitRepository, preparation,
-raw tree snapshot, and diff collection). Git failures use `GitError`, defined
-in `git.py`; generic workspace operations define no Git errors.
-GitRepository holds only its Workspace. Preparation returns the repository and
+Use `xi_sandbox.environment` for trusted VM, process, and binary file operations
+and `xi_sandbox.shell` for the text-only shell capability. Use
+`xi_git.repository` for repository preparation, snapshots, and diffs. The API's
+`SandboxGitExecution` adapter connects Git to the guest without adding a
+Microsandbox dependency to `xi-git`. A `GitRepository` holds only its worktree path.
+Git errors are defined in `xi_git.exceptions`; sandbox errors are defined in
+`xi_sandbox.exceptions`.
+Preparation returns the repository and
 its baseline commit ID as a tuple; trusted callers retain that ID separately
 and pass it explicitly to `collect_diff(..., base_commit=...)`. A guest
 `refs/xi/baseline` ref protects the preparation commit during normal amendment,

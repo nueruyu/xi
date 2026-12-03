@@ -127,8 +127,17 @@ projections. A session ID scopes the URLs without making the Session aggregate
 responsible for those reads. Use cases map read models to API DTOs. A transaction
 scope controls short
 database writes; repositories never commit and VM, Git and model calls run
-outside the scope. SQLite, Microsandbox, GitHub and the Pydantic AI adapter live
-under `xi_core.infrastructure`.
+outside the scope. SQLite and the Pydantic AI adapter live under
+`xi_core.infrastructure`.
+
+- `xi-git` owns Git objects, refs, snapshots, bundles, and protocol helpers.
+  Worktree operations take an execution and transfer interface, not a VM.
+- `xi-github` owns GitHub App credentials, GitHub requests, and pull requests.
+  It uses `xi-git` and asks its caller to authorize classified repository operations.
+- `xi-sandbox` owns Microsandbox lifecycle, persistent disks, guest I/O, and
+  the shared transport. It has no dependency on either Git package or the workbench.
+- `xi-api` composes the workbench adapters. It maps a session to a VM and checkout
+  and maps GitHub operations to the publication proposals owned by `xi-core`.
 
 `xi_api` routes reuse application DTOs and translate exceptions to HTTP. Its
 composition root holds one lazily constructed, instance-cached container. Run
@@ -155,13 +164,14 @@ Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are
 available separately from the React components.
 
-The composition root supplies the workspace preparation function and guest
-HTTPS client settings to Microsandbox. The VM adapter owns boot, network
-policy, attachment and shutdown. Integrations can use a managed process pipe
-for bidirectional guest I/O. The GitHub adapter owns checkout, Git and gh
-configuration and publication. The guest_bridge adapter serves HTTP on a session-private host Unix socket registered with Microsandbox on vsock port 5000. Guest socat listeners forward Git and xic from loopback and gh from its configured Unix socket. Closing a client cancels its pending request. Closing a shell revokes its key and cancels its outstanding handlers. The xic adapter binds
-workspace, publication and Web research commands to the trusted Run. Run change tracking consumes
-workspace baselines, snapshots and diffs.
+The API workbench owns checkout preparation, session branches, client setup,
+and attachment to a Run. Microsandbox owns boot, networking, and shutdown.
+The bridge serves HTTP on a session-private host Unix socket registered with
+Microsandbox on vsock port 5000. The API configures loopback routes for Git
+and xic and a Unix socket for gh. One bridge dispatches all three clients.
+Closing a client cancels its pending request. Closing a shell revokes its key
+and cancels its outstanding handlers. The xic handler binds workspace,
+publication, and Web research commands to the trusted Run.
 
 The agent builds a Pydantic AI toolset with the handlers and instructions for
 each run.
@@ -237,7 +247,7 @@ from microsandbox import (
     Rule,
     TlsConfig,
 )
-from xi_core.environment import open_environment
+from xi_sandbox.environment import open_environment
 
 registry_network = Network(
     tls=TlsConfig(),

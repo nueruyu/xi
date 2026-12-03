@@ -9,7 +9,10 @@ Microsandbox VM and keeps its edited files between turns.
 
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
-- `packages/xi-core` — application operations, sandbox, and coding agent.
+- `packages/xi-core` — application use cases, workbench state, and coding agent.
+- `packages/xi-git` — Git worktrees, bundles, snapshots, diffs, and protocol helpers.
+- `packages/xi-github` — GitHub App authentication, repository proxy, and pull requests.
+- `packages/xi-sandbox` — Microsandbox lifecycle, guest operations, and guest bridge.
 - `apps/xi-cli` — terminal client for the local workbench.
 - `packages/coding-agent-ui` — independent React controls and coding-agent content views.
 - `packages/toml-policy` — independent scoped TOML policy validation and precedence.
@@ -200,21 +203,23 @@ committed local repository, and uses a Shell capability inside that same VM:
 
 ```python
 from pathlib import Path
-from xi_core.environment import open_environment
-from xi_core.git import collect_diff, prepare_repository
-from xi_core.shell import Shell, ShellResult
+from xi_api.sandbox_git import SandboxGitExecution
+from xi_git.repository import collect_diff, prepare_repository
+from xi_sandbox.environment import open_environment
+from xi_sandbox.shell import Shell, ShellResult
 
 
 async def check_repository(
     source: Path, image: str, command: str
 ) -> tuple[ShellResult, bytes]:
     async with open_environment(image=image) as environment:
+        git = SandboxGitExecution(environment)
         repository, base_commit = await prepare_repository(
-            environment, source, path="/workspace/project"
+            git, source, path="/workspace/project"
         )
-        shell = Shell(environment, repository.workspace)
+        shell = Shell(environment, repository.path)
         result = await shell.execute(command)
-        patch = await collect_diff(environment, repository, base_commit=base_commit)
+        patch = await collect_diff(git, repository, base_commit=base_commit)
         return result, patch
 ```
 
@@ -232,7 +237,7 @@ project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbo
 network policy; networking is disabled by default. See the
 [policy example](docs/architecture.md#environment-configuration) for selective access.
 
-VM behavior is not verified here because KVM is unavailable. On supported hardware:
+Verify VM behavior on a host with hardware virtualization:
 
 ```sh
 uv run --locked pytest -m sandbox_e2e -vv

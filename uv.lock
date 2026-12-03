@@ -15,6 +15,9 @@ members = [
     "xi-api",
     "xi-cli",
     "xi-core",
+    "xi-git",
+    "xi-github",
+    "xi-sandbox",
 ]
 
 [manifest.dependency-groups]
@@ -3146,10 +3149,16 @@ name = "xi-api"
 version = "0.1.0"
 source = { editable = "apps/xi-api" }
 dependencies = [
+    { name = "aiohttp" },
     { name = "fastapi" },
     { name = "filelock" },
+    { name = "httpx" },
+    { name = "pydantic" },
     { name = "uvicorn" },
     { name = "xi-core" },
+    { name = "xi-git" },
+    { name = "xi-github" },
+    { name = "xi-sandbox" },
 ]
 
 [package.dev-dependencies]
@@ -3159,10 +3168,16 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.12,<4" },
     { name = "fastapi", specifier = ">=0.135,<1" },
     { name = "filelock", specifier = ">=3.32,<4" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "pydantic", specifier = ">=2,<3" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
     { name = "xi-core", editable = "packages/xi-core" },
+    { name = "xi-git", editable = "packages/xi-git" },
+    { name = "xi-github", editable = "packages/xi-github" },
+    { name = "xi-sandbox", editable = "packages/xi-sandbox" },
 ]
 
 [package.metadata.requires-dev]
@@ -3192,13 +3207,9 @@ dependencies = [
     { name = "aiosqlite" },
     { name = "beautifulsoup4" },
     { name = "ddgs" },
-    { name = "dulwich" },
-    { name = "graphql-core" },
     { name = "httpx" },
-    { name = "microsandbox" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
-    { name = "pyjwt", extra = ["crypto"] },
     { name = "toml-policy" },
     { name = "yarl" },
 ]
@@ -3209,15 +3220,58 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22,<1" },
     { name = "beautifulsoup4", specifier = ">=4.13,<5" },
     { name = "ddgs", specifier = ">=9,<10" },
-    { name = "dulwich", specifier = ">=1.2,<2" },
-    { name = "graphql-core", specifier = ">=3.2,<3.3" },
     { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "microsandbox", specifier = "==0.7.11" },
     { name = "pydantic-ai-harness", specifier = ">=0.75,<0.76" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2,<3" },
-    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
     { name = "toml-policy", editable = "packages/toml-policy" },
     { name = "yarl", specifier = ">=1.17,<2" },
+]
+
+[[package]]
+name = "xi-git"
+version = "0.1.0"
+source = { editable = "packages/xi-git" }
+dependencies = [
+    { name = "dulwich" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "dulwich", specifier = ">=1.2,<2" }]
+
+[[package]]
+name = "xi-github"
+version = "0.1.0"
+source = { editable = "packages/xi-github" }
+dependencies = [
+    { name = "graphql-core" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "xi-git" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "graphql-core", specifier = ">=3.2,<3.3" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "xi-git", editable = "packages/xi-git" },
+]
+
+[[package]]
+name = "xi-sandbox"
+version = "0.1.0"
+source = { editable = "packages/xi-sandbox" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "microsandbox" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.12,<4" },
+    { name = "microsandbox", specifier = "==0.7.11" },
 ]
 
 [[package]]
