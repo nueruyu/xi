@@ -303,14 +303,21 @@ test('follows a growing generation preview only while reading the latest run', a
     .toBeGreaterThan(initialHeight + 500)
   await expect.poll(bottomGap).toBeLessThan(3)
 
-  await panel.evaluate((node) => {
-    node.scrollTop = node.scrollHeight / 3
-  })
+  const earlierInstruction = panel.getByText('Task 58', { exact: true })
+  await earlierInstruction.scrollIntoViewIfNeeded()
   const jump = page.getByRole('button', { name: 'Jump to latest' })
   await expect(jump).toBeVisible()
-  const readingOffset = await panel.evaluate((node) => node.scrollTop)
+  await expect(earlierInstruction).toBeInViewport()
+  const instructionTop = () =>
+    earlierInstruction.evaluate((node) => node.getBoundingClientRect().top)
+  const readingPosition = await instructionTop()
+  const beforeExpansion = await panel.evaluate((node) => node.scrollHeight)
   await emit('Longer preview line\n'.repeat(200))
-  await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBe(readingOffset)
+  await expect(responsePreview).toContainText('Longer preview line')
+  await expect
+    .poll(() => panel.evaluate((node) => node.scrollHeight))
+    .toBeGreaterThan(beforeExpansion + 500)
+  await expect.poll(instructionTop).toBeCloseTo(readingPosition, 0)
   await expect(jump).toBeVisible()
   await jump.click()
   await expect.poll(bottomGap).toBeLessThan(3)
