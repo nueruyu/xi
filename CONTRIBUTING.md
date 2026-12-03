@@ -119,9 +119,9 @@ Diffs are returned as exact bytes, including non-UTF-8 text and Git binary patch
 No changes are applied to the host, and no API keys, tokens, SSH agent, Docker
 socket, or host source mounts are provided to the VM.
 
-Use `xi_sandbox.environment` for trusted VM, process, and binary file operations
-and `xi_sandbox.shell` for the text-only shell capability. Use
-`xi_git.repository` for repository preparation, snapshots, and diffs. The `xi-core`
+Use `xi_sandbox` for trusted VM, process, and binary file operations and for
+the text-only `Shell` capability. Use `xi_git` for repository preparation, snapshots,
+and diffs. The `xi-core`
 `SandboxGitExecution` adapter connects Git to the guest without adding a
 Microsandbox dependency to `xi-git`. A `GitRepository` holds only its worktree path.
 Git errors are defined in `xi_git.exceptions`; sandbox errors are defined in

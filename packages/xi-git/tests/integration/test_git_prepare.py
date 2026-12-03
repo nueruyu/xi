@@ -3,10 +3,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_git import repository as module
+from xi_git import CommandResult, GitExecution, GitRepository, prepare_repository
+from xi_git import _repository as module
 from xi_git.exceptions import GitError
-from xi_git.execution import CommandResult, GitExecution
-from xi_git.repository import GitRepository, create_archive, prepare_repository
 
 
 @pytest.mark.parametrize(
@@ -21,7 +20,7 @@ async def test_prepare_in_existing_environment(
     environment = MagicMock(spec=GitExecution)
     environment.mkdir = AsyncMock()
     archives: list[Path] = []
-    original = create_archive
+    original = module._create_archive
     index = (repo / ".git/index").read_bytes()
     head = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True
@@ -67,7 +66,7 @@ async def test_prepare_in_existing_environment(
 
     environment.execute = AsyncMock(side_effect=execute)
     environment.copy_from_host = AsyncMock(side_effect=transfer)
-    monkeypatch.setattr(module, "create_archive", archive)
+    monkeypatch.setattr(module, "_create_archive", archive)
     if failure == "none":
         assert await prepare_repository(
             environment, source=repo, path="/custom/project"

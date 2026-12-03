@@ -8,7 +8,7 @@ from urllib.parse import SplitResult, quote, urlsplit
 
 import httpx
 from pydantic import TypeAdapter
-from xi_git.protocol import branch_name, push_update
+from xi_git import parse_push_update, validate_branch_name
 
 from ._app import Access, InstallationToken
 from ._graphql import classify_graphql
@@ -188,7 +188,7 @@ class GitHubProxy:
                 await self._read(slug)
             else:
                 access = "push"
-                branch, commit = push_update(data)
+                branch, commit = parse_push_update(data)
                 await self._approve(BranchPush(slug, branch, commit))
         else:
             raise ValueError("Unsupported Git operation.")
@@ -341,7 +341,10 @@ class GitHubProxy:
             if owner.lower() != slug.split("/", 1)[0]:
                 raise ValueError("Use a head branch in the same repository.")
             raw_head = ref
-        head, base = branch_name(raw_head), branch_name(args.get("base"))
+        head, base = (
+            validate_branch_name(raw_head),
+            validate_branch_name(args.get("base")),
+        )
         title, body = args.get("title"), args.get("body", "")
         if not isinstance(title, str) or not title.strip() or not isinstance(body, str):
             raise ValueError("A pull request title and text body are required.")

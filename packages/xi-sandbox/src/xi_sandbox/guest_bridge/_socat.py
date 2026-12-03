@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from microsandbox import Network, Sandbox
 
-from ..environment import Environment
+from .._environment import Environment
 
 _IMAGE_DIGEST = "c95c67c1b4860a195bb2ea1351cb8388e1ec1bf4636633ccac7e0d19661ed5fe"
 _IMAGE = f"docker.io/alpine/socat@sha256:{_IMAGE_DIGEST}"

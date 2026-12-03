@@ -3,8 +3,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from xi_sandbox import PersistentSandbox
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment, PersistentSandbox
 
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId

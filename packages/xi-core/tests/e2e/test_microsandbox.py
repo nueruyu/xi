@@ -16,16 +16,15 @@ from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
-    PreparedRepository,
     SandboxGitExecution,
     WorkbenchSetup,
 )
 from xi_core.infrastructure.workbench._guest_tools import open_guest_tools
-from xi_git.repository import collect_diff, prepare_repository
-from xi_sandbox import environment as module
-from xi_sandbox.environment import open_environment
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
+from xi_git import collect_diff, prepare_repository
+from xi_sandbox import Shell, open_environment
+from xi_sandbox import _environment as module
 from xi_sandbox.exceptions import EnvironmentOperationError
-from xi_sandbox.shell import Shell
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"

@@ -2,9 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-
-DEFAULT_GIT_TIMEOUT_SECONDS = 30
-DEFAULT_GIT_OUTPUT_BYTES = 1024 * 1024
+from typing import ClassVar
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,14 +15,17 @@ class CommandResult:
 class GitExecution(ABC):
     """The command and transfer capabilities needed to operate on a worktree."""
 
+    DEFAULT_TIMEOUT_SECONDS: ClassVar[int] = 30
+    DEFAULT_OUTPUT_BYTES: ClassVar[int] = 1024 * 1024
+
     @abstractmethod
     async def execute(
         self,
         argv: Sequence[str],
         *,
         cwd: str | None = None,
-        timeout: float = DEFAULT_GIT_TIMEOUT_SECONDS,
-        max_output_bytes: int = DEFAULT_GIT_OUTPUT_BYTES,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        max_output_bytes: int = DEFAULT_OUTPUT_BYTES,
     ) -> CommandResult: ...
 
     @abstractmethod

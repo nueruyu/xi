@@ -13,9 +13,9 @@ from microsandbox import Sandbox, SandboxHandle, SandboxNotFoundError, SandboxSt
 
 from ._boot_record import BootRecord
 from ._defaults import BRIDGE_VSOCK_PORT, DEFAULT_VM_CPUS, DEFAULT_VM_MEMORY_MIB
+from ._environment import Environment
 from ._network import guest_network
 from ._session_disk import SessionDisk
-from .environment import Environment
 
 _STOP_TIMEOUT_SECONDS = 30
 _SOCKET_HASH_LENGTH = 32

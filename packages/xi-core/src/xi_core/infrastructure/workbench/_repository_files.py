@@ -1,6 +1,6 @@
 from pathlib import PurePosixPath
 
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 
 from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
 from ._context_patch import BEGIN_PATCH, unified_update

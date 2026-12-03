@@ -13,12 +13,12 @@ from microsandbox import (
     Network,
     Sandbox,
 )
-from xi_sandbox import environment as module
-from xi_sandbox.environment import (
+from xi_sandbox import (
     CommandResult,
     Environment,
     open_environment,
 )
+from xi_sandbox import _environment as module
 from xi_sandbox.exceptions import EnvironmentOperationError
 
 

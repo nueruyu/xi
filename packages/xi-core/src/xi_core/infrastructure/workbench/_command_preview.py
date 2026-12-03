@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from xi_sandbox.environment import OutputChunk
+from xi_sandbox import OutputChunk
 
 from ...application.workspace import ReportCommandOutput
 

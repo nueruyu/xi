@@ -1,8 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_sandbox.environment import CommandResult, Environment
-from xi_sandbox.shell import Shell, ShellResult
+from xi_sandbox import CommandResult, Environment, Shell, ShellResult
 
 
 @pytest.mark.parametrize("command", ["", "cd / && printf test", "x" * 10000])

@@ -7,7 +7,7 @@ from pathlib import Path
 _HOST_COMMAND_TIMEOUT_SECONDS = 300
 
 
-async def host_command(
+async def _host_command(
     *argv: str,
     cwd: Path | None = None,
     timeout: float = _HOST_COMMAND_TIMEOUT_SECONDS,
@@ -40,10 +40,10 @@ async def host_command(
     return stdout.decode("utf-8", errors="replace").strip()
 
 
-async def git_host(
+async def run_host_git(
     *args: str, cwd: Path | None = None, extra_env: Mapping[str, str] | None = None
 ) -> str:
-    return await host_command(
+    return await _host_command(
         "git",
         "-c",
         "core.hooksPath=/dev/null",

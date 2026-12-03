@@ -136,6 +136,9 @@ outside the scope. Workbench, SQLite, and Pydantic AI adapters live under
   It uses `xi-git` and asks its caller to authorize classified repository operations.
 - `xi-sandbox` owns Microsandbox lifecycle, persistent disks, guest I/O, and
   the shared transport. It has no dependency on either Git package or the workbench.
+- The reusable packages expose their supported operations at the package root.
+  The sandbox's `guest_bridge` is a separate optional capability. Exceptions
+  remain in each package's `exceptions` module.
 - `xi-core` infrastructure maps a session to a VM and checkout and translates
   GitHub operations into application publication proposals.
 - The entry points wire concrete adapters and settings. `xi-api` owns HTTP
@@ -250,7 +253,7 @@ from microsandbox import (
     Rule,
     TlsConfig,
 )
-from xi_sandbox.environment import open_environment
+from xi_sandbox import open_environment
 
 registry_network = Network(
     tls=TlsConfig(),

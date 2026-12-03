@@ -3245,6 +3245,7 @@ name = "xi-github"
 version = "0.1.0"
 source = { editable = "packages/xi-github" }
 dependencies = [
+    { name = "anyio" },
     { name = "graphql-core" },
     { name = "httpx" },
     { name = "pydantic" },
@@ -3254,6 +3255,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4,<5" },
     { name = "graphql-core", specifier = ">=3.2,<3.3" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pydantic", specifier = ">=2,<3" },

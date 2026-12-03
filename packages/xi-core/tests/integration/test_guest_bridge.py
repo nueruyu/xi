@@ -9,7 +9,7 @@ from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.infrastructure.workbench._guest_tools import guest_tools_bridge
 from xi_core.infrastructure.xic import XicRequestHandler
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 from xi_sandbox.guest_bridge import Reply, Request
 
 

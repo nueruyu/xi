@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
+from ._execution import CommandResult, GitExecution
 from .exceptions import GitError, OutputLimitExceeded
-from .execution import CommandResult, GitExecution
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 _MAX_PATCH_OUTPUT_BYTES = 5 * 1024 * 1024
@@ -66,7 +66,7 @@ async def prepare_repository(
 
     with tempfile.TemporaryDirectory(prefix="xi-archive-") as directory:
         archive = Path(directory) / "source.tar"
-        await asyncio.to_thread(create_archive, source.resolve(), archive)
+        await asyncio.to_thread(_create_archive, source.resolve(), archive)
         await environment.mkdir(str(target.parent))
         # Unlike recursive SDK mkdir, this atomically refuses an existing target.
         await setup("mkdir", "--", repository.path, cwd=None)
@@ -215,7 +215,7 @@ def _git_bytes(repo: Path, *arguments: str) -> bytes:
     return completed.stdout
 
 
-def create_archive(repo: Path, archive: Path) -> None:
+def _create_archive(repo: Path, archive: Path) -> None:
     if not repo.is_dir():
         raise GitError("repository path does not exist")
     top_level = Path(_git(repo, "rev-parse", "--show-toplevel").strip()).resolve()

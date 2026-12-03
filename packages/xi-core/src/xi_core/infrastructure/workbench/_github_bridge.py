@@ -14,7 +14,7 @@ from xi_github import (
     RepositoryOperation,
     RepositoryRead,
 )
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...domain.publication import (

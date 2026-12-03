@@ -9,7 +9,7 @@ _MAX_BRANCH_NAME_BYTES = 1024
 _FLUSH_PACKET = b"0000"
 
 
-def branch_name(value: object) -> str:
+def validate_branch_name(value: object) -> str:
     if (
         not isinstance(value, str)
         or not value
@@ -23,7 +23,7 @@ def branch_name(value: object) -> str:
     return value
 
 
-def push_update(data: bytes) -> tuple[str, str]:
+def parse_push_update(data: bytes) -> tuple[str, str]:
     stream = BytesIO(data)
     try:
         line = Protocol(stream.read, stream.write).read_pkt_line()
@@ -43,4 +43,4 @@ def push_update(data: bytes) -> tuple[str, str]:
         and ref.startswith(b"refs/heads/")
     ):
         raise ValueError("Only branch updates are enabled.")
-    return branch_name(ref.removeprefix(b"refs/heads/").decode()), new.decode()
+    return validate_branch_name(ref.removeprefix(b"refs/heads/").decode()), new.decode()

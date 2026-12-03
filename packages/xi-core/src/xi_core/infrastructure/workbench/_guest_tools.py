@@ -4,7 +4,7 @@ from importlib.resources import as_file, files
 
 from aiohttp import web
 from xi_github import GIT_SERVICE, GITHUB_API_SERVICE
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 from xi_sandbox.guest_bridge import GuestBridge, Handler
 
 from .. import xic

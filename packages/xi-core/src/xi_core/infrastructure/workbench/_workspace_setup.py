@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import httpx
-from xi_git.bundle import create_seed_bundle
+from xi_git import create_seed_bundle
 from xi_github import (
     GIT_SERVICE,
     GITHUB_API_SERVICE,
@@ -20,7 +20,7 @@ from xi_github import (
     missing_app,
     remote_url,
 )
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 from xi_sandbox.guest_bridge import Handler
 
 from ...application.publication import PublicationAuthorizationService

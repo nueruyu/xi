@@ -4,8 +4,7 @@ from sefia.inference import Capability
 from sefia.pydantic import PydanticStructuredDataConverter
 from sefia.tool_collectors import DefaultToolCollector
 from sefios import Tools
-from xi_sandbox.environment import CommandResult, Environment
-from xi_sandbox.shell import Shell, ShellResult
+from xi_sandbox import CommandResult, Environment, Shell, ShellResult
 
 
 async def test_sefia_exposes_only_shell_execute_and_serializes_result() -> None:

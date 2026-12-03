@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from xi_core.infrastructure.workbench import SandboxGitExecution
 from xi_git.exceptions import OutputLimitExceeded
-from xi_sandbox.environment import CommandResult, Environment
+from xi_sandbox import CommandResult, Environment
 from xi_sandbox.exceptions import CommandOutputLimitExceeded, EnvironmentOperationError
 
 

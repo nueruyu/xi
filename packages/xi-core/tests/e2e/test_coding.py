@@ -65,9 +65,9 @@ from xi_core.infrastructure.sqlite import (
 )
 from xi_core.infrastructure.workbench import (
     MicrosandboxWorkspaces,
-    PreparedRepository,
     WorkbenchSetup,
 )
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
 from xi_core.infrastructure.xic import XicRequestHandler
 from xi_sandbox.guest_bridge import Handler
 

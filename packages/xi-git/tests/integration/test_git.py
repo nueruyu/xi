@@ -5,16 +5,16 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_git import repository as module
-from xi_git.exceptions import GitError, OutputLimitExceeded
-from xi_git.execution import CommandResult, GitExecution
-from xi_git.repository import (
+from xi_git import (
+    CommandResult,
+    GitExecution,
     GitRepository,
     collect_diff,
     compare_trees,
-    create_archive,
     snapshot_worktree,
 )
+from xi_git import _repository as module
+from xi_git.exceptions import GitError, OutputLimitExceeded
 
 
 def git(repo: Path, *args: str) -> str:
@@ -51,7 +51,7 @@ def test_archive_contains_committed_files_only(repo: Path, tmp_path: Path) -> No
     (repo / "ignored.txt").write_text("not transferred\n")
     before_index = (repo / ".git/index").read_bytes()
     archive = tmp_path / "source.tar"
-    create_archive(repo, archive)
+    module._create_archive(repo, archive)
     with tarfile.open(archive) as tar:
         assert set(tar.getnames()) == {
             "tracked.txt",
@@ -70,7 +70,7 @@ def test_archive_contains_committed_files_only(repo: Path, tmp_path: Path) -> No
 def test_unborn_head_rejected(tmp_path: Path) -> None:
     git(tmp_path, "init")
     with pytest.raises(GitError, match="Git command failed"):
-        create_archive(tmp_path, tmp_path.parent / "unborn.tar")
+        module._create_archive(tmp_path, tmp_path.parent / "unborn.tar")
 
 
 @pytest.mark.parametrize("state", ["modified", "untracked", "staged"])
@@ -80,7 +80,7 @@ def test_dirty_repository_rejected(repo: Path, tmp_path: Path, state: str) -> No
     if state == "staged":
         git(repo, "add", name)
     with pytest.raises(GitError, match="clean worktree and index"):
-        create_archive(repo, tmp_path / "source.tar")
+        module._create_archive(repo, tmp_path / "source.tar")
 
 
 def test_submodule_rejected(repo: Path, tmp_path: Path) -> None:
@@ -90,7 +90,7 @@ def test_submodule_rejected(repo: Path, tmp_path: Path) -> None:
     # The empty directory represents an uninitialized submodule worktree.
     (repo / "child").mkdir()
     with pytest.raises(GitError, match="submodules"):
-        create_archive(repo, tmp_path / "source.tar")
+        module._create_archive(repo, tmp_path / "source.tar")
 
 
 @pytest.mark.parametrize("source", ["nested", "unrelated", "missing"])
@@ -99,7 +99,7 @@ def test_invalid_repository_path(repo: Path, tmp_path: Path, source: str) -> Non
     if source != "missing":
         path.mkdir()
     with pytest.raises(GitError):
-        create_archive(path, tmp_path / "source.tar")
+        module._create_archive(path, tmp_path / "source.tar")
 
 
 def test_archive_limit(
@@ -107,7 +107,7 @@ def test_archive_limit(
 ) -> None:
     monkeypatch.setattr(module, "_MAX_ARCHIVE_BYTES", 1)
     with pytest.raises(GitError, match="50 MiB"):
-        create_archive(repo, tmp_path / "source.tar")
+        module._create_archive(repo, tmp_path / "source.tar")
 
 
 def test_archive_preserves_blob_bytes_paths_modes_and_symlinks(
@@ -124,7 +124,7 @@ def test_archive_preserves_blob_bytes_paths_modes_and_symlinks(
     git(repo, "add", ".")
     git(repo, "commit", "-m", "tree metadata")
     archive = tmp_path / "tree.tar"
-    create_archive(repo, archive)
+    module._create_archive(repo, archive)
     with tarfile.open(archive) as tar:
         assert tar.getmember("script.sh").mode == 0o755
         assert tar.getmember(name).mode == 0o644
@@ -252,7 +252,7 @@ def test_archive_uses_one_batch_process(
     git(repo, "commit", "-m", "many blobs")
     start = MagicMock(wraps=subprocess.Popen)
     monkeypatch.setattr(subprocess, "Popen", start)
-    create_archive(repo, tmp_path / "source.tar")
+    module._create_archive(repo, tmp_path / "source.tar")
     commands = [call.args[0] for call in start.call_args_list]
     assert len([cmd for cmd in commands if "cat-file" in cmd]) == 1
     assert any("--batch" in cmd for cmd in commands)
@@ -392,7 +392,7 @@ async def test_run_snapshot_compares_actual_contents_and_survives_git_gc(
 async def test_large_patch_returns_bounded_change_summary(
     repo: Path, local_environment: MagicMock
 ) -> None:
-    from xi_git.repository import DiffStat
+    from xi_git import DiffStat
 
     base = git(repo, "rev-parse", "HEAD").strip()
     (repo / "large.txt").write_text("new line\n" * 650_000)

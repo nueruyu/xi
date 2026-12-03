@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
-from .environment import Environment, OutputChunk
+from ._environment import Environment, OutputChunk
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,11 +1,37 @@
 import json
+import os
 from dataclasses import dataclass
+from subprocess import DEVNULL
 from typing import cast
 
-from xi_git.host import host_command
+from anyio import fail_after, run_process
 
 from ._app import InstallationToken
 from ._source import validate_repository
+
+_GH_TIMEOUT_SECONDS = 300
+
+
+async def _run_gh(*args: str, token: str) -> str:
+    with fail_after(_GH_TIMEOUT_SECONDS):
+        result = await run_process(
+            ("gh", *args),
+            check=False,
+            # Diagnostics may contain credential-helper output.
+            stderr=DEVNULL,
+            env={
+                **os.environ,
+                "GH_TOKEN": token,
+                "GH_HOST": "github.com",
+                "GH_PROMPT_DISABLED": "1",
+                "GIT_TERMINAL_PROMPT": "0",
+            },
+        )
+    if result.returncode:
+        raise RuntimeError(
+            f"gh failed (exit {result.returncode}). Check host authentication and repository access."
+        )
+    return result.stdout.decode("utf-8", errors="replace").strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,8 +62,7 @@ class GitHubPullRequests:
             "--base",
             base,
         )
-        existing = await host_command(
-            "gh",
+        existing = await _run_gh(
             "pr",
             "list",
             *args,
@@ -45,28 +70,17 @@ class GitHubPullRequests:
             "open",
             "--json",
             "url,title",
-            extra_env={
-                "GH_TOKEN": await token((repository,), "read"),
-                "GH_HOST": "github.com",
-                "GH_PROMPT_DISABLED": "1",
-                "GIT_TERMINAL_PROMPT": "0",
-            },
+            token=await token((repository,), "read"),
         )
         matches = cast(list[dict[str, str]], json.loads(existing))
         if matches:
             return GitHubPullRequest(matches[0]["url"], matches[0]["title"])
-        url = await host_command(
-            "gh",
+        url = await _run_gh(
             "pr",
             "create",
             *args,
             f"--title={title.strip()}",
             f"--body={body}",
-            extra_env={
-                "GH_TOKEN": await token((repository,), "pull_request"),
-                "GH_HOST": "github.com",
-                "GH_PROMPT_DISABLED": "1",
-                "GIT_TERMINAL_PROMPT": "0",
-            },
+            token=await token((repository,), "pull_request"),
         )
         return GitHubPullRequest(url, title.strip())

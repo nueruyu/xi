@@ -204,9 +204,8 @@ committed local repository, and uses a Shell capability inside that same VM:
 ```python
 from pathlib import Path
 from xi_core.infrastructure.workbench import SandboxGitExecution
-from xi_git.repository import collect_diff, prepare_repository
-from xi_sandbox.environment import open_environment
-from xi_sandbox.shell import Shell, ShellResult
+from xi_git import collect_diff, prepare_repository
+from xi_sandbox import Shell, ShellResult, open_environment
 
 
 async def check_repository(

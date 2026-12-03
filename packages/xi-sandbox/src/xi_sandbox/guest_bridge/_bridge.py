@@ -8,7 +8,7 @@ from uuid import uuid4
 from aiohttp import web
 
 from .._defaults import BRIDGE_VSOCK_PORT
-from ..environment import Environment
+from .._environment import Environment
 from ._protocol import MAX_BODY, Reply, Request
 from ._socat import socat_command
 

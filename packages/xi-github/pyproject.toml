@@ -5,6 +5,7 @@ description = "GitHub App authentication and repository operations."
 requires-python = ">=3.11"
 dependencies = [
     "xi-git==0.1.0",
+    "anyio>=4,<5",
     "httpx>=0.28,<1",
     "graphql-core>=3.2,<3.3",
     "pydantic>=2,<3",

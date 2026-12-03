@@ -1,13 +1,10 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from xi_git.bundle import import_bundle_commit
-from xi_git.host import git_host
-from xi_git.repository import is_full_object_id
-from xi_github import InstallationToken, missing_app
-from xi_github.remote import clone_bare
-from xi_github.remote import push_commit as push_remote_commit
-from xi_github.remote import remote_head as read_remote_head
+from xi_git import import_bundle_commit, is_full_object_id, run_host_git
+from xi_github import InstallationToken, clone_bare, missing_app
+from xi_github import push_commit as push_remote_commit
+from xi_github import remote_head as read_remote_head
 
 from ...domain.environment import RepositorySource
 from ...domain.session import session_branch_name
@@ -35,10 +32,10 @@ async def prepare_origin(
     origin = directory / "origin.git"
     if not origin.exists():
         await clone_bare(source.slug, origin, token)
-    head = await git_host("-C", str(origin), "symbolic-ref", "HEAD")
+    head = await run_host_git("-C", str(origin), "symbolic-ref", "HEAD")
     if not head.startswith("refs/heads/"):
         raise RuntimeError("The GitHub repository has no default branch.")
-    base = await git_host("-C", str(origin), "rev-parse", f"{head}^{{commit}}")
+    base = await run_host_git("-C", str(origin), "rev-parse", f"{head}^{{commit}}")
     if not is_full_object_id(base):
         raise RuntimeError("The default branch did not resolve to a commit.")
     return PreparedRepository(

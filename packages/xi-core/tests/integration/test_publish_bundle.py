@@ -3,8 +3,11 @@ from pathlib import Path
 
 import pytest
 from xi_core.domain.environment import RepositorySource
-from xi_core.infrastructure.workbench import PreparedRepository, push_bundle
-from xi_git.bundle import create_seed_bundle
+from xi_core.infrastructure.workbench._repositories import (
+    PreparedRepository,
+    push_bundle,
+)
+from xi_git import create_seed_bundle
 
 
 def _git(*args: str, cwd: Path | None = None) -> str:
@@ -80,7 +83,7 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
     from unittest.mock import AsyncMock
 
     from xi_core.infrastructure.workbench import GitWorkspace
-    from xi_sandbox.environment import Environment
+    from xi_sandbox import Environment
 
     repo = PreparedRepository(
         RepositorySource("example/one"),
@@ -114,7 +117,7 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     from xi_core.domain.run import RunId
     from xi_core.infrastructure.workbench import GitHubPublicationGateway, GitWorkspace
     from xi_github import GitHubPullRequests
-    from xi_sandbox.environment import CommandResult, Environment
+    from xi_sandbox import CommandResult, Environment
 
     source = RepositorySource("example/one")
     base = _git("rev-parse", "HEAD", cwd=repo)

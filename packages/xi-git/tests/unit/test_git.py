@@ -4,10 +4,15 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_git import repository as module
+from xi_git import (
+    CommandResult,
+    GitExecution,
+    GitRepository,
+    collect_diff,
+    prepare_repository,
+)
+from xi_git import _repository as module
 from xi_git.exceptions import GitError, OutputLimitExceeded
-from xi_git.execution import CommandResult, GitExecution
-from xi_git.repository import GitRepository, collect_diff, prepare_repository
 
 
 @pytest.mark.parametrize("mode", ["success", "git_failure", "oversize"])

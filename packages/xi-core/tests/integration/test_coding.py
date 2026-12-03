@@ -107,12 +107,12 @@ from xi_core.infrastructure.workbench import (
     GitHubPublicationGateway,
     GitWorkspace,
     MicrosandboxWorkspaces,
-    PreparedRepository,
     WorkbenchSetup,
 )
+from xi_core.infrastructure.workbench._repositories import PreparedRepository
 from xi_core.infrastructure.xic import XicRequestHandler
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
-from xi_sandbox.environment import Environment
+from xi_sandbox import Environment
 
 
 class _Workbench:

@@ -1,7 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from xi_git.host import git_host
+from xi_git import run_host_git
 
 from ._app import InstallationToken
 from ._credentials import git_credentials
@@ -14,7 +14,7 @@ async def clone_bare(
     directory = destination.parent
     with TemporaryDirectory(prefix="xi-fetch-", dir=directory) as scratch:
         clone = Path(scratch) / "origin.git"
-        await git_host(
+        await run_host_git(
             "-c",
             "protocol.allow=never",
             "-c",
@@ -37,7 +37,7 @@ async def remote_head(
     repository: str, branch: str, token: InstallationToken
 ) -> str | None:
     ref = f"refs/heads/{branch}"
-    output = await git_host(
+    output = await run_host_git(
         "ls-remote",
         "--refs",
         "--",
@@ -61,7 +61,7 @@ async def push_commit(
     origin: Path, repository: str, branch: str, token: InstallationToken, sha: str
 ) -> None:
     ref = f"refs/heads/{branch}"
-    await git_host(
+    await run_host_git(
         "-C",
         str(origin),
         "-c",
