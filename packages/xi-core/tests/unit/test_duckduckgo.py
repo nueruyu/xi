@@ -33,7 +33,7 @@ def test_search_uses_ddgs_and_filters_invalid_urls() -> None:
             ),
         ]
     ddgs.assert_called_once_with(timeout=10)
-    ddgs.return_value.text.assert_called_once_with("docs", max_results=5)
+    ddgs.return_value.text.assert_called_once_with("docs", max_results=10)
 
 
 def test_no_results_is_an_empty_search() -> None:
@@ -61,6 +61,9 @@ def test_transport_error_is_sanitized() -> None:
         ddgs.return_value.text.side_effect = TimeoutException("private query")
         search("docs")
     assert "private query" not in str(caught.value)
+    assert str(caught.value) == (
+        "Web search is unavailable. Use web_fetch if you know the source URL."
+    )
 
 
 async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
@@ -74,34 +77,36 @@ async def test_search_scopes_ddgs_query_and_filters_returned_hosts() -> None:
             {"url": _PAGE, "title": "Guide", "excerpt": "Usage"}
         ]
     ddgs.return_value.text.assert_called_once_with(
-        "model usage site:docs.example.org", max_results=5
+        "model usage site:docs.example.org", max_results=10
     )
 
 
 async def test_limit_counts_distinct_permitted_results_after_unwrapping() -> None:
-    out_of_scope = {
-        "title": "Other",
-        "href": "https://other.example/out",
-        "body": "Other",
-    }
+    out_of_scope = [
+        {
+            "title": f"Other {index}",
+            "href": f"https://other.example/out/{index}",
+            "body": "Other",
+        }
+        for index in range(5)
+    ]
     permitted = {"title": "Guide", "href": _PAGE, "body": "Usage"}
     relative = {
         "title": "API",
         "href": "/l/?uddg=https%3A%2F%2Fdocs.example.org%2Fapi",
         "body": "Reference",
     }
+    candidates = [*out_of_scope, permitted, permitted, relative]
+
+    def text(_query: str, max_results: int) -> list[dict[str, str]]:
+        return candidates[:max_results]
+
     with patch("xi_core.infrastructure.web_research._duckduckgo.DDGS") as ddgs:
-        ddgs.return_value.text.return_value = [
-            out_of_scope,
-            out_of_scope,
-            out_of_scope,
-            out_of_scope,
-            out_of_scope,
-            permitted,
-            permitted,
-            relative,
-        ]
+        ddgs.return_value.text.side_effect = text
         assert await search_public_pages("tools", (_HOST,)) == [
             {"url": _PAGE, "title": "Guide", "excerpt": "Usage"},
             {"url": f"https://{_HOST}/api", "title": "API", "excerpt": "Reference"},
         ]
+    ddgs.return_value.text.assert_called_once_with(
+        f"tools site:{_HOST}", max_results=10
+    )

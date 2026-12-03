@@ -1,4 +1,4 @@
-"""DuckDuckGo metasearch adapter."""
+"""DDGS metasearch adapter."""
 
 import logging
 from urllib.parse import parse_qs, urlsplit
@@ -11,10 +11,11 @@ from .exceptions import SearchUnavailable
 
 _log = logging.getLogger(__name__)
 _FETCH_HINT = "Use web_fetch if you know the source URL."
-_UNREADABLE_HINT = "DuckDuckGo returned unreadable search results."
+_SEARCH_UNAVAILABLE = f"Web search is unavailable. {_FETCH_HINT}"
+_UNREADABLE_MESSAGE = f"Web search returned unreadable search results. {_FETCH_HINT}"
 _NO_RESULTS_MESSAGE = "No results found."
 _DDGS_TIMEOUT_SECONDS = 10
-_RESULT_LIMIT = 5
+_DDGS_CANDIDATE_LIMIT = 10
 _DDG_HOSTS = {"duckduckgo.com", "html.duckduckgo.com"}
 
 
@@ -34,16 +35,16 @@ def _target(link: str) -> str | None:
 def search(query: str) -> list[TextResult]:
     try:
         results = DDGS(timeout=_DDGS_TIMEOUT_SECONDS).text(
-            query, max_results=_RESULT_LIMIT
+            query, max_results=_DDGS_CANDIDATE_LIMIT
         )
     except DDGSException as exc:
         if str(exc) == _NO_RESULTS_MESSAGE:
             return []
-        _log.warning("DuckDuckGo search unavailable (%s)", type(exc).__name__)
-        raise SearchUnavailable(f"DuckDuckGo is unavailable. {_FETCH_HINT}") from exc
+        _log.warning("Web search unavailable (%s)", type(exc).__name__)
+        raise SearchUnavailable(_SEARCH_UNAVAILABLE) from exc
     except Exception as exc:
-        _log.warning("DuckDuckGo search failed (%s)", type(exc).__name__)
-        raise SearchUnavailable(f"DuckDuckGo is unavailable. {_FETCH_HINT}") from exc
+        _log.warning("Web search failed (%s)", type(exc).__name__)
+        raise SearchUnavailable(_SEARCH_UNAVAILABLE) from exc
 
     hits: list[TextResult] = []
     for result in results:
@@ -59,6 +60,6 @@ def search(query: str) -> list[TextResult]:
         if url := _target(href):
             hits.append(TextResult(title=title, href=url, body=body))
     if results and not hits:
-        _log.warning("DuckDuckGo returned no usable search results")
-        raise SearchUnavailable(f"{_UNREADABLE_HINT} {_FETCH_HINT}")
+        _log.warning("Web search returned no usable results")
+        raise SearchUnavailable(_UNREADABLE_MESSAGE)
     return hits
