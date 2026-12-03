@@ -61,14 +61,15 @@ Run these checks from the repository root after installing the development depen
 ```sh
 uv run --locked --all-packages lint-imports
 uv run --locked ruff check --select N999 apps packages
+uv run --locked pytest tests/architecture
 npm run web:lint:architecture
 ```
 
 Import Linter checks Python package and layer dependencies. Ruff checks Python
-module names. The web check covers the xi-web layer boundaries and requires
-`index.ts` entry points for cross-feature imports. It also checks for leading
-underscores in TypeScript filenames.
-These checks are manual for now.
+module names. The architecture test checks that the local implementation files
+behind explicit Python package re-exports are private. The web check covers the
+xi-web layer boundaries, `index.ts` entry points for cross-feature imports, and
+leading underscores in TypeScript filenames. These checks are manual for now.
 
 ## Test layout
 
