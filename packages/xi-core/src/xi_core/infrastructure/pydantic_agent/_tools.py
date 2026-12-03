@@ -14,8 +14,10 @@ from ...domain.run import RunId
 from ...domain.tool_execution import ProcessOutput, ToolConcurrency
 from ._tool_execution import register_tool
 
-_instructions = """Work inside the session VM. Use shell with a repository argument or
-pass --repo owner/name to xic. Run xic --help for commands and xic COMMAND --help for arguments.
+_instructions = """Work inside the session VM. Additional capabilities are available through
+the session shell. If you are unsure whether an operation is supported or how to perform it,
+check xic --help before concluding it is unavailable. Use xic COMMAND --help for arguments.
+Use shell with a repository argument or pass --repo owner/name to xic.
 Read xic project-instructions before editing. Follow the nearest applicable AGENTS.md.
 Use xic read, search and apply-patch for focused edits; pass patches on stdin.
 Repositories live at /workspace/<owner>/<name>. Shells may run concurrently.
