@@ -79,10 +79,14 @@ h2 { font-size: 1.15rem; font-weight: 650; }
 pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 [role="alert"], .run-error { color: var(--destructive); overflow-wrap: anywhere; }
 
-.frame { height: 100dvh; overflow: hidden; position: relative; display: grid; grid-template-columns: 252px minmax(0, 1fr); }
+.frame { height: 100dvh; overflow: hidden; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
 .frame.sidebar-closed { grid-template-columns: minmax(0, 1fr); }
 .sidebar-closed .sidebar { display: none; }
-.sidebar { min-height: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 12px 12px; background: var(--sidebar); border-right: 1px solid var(--border); }
+.sidebar { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 12px 12px; background: var(--sidebar); border-right: 1px solid var(--border); }
+.sidebar-resizer { position: absolute; inset-block: 0; right: -5px; width: 9px; touch-action: none; cursor: col-resize; z-index: 3; }
+.sidebar-resizer::after { content: ''; position: absolute; inset-block: 0; left: 3px; width: 2px; }
+.sidebar-resizer:is(:hover, :active, :focus-visible)::after { background: var(--focus-border); }
+.sidebar-resizer:focus-visible { outline: 1px solid var(--focus-border); outline-offset: -2px; }
 .brand { display: flex; gap: 9px; align-items: center; margin: 0 6px 5px; }
 .brand-mark, .welcome-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--primary-foreground); background: var(--primary); }
 .brand strong { display: block; line-height: 1; font-size: 1.4rem; letter-spacing: -.055em; }

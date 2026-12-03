@@ -7,6 +7,7 @@ import { Button } from 'coding-agent-ui'
 import { FindSession } from './find-session'
 import { NewSession } from './new-session'
 import { ThemeSelect } from './theme'
+import { SessionsSidebar } from './sessions-sidebar'
 import { SessionMenu } from './session-menu'
 import { useMobileSidebar } from './mobile-sidebar'
 import { ToolbarContext } from './workspace-toolbar'
@@ -84,7 +85,7 @@ export function Frame() {
           onClick={closeSidebar}
         />
       )}
-      <aside className="sidebar" id="sessions-sidebar" aria-label="Sessions sidebar">
+      <SessionsSidebar mobile={mobile}>
         <div className="brand">
           <span className="brand-mark">
             <SquareTerminal size={20} />
@@ -180,7 +181,7 @@ export function Frame() {
           <ThemeSelect />
           {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
         </div>
-      </aside>
+      </SessionsSidebar>
       <main className="main" inert={mobile && open}>
         <div className="topbar">
           <Button

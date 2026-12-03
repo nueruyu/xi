@@ -915,3 +915,34 @@ test('releases distant history and can return to the latest run on a narrow scre
   await expect(panel.getByText('Window task 230', { exact: true })).toBeInViewport()
   await expect(composer).toHaveValue('A draft while reading history')
 })
+
+test('resizes the sessions sidebar by pointer or keyboard and restores the desktop preference', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  const handle = page.getByRole('separator', {
+    name: 'Resize sessions sidebar',
+  })
+  const sidebar = page.getByRole('complementary', { name: 'Sessions sidebar' })
+  await expect(sidebar).toHaveCSS('width', '252px')
+  const bounds = (await handle.boundingBox())!
+  const x = bounds.x + bounds.width / 2
+  await page.mouse.move(x, 100)
+  await page.mouse.down()
+  await page.mouse.move(x + 80, 100)
+  await page.mouse.up()
+  await expect(sidebar).toHaveCSS('width', '332px')
+  await handle.press('ArrowLeft')
+  await expect(sidebar).toHaveCSS('width', '316px')
+  await page.reload()
+  await expect(sidebar).toHaveCSS('width', '316px')
+  await page.setViewportSize({ width: 700, height: 800 })
+  await expect(handle).toHaveAttribute('aria-valuenow', '280')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Toggle sessions sidebar' }).click()
+  await expect(sidebar).toHaveCSS('width', '300px')
+  await expect(handle).toHaveCount(0)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(sidebar).toHaveCSS('width', '316px')
+})
