@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { FolderClosed, SquareTerminal, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
+import { FolderClosed, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionListItem } from '@/domain/session'
 import { useSessions } from '@/application/session'
@@ -88,7 +88,7 @@ export function Frame() {
       <SessionsSidebar mobile={mobile}>
         <div className="brand">
           <span className="brand-mark">
-            <SquareTerminal size={20} />
+            <Orbit size={20} />
           </span>
           <strong>xi</strong>
           {mobile && (
