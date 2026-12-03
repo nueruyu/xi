@@ -35,6 +35,8 @@ from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
 
+_TOOL_CALL_LIMIT = 200
+
 
 class _LiveFollowUps:
     def __init__(
@@ -188,7 +190,9 @@ class PydanticCodingAgent(CodingAgent):
                 event_stream_handler=stream_handler,
                 instructions=f"Session repositories: {repositories}.",
                 usage=meter.usage,
-                usage_limits=UsageLimits(request_limit=60, tool_calls_limit=200),
+                usage_limits=UsageLimits(
+                    request_limit=None, tool_calls_limit=_TOOL_CALL_LIMIT
+                ),
             )
             return result.output
         finally:
