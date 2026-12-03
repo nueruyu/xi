@@ -17,10 +17,10 @@ from microsandbox import (
     SandboxNotFoundError,
     TlsConfig,
 )
-from xi_api._workbench import MicrosandboxWorkspaces
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
+from xi_core.infrastructure.workbench import MicrosandboxWorkspaces
 from xi_sandbox import PersistentSandbox
 from xi_sandbox.environment import Environment
 

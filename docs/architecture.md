@@ -127,7 +127,7 @@ projections. A session ID scopes the URLs without making the Session aggregate
 responsible for those reads. Use cases map read models to API DTOs. A transaction
 scope controls short
 database writes; repositories never commit and VM, Git and model calls run
-outside the scope. SQLite and the Pydantic AI adapter live under
+outside the scope. Workbench, SQLite, and Pydantic AI adapters live under
 `xi_core.infrastructure`.
 
 - `xi-git` owns Git objects, refs, snapshots, bundles, and protocol helpers.
@@ -136,8 +136,11 @@ outside the scope. SQLite and the Pydantic AI adapter live under
   It uses `xi-git` and asks its caller to authorize classified repository operations.
 - `xi-sandbox` owns Microsandbox lifecycle, persistent disks, guest I/O, and
   the shared transport. It has no dependency on either Git package or the workbench.
-- `xi-api` composes the workbench adapters. It maps a session to a VM and checkout
-  and maps GitHub operations to the publication proposals owned by `xi-core`.
+- `xi-core` infrastructure maps a session to a VM and checkout and translates
+  GitHub operations into application publication proposals.
+- The entry points wire concrete adapters and settings. `xi-api` owns HTTP
+  routes and the server process. `xi-cli` currently uses HTTP but can import the
+  workbench adapters from `xi-core` without depending on `xi-api`.
 
 `xi_api` routes reuse application DTOs and translate exceptions to HTTP. Its
 composition root holds one lazily constructed, instance-cached container. Run
@@ -164,10 +167,10 @@ Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are
 available separately from the React components.
 
-The API workbench owns checkout preparation, session branches, client setup,
+The core workbench adapters own checkout preparation, session branches, client setup,
 and attachment to a Run. Microsandbox owns boot, networking, and shutdown.
 The bridge serves HTTP on a session-private host Unix socket registered with
-Microsandbox on vsock port 5000. The API configures loopback routes for Git
+Microsandbox on vsock port 5000. The workbench configures loopback routes for Git
 and xic and a Unix socket for gh. One bridge dispatches all three clients.
 Closing a client cancels its pending request. Closing a shell revokes its key
 and cancels its outstanding handlers. The xic handler binds workspace,

@@ -4,13 +4,6 @@ from pathlib import Path
 
 import httpx
 from pydantic import ValidationError
-from xi_core.domain.publication import (
-    PublicationProposal,
-    PublicationTarget,
-    PullRequestProposal,
-    PushProposal,
-    ReadProposal,
-)
 from xi_github import (
     BranchPush,
     GitHubProxy,
@@ -22,6 +15,13 @@ from xi_github import (
 from xi_sandbox.environment import Environment
 from xi_sandbox.guest_bridge import Reply, Request
 
+from ...domain.publication import (
+    PublicationProposal,
+    PublicationTarget,
+    PullRequestProposal,
+    PushProposal,
+    ReadProposal,
+)
 from ._guest_tools import BIN
 
 

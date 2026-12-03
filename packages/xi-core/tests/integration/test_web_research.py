@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, patch
 import aiohttp
 import pytest
 from ddgs.results import TextResult
-from xi_api._xic import XicRequestHandler
 from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.infrastructure.web_research import search_public_pages
 from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
+from xi_core.infrastructure.xic import XicRequestHandler
 from yarl import URL
 
 _HOST = "docs.example.org"
@@ -69,7 +69,7 @@ async def test_search_scopes_queries_and_results_only_in_allowlist_mode() -> Non
 async def test_search_engine_failure_is_a_tool_result() -> None:
     error = SearchUnavailable("Search provider is temporarily unavailable.")
     with patch(
-        "xi_api._xic._handler.search_public_pages",
+        "xi_core.infrastructure.xic._handler.search_public_pages",
         side_effect=error,
     ):
         result = await call_research("web_search", query="model usage")

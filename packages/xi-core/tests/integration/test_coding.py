@@ -19,14 +19,6 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai_harness.step_persistence import SqliteStepStore
-from xi_api._workbench import (
-    GitHubPublicationGateway,
-    GitWorkspace,
-    MicrosandboxWorkspaces,
-    PreparedRepository,
-    WorkbenchSetup,
-)
-from xi_api._xic import XicRequestHandler
 from xi_core.application.publication import (
     PublicationAuthorizationService,
     PublishChanges,
@@ -111,6 +103,14 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.workbench import (
+    GitHubPublicationGateway,
+    GitWorkspace,
+    MicrosandboxWorkspaces,
+    PreparedRepository,
+    WorkbenchSetup,
+)
+from xi_core.infrastructure.xic import XicRequestHandler
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
 from xi_sandbox.environment import Environment
 
@@ -394,7 +394,7 @@ async def test_xic_calls_the_publication_use_case(
         return "b" * 40 if "push" in steps else None
 
     monkeypatch.setattr(
-        "xi_api._workbench._publication_gateway.remote_head",
+        "xi_core.infrastructure.workbench._publication_gateway.remote_head",
         remote_head,
     )
     monkeypatch.setattr(pull_requests, "create", create)

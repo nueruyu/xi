@@ -1,3 +1,4 @@
+from ._git_execution import SandboxGitExecution
 from ._publication_gateway import GitHubPublicationGateway
 from ._repositories import PreparedRepository, prepare_origin, push_bundle
 from ._workspace import GitWorkspace
@@ -10,6 +11,7 @@ __all__ = [
     "GitWorkspace",
     "MicrosandboxWorkspaces",
     "PreparedRepository",
+    "SandboxGitExecution",
     "prepare_origin",
     "push_bundle",
 ]

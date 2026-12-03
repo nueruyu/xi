@@ -10,7 +10,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from xi_core.application.workspace import (
+from xi_git.repository import DiffStat as GitDiffStat
+from xi_git.repository import GitRepository, compare_trees, snapshot_worktree
+from xi_sandbox.environment import Environment
+from xi_sandbox.shell import Shell
+
+from ...application.workspace import (
     CommandOutput,
     CommittingWorkspace,
     OpenWorkspace,
@@ -18,15 +23,10 @@ from xi_core.application.workspace import (
     WorkspaceChanges,
     WorkspaceCommit,
 )
-from xi_core.workspace import DiffStat
-from xi_git.repository import DiffStat as GitDiffStat
-from xi_git.repository import GitRepository, compare_trees, snapshot_worktree
-from xi_sandbox.environment import Environment
-from xi_sandbox.shell import Shell
-
-from ..sandbox_git import SandboxGitExecution
+from ...workspace import DiffStat
 from . import _repository_files
 from ._command_preview import command_preview
+from ._git_execution import SandboxGitExecution
 from ._repositories import (
     PreparedRepository,
     push_bundle,

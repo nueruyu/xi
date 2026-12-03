@@ -3,10 +3,11 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from xi_core.domain.run import RunId
-from xi_core.domain.session import Session, SessionId
 from xi_sandbox import PersistentSandbox
 from xi_sandbox.environment import Environment
+
+from ...domain.run import RunId
+from ...domain.session import Session, SessionId
 
 T = TypeVar("T")
 

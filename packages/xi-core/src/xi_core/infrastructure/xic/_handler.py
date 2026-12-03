@@ -4,8 +4,10 @@ import json
 from dataclasses import dataclass, field
 
 import aiohttp
-from xi_core.application.publication import PublishChanges
-from xi_core.application.workspace import (
+from xi_sandbox.guest_bridge import Reply, Request
+
+from ...application.publication import PublishChanges
+from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
     ListWorkspaceFiles,
@@ -13,12 +15,10 @@ from xi_core.application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from xi_core.domain.environment_policy import WebResearchPolicy
-from xi_core.domain.run import RunId
-from xi_core.infrastructure.web_research import read_public_page, search_public_pages
-from xi_core.infrastructure.web_research.exceptions import SearchUnavailable
-from xi_sandbox.guest_bridge import Reply, Request
-
+from ...domain.environment_policy import WebResearchPolicy
+from ...domain.run import RunId
+from ..web_research import read_public_page, search_public_pages
+from ..web_research.exceptions import SearchUnavailable
 from ._arguments import parsers
 
 _COMMANDS = parsers()

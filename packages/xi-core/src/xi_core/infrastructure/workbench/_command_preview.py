@@ -4,8 +4,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from xi_core.application.workspace import ReportCommandOutput
 from xi_sandbox.environment import OutputChunk
+
+from ...application.workspace import ReportCommandOutput
 
 _LIMIT = 2048
 _INTERVAL = 1.0

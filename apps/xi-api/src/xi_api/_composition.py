@@ -41,16 +41,15 @@ from xi_core.infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
-from xi_github import GitHubApp, GitHubPullRequests, parse_repository
-from xi_sandbox.guest_bridge import Handler
-
-from ._workbench import (
+from xi_core.infrastructure.workbench import (
     GitHubPublicationGateway,
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
 )
-from ._xic import XicRequestHandler
+from xi_core.infrastructure.xic import XicRequestHandler
+from xi_github import GitHubApp, GitHubPullRequests, parse_repository
+from xi_sandbox.guest_bridge import Handler
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,19 +1,19 @@
 from collections.abc import Callable
 
-from xi_core.application.publication import (
+from xi_github import GitHubPullRequests
+
+from ...application.publication import (
     PublicationCandidate,
     PublicationDiff,
     PublicationGateway,
     PullRequestLink,
 )
-from xi_core.domain.publication import (
+from ...domain.publication import (
     PublicationProposal,
     PublicationTarget,
     PullRequestProposal,
 )
-from xi_core.domain.run import RunId
-from xi_github import GitHubPullRequests
-
+from ...domain.run import RunId
 from ._repositories import PreparedRepository, remote_head
 from ._workspace import GitWorkspace
 

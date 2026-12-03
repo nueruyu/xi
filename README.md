@@ -9,7 +9,7 @@ Microsandbox VM and keeps its edited files between turns.
 
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
 - `apps/xi-api` — loopback FastAPI service and local run worker.
-- `packages/xi-core` — application use cases, workbench state, and coding agent.
+- `packages/xi-core` — application use cases, workbench adapters, and coding agent.
 - `packages/xi-git` — Git worktrees, bundles, snapshots, diffs, and protocol helpers.
 - `packages/xi-github` — GitHub App authentication, repository proxy, and pull requests.
 - `packages/xi-sandbox` — Microsandbox lifecycle, guest operations, and guest bridge.
@@ -203,7 +203,7 @@ committed local repository, and uses a Shell capability inside that same VM:
 
 ```python
 from pathlib import Path
-from xi_api.sandbox_git import SandboxGitExecution
+from xi_core.infrastructure.workbench import SandboxGitExecution
 from xi_git.repository import collect_diff, prepare_repository
 from xi_sandbox.environment import open_environment
 from xi_sandbox.shell import Shell, ShellResult

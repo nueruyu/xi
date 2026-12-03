@@ -6,12 +6,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from xi_api._workbench import (
-    MicrosandboxWorkspaces,
-    PreparedRepository,
-    WorkbenchSetup,
-)
-from xi_api._xic import XicRequestHandler
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
@@ -69,6 +63,12 @@ from xi_core.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi_core.infrastructure.workbench import (
+    MicrosandboxWorkspaces,
+    PreparedRepository,
+    WorkbenchSetup,
+)
+from xi_core.infrastructure.xic import XicRequestHandler
 from xi_sandbox.guest_bridge import Handler
 
 pytestmark = pytest.mark.coding_e2e
@@ -133,7 +133,7 @@ async def test_llm_creates_and_verifies_calculator(
         )
 
     monkeypatch.setattr(
-        "xi_api._workbench._workspace_setup.prepare_origin",
+        "xi_core.infrastructure.workbench._workspace_setup.prepare_origin",
         use_local_origin,
     )
 

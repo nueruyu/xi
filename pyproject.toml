@@ -84,7 +84,6 @@ executionEnvironments = [
     { root = "packages/xi-git/tests", reportPrivateUsage = false },
     { root = "packages/xi-github/tests", reportPrivateUsage = false },
     { root = "packages/xi-sandbox/tests", reportPrivateUsage = false },
-    { root = "apps/xi-api/tests", reportPrivateUsage = false },
     { root = "." },
 ]
 

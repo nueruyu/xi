@@ -2,7 +2,11 @@ import asyncio
 from unittest.mock import Mock
 
 import pytest
-from xi_api._workbench import GitWorkspace, PreparedRepository, _repository_files
+from xi_core.infrastructure.workbench import (
+    GitWorkspace,
+    PreparedRepository,
+    _repository_files,
+)
 from xi_sandbox.environment import Environment
 
 

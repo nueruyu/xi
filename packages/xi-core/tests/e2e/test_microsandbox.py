@@ -9,18 +9,18 @@ from uuid import uuid4
 
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
-from xi_api._workbench import (
-    GitWorkspace,
-    MicrosandboxWorkspaces,
-    PreparedRepository,
-    WorkbenchSetup,
-)
-from xi_api._workbench._guest_tools import open_guest_tools
-from xi_api.sandbox_git import SandboxGitExecution
 from xi_core.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi_core.domain.environment_policy import DEFAULT_IMAGE
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.python_tools import package_trust_environment
+from xi_core.infrastructure.workbench import (
+    GitWorkspace,
+    MicrosandboxWorkspaces,
+    PreparedRepository,
+    SandboxGitExecution,
+    WorkbenchSetup,
+)
+from xi_core.infrastructure.workbench._guest_tools import open_guest_tools
 from xi_git.repository import collect_diff, prepare_repository
 from xi_sandbox import environment as module
 from xi_sandbox.environment import open_environment
@@ -394,10 +394,10 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         )
         from unittest.mock import Mock
 
-        from xi_api._xic import XicRequestHandler
         from xi_core.application.workspace import ApplyWorkspacePatch, ReadWorkspaceFile
         from xi_core.domain.environment_policy import WebResearchPolicy
         from xi_core.domain.run import RunId
+        from xi_core.infrastructure.xic import XicRequestHandler
 
         run_id = RunId("files")
 
@@ -769,7 +769,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
         return client_type(transport=httpx.MockTransport(upstream_response))
 
     monkeypatch.setattr(
-        "xi_api._workbench._workspace_setup.httpx.AsyncClient",
+        "xi_core.infrastructure.workbench._workspace_setup.httpx.AsyncClient",
         test_client,
     )
     runtime = MicrosandboxWorkspaces(

@@ -3149,14 +3149,11 @@ name = "xi-api"
 version = "0.1.0"
 source = { editable = "apps/xi-api" }
 dependencies = [
-    { name = "aiohttp" },
     { name = "fastapi" },
     { name = "filelock" },
-    { name = "httpx" },
     { name = "pydantic" },
     { name = "uvicorn" },
     { name = "xi-core" },
-    { name = "xi-git" },
     { name = "xi-github" },
     { name = "xi-sandbox" },
 ]
@@ -3168,14 +3165,11 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiohttp", specifier = ">=3.12,<4" },
     { name = "fastapi", specifier = ">=0.135,<1" },
     { name = "filelock", specifier = ">=3.32,<4" },
-    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
     { name = "xi-core", editable = "packages/xi-core" },
-    { name = "xi-git", editable = "packages/xi-git" },
     { name = "xi-github", editable = "packages/xi-github" },
     { name = "xi-sandbox", editable = "packages/xi-sandbox" },
 ]
@@ -3208,9 +3202,13 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "ddgs" },
     { name = "httpx" },
+    { name = "pydantic" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "toml-policy" },
+    { name = "xi-git" },
+    { name = "xi-github" },
+    { name = "xi-sandbox" },
     { name = "yarl" },
 ]
 
@@ -3221,9 +3219,13 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.13,<5" },
     { name = "ddgs", specifier = ">=9,<10" },
     { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "pydantic", specifier = ">=2,<3" },
     { name = "pydantic-ai-harness", specifier = ">=0.75,<0.76" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2,<3" },
     { name = "toml-policy", editable = "packages/toml-policy" },
+    { name = "xi-git", editable = "packages/xi-git" },
+    { name = "xi-github", editable = "packages/xi-github" },
+    { name = "xi-sandbox", editable = "packages/xi-sandbox" },
     { name = "yarl", specifier = ">=1.17,<2" },
 ]
 

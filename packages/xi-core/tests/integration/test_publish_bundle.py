@@ -2,8 +2,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from xi_api._workbench import PreparedRepository, push_bundle
 from xi_core.domain.environment import RepositorySource
+from xi_core.infrastructure.workbench import PreparedRepository, push_bundle
 from xi_git.bundle import create_seed_bundle
 
 
@@ -59,7 +59,9 @@ async def test_publish_preserves_guest_commit_without_host_checkout(
         _git("push", "--quiet", str(remote), f"{revision}:{ref}", cwd=host_bare)
         pushed.append(revision)
 
-    monkeypatch.setattr("xi_api._workbench._repositories.push_commit", push_to_local)
+    monkeypatch.setattr(
+        "xi_core.infrastructure.workbench._repositories.push_commit", push_to_local
+    )
     with pytest.raises(ValueError, match="selected commit"):
         await push_bundle(selected, bundle, expected_head=base)
     assert not pushed
@@ -77,7 +79,7 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
 ) -> None:
     from unittest.mock import AsyncMock
 
-    from xi_api._workbench import GitWorkspace
+    from xi_core.infrastructure.workbench import GitWorkspace
     from xi_sandbox.environment import Environment
 
     repo = PreparedRepository(
@@ -146,9 +148,9 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     from collections.abc import Sequence
     from unittest.mock import AsyncMock
 
-    from xi_api._workbench import GitHubPublicationGateway, GitWorkspace
     from xi_core.domain.publication import PublicationTarget, PushProposal
     from xi_core.domain.run import RunId
+    from xi_core.infrastructure.workbench import GitHubPublicationGateway, GitWorkspace
     from xi_github import GitHubPullRequests
     from xi_sandbox.environment import CommandResult, Environment
 

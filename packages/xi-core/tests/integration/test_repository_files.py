@@ -5,8 +5,8 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from xi_api._workbench import GitWorkspace, PreparedRepository
 from xi_core.domain.environment import RepositorySource
+from xi_core.infrastructure.workbench import GitWorkspace, PreparedRepository
 from xi_sandbox.environment import CommandResult, Environment
 
 _SLUG = "example/one"

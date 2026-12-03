@@ -5,6 +5,10 @@ description = "Core library for the xi coding agent."
 requires-python = ">=3.11"
 dependencies = [
     "toml-policy>=0.1.0,<0.2.0",
+    "xi-git==0.1.0",
+    "xi-github==0.1.0",
+    "xi-sandbox==0.1.0",
+    "pydantic>=2,<3",
     "aiosqlite>=0.22,<1",
     "pydantic-ai-harness>=0.75,<0.76",
     "pydantic-ai-slim[openai]>=2,<3",

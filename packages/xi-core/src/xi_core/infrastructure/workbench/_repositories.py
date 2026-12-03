@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from xi_core.domain.environment import RepositorySource
-from xi_core.domain.session import session_branch_name
 from xi_git.bundle import import_bundle_commit
 from xi_git.host import git_host
 from xi_git.repository import is_full_object_id
@@ -10,6 +8,9 @@ from xi_github import InstallationToken, missing_app
 from xi_github.remote import clone_bare
 from xi_github.remote import push_commit as push_remote_commit
 from xi_github.remote import remote_head as read_remote_head
+
+from ...domain.environment import RepositorySource
+from ...domain.session import session_branch_name
 
 
 @dataclass(frozen=True, slots=True)

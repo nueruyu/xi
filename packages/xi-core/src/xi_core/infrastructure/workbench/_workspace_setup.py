@@ -10,16 +10,6 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import httpx
-from xi_core.application.publication import PublicationAuthorizationService
-from xi_core.domain.environment import RepositorySource
-from xi_core.domain.environment_policy import WebResearchPolicy
-from xi_core.domain.publication import (
-    PublicationProposal,
-    PublicationTarget,
-    ReadProposal,
-)
-from xi_core.domain.run import RunId
-from xi_core.domain.session import Session
 from xi_git.bundle import create_seed_bundle
 from xi_github import (
     GitHubProxy,
@@ -31,6 +21,16 @@ from xi_github import (
 from xi_sandbox.environment import Environment
 from xi_sandbox.guest_bridge import Handler
 
+from ...application.publication import PublicationAuthorizationService
+from ...domain.environment import RepositorySource
+from ...domain.environment_policy import WebResearchPolicy
+from ...domain.publication import (
+    PublicationProposal,
+    PublicationTarget,
+    ReadProposal,
+)
+from ...domain.run import RunId
+from ...domain.session import Session
 from ._github_bridge import GitHubBridge, prepare_github_cli, publication_proposal
 from ._guest_tools import open_guest_tools
 from ._repositories import PreparedRepository, prepare_origin

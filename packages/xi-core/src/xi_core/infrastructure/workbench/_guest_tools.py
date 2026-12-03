@@ -61,7 +61,7 @@ async def open_guest_tools(
     if result.exit_code:
         raise RuntimeError("Could not prepare guest tools.")
     if "xic" in handlers:
-        with as_file(files("xi_api._xic").joinpath("xic.sh")) as script:
+        with as_file(files("xi_core.infrastructure.xic").joinpath("xic.sh")) as script:
             await env.copy_from_host(script, BIN + "/xic")
         if (await env.execute(["chmod", "755", BIN + "/xic"])).exit_code:
             raise RuntimeError("Could not install xic.")

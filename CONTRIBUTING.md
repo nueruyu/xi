@@ -121,7 +121,7 @@ socket, or host source mounts are provided to the VM.
 
 Use `xi_sandbox.environment` for trusted VM, process, and binary file operations
 and `xi_sandbox.shell` for the text-only shell capability. Use
-`xi_git.repository` for repository preparation, snapshots, and diffs. The API's
+`xi_git.repository` for repository preparation, snapshots, and diffs. The `xi-core`
 `SandboxGitExecution` adapter connects Git to the guest without adding a
 Microsandbox dependency to `xi-git`. A `GitRepository` holds only its worktree path.
 Git errors are defined in `xi_git.exceptions`; sandbox errors are defined in
