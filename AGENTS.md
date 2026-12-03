@@ -9,6 +9,9 @@ package boundaries.
   `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi-core` infrastructure.
 - In TypeScript, use filenames without leading underscores. Import from a
   feature's `index.ts` outside the feature.
+- In Python, prefix implementation modules with `_` when their public symbols
+  are exported from the package's `__init__.py`. Leave names unprefixed for
+  modules that callers import directly.
 - Group Python use cases under each feature's `_use_cases/` package. Export
   them through the feature's `__init__.py`.
 - Define layer exceptions in `exceptions.py` and import them from that module.

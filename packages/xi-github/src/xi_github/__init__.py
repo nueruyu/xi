@@ -7,8 +7,8 @@ from ._operations import (
 )
 from ._proxy import GitHubProxy
 from ._proxy_protocol import ProxyReply, ProxyRequest
+from ._pull_requests import GitHubPullRequest, GitHubPullRequests
 from ._source import parse_repository, remote_url
-from .pull_requests import GitHubPullRequest, GitHubPullRequests
 
 __all__ = [
     "BranchPush",

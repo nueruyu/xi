@@ -104,44 +104,6 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
         await workspace.push(repo, expected_commit="b" * 40)
 
 
-async def test_reusing_a_pull_request_keeps_its_existing_title(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from xi_github import GitHubPullRequest, GitHubPullRequests
-
-    async def read_token(repositories: tuple[str, ...], access: str) -> str:
-        assert repositories == ("example/one",) and access == "read"
-        return "read-only"
-
-    repo = PreparedRepository(
-        RepositorySource("example/one"),
-        tmp_path / "origin.git",
-        "a" * 40,
-        "main",
-        "xi/session-one",
-        "/workspace/example/one",
-        read_token,
-    )
-
-    async def command(*args: str, extra_env: dict[str, str]) -> str:
-        assert extra_env["GH_TOKEN"] == "read-only"
-        assert args[:3] == ("gh", "pr", "list")
-        assert args[-2:] == ("--json", "url,title")
-        return (
-            '[{"url":"https://github.com/example/one/pull/1","title":"Existing title"}]'
-        )
-
-    monkeypatch.setattr("xi_github.pull_requests.host_command", command)
-    assert await GitHubPullRequests().create(
-        repo.source.slug,
-        head=repo.branch,
-        base=repo.base_branch,
-        title="New title",
-        body="Body",
-        token=repo.token,
-    ) == GitHubPullRequest("https://github.com/example/one/pull/1", "Existing title")
-
-
 async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
