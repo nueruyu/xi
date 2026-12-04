@@ -11,11 +11,7 @@ export function EnvironmentListItem({
   onOpen: (trigger: HTMLButtonElement) => void
 }) {
   return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(event) => onOpen(event.currentTarget)}
-    >
+    <button type="button" aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget)}>
       <Boxes aria-hidden="true" size={19} />
       <span>
         <strong>{env.name}</strong>

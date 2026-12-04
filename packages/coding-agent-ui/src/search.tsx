@@ -7,7 +7,9 @@ export function SearchInput(props: ComponentProps<typeof Input>) {
 }
 
 export function SearchResultList({ className, ...props }: ComponentProps<'div'>) {
-  return <div data-slot="search-results" className={cn('ui-search-results', className)} {...props} />
+  return (
+    <div data-slot="search-results" className={cn('ui-search-results', className)} {...props} />
+  )
 }
 
 export function SearchResultItem({ className, ...props }: ComponentProps<'button'>) {

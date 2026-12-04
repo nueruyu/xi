@@ -63,11 +63,7 @@ export function SessionMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={management.renaming} onOpenChange={management.changeRenaming}>
-        <DialogContent
-          initialFocus={nameInput}
-          finalFocus={trigger}
-          showCloseButton={false}
-        >
+        <DialogContent initialFocus={nameInput} finalFocus={trigger} showCloseButton={false}>
           <DialogTitle>Rename session</DialogTitle>
           <Form
             onSubmit={(event) => {

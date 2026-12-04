@@ -113,7 +113,9 @@ export function ToolStep({
           <>
             <Terminal size={14} />
             <span className="tool-name">{call.text}</span>
-            {typeof description === 'string' && <span className="tool-subject">{description}</span>}
+            {typeof description === 'string' && (
+              <span className="tool-subject">{description}</span>
+            )}
             <span className="tool-state" data-failed={failed || undefined}>
               {state}
             </span>

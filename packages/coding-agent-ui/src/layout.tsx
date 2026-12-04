@@ -78,7 +78,11 @@ export function Grid({
   gap?: keyof typeof gaps
 }) {
   return (
-    <div data-slot="grid" className={cn('grid min-w-0 grid-cols-1', gaps[gap], className)} {...props} />
+    <div
+      data-slot="grid"
+      className={cn('grid min-w-0 grid-cols-1', gaps[gap], className)}
+      {...props}
+    />
   )
 }
 

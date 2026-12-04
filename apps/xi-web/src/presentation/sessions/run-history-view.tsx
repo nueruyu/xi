@@ -95,9 +95,7 @@ export function RunHistoryView({
               id={eventMessageId(event.id)}
               input={instruction}
               followUp
-              label={
-                `You · ${instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`
-              }
+              label={`You · ${instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`}
               copyLabel="Copy follow-up"
               request={bodies.request}
             >

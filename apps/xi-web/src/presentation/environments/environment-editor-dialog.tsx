@@ -30,12 +30,7 @@ export function EnvironmentEditorDialog({
   const name = useRef<HTMLInputElement>(null)
   return (
     <Dialog open={open} onOpenChange={editor.changeOpen}>
-      <DialogContent
-        size="wide"
-        initialFocus={name}
-        finalFocus={opener}
-        showCloseButton={false}
-      >
+      <DialogContent size="wide" initialFocus={name} finalFocus={opener} showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{key === 'new' ? 'New environment' : 'Edit environment'}</DialogTitle>
           <DialogDescription>Changes apply to new sessions.</DialogDescription>

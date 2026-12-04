@@ -99,11 +99,7 @@ export function FindMessage({
       >
         <Search size={16} />
       </DialogTrigger>
-      <DialogContent
-        size="wide"
-        initialFocus={input}
-        finalFocus={() => !chosen.current}
-      >
+      <DialogContent size="wide" initialFocus={input} finalFocus={() => !chosen.current}>
         <DialogTitle>Find message</DialogTitle>
         <SearchInput
           ref={input}

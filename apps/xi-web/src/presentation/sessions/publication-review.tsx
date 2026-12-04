@@ -37,7 +37,12 @@ export function PublicationReview({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review request</DialogTrigger>
-      <DialogContent size="large" scroll="content" className="review-popup" showCloseButton={false}>
+      <DialogContent
+        size="large"
+        scroll="content"
+        className="review-popup"
+        showCloseButton={false}
+      >
         <header>
           <DialogTitle>Review request</DialogTitle>
           <DialogClose render={<Button size="sm" variant="outline" />}>Close</DialogClose>

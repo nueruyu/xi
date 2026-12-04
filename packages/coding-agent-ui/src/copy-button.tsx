@@ -33,10 +33,7 @@ export function CopyProvider({ children }: { children: ReactNode }) {
             if (!next) setSource(null)
           }}
         >
-          <DialogContent
-            initialFocus={field}
-            finalFocus={returnTo}
-          >
+          <DialogContent initialFocus={field} finalFocus={returnTo}>
             <DialogTitle>Copy manually</DialogTitle>
             <DialogDescription>
               The browser could not write to the clipboard. Copy the selected text using your

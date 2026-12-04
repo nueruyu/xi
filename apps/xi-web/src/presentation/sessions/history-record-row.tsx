@@ -55,7 +55,8 @@ function ToolReply({ event }: { event: RunHistoryRecord }) {
       {...foldout}
       summary={
         <>
-          {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} · {event.text}
+          {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} ·{' '}
+          {event.text}
         </>
       }
     >
