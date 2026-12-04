@@ -293,12 +293,21 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     assert agent.generation_preview(request.session_id) is None
 
 
-async def test_openai_responses_requests_reasoning_summary_by_default(
+@pytest.mark.parametrize(
+    ("model_name", "expected_reasoning"),
+    [
+        ("gpt-5.4", {"context": "all_turns", "effort": "low", "summary": "auto"}),
+        ("gpt-4o-mini", None),
+    ],
+)
+async def test_openai_responses_requests_reasoning_only_for_supported_models(
     tmp_path: Path,
+    model_name: str,
+    expected_reasoning: dict[str, str] | None,
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
-    request = await workbench.start("openai-summary", "Inspect the repository")
+    request = await workbench.start(f"openai-{model_name}", "Inspect the repository")
     requests: list[dict[str, object]] = []
 
     def reject_request(outgoing: httpx2.Request) -> httpx2.Response:
@@ -320,7 +329,7 @@ async def test_openai_responses_requests_reasoning_summary_by_default(
         transport=httpx2.MockTransport(reject_request)
     ) as client:
         model = OpenAIResponsesModel(
-            "gpt-5.4",
+            model_name,
             provider=OpenAIProvider(
                 openai_client=AsyncOpenAI(api_key="test", http_client=client)
             ),
@@ -330,8 +339,11 @@ async def test_openai_responses_requests_reasoning_summary_by_default(
             await workbench.infer(agent, request)
 
     assert len(requests) == 1
-    assert requests[0]["model"] == "gpt-5.4"
-    assert requests[0]["reasoning"] == {"context": "all_turns", "summary": "auto"}
+    assert requests[0]["model"] == model_name
+    if expected_reasoning is None:
+        assert "reasoning" not in requests[0]
+    else:
+        assert requests[0]["reasoning"] == expected_reasoning
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

@@ -8,11 +8,12 @@ from pydantic_ai.messages import (
     ModelResponse,
     ToolCallPart,
 )
-from pydantic_ai.models import Model, ModelRequestContext
+from pydantic_ai.models import Model, ModelRequestContext, infer_model_profile
 from pydantic_ai.models.openai import (
     OpenAIResponsesModel,
     OpenAIResponsesModelSettings,
 )
+from pydantic_ai.profiles.openai import OpenAIModelProfile, OpenAIReasoningEffort
 from pydantic_ai.result import AgentStream
 
 from ...application.run import (
@@ -41,6 +42,15 @@ from ._usage import RunMeter
 
 _TOOL_CALL_LIMIT = 200
 _OPENAI_REASONING_SUMMARY: Literal["auto"] = "auto"
+_DEFAULT_OPENAI_REASONING_EFFORT: OpenAIReasoningEffort = "low"
+_OPENAI_REASONING_EFFORT_ORDER: tuple[OpenAIReasoningEffort, ...] = (
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+)
 _OPENAI_RESPONSES_PROVIDERS = frozenset(
     {"openai", "openai-responses", "azure-responses"}
 )
@@ -50,12 +60,37 @@ def _openai_reasoning_settings(
     model: str | Model,
 ) -> OpenAIResponsesModelSettings | None:
     if isinstance(model, OpenAIResponsesModel):
-        return {"openai_reasoning_summary": _OPENAI_REASONING_SUMMARY}
-    if isinstance(model, str):
+        profile = model.profile
+    elif isinstance(model, str):
         provider, separator, _ = model.partition(":")
-        if separator and provider in _OPENAI_RESPONSES_PROVIDERS:
-            return {"openai_reasoning_summary": _OPENAI_REASONING_SUMMARY}
-    return None
+        if not separator or provider not in _OPENAI_RESPONSES_PROVIDERS:
+            return None
+        profile = cast(OpenAIModelProfile, infer_model_profile(model))
+    else:
+        return None
+
+    if not profile.get("supports_thinking", False):
+        return None
+    accepted_efforts = profile.get("openai_reasoning_efforts")
+    effort: OpenAIReasoningEffort | None = (
+        _DEFAULT_OPENAI_REASONING_EFFORT
+        if accepted_efforts is None
+        else next(
+            (
+                effort
+                for effort in _OPENAI_REASONING_EFFORT_ORDER
+                if effort in accepted_efforts
+            ),
+            None,
+        )
+    )
+    if effort is None:
+        return None
+    settings: OpenAIResponsesModelSettings = {
+        "openai_reasoning_effort": effort,
+        "openai_reasoning_summary": _OPENAI_REASONING_SUMMARY,
+    }
+    return settings
 
 
 class _LiveFollowUps:
