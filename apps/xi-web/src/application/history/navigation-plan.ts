@@ -26,7 +26,11 @@ export type ConversationNavigationRequest =
 
 const contextRunsBeforeMatch = 3
 
-export function navigationBounds(runs: readonly Run[], range: RunRange, page?: ConversationPageInfo) {
+export function navigationBounds(
+  runs: readonly Run[],
+  range: RunRange,
+  page?: ConversationPageInfo,
+) {
   const { start, end } = page ? { start: 0, end: runs.length } : runRangeBounds(runs, range)
   const earlier = page ? page.firstRunNumber - 1 : start
   const later = page ? Math.max(0, page.totalRuns - earlier - runs.length) : runs.length - end
@@ -90,7 +94,9 @@ export function matchNavigation(
     const matchText = entries && {
       runs: entries.runs.filter((run) => run.id === target.runId),
       events:
-        target.kind === 'event' ? entries.events.filter((event) => event.id === target.eventId) : [],
+        target.kind === 'event'
+          ? entries.events.filter((event) => event.id === target.eventId)
+          : [],
     }
     if (runs.some((run) => run.id === target.runId)) return { kind: 'focus', focus, matchText }
     return {

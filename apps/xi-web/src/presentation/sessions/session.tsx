@@ -1,7 +1,11 @@
 import { sessionWorkState, type SessionWorkState } from '@/domain/session'
 import { Layers2, PanelRight, Square } from 'lucide-react'
 import { useRef, type CSSProperties } from 'react'
-import { useConversationBodies, useLiveHistory, useSessionConversation } from '@/application/history'
+import {
+  useConversationBodies,
+  useLiveHistory,
+  useSessionConversation,
+} from '@/application/history'
 import { usePublicationApprovals } from '@/application/publication'
 import { useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
