@@ -1,3 +1,4 @@
+import { patchLineKind } from './git-patch.js'
 import { highlightLines, highlightDiff, type SyntaxToken } from './syntax-highlight.js'
 import { findTextRange } from './text-range.js'
 import { literalPattern } from './literal-pattern.js'
@@ -65,15 +66,7 @@ export function DiffTokens({
     if (range) return highlightRange('coding-agent-diff-match', range)
   }, [selected, query, lines])
   return lines.map((line, index) => {
-    const kind = line.startsWith('@@')
-      ? 'hunk'
-      : hunk < 0 || index < hunk
-        ? 'meta'
-        : line.startsWith('+')
-          ? 'add'
-          : line.startsWith('-')
-            ? 'remove'
-            : 'context'
+    const kind = patchLineKind(line, index, hunk)
     const colored = colors.get(index)
     return (
       <span

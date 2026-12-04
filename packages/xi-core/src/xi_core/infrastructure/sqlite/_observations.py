@@ -20,7 +20,6 @@ from ...application.run import (
     ToolProgress,
     ToolStarted,
     WorkspaceDiff,
-    WorkspacePreparation,
 )
 from ...domain.exceptions import ConflictError
 from ...domain.tool_execution import ProcessOutput
@@ -36,11 +35,6 @@ def _activity_columns(
     match observed:
         case ModelUsage():
             return "usage_updated", "", None, None
-        case WorkspacePreparation(ready):
-            text = (
-                "Repositories are ready." if ready else "Opening the session workspace."
-            )
-            return "workspace", text, None, None
         case AgentText(text):
             return "text", text, None, None
         case ToolFinished(_, name, outcome, detail):

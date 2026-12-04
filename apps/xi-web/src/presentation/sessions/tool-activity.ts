@@ -6,6 +6,7 @@ import {
   type ToolOutcome,
   type DisplayedToolState,
   type RunHistoryRecord,
+  type ToolHistoryCounts,
 } from '@/domain/history'
 
 function fields(detail: string | null): Record<string, unknown> | null {
@@ -52,6 +53,38 @@ const toolLabels: Record<DisplayedToolState, string> = {
   unknown: 'No result',
 }
 
+export function toolActivityLabel(
+  records: readonly RunHistoryRecord[],
+  runStatus: RunStatus,
+  archived?: ToolHistoryCounts,
+  preparing?: string | null,
+) {
+  const calls = (archived?.calls ?? 0) + records.length
+  const counts = {
+    running: 0,
+    waiting: 0,
+    failed: archived?.failed ?? 0,
+    cancelled: archived?.cancelled ?? 0,
+    interrupted: archived?.interrupted ?? 0,
+  }
+  for (const record of records) {
+    const state =
+      record.kind === 'tool_call'
+        ? displayedToolState(record, runStatus)
+        : record.kind === 'tool_rejected'
+          ? 'failed'
+          : toolOutcome(record)
+    if (state === 'stopping') counts.running++
+    else if (state && state in counts) counts[state as keyof typeof counts]++
+  }
+  return [
+    'Tool activity',
+    ...(calls ? [`${calls} ${calls === 1 ? 'call' : 'calls'}`] : []),
+    ...Object.entries(counts).flatMap(([status, count]) => (count ? [`${count} ${status}`] : [])),
+    ...(preparing ? [`Preparing ${preparing}`] : []),
+  ].join(' · ')
+}
+
 export function toolActivity(call: RunHistoryRecord, runStatus: RunStatus) {
   const { result, progress } = call
   const state = displayedToolState(call, runStatus)
@@ -61,8 +94,8 @@ export function toolActivity(call: RunHistoryRecord, runStatus: RunStatus) {
   const processOutput = processResult(result)
   const preview = progress && !result ? fields(progress.detail) : null
   const running = state === 'running' || state === 'stopping'
-  const failed = state === 'failed' || (processOutput !== null && processOutput.code !== 0)
-  const failure = state === 'failed' ? result?.detail?.split('\n', 1)[0] : null
+  const failed = state === 'failed'
+  const failure = failed ? result?.detail?.split('\n', 1)[0] : null
   return {
     command,
     description,

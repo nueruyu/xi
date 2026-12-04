@@ -1,3 +1,5 @@
+import json
+
 from ...domain.session import Session
 from ..history import SessionTimelineEntryDTO, timeline_entry_dto
 from ..run import run_dto
@@ -46,7 +48,14 @@ def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
                 run_id=summary.run_id.value,
                 kind="tool_history",
                 text=str(summary.event_count),
-                detail=None,
+                detail=json.dumps(
+                    dict(
+                        calls=summary.calls,
+                        failed=summary.failed,
+                        cancelled=summary.cancelled,
+                        interrupted=summary.interrupted,
+                    )
+                ),
                 repository=None,
             )
             for summary in detail.tool_history_summaries

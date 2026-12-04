@@ -7,7 +7,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  TabsContent,
 } from 'coding-agent-ui'
 import type { useReviewSelection } from '@/application/history'
 import { useSessionPatch } from '@/application/queries'
@@ -26,15 +25,7 @@ function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: num
   return query.data ? <FileDiffs patch={query.data} /> : <p className="quiet">No changes.</p>
 }
 
-function RepositoryPatch({
-  sessionId,
-  event,
-  visible,
-}: {
-  sessionId: string
-  event: HistoryRecord
-  visible: boolean
-}) {
+function RepositoryPatch({ sessionId, event }: { sessionId: string; event: HistoryRecord }) {
   if (event.kind.endsWith('_summary'))
     return (
       <>
@@ -48,8 +39,7 @@ function RepositoryPatch({
         {event.text}
       </p>
     )
-  if (event.detail === 'deferred')
-    return visible && <DeferredPatch sessionId={sessionId} eventId={event.id} />
+  if (event.detail === 'deferred') return <DeferredPatch sessionId={sessionId} eventId={event.id} />
   if (event.text) return <FileDiffs patch={event.text} />
   return <p className="quiet">No changes.</p>
 }
@@ -58,16 +48,14 @@ export function SessionChanges({
   sessionId,
   review,
   activeRun,
-  visible,
 }: {
   sessionId: string
   review: ReturnType<typeof useReviewSelection>
   activeRun: boolean
-  visible: boolean
 }) {
   const { diffs, scopes } = review
   return (
-    <TabsContent value="changes" className="feed">
+    <div className="changes-feed">
       {review.indexError && (
         <RetryNotice
           message={review.indexError.message}
@@ -75,10 +63,12 @@ export function SessionChanges({
           retry={review.retryIndex}
         />
       )}
-      {scopes.length > 1 && (
+      {scopes.length > 1 ? (
         <Select items={scopes} value={review.run ?? ''} onValueChange={review.select}>
           <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm">
-            <SelectValue />
+            <SelectValue>
+              {scopes.find((scope) => scope.value === (review.run ?? ''))?.shortLabel}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent align="start">
             {scopes.map((scope) => (
@@ -88,6 +78,8 @@ export function SessionChanges({
             ))}
           </SelectContent>
         </Select>
+      ) : (
+        <p className="quiet">{scopes[0].label}</p>
       )}
       {activeRun && !review.run && (
         <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>
@@ -102,9 +94,9 @@ export function SessionChanges({
       {[...diffs].map(([repository, event]) => (
         <section className="diff panel" key={repository}>
           <h2>{repository}</h2>
-          <RepositoryPatch sessionId={sessionId} event={event} visible={visible} />
+          <RepositoryPatch key={event.id} sessionId={sessionId} event={event} />
         </section>
       ))}
-    </TabsContent>
+    </div>
   )
 }

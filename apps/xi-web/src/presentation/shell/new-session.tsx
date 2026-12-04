@@ -36,7 +36,7 @@ export function NewSession({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger ref={trigger} render={<Button className="new-session" />}>
+      <DialogTrigger ref={trigger} render={<Button variant="outline" className="new-session" />}>
         <Plus size={16} /> New session
       </DialogTrigger>
       <DialogContent className="workbench-dialog" initialFocus={name} showCloseButton={false}>

@@ -11,7 +11,11 @@ import {
   type SessionSnapshot,
 } from '@/application/read-models'
 import { toHistoryRecord, toRun, toSession, toSessionUsage } from '@/application/api-mapping'
-import { isSearchableHistoryRecord, type MessageRef } from '@/domain/history'
+import {
+  isSearchableHistoryRecord,
+  type MessageRef,
+  type ToolHistoryCounts,
+} from '@/domain/history'
 import { Run } from '@/domain/run'
 
 const compactHistory = {
@@ -21,6 +25,23 @@ const compactHistory = {
   defer_old_instructions: true,
   defer_old_tools: true,
 } satisfies GetSessionQuery
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function readToolHistoryCounts(detail: string | null): ToolHistoryCounts | undefined {
+  if (!detail) return
+  try {
+    const counts: unknown = JSON.parse(detail)
+    if (counts === null || typeof counts !== 'object') return
+    const { calls, failed, cancelled, interrupted } = counts as Record<string, unknown>
+    if (isCount(calls) && isCount(failed) && isCount(cancelled) && isCount(interrupted))
+      return { calls, failed, cancelled, interrupted }
+  } catch {
+    // Older servers omit these counts. The detailed records can still be opened.
+  }
+}
 
 export async function readInitialSnapshot(
   api: Pick<SessionHistoryApi, 'getSession'>,
@@ -56,6 +77,7 @@ export async function readConversationPage(
       runId: event.runId,
       throughEventId: event.id,
       eventCount: Number(event.text),
+      counts: readToolHistoryCounts(event.detail),
     }))
   return {
     ...snapshot,

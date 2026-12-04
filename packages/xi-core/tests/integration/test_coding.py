@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
@@ -205,7 +205,13 @@ class _Workbench:
             publication,
         )
 
-    def agent(self, model: Model) -> PydanticCodingAgent:
+    def agent(
+        self,
+        model: Model,
+        *,
+        publish_preview: Callable[[SessionId, GenerationPreview | None], None]
+        | None = None,
+    ) -> PydanticCodingAgent:
         return PydanticCodingAgent(
             self.history,
             model,
@@ -216,6 +222,7 @@ class _Workbench:
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations.record,
+            publish_preview=publish_preview,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,
@@ -231,14 +238,16 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     request = await workbench.start("preview", "Edit a file")
     finish_arguments = asyncio.Event()
     finish_text = asyncio.Event()
+    argument_chunks = 32
     response = "Answer " * 1000
 
     async def stream(
-        messages: list[ModelMessage], _: AgentInfo
+        messages: list[ModelMessage], _info: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
             yield {0: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
-            yield {0: DeltaToolCall(json_args="\\n+++ b")}
+            for _ in range(argument_chunks):
+                yield {0: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
             yield {0: DeltaToolCall(json_args='"}')}
         else:
@@ -247,19 +256,32 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
             await finish_text.wait()
             yield "."
 
-    agent = workbench.agent(FunctionModel(stream_function=stream))
+    updates: asyncio.Queue[GenerationPreview | None] = asyncio.Queue()
+    shell_previews: list[GenerationPreview] = []
+
+    def publish(session_id: SessionId, preview: GenerationPreview | None) -> None:
+        assert session_id == request.session_id
+        if preview is not None and preview.tool_name == "shell":
+            shell_previews.append(preview)
+        updates.put_nowait(preview)
+
+    agent = workbench.agent(
+        FunctionModel(stream_function=stream), publish_preview=publish
+    )
 
     async def wait_for_preview(expected: GenerationPreview) -> None:
         async with asyncio.timeout(5):
-            while agent.generation_preview(request.session_id) != expected:
-                await asyncio.sleep(0.01)
-        assert agent.generation_preview(SessionId("other")) is None
+            while await updates.get() != expected:
+                pass
 
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
-            GenerationPreview("preview", "command: --- a\n+++ b", "shell")
+            GenerationPreview(
+                "preview", "command: --- a" + "\n+++ b" * argument_chunks, "shell"
+            )
         )
+        assert 1 < len(shell_previews) < argument_chunks
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
         await wait_for_preview(
@@ -270,7 +292,8 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
         finish_text.set()
         result = await task
     assert result == response + "so far."
-    assert agent.generation_preview(request.session_id) is None
+    remaining = [updates.get_nowait() for _ in range(updates.qsize())]
+    assert remaining[-1] is None
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

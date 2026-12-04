@@ -52,11 +52,15 @@ distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
 
 While a model response is streaming, the live session feed shows the latest
-text or tool arguments being generated. The API samples the current SDK part on
-the existing SSE polling interval and sends up to 4,096 trailing characters.
+text or tool arguments being generated. The SDK stream samples at most once per
+50 milliseconds and keeps up to 4,096 trailing characters. The SSE feed replaces
+pending snapshots for the same preview and wakes when a preview arrives or a
+database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview, and completed text and tool calls follow the usual
 timeline and replay paths.
+The live feed also carries the ID of the run whose workspace is opening. That
+status clears when preparation ends and does not enter the run history.
 
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as

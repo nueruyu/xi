@@ -26,7 +26,6 @@ from ._observations import (
     ToolStarted,
     WorkspaceDiff,
     WorkspaceObservation,
-    WorkspacePreparation,
 )
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
@@ -97,6 +96,5 @@ __all__ = [
     "ToolStarted",
     "WorkspaceDiff",
     "WorkspaceObservation",
-    "WorkspacePreparation",
     "run_dto",
 ]

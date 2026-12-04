@@ -1,5 +1,6 @@
 import { composerLabels } from './composer-labels'
-import type { RefObject } from 'react'
+import { ArrowUp } from 'lucide-react'
+import type { ReactNode, RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
 import { useInstructionComposer } from '@/application/run'
 import { isComposing } from 'coding-agent-ui/text'
@@ -7,6 +8,7 @@ import { Button } from 'coding-agent-ui'
 
 export function SessionComposer({
   sessionId,
+  context,
   currentRunId,
   stopping,
   deleting,
@@ -15,6 +17,7 @@ export function SessionComposer({
   active,
   waiting,
 }: {
+  context: ReactNode
   sessionId: string
   currentRunId?: string
   stopping: boolean
@@ -50,20 +53,23 @@ export function SessionComposer({
     waiting,
   })
 
+  const iconOnly = !canAddToCurrent && !active && !retrying && !sending
+  const buttonLabel = sending ? 'Sending…' : submitLabel
+
   return (
     <>
       <form
         className="composer"
         onSubmit={(event) => {
           event.preventDefault()
-          submit(false)
+          submit(canAddToCurrent)
         }}
       >
         <textarea
           ref={input}
           aria-label="Instruction"
           placeholder="Give xi an instruction…"
-          aria-describedby="composer-hint"
+          aria-describedby={hint ? 'composer-hint' : undefined}
           aria-invalid={overLimit || undefined}
           rows={3}
           value={text}
@@ -83,20 +89,25 @@ export function SessionComposer({
           }}
         />
         <div className="composer-tools">
-          <span className="send-shortcut">
-            <kbd>Ctrl ↵</kbd> {shortcut}
-          </span>
+          {context}
           <div className="composer-actions">
+            <span className="send-shortcut" title={shortcut}>
+              <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} ↵</kbd>
+            </span>
             <Button
               size="sm"
               variant={canAddToCurrent ? 'outline' : 'default'}
-              type="submit"
+              className={iconOnly ? 'send-icon' : undefined}
+              aria-label={buttonLabel}
+              title={submitLabel}
+              type={canAddToCurrent ? 'button' : 'submit'}
+              onClick={canAddToCurrent ? () => submit(false) : undefined}
               disabled={!canSend}
             >
-              {sending ? 'Sending…' : submitLabel}
+              {iconOnly ? <ArrowUp size={18} /> : buttonLabel}
             </Button>
             {canAddToCurrent && (
-              <Button size="sm" type="button" disabled={!canSend} onClick={() => submit(true)}>
+              <Button size="sm" type="submit" disabled={!canSend}>
                 Add to current run
               </Button>
             )}
@@ -110,9 +121,11 @@ export function SessionComposer({
         )}
         {error && <p role="alert">{error}</p>}
       </form>
-      <p className="composer-hint" id="composer-hint">
-        {hint}
-      </p>
+      {hint && (
+        <p className="composer-hint" id="composer-hint">
+          {hint}
+        </p>
+      )}
     </>
   )
 }

@@ -55,3 +55,11 @@ export function parseGitPatch(patch: string) {
     return { path, lines, hunk, added, removed, patch: block }
   })
 }
+
+export function patchLineKind(line: string, index: number, hunk: number) {
+  if (line.startsWith('@@')) return 'hunk'
+  if (hunk < 0 || index < hunk) return 'meta'
+  if (line.startsWith('+')) return 'add'
+  if (line.startsWith('-')) return 'remove'
+  return 'context'
+}

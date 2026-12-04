@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
+from functools import partial
 from typing import cast
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
@@ -99,6 +100,8 @@ class PydanticCodingAgent(CodingAgent):
             [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
         ],
         *,
+        publish_preview: Callable[[SessionId, GenerationPreview | None], None]
+        | None = None,
         submit_tool: SubmitToolExecution,
         list_tools: ListToolExecutions,
         wait_tools: WaitForToolExecutions,
@@ -114,11 +117,7 @@ class PydanticCodingAgent(CodingAgent):
         self._pending = pending
         self._acknowledge = acknowledge
         self._record = record
-        self._previews: dict[SessionId, StreamingResponsePreview] = {}
-
-    def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
-        preview = self._previews.get(session_id)
-        return preview.read() if preview is not None else None
+        self._publish_preview = publish_preview
 
     async def infer(self, request: InferenceRequest) -> str:
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
@@ -137,8 +136,10 @@ class PydanticCodingAgent(CodingAgent):
             preview = None
             if isinstance(events, AgentStream):
                 events = cast(AgentStream[object, object], events)
-                preview = StreamingResponsePreview(events)
-                self._previews[request.session_id] = preview
+                if self._publish_preview is not None:
+                    preview = StreamingResponsePreview(
+                        events, partial(self._publish_preview, request.session_id)
+                    )
             try:
                 await observe_stream(
                     events,
@@ -150,7 +151,7 @@ class PydanticCodingAgent(CodingAgent):
                 )
             finally:
                 if preview is not None:
-                    self._previews.pop(request.session_id, None)
+                    preview.clear()
 
         meter = RunMeter(observe)
         history, checkpoint = await self._history.resume(

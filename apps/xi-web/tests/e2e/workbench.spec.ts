@@ -28,7 +28,8 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await page.getByLabel('Session name').fill('Publish change')
   await page.getByRole('button', { name: 'Create session', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Publish change' })).toBeVisible()
-  await page.getByRole('button', { name: 'Session environment policy' }).click()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
   await expect(page.getByLabel('Environment at session creation')).toHaveValue(envPolicy)
   const overrides = page.getByLabel('Session overrides (TOML)')
   await page.getByRole('button', { name: 'Insert template' }).click()
@@ -48,14 +49,19 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await overrides.fill(
     '[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]\n[repositories."example/web"]\npush.other_branches = "deny"',
   )
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click()
+  await expect(page.getByText('No model usage recorded.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
+  await expect(overrides).toHaveValue(/push.other_branches = "deny"/)
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
-  await page.getByRole('button', { name: 'Session environment policy' }).click()
+  await expect(page.getByText('Settings saved.')).toBeVisible()
   await expect(page.getByText('Web research: docs.example.org')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.getByRole('button', { name: 'Close session details' }).click()
+  await expect(page.getByRole('tabpanel', { name: 'Settings' })).toBeHidden()
   await page.getByText('2 repos', { exact: true }).click()
-  await expect(page.getByText('example/api')).toBeVisible()
+  await expect(
+    page.locator('.session-context').getByText('example/api', { exact: true }),
+  ).toBeVisible()
   await page.getByText('2 repos', { exact: true }).click()
 
   await page.getByRole('textbox', { name: 'Instruction' }).fill('Make the change and open a PR')
@@ -63,38 +69,28 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   const approvals = page.getByRole('region', { name: 'Publishing approvals' })
   await expect(approvals).toContainText('Approval required')
   await expect(approvals).toContainText('Push commit on example/web')
-  await approvals.getByRole('button', { name: 'Allow once' }).click()
+  await approvals.getByRole('button', { name: 'Review request' }).click()
+  await page.getByRole('button', { name: 'Allow once' }).click()
   await expect(approvals).toContainText('Open a pull request on example/web')
-  await expect(approvals).toContainText('d84f64880a7bb65ff26894c419a652fa40ad829b')
   const pr = page.getByRole('link', { name: 'Example PR (simulated)' })
   await expect(pr).toHaveCount(0)
-  await approvals.getByRole('button', { name: 'Allow once' }).click()
+  await approvals.getByRole('button', { name: 'Review request' }).click()
+  await page.getByRole('button', { name: 'Allow once' }).click()
   await expect(pr).toHaveAttribute('href', 'https://github.com/example/web/pull/1')
   await page.reload()
   await expect(pr).toBeVisible()
-  const conversation = page.getByRole('tab', { name: 'Conversation' })
-  const changes = page.getByRole('tab', { name: 'Changes' })
-  const tabBounds = () =>
-    page.getByRole('tab').evaluateAll((tabs) =>
-      tabs.map((tab) => {
-        const { x, width } = tab.getBoundingClientRect()
-        return { x, width }
-      }),
-    )
-  const initialBounds = await tabBounds()
-  await conversation.focus()
-  await conversation.press('ArrowRight')
+  const changes = page.getByRole('button', { name: 'Session details', exact: true })
+  await changes.press('Enter')
+  const pane = page.getByRole('complementary', { name: 'Session details' })
+  await expect(pane).toContainText('+ Sample workspace change')
+  await expect(pr).toBeInViewport()
+  await pane.getByRole('button', { name: 'Expand session details' }).click()
+  await expect(pr).toBeHidden()
+  await pane.getByRole('button', { name: 'Restore split view' }).click()
+  await expect(pr).toBeInViewport()
+  await pane.getByRole('button', { name: 'Close session details' }).press('Enter')
   await expect(changes).toBeFocused()
-  await expect(changes).toHaveAttribute('aria-selected', 'true')
-  expect(await tabBounds()).toEqual(initialBounds)
-  await expect(page.getByRole('tabpanel', { name: 'Changes' })).toContainText(
-    '+ Sample workspace change',
-  )
-  await changes.press('ArrowLeft')
-  await expect(conversation).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toContainText(
-    'Example PR (simulated)',
-  )
+  await expect(pane).toBeHidden()
 
   const options = page.getByRole('button', { name: 'Options for Publish change' })
   const deleteItem = page.getByRole('menuitem', { name: 'Delete session' })
@@ -146,6 +142,9 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await page.clock.runFor(25)
 
+  const toolActivity = page.locator('.run-tool-activity > summary')
+  await expect(toolActivity).toHaveText('Tool activity · 1 call · 1 running')
+  await toolActivity.press('Enter')
   await expect(page.locator('.tool-step .tool-state')).toHaveText('Running')
   const options = page.getByRole('button', { name: 'Options for Live control' })
   const dialog = page.getByRole('alertdialog', { name: 'Delete Live control?' })
@@ -168,8 +167,9 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.clock.runFor(25)
   await expect(page.getByText('Awaiting delivery', { exact: false })).toBeVisible()
   await page.clock.runFor(600)
+  await expect(toolActivity).toHaveText('Tool activity · 1 call')
   await expect(page.locator('.tool-step .tool-state').first()).toHaveText('Exit 0')
-  await expect(page.getByText('YOU · Delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Delivered', { exact: true })).toBeVisible()
   await expect(page.getByText('completed', { exact: true })).toHaveCount(1)
 
   await input.fill('Stop this task')
@@ -186,7 +186,7 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await stop.click()
   await page.clock.runFor(25)
   await expect(page.getByText('stopped', { exact: true })).toBeVisible()
-  await expect(page.getByText('YOU · Not delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Not delivered', { exact: true })).toBeVisible()
 
   await page.clock.runFor(600)
   await expect(page.getByText('completed', { exact: true })).toHaveCount(2)
@@ -194,8 +194,8 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   // can finish booting after reload without a frozen browser clock.
   await page.clock.resume()
   await page.reload()
-  await expect(page.getByText('YOU · Delivered', { exact: true })).toBeVisible()
-  await expect(page.getByText('YOU · Not delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Not delivered', { exact: true })).toBeVisible()
 })
 
 test('returns keyboard focus after closing the select and creation dialog', async ({ page }) => {

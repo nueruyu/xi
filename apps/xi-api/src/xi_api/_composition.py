@@ -51,6 +51,8 @@ from xi_core.infrastructure.xic import XicRequestHandler
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
+from ._session_event_feed import SessionEventFeed
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
@@ -94,8 +96,15 @@ class AppContainer:
         self._delete_model_history = delete_model_history
 
     @cached_property
+    def event_feed(self) -> SessionEventFeed:
+        return SessionEventFeed()
+
+    @cached_property
     def database(self) -> SqliteDatabase:
-        return SqliteDatabase(self.settings.data / "xi.sqlite3")
+        return SqliteDatabase(
+            self.settings.data / "xi.sqlite3",
+            on_commit=self.event_feed.history_committed,
+        )
 
     @cached_property
     def transaction_scope(self) -> SqliteTransactionScope:
@@ -268,6 +277,7 @@ class AppContainer:
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.run_observations.record,
+            publish_preview=self.event_feed.publish,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,

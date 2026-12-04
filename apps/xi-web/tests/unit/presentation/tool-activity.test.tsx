@@ -1,7 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { HistoryRecordRow } from '@/presentation/sessions/history-record-row'
-import { toolActivity } from '@/presentation/sessions/tool-activity'
+import { ToolActivityRow } from '@/presentation/sessions/history-record-row'
+import { toolActivity, toolActivityLabel } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -15,13 +15,7 @@ const timeout = {
 
 it('shows the shell error immediately while the run is still running', () => {
   const html = renderToStaticMarkup(
-    <HistoryRecordRow
-      sessionId="s"
-      event={timeout}
-      status="running"
-      loading={false}
-      requestMessage={vi.fn()}
-    />,
+    <ToolActivityRow sessionId="s" event={timeout} status="running" />,
   )
   expect(html).toContain('role="status"')
   expect(html).toContain('Tool failed · shell')
@@ -62,7 +56,8 @@ it('uses the exit result ahead of run status and progress', () => {
   }
   expect(toolActivity({ ...call, result, progress }, 'stopping')).toMatchObject({
     state: 'Exit 1',
-    failed: true,
+    failure: null,
+    failed: false,
     command: 'git status',
     processOutput: { code: 1, stdout: 'out', stderr: 'err' },
     latestStdout: undefined,
@@ -94,4 +89,22 @@ it('distinguishes acceptance from the start of an individual tool', () => {
     state: 'Cancelled',
     running: false,
   })
+})
+
+it('uses the same call counts before and after loading archived activity', () => {
+  const unmatched = { ...call, result: activity(2, 'tool_result') }
+  const failed = { ...call, id: 3, result: timeout }
+  const interrupted = { ...call, id: 4, result: activity(5, 'tool_interrupted') }
+  const archived = { calls: 3, failed: 1, interrupted: 1, cancelled: 0 }
+  const label = 'Tool activity · 3 calls · 1 failed · 1 interrupted'
+  expect(toolActivityLabel([unmatched, failed, interrupted], 'interrupted')).toBe(label)
+  expect(toolActivityLabel([], 'interrupted', archived)).toBe(label)
+})
+
+it('indicates current calls independently of terminal outcomes', () => {
+  const running = { ...call, started: activity(2, 'tool_started') }
+  const waiting = { ...call, id: 3 }
+  expect(toolActivityLabel([running, waiting], 'running', undefined, 'shell')).toBe(
+    'Tool activity · 2 calls · 1 running · 1 waiting · Preparing shell',
+  )
 })
