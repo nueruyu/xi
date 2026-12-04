@@ -17,6 +17,11 @@ class AgentText:
 
 
 @dataclass(frozen=True, slots=True)
+class AgentReasoning:
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class ToolCall:
     name: str
     arguments: str
@@ -109,6 +114,7 @@ WorkspaceObservation = WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
 ExecutionObservation = (
     WorkspaceObservation
     | AgentText
+    | AgentReasoning
     | ToolCall
     | ToolStarted
     | ToolFinished

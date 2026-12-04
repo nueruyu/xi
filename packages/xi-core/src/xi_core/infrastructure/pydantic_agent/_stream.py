@@ -9,17 +9,18 @@ from pydantic_ai.messages import (
     PartEndEvent,
     PartStartEvent,
     TextPart,
+    ThinkingPart,
     ToolCallPart,
 )
 
-from ...application.run import AgentText, ModelToolResponse
+from ...application.run import AgentReasoning, AgentText, ModelToolResponse
 from ._generation_preview import StreamingResponsePreview
 from ._tool_detail import tool_detail
 
 
 async def observe_stream(
     events: AsyncIterable[AgentStreamEvent],
-    observe: Callable[[AgentText | ModelToolResponse], Awaitable[None]],
+    observe: Callable[[AgentText | AgentReasoning | ModelToolResponse], Awaitable[None]],
     *,
     preview: StreamingResponsePreview | None,
     delivered: Callable[[str], Awaitable[None]] | None,
@@ -53,6 +54,12 @@ async def observe_stream(
                         tool_detail(part.content),
                     )
                 )
-        elif isinstance(event, PartEndEvent) and isinstance(event.part, TextPart):
-            if event.part.content.strip():
-                await observe(AgentText(event.part.content))
+        elif isinstance(event, PartEndEvent):
+            part = event.part
+            if isinstance(part, (TextPart, ThinkingPart)) and part.content.strip():
+                observation = (
+                    AgentReasoning(part.content)
+                    if isinstance(part, ThinkingPart)
+                    else AgentText(part.content)
+                )
+                await observe(observation)

@@ -36,6 +36,7 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentReasoning,
     AgentText,
     ExecutionObservation,
     GenerationPreview,
@@ -109,6 +110,7 @@ from xi_core.infrastructure.runtime import (
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
     SqliteRunQueryService,
     SqliteRuns,
@@ -299,6 +301,7 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
         await wait_for_preview(
             GenerationPreview("preview", "Inspect the workspace.", kind="reasoning")
         )
+        assert not any(isinstance(e.observed, AgentReasoning) for e in workbench.events)
         finish_reasoning.set()
         await wait_for_preview(
             GenerationPreview("preview", "command: --- a", "shell", kind="tool")
@@ -327,6 +330,15 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     assert result == response + "so far."
     remaining = [updates.get_nowait() for _ in range(updates.qsize())]
     assert remaining[-1] is None
+    events = await SqliteHistoryQueryService(workbench.db).timeline_after(
+        request.session_id, 0
+    )
+    assert events is not None
+    reasoning = [event for event in events if event.kind == "reasoning"]
+    assert [event.text for event in reasoning] == ["Inspect the workspace."]
+    assert reasoning[0].cursor < next(
+        event.cursor for event in events if event.kind == "text"
+    )
 
 
 @pytest.mark.parametrize(

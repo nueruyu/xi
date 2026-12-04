@@ -1,7 +1,7 @@
 import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
-import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
+import { Brain, ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import type { RunHistoryRecord } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
@@ -88,6 +88,20 @@ export function ToolActivityRow({
   return <p className="quiet">{event.text}</p>
 }
 
+function Reasoning({ event }: { event: RunHistoryRecord }) {
+  const foldout = useHistoryFoldout(`event-${event.id}`)
+  return (
+    <details className="activity-row" {...foldout}>
+      <summary>
+        <ChevronRight size={14} className="activity-chevron" />
+        <Brain size={14} />
+        Reasoning
+      </summary>
+      {foldout.open && <MessageMarkdown text={event.text} />}
+    </details>
+  )
+}
+
 export function HistoryRecordRow({
   event,
   loading,
@@ -111,6 +125,7 @@ export function HistoryRecordRow({
     ].includes(event.kind)
   )
     return null
+  if (event.kind === 'reasoning') return <Reasoning event={event} />
   if (isAssistantMessage(event)) {
     return (
       <div

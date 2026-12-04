@@ -20,8 +20,9 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', () =>
       text: 'unknown',
       detail: JSON.stringify({ arguments: '{}', response: 'unknown tool' }),
     },
-    { ...activity(8, 'text'), text: 'Final answer' },
-    { ...activity(9, 'completed'), text: 'Final answer' },
+    { ...activity(8, 'reasoning'), text: 'Inspect test results' },
+    { ...activity(9, 'text'), text: 'Final answer' },
+    { ...activity(10, 'completed'), text: 'Final answer' },
   ]
   const snapshot = {
     scope: 'full' as const,
@@ -44,6 +45,8 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', () =>
     'cancelled by user',
     'connection lost',
     'unknown tool',
+    '### Reasoning',
+    'Inspect test results',
     'Final answer',
   ]
   let after = 0

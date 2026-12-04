@@ -15,6 +15,7 @@ from pydantic_ai.settings import ModelSettings
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
+    AgentReasoning,
     AgentText,
     CodingAgent,
     GenerationPreview,
@@ -98,7 +99,8 @@ class PydanticCodingAgent(CodingAgent):
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         record: Callable[
-            [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
+            [RunId, AgentText | AgentReasoning | ModelToolResponse | ModelUsage],
+            Awaitable[None],
         ],
         *,
         model_settings: ModelSettings | None = None,
@@ -126,7 +128,7 @@ class PydanticCodingAgent(CodingAgent):
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
         async def observe(
-            observation: AgentText | ModelToolResponse | ModelUsage,
+            observation: AgentText | AgentReasoning | ModelToolResponse | ModelUsage,
         ) -> None:
             await self._record(request.run_id, observation)
 

@@ -9,6 +9,7 @@ from ._dto import (
 )
 from ._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from ._observations import (
+    AgentReasoning,
     AgentText,
     ApprovalRequested,
     DiffSummary,
@@ -62,6 +63,7 @@ __all__ = [
     "InferenceRequest",
     "ListPendingInstructions",
     "RunObservationService",
+    "AgentReasoning",
     "AgentText",
     "BeginNextRun",
     "CancelQueuedRun",
