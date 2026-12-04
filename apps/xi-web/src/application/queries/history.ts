@@ -78,19 +78,20 @@ export const historyQueries = {
       staleTime: Infinity,
     }),
 
-  sessionExport: <T>(
+  sessionExport<T>(
     api: SessionHistoryApi,
     id: string,
     render: (snapshot: FullSessionHistory) => T,
-  ) =>
-    queryOptions({
+  ) {
+    return queryOptions({
       queryKey: queryKeys.sessionExport(id),
       queryFn: async () => render(await readFullSessionHistory(api, id)),
       gcTime: 0,
       refetchOnMount: 'always',
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
-    }),
+    })
+  },
 
   catchUp: (id: string, load: (signal: AbortSignal) => Promise<number>) =>
     queryOptions({

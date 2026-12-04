@@ -40,7 +40,8 @@ export function useConversationSearch(
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(
-    () => (open && archiveReady ? conversationSearchSource(runs, events, archive.data) : emptySource),
+    () =>
+      open && archiveReady ? conversationSearchSource(runs, events, archive.data) : emptySource,
     [open, archiveReady, archive.data, runs, events],
   )
   const sameQuery = result?.query === term && result.source === messages

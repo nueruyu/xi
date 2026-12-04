@@ -72,10 +72,7 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
   return useMessageText(id, ids, 'body')
 }
 
-export function useSessionExportQuery<T>(
-  id: string,
-  render: (snapshot: FullSessionHistory) => T,
-) {
+export function useSessionExportQuery<T>(id: string, render: (snapshot: FullSessionHistory) => T) {
   const history = useXiApi().history
   return useQuery(historyQueries.sessionExport(history, id, render))
 }
