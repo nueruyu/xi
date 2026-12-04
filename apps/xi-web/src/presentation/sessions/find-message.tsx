@@ -1,7 +1,7 @@
 import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useConversationSearch, type Match } from '@/application/conversation-search'
+import { useConversationSearch, type MessageMatch } from '@/application/conversation-search'
 import type { HistoryRecord } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
@@ -28,7 +28,7 @@ export function FindMessage({
   events: readonly HistoryRecord[]
   hasUnloadedRuns: boolean
   paged: boolean
-  onChoose: (match: Match) => void
+  onChoose: (match: MessageMatch) => void
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -53,7 +53,7 @@ export function FindMessage({
       if (matches.length) choose(matches[0])
     }
   }, [open, matches, current, canChooseFirst, needsHistory])
-  function choose(match: Match) {
+  function choose(match: MessageMatch) {
     chosen.current = historyMessageId(match.target)
     onChoose(match)
     setOpen(false)

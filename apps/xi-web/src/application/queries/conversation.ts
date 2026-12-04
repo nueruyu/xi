@@ -19,7 +19,7 @@ import { queryKeys } from './keys'
 
 export type SearchIndexText = Pick<SessionSearchEntries, 'runs' | 'events'>
 
-export function useConversationArchive(id: string, enabled: boolean, retainIndex: boolean) {
+export function useConversationSearchIndex(id: string, enabled: boolean, retainIndex: boolean) {
   const api = useXiApi().history
   const client = useQueryClient()
   const key = queryKeys.conversationSearch(id)
@@ -34,7 +34,7 @@ export function useConversationArchive(id: string, enabled: boolean, retainIndex
   )
 }
 
-export function useDiscardConversationArchive(id: string) {
+export function useDiscardConversationSearchIndex(id: string) {
   const client = useQueryClient()
   return useCallback(
     () => client.removeQueries({ queryKey: queryKeys.conversationSearch(id), type: 'inactive' }),

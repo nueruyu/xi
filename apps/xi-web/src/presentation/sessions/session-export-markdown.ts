@@ -1,13 +1,13 @@
 import { isAssistantMessage } from '@/domain/history'
 import {
-  sessionExportData,
+  buildSessionExportData,
   type SessionExportData,
   type SessionExportEntry,
   type SessionExportRun,
-  type ToolDetail,
+  type ExportToolDetail,
 } from '@/application/history'
 import type { FullSessionHistory } from '@/application/read-models'
-import { fenced } from '@/lib/markdown'
+import { markdownCodeBlock } from '@/lib/markdown'
 
 function renderSessionMarkdown({ session, sessionUsage, runs }: SessionExportData) {
   return (
@@ -62,35 +62,35 @@ function renderEntry(entry: SessionExportEntry) {
   return blocks([
     `### ${label}${tool ? ' · ' + event.text : ''}`,
     metadata.length ? metadata.join(' · ') : undefined,
-    !tool && event.text ? (patch ? fenced(event.text) : event.text) : undefined,
+    !tool && event.text ? (patch ? markdownCodeBlock(event.text) : event.text) : undefined,
     renderDetail(event.detail, toolDetail),
   ])
 }
 
-function renderDetail(detail: string | null, tool?: ToolDetail) {
+function renderDetail(detail: string | null, tool?: ExportToolDetail) {
   switch (tool?.kind) {
     case 'process':
       return blocks([
         `Exit code: ${tool.exitCode}`,
         '**stdout**',
-        fenced(tool.stdout),
+        markdownCodeBlock(tool.stdout),
         '**stderr**',
-        fenced(tool.stderr),
+        markdownCodeBlock(tool.stderr),
       ])
     case 'reply':
       return blocks([
         '**Arguments**',
-        fenced(tool.arguments),
+        markdownCodeBlock(tool.arguments),
         '**Response**',
-        fenced(tool.response),
+        markdownCodeBlock(tool.response),
       ])
     default:
-      return detail === null ? undefined : fenced(detail)
+      return detail === null ? undefined : markdownCodeBlock(detail)
   }
 }
 
 function usageBlock(label: string, usage: object) {
-  return blocks([`**${label}**`, fenced(JSON.stringify(usage, null, 2))])
+  return blocks([`**${label}**`, markdownCodeBlock(JSON.stringify(usage, null, 2))])
 }
 
 function blocks(parts: readonly (string | undefined)[]) {
@@ -105,6 +105,6 @@ export interface SessionExportFile {
 export function exportSession(snapshot: FullSessionHistory): SessionExportFile {
   return {
     filename: `xi-session-${snapshot.session.id}.md`,
-    markdown: renderSessionMarkdown(sessionExportData(snapshot)),
+    markdown: renderSessionMarkdown(buildSessionExportData(snapshot)),
   }
 }

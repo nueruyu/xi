@@ -1,6 +1,6 @@
-import type { ConversationSearchWorker, Match } from '@/application/conversation-search'
+import type { ConversationSearcher, MessageMatch } from '@/application/conversation-search'
 
-export function createConversationSearchWorker(onError: () => void): ConversationSearchWorker {
+export function createConversationSearchWorker(onError: () => void): ConversationSearcher {
   const worker = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), {
     type: 'module',
   })
@@ -11,7 +11,7 @@ export function createConversationSearchWorker(onError: () => void): Conversatio
     setMessages: (messages) => worker.postMessage(messages),
     search(query, limit, onMatches) {
       const request = ++sequence
-      worker.onmessage = ({ data }: MessageEvent<{ request: number; matches: Match[] }>) => {
+      worker.onmessage = ({ data }: MessageEvent<{ request: number; matches: MessageMatch[] }>) => {
         if (data.request === request) onMatches(data.matches)
       }
       worker.postMessage({ request, query, limit })

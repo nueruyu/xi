@@ -74,6 +74,6 @@ export function restoreLoadedToolHistory(
   return { restored, remaining }
 }
 
-export function workspaceChange(event: HistoryRecord) {
+export function isWorkspaceChange(event: HistoryRecord) {
   return event.kind === 'diff' || event.kind === 'diff_summary' || event.kind === 'diff_unavailable'
 }

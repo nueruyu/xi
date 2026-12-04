@@ -1,8 +1,8 @@
-import { createInstructionDrafts, type InstructionDraft } from '@/application/run'
+import { createInstructionDraftStore, type InstructionDraft } from '@/application/run'
 
 const draftKey = (sessionId: string) => `xi.session-draft.${sessionId}`
 
-function loadDraft(sessionId: string): InstructionDraft | null {
+function load(sessionId: string): InstructionDraft | null {
   try {
     const value = window.sessionStorage.getItem(draftKey(sessionId))
     if (!value) return null
@@ -32,7 +32,7 @@ function loadDraft(sessionId: string): InstructionDraft | null {
   }
 }
 
-function storeDraft(sessionId: string, draft: InstructionDraft | null) {
+function save(sessionId: string, draft: InstructionDraft | null) {
   try {
     if (draft) window.sessionStorage.setItem(draftKey(sessionId), JSON.stringify(draft))
     else window.sessionStorage.removeItem(draftKey(sessionId))
@@ -41,6 +41,6 @@ function storeDraft(sessionId: string, draft: InstructionDraft | null) {
   }
 }
 
-export function browserInstructionDrafts() {
-  return createInstructionDrafts({ load: loadDraft, save: storeDraft }, () => crypto.randomUUID())
+export function createBrowserInstructionDraftStore() {
+  return createInstructionDraftStore({ load, save }, () => crypto.randomUUID())
 }

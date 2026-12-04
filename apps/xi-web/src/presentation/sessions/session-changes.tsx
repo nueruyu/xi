@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'coding-agent-ui'
-import type { useReviewSelection } from './use-review-selection'
+import type { useChangeSelection } from './use-change-selection'
 import { useSessionPatch } from '@/application/queries'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
@@ -46,28 +46,28 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
 
 export function SessionChanges({
   sessionId,
-  review,
+  selection,
   activeRun,
 }: {
   sessionId: string
-  review: ReturnType<typeof useReviewSelection>
+  selection: ReturnType<typeof useChangeSelection>
   activeRun: boolean
 }) {
-  const { diffs, scopes } = review
+  const { diffs, scopes } = selection
   return (
     <div className="changes-feed">
-      {review.indexError && (
+      {selection.indexError && (
         <RetryNotice
-          message={review.indexError.message}
+          message={selection.indexError.message}
           label="Retry change list"
-          retry={review.retryIndex}
+          retry={selection.retryIndex}
         />
       )}
       {scopes.length > 1 ? (
-        <Select items={scopes} value={review.run ?? ''} onValueChange={review.select}>
+        <Select items={scopes} value={selection.runId ?? ''} onValueChange={selection.select}>
           <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm">
             <SelectValue>
-              {scopes.find((scope) => scope.value === (review.run ?? ''))?.shortLabel}
+              {scopes.find((scope) => scope.value === (selection.runId ?? ''))?.shortLabel}
             </SelectValue>
           </SelectTrigger>
           <SelectContent align="start">
@@ -81,12 +81,12 @@ export function SessionChanges({
       ) : (
         <p className="quiet">{scopes[0].label}</p>
       )}
-      {activeRun && !review.run && (
+      {activeRun && !selection.runId && (
         <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>
       )}
       {diffs.size === 0 && (
         <p className="quiet">
-          {review.loadingIndex
+          {selection.loadingIndex
             ? 'Loading changes…'
             : 'No workspace changes have been recorded yet.'}
         </p>

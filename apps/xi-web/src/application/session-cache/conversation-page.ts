@@ -1,17 +1,17 @@
 import type { ConversationRequest, InitialConversationSnapshot } from '@/application/read-models'
-import { workspaceChange, type HistoryRecord } from '@/domain/history'
-import { createSerializedSizeEstimator } from '@/lib/serialized-size'
+import { isWorkspaceChange, type HistoryRecord } from '@/domain/history'
+import { createJsonByteSizeEstimator } from '@/lib/json-byte-size'
 import { retainInstructionText } from './message-text'
 import { mergeRunHistoryRecords, restoreDeferredMessages, type CachedSession } from './snapshot'
 
 const retainedBytes = 2 * 1024 * 1024
 const retainedRuns = 200
-const byteSize = createSerializedSizeEstimator()
+const byteSize = createJsonByteSizeEstimator()
 
 function latestWorkspaceChanges(events: readonly HistoryRecord[]) {
   const latest = new Map<string | null, HistoryRecord>()
   for (const event of events) {
-    if (!workspaceChange(event)) continue
+    if (!isWorkspaceChange(event)) continue
     const repository = event.repository ?? null
     const previous = latest.get(repository)
     if (!previous || previous.id < event.id) latest.set(repository, event)
@@ -150,7 +150,7 @@ export function mergeConversationPage(
     const ids = new Set(fresh.runs.map((run) => run.id))
     const preserved = current.events.filter(
       (event) =>
-        workspaceChange(event) || (event.id > fresh.liveResumeCursor && ids.has(event.runId)),
+        isWorkspaceChange(event) || (event.id > fresh.liveResumeCursor && ids.has(event.runId)),
     )
     return boundConversation({
       ...fresh,

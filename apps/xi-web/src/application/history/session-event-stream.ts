@@ -72,7 +72,7 @@ interface LiveHistoryCache {
   refresh(): Promise<void>
 }
 
-export function synchronizeSessionHistory(
+export function startSessionHistorySync(
   api: SessionHistoryApi,
   id: string,
   cache: LiveHistoryCache,

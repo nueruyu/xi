@@ -1,1 +1,1 @@
-export { browserInstructionDrafts } from './draft-storage'
+export { createBrowserInstructionDraftStore } from './draft-storage'

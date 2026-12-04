@@ -2,9 +2,9 @@ export {
   appendHistoryRecord,
   restoreLoadedToolHistory,
   toolOutcome,
-  workspaceChange,
+  isWorkspaceChange,
 } from './history-record'
-export { reviewChanges } from './changes'
+export { collectChanges } from './changes'
 export {
   acceptedFollowUp,
   isAssistantMessage,

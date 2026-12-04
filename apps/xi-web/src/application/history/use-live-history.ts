@@ -9,7 +9,7 @@ import type { GenerationPreview } from '@/domain/run'
 import { useXiApi } from '@/application/api-context'
 import type { CachedSession } from '@/application/session-cache'
 import type { SessionConnection } from '@/application/read-models'
-import { synchronizeSessionHistory } from './session-event-stream'
+import { startSessionHistorySync } from './session-event-stream'
 
 const silentStreamRetryMs = 1500
 
@@ -31,7 +31,7 @@ export function useLiveHistory(id: string) {
   const ready = query.data !== undefined
   useEffect(() => {
     if (!ready) return
-    const unsubscribe = synchronizeSessionHistory(history, id, cache, {
+    const unsubscribe = startSessionHistorySync(history, id, cache, {
       onConnection: setConnection,
       onPreview: setPreview,
       onWorkspaceOpening: setOpeningRun,

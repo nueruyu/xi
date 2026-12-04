@@ -36,8 +36,8 @@ export {
 } from './live-sync'
 export { releaseHistoryDetails } from './release-history-details'
 export {
-  useConversationArchive,
+  useConversationSearchIndex,
   useConversationNavigationQueries,
-  useDiscardConversationArchive,
+  useDiscardConversationSearchIndex,
   type SearchIndexText,
 } from './conversation'

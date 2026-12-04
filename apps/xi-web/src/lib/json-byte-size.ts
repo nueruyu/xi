@@ -1,4 +1,4 @@
-export function createSerializedSizeEstimator() {
+export function createJsonByteSizeEstimator() {
   const encoder = new TextEncoder()
   const weights = new WeakMap<object, number>()
   return (value: object) => {

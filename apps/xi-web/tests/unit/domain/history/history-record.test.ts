@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   type HistoryRecord,
   appendHistoryRecord,
-  reviewChanges,
+  collectChanges,
   buildRunHistories,
   restoreLoadedToolHistory,
 } from '@/domain/history'
@@ -22,8 +22,8 @@ describe('session activity', () => {
 
   it('keeps the latest diff for each repository, including an empty diff', () => {
     const events = [activity(1, '+ old'), activity(2, '+ tools', 'example/tools'), activity(3, '')]
-    expect(reviewChanges(events).workspace.get('example/xi')?.text).toBe('')
-    expect(reviewChanges(events).workspace.get('example/tools')?.text).toBe('+ tools')
+    expect(collectChanges(events).workspace.get('example/xi')?.text).toBe('')
+    expect(collectChanges(events).workspace.get('example/tools')?.text).toBe('+ tools')
   })
 })
 
@@ -60,7 +60,7 @@ it('resolves shared patches against their own run and preserves independently em
     { ...activity(4, ''), runId: 'two', kind: 'run_diff' },
     { ...activity(5, ''), runId: 'missing', kind: 'run_diff', detail: 'workspace' },
   ]
-  const { workspace, runs } = reviewChanges(events)
+  const { workspace, runs } = collectChanges(events)
   expect(workspace.get('example/xi')?.text).toBe('cumulative')
   expect(runs.get('run')?.get('example/xi')?.text).toBe('first')
   expect(runs.get('two')?.get('example/xi')?.text).toBe('')

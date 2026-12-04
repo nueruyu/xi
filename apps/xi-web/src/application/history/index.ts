@@ -1,9 +1,9 @@
 export {
-  sessionExportData,
+  buildSessionExportData,
   type SessionExportData,
   type SessionExportEntry,
   type SessionExportRun,
-  type ToolDetail,
+  type ExportToolDetail,
 } from './session-export-data'
 export { useConversationBodies } from './use-conversation-bodies'
 export { useSessionConversation } from './use-session-conversation'

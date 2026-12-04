@@ -3,25 +3,25 @@ import { createMarkdownMatcher } from '@/lib/markdown-search'
 export type MessageLocation =
   { kind: 'prompt'; runId: string } | { kind: 'event'; runId: string; eventId: number }
 
-export interface SearchMessage {
+export interface SearchableMessage {
   target: MessageLocation
   runIndex: number
   speaker: string
   text: string
 }
 
-export interface Match extends Omit<SearchMessage, 'text'> {
+export interface MessageMatch extends Omit<SearchableMessage, 'text'> {
   query: string
   excerpt: string
 }
 
 export function searchMessages(
-  messages: SearchMessage[],
+  messages: SearchableMessage[],
   query: string,
   limit: number,
   cache: Map<string, string>,
-): Match[] {
-  const found: Match[] = []
+): MessageMatch[] {
+  const found: MessageMatch[] = []
   const match = createMarkdownMatcher(query, cache)
   for (const message of messages) {
     const excerpt = match(message.text)

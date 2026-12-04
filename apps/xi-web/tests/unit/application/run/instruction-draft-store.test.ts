@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
-import { createInstructionDrafts, type InstructionDraft } from '@/application/run'
+import { createInstructionDraftStore, type InstructionDraft } from '@/application/run'
 
 it('keeps one draft per session and never clears a newer draft when delivery settles', () => {
   const saved = new Map<string, InstructionDraft | null>()
   let sequence = 0
-  const drafts = createInstructionDrafts(
+  const draftStore = createInstructionDraftStore(
     {
       load: (id) => saved.get(id) ?? null,
       save: (id, draft) => {
@@ -13,17 +13,17 @@ it('keeps one draft per session and never clears a newer draft when delivery set
     },
     () => String(++sequence),
   )
-  drafts.setText('one', 'original')
-  const store = drafts.store('one')
+  draftStore.setText('one', 'original')
+  const store = draftStore.getSessionStore('one')
   const original = store.getState()!
-  drafts.rememberDelivery('one', original.submissionId, null)
-  drafts.append('one', 'ignored')
+  draftStore.recordDeliveryAttempt('one', original.submissionId, null)
+  draftStore.append('one', 'ignored')
   expect(store.getState()).toEqual({ ...original, attemptedRun: null })
-  drafts.setText('one', 'new draft')
+  draftStore.setText('one', 'new draft')
   const next = store.getState()
-  drafts.settle('one', original.submissionId, 'delivered')
-  expect(drafts.store('one')).toBe(store)
+  draftStore.recordDeliveryOutcome('one', original.submissionId, 'delivered')
+  expect(draftStore.getSessionStore('one')).toBe(store)
   expect(store.getState()).toBe(next)
   expect(saved.get('one')).toBe(next)
-  expect(drafts.store('two').getState()).toBeNull()
+  expect(draftStore.getSessionStore('two').getState()).toBeNull()
 })

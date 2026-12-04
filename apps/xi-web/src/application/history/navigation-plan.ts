@@ -4,18 +4,18 @@ import {
   type ConversationRequest,
   type SessionSearchEntries,
 } from '@/application/read-models'
-import type { Match } from '@/application/conversation-search'
+import type { MessageMatch } from '@/application/conversation-search'
 import type { Run } from '@/domain/run'
 import { runRangeBounds, type RunRange } from './run-range'
 
-export type SearchFocusTarget = Pick<Match, 'target' | 'query'>
+export type SearchFocusTarget = Pick<MessageMatch, 'target' | 'query'>
 
 export type ConversationDestination =
   | { kind: 'earlier'; startRunId: string; focusRunId?: string }
   | { kind: 'later'; endBeforeRunId: string | null }
   | { kind: 'match'; range: RunRange; focus: SearchFocusTarget }
 
-export type ConversationNavigationRequest =
+export type ConversationNavigationPlan =
   | { destination: ConversationDestination; requiredRunIds: readonly string[] }
   | {
       page: ConversationRequest
@@ -26,7 +26,7 @@ export type ConversationNavigationRequest =
 
 const contextRunsBeforeMatch = 3
 
-export function navigationBounds(
+export function getNavigationBounds(
   runs: readonly Run[],
   range: RunRange,
   page?: ConversationPageInfo,
@@ -37,14 +37,14 @@ export function navigationBounds(
   return { start, end, earlier, later }
 }
 
-type NavigationBounds = ReturnType<typeof navigationBounds>
+type NavigationBounds = ReturnType<typeof getNavigationBounds>
 
-export function earlierNavigation(
+export function planEarlierNavigation(
   runs: readonly Run[],
   { start, earlier }: NavigationBounds,
   paged: boolean,
   focusAddedRun: boolean,
-): ConversationNavigationRequest | undefined {
+): ConversationNavigationPlan | undefined {
   if (!earlier) return
   if (paged) {
     if (runs[0]) return { page: { direction: 'before', anchor: runs[0].id }, focusAddedRun }
@@ -61,11 +61,11 @@ export function earlierNavigation(
   }
 }
 
-export function laterNavigation(
+export function planLaterNavigation(
   runs: readonly Run[],
   { end, later }: NavigationBounds,
   paged: boolean,
-): ConversationNavigationRequest | undefined {
+): ConversationNavigationPlan | undefined {
   if (!later) return
   if (paged) {
     const last = runs.at(-1)
@@ -79,16 +79,16 @@ export function laterNavigation(
   }
 }
 
-type MatchNavigation =
+type MatchNavigationPlan =
   | { kind: 'focus'; focus: SearchFocusTarget; matchText?: SessionSearchEntries }
-  | { kind: 'navigate'; request: ConversationNavigationRequest }
+  | { kind: 'navigate'; request: ConversationNavigationPlan }
 
-export function matchNavigation(
+export function planMatchNavigation(
   runs: readonly Run[],
   paged: boolean,
   { target, query }: SearchFocusTarget,
   entries?: SessionSearchEntries,
-): MatchNavigation | undefined {
+): MatchNavigationPlan | undefined {
   const focus = { target, query }
   if (paged) {
     const matchText = entries && {

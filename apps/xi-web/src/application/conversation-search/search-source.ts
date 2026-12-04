@@ -13,7 +13,7 @@ import {
   isAssistantMessage,
   type RunHistory,
 } from '@/domain/history'
-import type { MessageLocation, SearchMessage } from './conversation-search'
+import type { MessageLocation, SearchableMessage } from './conversation-search'
 
 export interface DeferredMessage {
   id: MessageRef
@@ -21,8 +21,8 @@ export interface DeferredMessage {
   characters?: string | null
 }
 
-export function searchSource(runs: readonly Run[], byRun: ReadonlyMap<string, RunHistory>) {
-  const messages: SearchMessage[] = []
+function collectSearchMessages(runs: readonly Run[], byRun: ReadonlyMap<string, RunHistory>) {
+  const messages: SearchableMessage[] = []
   const deferred: DeferredMessage[] = []
   function instruction(input: InstructionText, runIndex: number, target: MessageLocation) {
     if (input.promptRef)
@@ -47,26 +47,26 @@ export function searchSource(runs: readonly Run[], byRun: ReadonlyMap<string, Ru
   return { messages, deferred }
 }
 
-export function conversationSearchSource(
+export function buildSearchSource(
   runs: readonly Run[],
   events: readonly HistoryRecord[],
-  archive?: SessionSearchEntries,
+  searchIndex?: SessionSearchEntries,
 ) {
-  if (!archive) return searchSource(runs, buildRunHistories(events))
+  if (!searchIndex) return collectSearchMessages(runs, buildRunHistories(events))
 
   // Use the current runs and history, filling in text and older events from the index.
   const currentRuns = new Map(runs.map((run) => [run.id, run]))
   const indexedRuns = retainInstructionText(
-    archive.runs
+    searchIndex.runs
       .map((run) => {
         const current = currentRuns.get(run.id)
         currentRuns.delete(run.id)
         return current ?? run
       })
       .concat([...currentRuns.values()]),
-    archive.runs,
+    searchIndex.runs,
   )
-  const currentWithText = restoreDeferredMessages(events, archive.events)
-  const indexedEvents = mergeRunHistoryRecords(currentWithText, archive.events)
-  return searchSource(indexedRuns, buildRunHistories(indexedEvents))
+  const currentWithText = restoreDeferredMessages(events, searchIndex.events)
+  const indexedEvents = mergeRunHistoryRecords(currentWithText, searchIndex.events)
+  return collectSearchMessages(indexedRuns, buildRunHistories(indexedEvents))
 }

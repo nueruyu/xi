@@ -65,7 +65,7 @@ export function RunHistoryView({
   toolSummary?: ToolHistorySummary
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
-    review?: { open: () => void; repositories: string[] }
+    changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
     cancelling: boolean
     deleting: boolean
@@ -163,19 +163,19 @@ export function RunHistoryView({
             <span className={`status status-${run.status}`}>{run.status}</span>
           )}
           {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
-          {actions.review && (
+          {actions.changes && (
             <Button
               className="review-run"
               size="xs"
               variant="ghost"
-              onClick={actions.review.open}
-              title={actions.review.repositories.join(', ')}
+              onClick={actions.changes.open}
+              title={actions.changes.repositories.join(', ')}
             >
               <GitCompareArrows size={14} /> View run changes{' '}
               <span className="review-target">
-                {actions.review.repositories.length === 1
-                  ? actions.review.repositories[0]
-                  : actions.review.repositories.length + ' repos'}
+                {actions.changes.repositories.length === 1
+                  ? actions.changes.repositories[0]
+                  : actions.changes.repositories.length + ' repos'}
               </span>
               <ChevronRight size={12} />
             </Button>

@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import { instructionExceedsLimit, type Run } from '@/domain/run'
 import { useInstructionDeliveryQuery } from '@/application/queries'
 import { useStore } from 'zustand'
-import { deliveryTarget } from './instruction-draft'
-import { useInstructionDrafts } from './draft-context'
+import { resolveDeliveryTarget } from './instruction-draft'
+import { useInstructionDraftStore } from './instruction-draft-context'
 
 export function useInstructionComposer(
   sessionId: string,
@@ -12,12 +12,12 @@ export function useInstructionComposer(
   deleting: boolean,
   onSent: () => void,
 ) {
-  const drafts = useInstructionDrafts()
-  const draft = useStore(drafts.store(sessionId))
+  const draftStore = useInstructionDraftStore()
+  const draft = useStore(draftStore.getSessionStore(sessionId))
   const { send, sending, error } = useInstructionDeliveryQuery(
     sessionId,
     draft?.submissionId,
-    (id, outcome) => drafts.settle(sessionId, id, outcome),
+    (id, outcome) => draftStore.recordDeliveryOutcome(sessionId, id, outcome),
   )
   const text = draft?.text ?? ''
   const overLimit = useMemo(() => instructionExceedsLimit(text), [text])
@@ -27,14 +27,14 @@ export function useInstructionComposer(
 
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
-    const runId = deliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
-    drafts.rememberDelivery(sessionId, draft.submissionId, runId)
+    const runId = resolveDeliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
+    draftStore.recordDeliveryAttempt(sessionId, draft.submissionId, runId)
     send({ draft, runId }, { onSuccess: onSent })
   }
 
   return {
     text,
-    setText: (text: string) => drafts.setText(sessionId, text),
+    setText: (text: string) => draftStore.setText(sessionId, text),
     submit,
     canSend,
     sending,

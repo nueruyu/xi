@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { recentRunCount } from '@/application/read-models'
 import {
-  useConversationArchive,
-  useDiscardConversationArchive,
+  useConversationSearchIndex,
+  useDiscardConversationSearchIndex,
   useMessageBodies,
   useMessageCharacters,
 } from '@/application/queries'
 import type { Run } from '@/domain/run'
 import type { HistoryRecord } from '@/domain/history'
-import { archiveSearchFilter } from './search-characters'
-import { conversationSearchSource } from './search-source'
-import { useConversationSearchWorker, type ConversationSearchWorker } from './worker-context'
-import { archiveRead } from './archive-read'
-import type { Match, SearchMessage } from './conversation-search'
+import { createCharacterFilter } from './character-filter'
+import { buildSearchSource } from './search-source'
+import { useCreateConversationSearcher, type ConversationSearcher } from './searcher-context'
+import { planDeferredReads } from './deferred-read-plan'
+import type { MessageMatch, SearchableMessage } from './conversation-search'
 
-const emptySource: ReturnType<typeof conversationSearchSource> = { messages: [], deferred: [] }
+const emptySource: ReturnType<typeof buildSearchSource> = { messages: [], deferred: [] }
 
 export function useConversationSearch(
   sessionId: string,
@@ -26,66 +26,65 @@ export function useConversationSearch(
   hasUnloadedRuns: boolean,
   paged: boolean,
 ) {
-  const needsArchive = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
-  const archive = useConversationArchive(sessionId, needsArchive, !paged || open)
-  const discardArchive = useDiscardConversationArchive(sessionId)
-  const archiveReady = !needsArchive || archive.data !== undefined
-  const createWorker = useConversationSearchWorker()
-  const worker = useRef<ConversationSearchWorker | null>(null)
+  const needsSearchIndex = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
+  const searchIndex = useConversationSearchIndex(sessionId, needsSearchIndex, !paged || open)
+  const discardSearchIndex = useDiscardConversationSearchIndex(sessionId)
+  const indexReady = !needsSearchIndex || searchIndex.data !== undefined
+  const createSearcher = useCreateConversationSearcher()
+  const searcher = useRef<ConversationSearcher | null>(null)
   const [result, setResult] = useState<{
-    source: SearchMessage[]
+    source: SearchableMessage[]
     query: string
     limit: number
-    matches: Match[]
+    matches: MessageMatch[]
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(
-    () =>
-      open && archiveReady ? conversationSearchSource(runs, events, archive.data) : emptySource,
-    [open, archiveReady, archive.data, runs, events],
+    () => (open && indexReady ? buildSearchSource(runs, events, searchIndex.data) : emptySource),
+    [open, indexReady, searchIndex.data, runs, events],
   )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
-  // Keep the previous page visible, but wait for the worker to fill the new page
-  // before deciding that archived messages are needed.
-  const current = archiveReady && sameQuery && result.limit === limit
-  const filter = useMemo(() => archiveSearchFilter(term), [term])
+  // Keep the previous page visible, but wait for the searcher to fill the new page
+  // before deciding that deferred messages are needed.
+  const current = indexReady && sameQuery && result.limit === limit
+  const filter = useMemo(() => createCharacterFilter(term), [term])
   const candidates = useMemo(
     () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
     [deferred, filter],
   )
-  const { needsHistory, canChooseFirst, characterIds, bodyIds } = archiveRead({
+  const { needsHistory, canChooseFirst, characterIds, bodyIds } = planDeferredReads({
     candidates,
     matches,
     limit,
-    canScreen: filter.canScreen,
+    canFilter: filter.canFilter,
     ready: Boolean(open && term && current),
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const failedRead = [needsArchive ? archive : undefined, characters, bodies].find(
+  const failedRead = [needsSearchIndex ? searchIndex : undefined, characters, bodies].find(
     (read) => read?.isError,
   )
   useEffect(() => {
     if (!open) {
-      if (paged) discardArchive()
+      if (paged) discardSearchIndex()
       setResult(null)
       setFailed(false)
       return
     }
-    const instance = createWorker(() => setFailed(true))
-    worker.current = instance
+    const instance = createSearcher(() => setFailed(true))
+    searcher.current = instance
     return () => {
       instance.close()
-      worker.current = null
+      searcher.current = null
     }
-  }, [open, paged, discardArchive, createWorker])
+  }, [open, paged, discardSearchIndex, createSearcher])
   useEffect(() => {
-    worker.current?.setMessages(messages)
+    searcher.current?.setMessages(messages)
   }, [messages])
   useEffect(() => {
     if (!term) return
-    return worker.current?.search(term, limit, (matches) =>
+    return searcher.current?.search(term, limit, (matches) =>
       setResult({ source: messages, query: term, limit, matches }),
     )
   }, [open, messages, term, limit])

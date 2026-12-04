@@ -1,7 +1,7 @@
 import { messageBodyBatchSize } from '@/application/read-models'
 import type { MessageRef } from '@/domain/history'
 
-export function messageBodySelection(
+export function selectMessageBodyIds(
   visible: boolean,
   deferred: readonly MessageRef[],
   nearby: ReadonlySet<MessageRef>,

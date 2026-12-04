@@ -1,8 +1,8 @@
 export {
   searchMessages,
-  type Match,
+  type MessageMatch,
   type MessageLocation,
-  type SearchMessage,
+  type SearchableMessage,
 } from './conversation-search'
 export { useConversationSearch } from './use-conversation-search'
-export { ConversationSearchWorkerProvider, type ConversationSearchWorker } from './worker-context'
+export { ConversationSearcherProvider, type ConversationSearcher } from './searcher-context'

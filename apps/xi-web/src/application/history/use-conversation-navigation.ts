@@ -2,22 +2,22 @@ import { useRef, useState } from 'react'
 import { recentRunCount, type ConversationPageInfo } from '@/application/read-models'
 import { useConversationNavigationQueries } from '@/application/queries'
 import type { Run } from '@/domain/run'
-import type { Match } from '@/application/conversation-search'
+import type { MessageMatch } from '@/application/conversation-search'
 import type { RunRange } from './run-range'
 import {
-  earlierNavigation,
-  laterNavigation,
-  matchNavigation,
-  navigationBounds,
+  planEarlierNavigation,
+  planLaterNavigation,
+  planMatchNavigation,
+  getNavigationBounds,
   type ConversationDestination,
-  type ConversationNavigationRequest,
+  type ConversationNavigationPlan,
   type SearchFocusTarget,
 } from './navigation-plan'
 
 type NavigationState =
   | { status: 'idle' }
-  | { status: 'loading'; request: ConversationNavigationRequest }
-  | { status: 'failed'; request: ConversationNavigationRequest; message: string }
+  | { status: 'loading'; request: ConversationNavigationPlan }
+  | { status: 'failed'; request: ConversationNavigationPlan; message: string }
 
 const latestRunRange: RunRange = { pinnedStartRunId: null, endBeforeRunId: null }
 
@@ -31,9 +31,9 @@ export function useConversationNavigation(
   const [range, setRange] = useState(latestRunRange)
   const [searchFocusTarget, setSearchFocusTarget] = useState<SearchFocusTarget | null>(null)
   const [prependedRunFocus, setPrependedRunFocus] = useState<{ runId: string } | null>(null)
-  const activeRequest = useRef<ConversationNavigationRequest | null>(null)
+  const activeRequest = useRef<ConversationNavigationPlan | null>(null)
   const [navigation, setNavigation] = useState<NavigationState>({ status: 'idle' })
-  const bounds = navigationBounds(runs, range, page)
+  const bounds = getNavigationBounds(runs, range, page)
   const { start, end, earlier, later } = bounds
 
   function commitDestination(destination: ConversationDestination) {
@@ -53,7 +53,7 @@ export function useConversationNavigation(
     }
   }
 
-  async function navigate(request: ConversationNavigationRequest) {
+  async function navigate(request: ConversationNavigationPlan) {
     activeRequest.current = request
     setNavigation({ status: 'loading', request })
     try {
@@ -91,18 +91,23 @@ export function useConversationNavigation(
 
   function showEarlier(focusAddedRun = false) {
     if (activeRequest.current) return
-    const request = earlierNavigation(runs, bounds, page !== undefined, focusAddedRun)
-    if (request) void navigate(request)
+    const plan = planEarlierNavigation(runs, bounds, page !== undefined, focusAddedRun)
+    if (plan) void navigate(plan)
   }
 
   function showLater() {
     if (activeRequest.current) return
-    const request = laterNavigation(runs, bounds, page !== undefined)
-    if (request) void navigate(request)
+    const plan = planLaterNavigation(runs, bounds, page !== undefined)
+    if (plan) void navigate(plan)
   }
 
-  function showMatch(match: Match) {
-    const plan = matchNavigation(runs, page !== undefined, match, page && queries.searchEntries())
+  function showMatch(match: MessageMatch) {
+    const plan = planMatchNavigation(
+      runs,
+      page !== undefined,
+      match,
+      page && queries.searchEntries(),
+    )
     if (!plan) return
     if (plan.kind === 'navigate') {
       void navigate(plan.request)

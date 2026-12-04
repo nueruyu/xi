@@ -10,7 +10,7 @@ import {
   appendHistoryRecord,
   isAssistantMessage,
   restoreLoadedToolHistory,
-  workspaceChange,
+  isWorkspaceChange,
   type HistoryRecord,
   type ToolHistorySummary,
 } from '@/domain/history'
@@ -30,7 +30,7 @@ export function receiveLiveHistory(
 ): CachedSession {
   const known = snapshot.conversationPage ? new Set(snapshot.runs.map((run) => run.id)) : null
   const visible = known
-    ? events.filter((event) => known.has(event.runId) || workspaceChange(event))
+    ? events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
     : events
   return boundConversation({
     ...snapshot,

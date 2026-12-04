@@ -1,10 +1,10 @@
 import { useSendingInstruction } from '@/application/queries'
 import { useStore } from 'zustand'
-import { useInstructionDrafts } from './draft-context'
+import { useInstructionDraftStore } from './instruction-draft-context'
 
 export function useInstructionReuse(sessionId: string, deleting: boolean) {
-  const drafts = useInstructionDrafts()
-  const store = drafts.store(sessionId)
+  const draftStore = useInstructionDraftStore()
+  const store = draftStore.getSessionStore(sessionId)
   const hasDraft = useStore(store, (draft) => Boolean(draft?.text))
   const retrying = useStore(store, (draft) => draft?.attemptedRun !== undefined)
   const sending = useSendingInstruction(sessionId)
@@ -13,7 +13,7 @@ export function useInstructionReuse(sessionId: string, deleting: boolean) {
     hasDraft,
     canReuse,
     reuse(prompt: string) {
-      if (canReuse) drafts.append(sessionId, prompt)
+      if (canReuse) draftStore.append(sessionId, prompt)
     },
   }
 }

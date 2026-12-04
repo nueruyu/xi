@@ -21,7 +21,7 @@ import { SessionConversation } from './session-conversation'
 import { SessionPane } from './session-pane'
 import { SessionPolicyEditor } from './session-policy-editor'
 import { SessionUsage } from './model-usage'
-import { useReviewSelection } from './use-review-selection'
+import { useChangeSelection } from './use-change-selection'
 import { useSessionPane } from './use-session-pane'
 import { useConversationViewport } from './use-conversation-viewport'
 
@@ -47,7 +47,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
     query.data?.conversationPage,
   )
-  const review = useReviewSelection(
+  const changeSelection = useChangeSelection(
     sessionId,
     runs,
     query.data?.events ?? noEvents,
@@ -65,7 +65,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const approvals = usePublicationApprovals(sessionId, controls)
 
   function openChanges(runId: string | null) {
-    review.select(runId)
+    changeSelection.select(runId)
     pane.show('changes')
   }
   if (query.isLoading)
@@ -187,7 +187,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             controls={controls}
             deleting={session.deleting}
             focusComposer={() => input.current?.focus()}
-            review={openChanges}
+            onShowChanges={openChanges}
           />
           <div className="composer-wrap">
             {viewport.awayFromLatest && (
@@ -269,7 +269,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         <SessionPane
           pane={pane}
           changes={
-            <SessionChanges sessionId={sessionId} review={review} activeRun={Boolean(current)} />
+            <SessionChanges
+              sessionId={sessionId}
+              selection={changeSelection}
+              activeRun={Boolean(current)}
+            />
           }
           usage={
             <SessionUsage
