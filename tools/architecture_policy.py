@@ -1,12 +1,16 @@
 import json
 import os
 import tomllib
-from pathlib import Path
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Literal, NotRequired, TypedDict, cast
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_POLICY = REPOSITORY_ROOT / ".xi" / "architecture.toml"
 RESOLVED_POLICY_ENV = "XI_RESOLVED_ARCHITECTURE_POLICY"
+
+Language = Literal["python", "typescript"]
+Scope = Literal["direct", "transitive"]
 
 
 class Layer(TypedDict):
@@ -16,31 +20,30 @@ class Layer(TypedDict):
 
 
 class Layout(TypedDict):
-    layers: dict[str, Layer]
+    layers: NotRequired[dict[str, Layer]]
     additional_entry_points: NotRequired[list[str]]
+
+
+class Selector(TypedDict, total=False):
+    project: str
+    layer: str
+    path: str
 
 
 ForbiddenImport = TypedDict(
     "ForbiddenImport",
     {
-        "name": str,
-        "from": list[str],
-        "to": NotRequired[list[str]],
-        "to_layers": NotRequired[list[str]],
-        "scope": Literal["direct", "transitive"],
+        "name": NotRequired[str],
+        "from": list[Selector],
+        "to": list[Selector],
+        "scope": Scope,
     },
 )
 
 
-class PythonImports(TypedDict):
-    root_packages: list[str]
-    layer_order: NotRequired[list[str]]
-    forbidden: NotRequired[list[ForbiddenImport]]
-
-
-class PythonPolicy(Layout):
-    imports: PythonImports
-    module_naming_roots: list[str]
+class Dependencies(TypedDict, total=False):
+    layer_order: list[str]
+    forbidden: list[ForbiddenImport]
 
 
 class NamingRule(TypedDict):
@@ -56,16 +59,61 @@ class PlacementRule(TypedDict):
     allowed_paths: list[str]
 
 
-class Policy(TypedDict):
-    python: PythonPolicy
-    typescript: Layout
+class RestrictedImports(TypedDict):
+    packages: list[str]
+    allowed_from: list[str]
+    message: str
+
+
+class Project(Layout):
+    root: str
+    language: Language
+    source: str
+    module: NotRequired[str]
+    tsconfig: NotRequired[str]
+    filename_pattern: NotRequired[str]
+    dependencies: NotRequired[Dependencies]
     naming: NotRequired[list[NamingRule]]
     placement: NotRequired[list[PlacementRule]]
+    restricted_imports: NotRequired[RestrictedImports]
+
+
+class Workspace(TypedDict, total=False):
+    dependencies: Dependencies
+
+
+class Policy(TypedDict):
+    projects: dict[str, Project]
+    workspace: NotRequired[Workspace]
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    project: str
+    path: str
+    module: str | None = None
+
+
+@dataclass(frozen=True)
+class DependencyRule:
+    language: Language
+    name: str
+    scope: Scope
+    sources: tuple[Endpoint, ...]
+    targets: tuple[Endpoint, ...]
 
 
 def load_policy(path: Path) -> Policy:
     with path.open("rb") as file:
-        return cast(Policy, tomllib.load(file))
+        policy = cast(Policy, tomllib.load(file))
+    for name, project in policy["projects"].items():
+        if project["language"] not in ("python", "typescript"):
+            raise ValueError(
+                f"Unsupported language in project {name}: {project['language']}"
+            )
+        if project["language"] == "python":
+            python_root_module(project)
+    return policy
 
 
 def load_resolved_policy() -> Policy:
@@ -75,7 +123,111 @@ def load_resolved_policy() -> Policy:
     return cast(Policy, json.loads(Path(filename).read_text(encoding="utf-8")))
 
 
-def python_module(path: Path) -> str:
-    parts = path.with_suffix("").parts
-    parts = parts[parts.index("src") + 1 :]
-    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+def projects_for(policy: Policy, language: Language) -> list[Project]:
+    return [
+        project
+        for project in policy["projects"].values()
+        if project["language"] == language
+    ]
+
+
+def python_root_module(project: Project) -> str:
+    if module := project.get("module"):
+        return module
+    raise ValueError(f"Expected a Python module for {project['root']}")
+
+
+def python_module(project: Project, path: PurePosixPath) -> str:
+    root_module = python_root_module(project)
+    source = PurePosixPath(project["source"], *root_module.split("."))
+    if not path.is_relative_to(source):
+        raise ValueError(f"{path} is outside the Python package {source}")
+    parts = path.relative_to(source).parts
+    if parts and path.suffix == ".py":
+        parts = parts[:-1] if path.stem == "__init__" else (*parts[:-1], path.stem)
+    return ".".join((root_module, *parts))
+
+
+def _endpoint(
+    projects: dict[str, Project], selector: Selector, owner: str | None
+) -> Endpoint:
+    project_id = selector.get("project", owner)
+    if project_id is None or project_id not in projects:
+        raise ValueError(
+            f"Unknown or missing project in dependency selector: {selector}"
+        )
+    if owner is not None and project_id != owner:
+        raise ValueError(
+            "Put dependencies between projects under workspace.dependencies"
+        )
+    project = projects[project_id]
+    if "layer" in selector and "path" in selector:
+        raise ValueError(f"Choose either a layer or a path: {selector}")
+    relative = selector.get("path")
+    if "layer" in selector:
+        layers = project.get("layers", {})
+        if selector["layer"] not in layers:
+            raise ValueError(
+                f"Unknown layer {selector['layer']} in project {project_id}"
+            )
+        relative = layers[selector["layer"]]["path"]
+    if relative is None:
+        relative = project["source"]
+        if project["language"] == "python":
+            relative = str(
+                PurePosixPath(relative, *python_root_module(project).split("."))
+            )
+    path = PurePosixPath(relative)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"Expected a project-relative dependency path: {relative}")
+    return Endpoint(
+        project_id,
+        str(PurePosixPath(project["root"], path)),
+        python_module(project, path) if project["language"] == "python" else None,
+    )
+
+
+def resolve_dependencies(policy: Policy) -> list[DependencyRule]:
+    projects = policy["projects"]
+    groups = [
+        (key, project.get("dependencies", {})) for key, project in projects.items()
+    ]
+    rules: list[DependencyRule] = []
+    for owner, options in [
+        *groups,
+        (None, policy.get("workspace", {}).get("dependencies", {})),
+    ]:
+        for rule in options.get("forbidden", []):
+            sources = tuple(
+                _endpoint(projects, selector, owner) for selector in rule["from"]
+            )
+            targets = tuple(
+                _endpoint(projects, selector, owner) for selector in rule["to"]
+            )
+            if not sources or not targets:
+                raise ValueError(
+                    "A dependency rule needs at least one source and target"
+                )
+            if (
+                owner is None
+                and len({point.project for point in (*sources, *targets)}) < 2
+            ):
+                raise ValueError(
+                    "Workspace dependency rules must refer to multiple projects"
+                )
+            languages: set[Language] = {
+                projects[point.project]["language"] for point in (*sources, *targets)
+            }
+            if len(languages) != 1:
+                raise ValueError("Dependency rules between languages are not supported")
+            language = languages.pop()
+            scope = rule["scope"]
+            if scope not in ("direct", "transitive"):
+                raise ValueError(f"Invalid dependency scope: {scope}")
+            if language == "typescript" and scope != "direct":
+                raise ValueError(
+                    "TypeScript dependency rules only support direct imports"
+                )
+            name = rule.get("name", "Forbidden dependency")
+            rules.append(DependencyRule(language, name, scope, sources, targets))
+    return rules

@@ -1,60 +1,19 @@
-from fnmatch import fnmatchcase
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from grimp import build_graph
 
+from tools.architecture_layout import layer_children, layout_violations
 from tools.architecture_policy import (
     REPOSITORY_ROOT,
     Layout,
     load_resolved_policy,
+    projects_for,
     python_module,
+    python_root_module,
 )
 
 _POLICY = load_resolved_policy()
-
-
-def _layer_children(layer: Path) -> list[Path]:
-    return sorted(child for child in layer.iterdir() if child.name != "__pycache__")
-
-
-def _layout_violations(root: Path, layout: Layout, suffixes: set[str]) -> list[str]:
-    violations: list[str] = []
-    units: set[Path] = set()
-    for definition in layout["layers"].values():
-        path = definition["path"]
-        layer = root / path
-        if not layer.is_dir():
-            violations.append(f"{path}: configured layer does not exist")
-            continue
-        allowed = definition.get("allowed_entries")
-        feature_entry = definition.get("feature_entry")
-        for child in _layer_children(layer):
-            display = child.relative_to(root)
-            directory = child.is_dir()
-            if allowed is not None and not any(
-                directory == pattern.endswith("/")
-                and fnmatchcase(child.name, pattern.removesuffix("/"))
-                for pattern in allowed
-            ):
-                violations.append(f"{display}: layer entry is not allowed")
-            if feature_entry and directory:
-                units.add(child)
-                if not (child / feature_entry).is_file():
-                    violations.append(f"{display}: missing {feature_entry}")
-    for path in layout.get("additional_entry_points", []):
-        relative = Path(path)
-        entry = root / relative
-        if (
-            relative.is_absolute()
-            or relative.as_posix() != path
-            or ".." in relative.parts
-            or relative.suffix not in suffixes
-            or not any(unit in entry.parents for unit in units)
-            or not entry.is_file()
-        ):
-            violations.append(f"{path}: expected an exact file path inside a unit")
-    return violations
 
 
 def _owner(module: str, units: set[str]) -> str | None:
@@ -77,27 +36,30 @@ def _is_private_import(
     )
 
 
-def test_configured_layers_have_unit_entry_points() -> None:
-    violations = [
-        *_layout_violations(REPOSITORY_ROOT, _POLICY["python"], {".py"}),
-        *_layout_violations(REPOSITORY_ROOT, _POLICY["typescript"], {".ts", ".tsx"}),
-    ]
-    assert not violations, "\n".join(violations)
-
-
 def test_python_imports_use_public_feature_entry_points() -> None:
-    layout = _POLICY["python"]
-    units = {
-        python_module(unit.relative_to(REPOSITORY_ROOT))
-        for layer in layout["layers"].values()
-        if layer.get("feature_entry")
-        for unit in _layer_children(REPOSITORY_ROOT / layer["path"])
-        if unit.is_dir()
-    }
-    public_modules = {
-        python_module(Path(p)) for p in layout.get("additional_entry_points", [])
-    }
-    graph = build_graph(*layout["imports"]["root_packages"], cache_dir=None)
+    projects = projects_for(_POLICY, "python")
+    units: set[str] = set()
+    public_modules: set[str] = set()
+    for project in projects:
+        root = REPOSITORY_ROOT / project["root"]
+        for layer in project.get("layers", {}).values():
+            path = root / layer["path"]
+            if layer.get("feature_entry") and path.is_dir():
+                for unit in layer_children(path):
+                    if unit.is_dir():
+                        units.add(
+                            python_module(
+                                project,
+                                PurePosixPath(unit.relative_to(root).as_posix()),
+                            )
+                        )
+        public_modules.update(
+            python_module(project, PurePosixPath(path))
+            for path in project.get("additional_entry_points", [])
+        )
+    graph = build_graph(
+        *(python_root_module(project) for project in projects), cache_dir=None
+    )
     violations: list[str] = []
     for importer in sorted(graph.modules):
         for target in sorted(graph.find_modules_directly_imported_by(importer)):
@@ -156,7 +118,7 @@ def test_layout_only_checks_configured_layers_and_exact_paths(tmp_path: Path) ->
             "layer/session/variants",
         ],
     }
-    assert _layout_violations(tmp_path, layout, {".ts"}) == [
+    assert layout_violations(tmp_path, layout, {".ts"}) == [
         "layer/loose.ts: layer entry is not allowed",
         "layer/run: missing index.ts",
         "layer/session/variants: expected an exact file path inside a unit",
@@ -174,14 +136,14 @@ def test_allowed_entries_optional_and_empty_have_different_meanings(
     forbidden: Layout = {
         "layers": {"composition": {"path": "flat", "allowed_entries": []}}
     }
-    assert _layout_violations(tmp_path, permissive, {".ts"}) == []
-    assert _layout_violations(tmp_path, forbidden, {".ts"}) == [
+    assert layout_violations(tmp_path, permissive, {".ts"}) == []
+    assert layout_violations(tmp_path, forbidden, {".ts"}) == [
         "flat/nested: layer entry is not allowed",
         "flat/source.ts: layer entry is not allowed",
     ]
     file_only: Layout = {
         "layers": {"composition": {"path": "flat", "allowed_entries": ["*"]}}
     }
-    assert _layout_violations(tmp_path, file_only, {".ts"}) == [
+    assert layout_violations(tmp_path, file_only, {".ts"}) == [
         "flat/nested: layer entry is not allowed",
     ]

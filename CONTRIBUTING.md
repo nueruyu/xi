@@ -63,39 +63,45 @@ setup (`uv sync --all-packages --dev --locked` and `npm ci`):
 uv run --locked --no-sync python tools/check_architecture.py
 ```
 
-The command does not install dependencies. Pass `python` for the repository
-layout and Python checks, or `typescript` for the ESLint checks. Use
-`--policy PATH` to try another policy without editing the checked-in file. CI
-runs the `python` group and `npm run web:lint:architecture` in separate jobs.
+The command does not install dependencies. Pass `python` or `typescript` to
+check only projects in that language. Use `--policy PATH` to try another policy
+without editing the checked-in file. CI runs the `python` group and
+`npm run web:lint:architecture` in separate jobs.
 
 Import Linter checks Python package and layer dependencies. Ruff checks Python
-module names. The architecture tests check layered folder layouts, file
-placement, Python feature entry points and re-exports, and Python symbol names.
-The web check covers xi-web layer boundaries, feature entry points, the TanStack
-Query import boundary, and TypeScript filenames and symbol names.
+module names. Both groups check layered folder layouts and file placement. The
+Python architecture tests also check feature entry points, re-exports, and
+symbol names. ESLint checks TypeScript dependencies, feature entry points,
+filenames, symbol names, and xi-web's TanStack Query import boundary.
 
-`.xi/architecture.toml` is the policy. Layer keys are IDs used by dependency
+`.xi/architecture.toml` lists the projects in the repository by ID. Each project
+sets its language, repository-relative root, and source directory. Other paths
+and file globs within the project are relative to that root. Python projects
+also specify their importable module. Layer keys are IDs used by dependency
 rules, independent of their directory names. `allowed_entries` matches direct
 children of a layer. Patterns with a trailing slash match directories, while
-patterns without it match files. Omit the key
-to allow all entries, or set it to an empty list to allow none. Python's
+patterns without it match files. Omit the key to allow all entries, or set it
+to an empty list to allow none. Python's
 generated `__pycache__` directories are ignored. Set `feature_entry` only on
 layers whose subdirectories act as features or adapters with a public entry point.
 For a separate public surface, such as a family of variants or extension APIs,
-add its exact repository-relative file path to `additional_entry_points` for that
-language. This does not expose neighboring files, expose the contents of a
+add its exact project-relative file path to the project's `additional_entry_points`.
+This does not expose neighboring files, expose the contents of a
 subdirectory, or permit an otherwise forbidden layer dependency.
 
-Python's `layer_order` lists layers from outer to inner. A forbidden Python
-dependency with `scope = "direct"` rejects imports written in the source module.
-`scope = "transitive"` also rejects paths through other modules.
-Use `to_layers` to refer to layer IDs, or `to` for Python module names.
+Use `projects.<id>.dependencies` for rules within that project and the optional
+`workspace.dependencies` for rules between projects. In a workspace rule, each
+`from` or `to` selector names a `project`; within a project rule, that project
+is implicit. Use `layer` or `path` to narrow a selector, or omit both for the
+project's source package. `scope = "direct"` rejects direct imports. Python
+also supports `scope = "transitive"` and `layer_order` from outer to inner.
+Rules spanning different languages are not supported.
 
-Each `[[naming]]` rule selects top-level declarations by repository-relative
+Each project `naming` rule selects top-level declarations by project-relative
 file glob and kind, then tests the name against `name_pattern` as a regular
 expression. Overlapping rules all apply. Python recognizes `class` and
 `function`, and treats enum subclasses as classes. TypeScript also recognizes
-`interface`, `enum`, and `type_alias`. Use `[[placement]]` when the file
+`interface`, `enum`, and `type_alias`. Use `placement` when the file
 location itself needs checking independently of its declarations.
 
 ## Test layout

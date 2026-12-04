@@ -2,6 +2,7 @@ import ast
 import re
 from pathlib import Path
 
+from tools.architecture_layout import matching_files, placement_violations
 from tools.architecture_policy import (
     REPOSITORY_ROOT,
     NamingRule,
@@ -12,14 +13,10 @@ from tools.architecture_policy import (
 _POLICY = load_resolved_policy()
 
 
-def _files(root: Path, patterns: list[str]) -> set[Path]:
-    return {
-        file for pattern in patterns for file in root.glob(pattern) if file.is_file()
-    }
-
-
 def _naming_violations(root: Path, rule: NamingRule) -> list[str]:
-    files = sorted(file for file in _files(root, rule["files"]) if file.suffix == ".py")
+    files = sorted(
+        file for file in matching_files(root, rule["files"]) if file.suffix == ".py"
+    )
     if not files:
         return []
     violations: list[str] = []
@@ -40,26 +37,13 @@ def _naming_violations(root: Path, rule: NamingRule) -> list[str]:
     return violations
 
 
-def _placement_violations(root: Path, rule: PlacementRule) -> list[str]:
-    misplaced = _files(root, rule["files"]) - _files(root, rule["allowed_paths"])
-    return [
-        f"{file.relative_to(root)}: [{rule['id']}] file path is not allowed"
-        for file in sorted(misplaced)
-    ]
-
-
-def test_configured_python_names_and_file_placement() -> None:
+def test_configured_python_names() -> None:
     violations = [
-        *(
-            finding
-            for rule in _POLICY.get("naming", [])
-            for finding in _naming_violations(REPOSITORY_ROOT, rule)
-        ),
-        *(
-            finding
-            for rule in _POLICY.get("placement", [])
-            for finding in _placement_violations(REPOSITORY_ROOT, rule)
-        ),
+        f"{project_id}: {finding}"
+        for project_id, project in _POLICY["projects"].items()
+        if project["language"] == "python"
+        for rule in project.get("naming", [])
+        for finding in _naming_violations(REPOSITORY_ROOT / project["root"], rule)
     ]
     assert not violations, "\n".join(violations)
 
@@ -90,6 +74,6 @@ def test_placement_rule_compares_paths_independently_of_names(tmp_path: Path) ->
         "files": ["**/_dto.py"],
         "allowed_paths": ["*/_dto.py"],
     }
-    assert _placement_violations(tmp_path, rule) == [
+    assert placement_violations(tmp_path, rule) == [
         "feature/nested/_dto.py: [feature-models] file path is not allowed",
     ]
