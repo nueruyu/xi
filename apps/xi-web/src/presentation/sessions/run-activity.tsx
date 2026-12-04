@@ -31,9 +31,7 @@ export function RunActivity({
     const archived = archive.data && buildRunHistories(archive.data).get(runId)
     return [
       ...(archived ?? []),
-      ...records.filter(
-        (event) => event.kind === 'reasoning' || event.id > summary.throughEventId,
-      ),
+      ...records.filter((event) => event.kind === 'reasoning' || event.id > summary.throughEventId),
     ].sort((a, b) => a.id - b.id)
   }, [archive.data, records, runId, summary])
   const label = runActivityLabel(

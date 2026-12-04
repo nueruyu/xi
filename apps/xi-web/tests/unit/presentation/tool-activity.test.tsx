@@ -104,14 +104,14 @@ it('uses the same call counts before and after loading archived activity', () =>
 it('indicates current calls independently of terminal outcomes', () => {
   const running = { ...call, started: activity(2, 'tool_started') }
   const waiting = { ...call, id: 3 }
-  expect(runActivityLabel([running, waiting], 'running', undefined, {
-    runId: 'r',
-    kind: 'tool',
-    toolName: 'shell',
-    text: '',
-  })).toBe(
-    'Activity · 2 tool calls · 1 running · 1 waiting · Preparing shell',
-  )
+  expect(
+    runActivityLabel([running, waiting], 'running', undefined, {
+      runId: 'r',
+      kind: 'tool',
+      toolName: 'shell',
+      text: '',
+    }),
+  ).toBe('Activity · 2 tool calls · 1 running · 1 waiting · Preparing shell')
 })
 
 it('counts reasoning separately from tools and shows an excerpt when collapsed', () => {
