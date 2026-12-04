@@ -59,6 +59,8 @@ database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview, and completed text and tool calls follow the usual
 timeline and replay paths.
+The live feed also carries the ID of the run whose workspace is opening. That
+status clears when preparation ends and does not enter the run history.
 
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as

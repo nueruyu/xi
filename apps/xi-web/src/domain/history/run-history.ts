@@ -42,7 +42,7 @@ export function groupHistoryRecordsForDisplay(
 ): ReadonlyMap<string, readonly HistoryRecord[]> {
   const groups = new Map<string, HistoryRecord[]>()
   for (const event of history) {
-    if (event.kind === 'usage_updated') continue
+    if (event.kind === 'usage_updated' || event.kind === 'workspace') continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])

@@ -1,5 +1,6 @@
 from xi_api._session_event_feed import SessionEventFeed
 from xi_core.application.run import GenerationPreview
+from xi_core.domain.run import RunId
 from xi_core.domain.session import SessionId
 
 
@@ -43,3 +44,24 @@ def test_pending_preview_snapshots_coalesce_on_each_side_of_a_clear() -> None:
 
         with feed.subscribe(session, True) as reconnected:
             assert list(reconnected.previews) == [latest_text]
+
+
+def test_workspace_opening_is_scoped_and_restored_on_reconnect() -> None:
+    feed = SessionEventFeed()
+    session = SessionId("session")
+    run = RunId("run")
+    with (
+        feed.subscribe(session, True) as reader,
+        feed.subscribe(SessionId("other"), True) as other,
+        feed.subscribe(session, False) as history_only,
+    ):
+        with feed.workspace_opening(session, run):
+            assert reader.ready.is_set() and reader.opening_run == run
+            assert other.opening_run is None and not other.ready.is_set()
+            assert history_only.opening_run is None and not history_only.ready.is_set()
+            with feed.subscribe(session, True) as reconnected:
+                assert reconnected.opening_run == run
+            reader.ready.clear()
+        assert reader.ready.is_set() and reader.opening_run is None
+        with feed.subscribe(session, True) as reconnected:
+            assert reconnected.opening_run is None

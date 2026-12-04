@@ -18,6 +18,7 @@ export function useLiveHistory(id: string) {
   const cache = useLiveHistoryCache(id)
   const { release } = cache
   const [preview, setPreview] = useState<GenerationPreview | null>(null)
+  const [openingRun, setOpeningRun] = useState<string | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
   // Observe the list so an external rename does not require another history download.
@@ -42,23 +43,22 @@ export function useLiveHistory(id: string) {
       }
       syncing = false
     }
-    const unsubscribe = subscribeToSessionHistory(
-      history,
-      id,
-      after,
-      (event) => {
+    const unsubscribe = subscribeToSessionHistory(history, id, after, {
+      onEvent: (event) => {
         if (cache.receive(event)) {
           dirty = true
           if (!syncing) void sync()
         }
       },
-      setConnection,
-      setPreview,
-    )
+      onConnection: setConnection,
+      onPreview: setPreview,
+      onWorkspaceOpening: setOpeningRun,
+    })
     return () => {
       alive = false
       unsubscribe()
       setPreview(null)
+      setOpeningRun(null)
     }
   }, [cache, history, id, ready, streamAttempt])
 
@@ -94,5 +94,5 @@ export function useLiveHistory(id: string) {
     detail && summary && detail.session.title !== summary.title
       ? { ...detail, session: { ...detail.session, title: summary.title } }
       : detail
-  return { ...query, data, connection, preview }
+  return { ...query, data, connection, preview, openingRun }
 }

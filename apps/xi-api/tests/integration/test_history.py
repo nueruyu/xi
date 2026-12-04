@@ -156,6 +156,26 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             ("tool_call", "queued"),
                             ("tool_result", "completed"),
                         ]
+                        assert await anext(lines) == f"id: {finished.events[-1].id}"
+                        assert await anext(lines) == "event: activity"
+                        assert '"kind":"tool_result"' in await anext(lines)
+                        assert await anext(lines) == ""
+                        with container.event_feed.workspace_opening(
+                            SessionId(identifier), RunId(run.run.id)
+                        ):
+                            assert await anext(lines) == "event: workspace_opening"
+                            assert (
+                                await anext(lines) == f"data: {json.dumps(run.run.id)}"
+                            )
+                            assert await anext(lines) == ""
+                        assert await anext(lines) == "event: workspace_opening"
+                        assert await anext(lines) == "data: null"
+                        assert await anext(lines) == ""
+                        assert (
+                            await container.list_session_events.execute(
+                                identifier, cursor
+                            )
+                        ).events == finished.events
         finally:
             server.should_exit = True
             await task

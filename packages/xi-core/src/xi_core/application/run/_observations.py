@@ -12,11 +12,6 @@ from ._usage import ModelUsage
 
 
 @dataclass(frozen=True, slots=True)
-class WorkspacePreparation:
-    ready: bool
-
-
-@dataclass(frozen=True, slots=True)
 class AgentText:
     text: str
 
@@ -109,9 +104,7 @@ class DiffUnavailable:
     run_only: bool = False
 
 
-WorkspaceObservation = (
-    WorkspacePreparation | WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
-)
+WorkspaceObservation = WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
 
 ExecutionObservation = (
     WorkspaceObservation

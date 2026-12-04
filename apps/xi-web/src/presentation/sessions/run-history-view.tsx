@@ -49,6 +49,7 @@ export function RunHistoryView({
   run,
   number,
   preview,
+  openingWorkspace,
   waitingForResponse,
   records,
   tools,
@@ -60,6 +61,7 @@ export function RunHistoryView({
   number: number
   waitingForResponse: boolean
   preview: GenerationPreview | null
+  openingWorkspace: boolean
   records: RunHistory
   tools?: {
     summary: ToolHistorySummary
@@ -157,14 +159,14 @@ export function RunHistoryView({
         })}
         {preview && <StreamingPreview key={preview.toolName ?? ''} preview={preview} />}
         <footer className="run-footer copy-group">
-          {thinking ? (
+          {openingWorkspace || thinking ? (
             <span className="thinking-indicator" role="status">
               <span aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </span>{' '}
-              Thinking…
+              {openingWorkspace ? 'Opening the session workspace…' : 'Thinking…'}
             </span>
           ) : (
             <span className={`status status-${run.status}`}>{run.status}</span>

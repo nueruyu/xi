@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextlib import AsyncExitStack
 
 from xi_core.application.run import FinishRun, StartedRun
 from xi_core.domain.run import ExecutionResult, RunId
@@ -28,7 +29,11 @@ class _RunExecution:
         run = await container.run_repository.get(started.run.id)
         if run is None or run.status != "running":
             return None
-        async with container.open_workspace(run.id, started.session):
+        async with AsyncExitStack() as stack:
+            with container.event_feed.workspace_opening(started.session.id, run.id):
+                await stack.enter_async_context(
+                    container.open_workspace(run.id, started.session)
+                )
             try:
                 return await container.perform_run.execute(started)
             finally:

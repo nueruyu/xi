@@ -214,19 +214,29 @@ test('follows a growing generation preview only while reading the latest run', a
     created_at: session.created_at,
     follow_ups: [],
   }))
+  const events = ['Opening the session workspace.', 'Repositories are ready.'].map(
+    (text, index) => ({
+      id: index + 1,
+      run_id: 'r59',
+      kind: 'workspace',
+      text,
+      detail: null,
+      repository: null,
+    }),
+  )
   await page.addInitScript(() => {
     const NativeEventSource = window.EventSource
     window.EventSource = class extends NativeEventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options)
         queueMicrotask(() => this.dispatchEvent(new Event('open')))
-        window.addEventListener('test-preview', (event) => {
-          this.dispatchEvent(
-            new MessageEvent('generation_preview', {
-              data: JSON.stringify((event as CustomEvent).detail),
-            }),
-          )
-        })
+        for (const name of ['generation_preview', 'workspace_opening']) {
+          window.addEventListener(`test-${name}`, (event) => {
+            this.dispatchEvent(
+              new MessageEvent(name, { data: JSON.stringify((event as CustomEvent).detail) }),
+            )
+          })
+        }
       }
     }
   })
@@ -237,7 +247,7 @@ test('follows a growing generation preview only while reading the latest run', a
       return
     }
     if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({ json: { session, runs, events: [] } })
+      return route.fulfill({ json: { session, runs, events } })
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
@@ -246,13 +256,17 @@ test('follows a growing generation preview only while reading the latest run', a
     page.evaluate(
       ({ body, toolName }) => {
         window.dispatchEvent(
-          new CustomEvent('test-preview', {
+          new CustomEvent('test-generation_preview', {
             detail: body === null ? null : { run_id: 'r59', tool_name: toolName, text: body },
           }),
         )
       },
       { body: text, toolName },
     )
+  const emitOpening = (runId: string | null) =>
+    page.evaluate((id) => {
+      window.dispatchEvent(new CustomEvent('test-workspace_opening', { detail: id }))
+    }, runId)
 
   await page.goto('http://localhost:5174/sessions/s')
   const panel = page.getByRole('region', { name: 'Conversation' })
@@ -260,6 +274,15 @@ test('follows a growing generation preview only while reading the latest run', a
   const bottomGap = () =>
     panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)
   const thinking = panel.getByRole('status').filter({ hasText: 'Thinking' })
+  await expect(thinking).toBeInViewport()
+  for (const event of events)
+    await expect(panel.getByText(event.text, { exact: true })).toHaveCount(0)
+  const opening = panel.getByRole('status').filter({ hasText: 'Opening the session workspace' })
+  await emitOpening('r59')
+  await expect(opening).toBeInViewport()
+  await expect(thinking).toBeHidden()
+  await emitOpening(null)
+  await expect(opening).toHaveCount(0)
   await expect(thinking).toBeInViewport()
   await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
   await page.clock.install()

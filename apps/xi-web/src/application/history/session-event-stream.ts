@@ -6,13 +6,18 @@ import type { GenerationPreview } from '@/domain/run'
 
 const closedStreamRetryMs = 3000
 
+interface SessionHistoryHandlers {
+  onEvent: (event: HistoryRecord) => void
+  onConnection?: (status: SessionConnection) => void
+  onPreview?: (preview: GenerationPreview | null) => void
+  onWorkspaceOpening?: (runId: string | null) => void
+}
+
 export function subscribeToSessionHistory(
   api: SessionHistoryApi,
   id: string,
   after: number,
-  onEvent: (event: HistoryRecord) => void,
-  onConnection?: (status: SessionConnection) => void,
-  onPreview?: (preview: GenerationPreview | null) => void,
+  { onEvent, onConnection, onPreview, onWorkspaceOpening }: SessionHistoryHandlers,
 ): () => void {
   let disconnect: () => void
   let retry: number | undefined
@@ -24,12 +29,13 @@ export function subscribeToSessionHistory(
         cursor,
         compact: true,
         defer_patch_inputs: true,
-        include_preview: onPreview ? true : undefined,
+        include_preview: onPreview || onWorkspaceOpening ? true : undefined,
       },
       {
         onOpen: () => onConnection?.('live'),
         onError: (closed) => {
           onPreview?.(null)
+          onWorkspaceOpening?.(null)
           onConnection?.('disconnected')
           // Browsers retry dropped streams, but close permanently on some HTTP errors.
           if (closed) retry = window.setTimeout(connect, closedStreamRetryMs)
@@ -42,6 +48,7 @@ export function subscribeToSessionHistory(
               toolName: preview.tool_name ?? null,
             },
           ),
+        onWorkspaceOpening,
         onActivity: (event) => {
           const entry = toHistoryRecord(event)
           cursor = Math.max(cursor, entry.id)

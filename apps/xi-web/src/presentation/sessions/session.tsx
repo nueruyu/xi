@@ -178,6 +178,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             sessionId={sessionId}
             history={history}
             preview={query.preview}
+            openingRun={query.openingRun}
             waitingRun={
               workState === 'running' && query.connection === 'live' ? current?.id : undefined
             }

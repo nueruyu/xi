@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from xi_core.application.run import GenerationPreview
+from xi_core.domain.run import RunId
 from xi_core.domain.session import SessionId
 
 _PREVIEW_QUEUE_LIMIT = 16
@@ -14,6 +15,7 @@ _PREVIEW_QUEUE_LIMIT = 16
 class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     history_changed: bool = True
+    opening_run: RunId | None = None
     previews: deque[GenerationPreview | None] = field(
         default_factory=lambda: deque(maxlen=_PREVIEW_QUEUE_LIMIT)
     )
@@ -32,6 +34,7 @@ class SessionEventFeed:
         self._readers: set[SessionUpdates] = set()
         self._watchers: dict[SessionId, set[SessionUpdates]] = {}
         self._latest: dict[SessionId, GenerationPreview] = {}
+        self._opening_runs: dict[SessionId, RunId] = {}
 
     @contextmanager
     def subscribe(
@@ -41,6 +44,7 @@ class SessionEventFeed:
         self._readers.add(updates)
         if include_preview:
             self._watchers.setdefault(session, set()).add(updates)
+            updates.opening_run = self._opening_runs.get(session)
             if session in self._latest:
                 updates.put_preview(self._latest[session])
         try:
@@ -56,6 +60,25 @@ class SessionEventFeed:
     def history_committed(self) -> None:
         for updates in self._readers:
             updates.history_changed = True
+            updates.ready.set()
+
+    @contextmanager
+    def workspace_opening(
+        self, session: SessionId, run: RunId
+    ) -> Generator[None, None, None]:
+        self._set_opening_run(session, run)
+        try:
+            yield
+        finally:
+            self._set_opening_run(session, None)
+
+    def _set_opening_run(self, session: SessionId, run: RunId | None) -> None:
+        if run is None:
+            self._opening_runs.pop(session, None)
+        else:
+            self._opening_runs[session] = run
+        for updates in self._watchers.get(session, ()):
+            updates.opening_run = run
             updates.ready.set()
 
     def publish(self, session: SessionId, preview: GenerationPreview | None) -> None:

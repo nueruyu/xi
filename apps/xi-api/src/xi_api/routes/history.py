@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from typing import Annotated
 
@@ -171,6 +172,7 @@ def history_routes(container: AppContainer) -> APIRouter:
         ) -> AsyncIterator[str]:
             nonlocal cursor
             last_preview = None
+            last_opening_run = None
             with container.event_feed.subscribe(
                 SessionId(session_id), include_preview and through is None
             ) as updates:
@@ -189,6 +191,15 @@ def history_routes(container: AppContainer) -> APIRouter:
                         if page.events:
                             updates.history_changed = True
                         page = None
+
+                    opening_run = (
+                        updates.opening_run.value if updates.opening_run else None
+                    )
+                    if run_id is not None and opening_run != run_id:
+                        opening_run = None
+                    if opening_run != last_opening_run:
+                        last_opening_run = opening_run
+                        yield f"event: workspace_opening\ndata: {json.dumps(opening_run)}\n\n"
 
                     pending = tuple(updates.previews)
                     updates.previews.clear()
