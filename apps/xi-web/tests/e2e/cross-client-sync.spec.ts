@@ -228,6 +228,7 @@ test('follows a growing generation preview only while reading the latest run', a
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) {
       expect(url.searchParams.get('include_preview')).toBe('true')
+      expect(url.searchParams.get('include_reasoning_preview')).toBe('true')
       return
     }
     if (url.pathname.endsWith('/sessions/s'))

@@ -60,7 +60,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
         )
         task = asyncio.create_task(server.serve(sockets=[bound]))
         try:
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(10):
                 while not server.started:
                     await asyncio.sleep(0.01)
 
@@ -115,10 +115,13 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "kind": "text",
                         }
                         assert await anext(lines) == ""
-                        agent.preview = None
+                        agent.preview = GenerationPreview(
+                            run.run.id, "Private reasoning summary", kind="reasoning"
+                        )
                         assert await anext(lines) == "event: generation_preview"
                         assert await anext(lines) == "data: null"
                         assert await anext(lines) == ""
+                        agent.preview = None
                         for tail in ("first line", "latest line"):
                             await container.run_observations.record(
                                 RunId(run.run.id),
@@ -158,6 +161,26 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             ("tool_call", "queued"),
                             ("tool_result", "completed"),
                         ]
+                    agent.preview = GenerationPreview(
+                        run.run.id, "Reasoning summary", kind="reasoning"
+                    )
+                    async with client.stream(
+                        "GET",
+                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events"
+                        f"?cursor={finished.events[-1].id}&include_preview=true"
+                        "&include_reasoning_preview=true",
+                    ) as response:
+                        assert response.status_code == 200
+                        lines = response.aiter_lines()
+                        assert await anext(lines) == "event: generation_preview"
+                        assert json.loads(
+                            (await anext(lines)).removeprefix("data: ")
+                        ) == {
+                            "run_id": run.run.id,
+                            "text": "Reasoning summary",
+                            "tool_name": None,
+                            "kind": "reasoning",
+                        }
         finally:
             server.should_exit = True
             await task

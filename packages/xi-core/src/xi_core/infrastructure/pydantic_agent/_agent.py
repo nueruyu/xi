@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
-from typing import cast
+from typing import Literal, cast
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -9,6 +9,10 @@ from pydantic_ai.messages import (
     ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
+from pydantic_ai.models.openai import (
+    OpenAIResponsesModel,
+    OpenAIResponsesModelSettings,
+)
 from pydantic_ai.result import AgentStream
 
 from ...application.run import (
@@ -36,6 +40,22 @@ from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
 
 _TOOL_CALL_LIMIT = 200
+_OPENAI_REASONING_SUMMARY: Literal["auto"] = "auto"
+_OPENAI_RESPONSES_PROVIDERS = frozenset(
+    {"openai", "openai-responses", "azure-responses"}
+)
+
+
+def _openai_reasoning_settings(
+    model: str | Model,
+) -> OpenAIResponsesModelSettings | None:
+    if isinstance(model, OpenAIResponsesModel):
+        return {"openai_reasoning_summary": _OPENAI_REASONING_SUMMARY}
+    if isinstance(model, str):
+        provider, separator, _ = model.partition(":")
+        if separator and provider in _OPENAI_RESPONSES_PROVIDERS:
+            return {"openai_reasoning_summary": _OPENAI_REASONING_SUMMARY}
+    return None
 
 
 class _LiveFollowUps:
@@ -163,6 +183,7 @@ class PydanticCodingAgent(CodingAgent):
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",
+            model_settings=_openai_reasoning_settings(self._model),
             toolsets=toolsets,
             name="xi_coding",
             capabilities=[

@@ -53,10 +53,12 @@ on lifecycle entries and retains the event kind for existing clients.
 
 While a model response is streaming, the live session feed shows the latest
 text, reasoning, or tool arguments being generated when the model provides
-those parts. The API samples the current SDK part on the existing SSE polling
-interval and sends up to 4,096 trailing characters. Previews are transient and
-carry no history cursor. Reconnecting clients can see the current preview, and
-completed text and tool calls follow the usual timeline and replay paths.
+those parts. Clients explicitly opt in to reasoning previews so older clients
+cannot mistake them for answer text. The API samples the current SDK part on
+the existing SSE polling interval and sends up to 4,096 trailing characters.
+Previews are transient and carry no history cursor. Reconnecting clients can
+see the current preview, and completed text and tool calls follow the usual
+timeline and replay paths.
 
 The session timeline is a session read model. It projects run transitions,
 instruction delivery and publication alongside execution observations such as

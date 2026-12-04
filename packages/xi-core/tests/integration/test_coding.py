@@ -5,9 +5,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
 
+import httpx2
 import pytest
 from microsandbox import ExecTimeoutError
+from openai import AsyncOpenAI
 from pydantic_ai import FunctionToolset
+from pydantic_ai.exceptions import ModelRequestRejectedError
 from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
@@ -22,7 +25,9 @@ from pydantic_ai.models.function import (
     DeltaToolCall,
     FunctionModel,
 )
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
+from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi_core.application.publication import (
     PublicationAuthorizationService,
@@ -286,6 +291,47 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
         result = await task
     assert result == response + "so far."
     assert agent.generation_preview(request.session_id) is None
+
+
+async def test_openai_responses_requests_reasoning_summary_by_default(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("openai-summary", "Inspect the repository")
+    requests: list[dict[str, object]] = []
+
+    def reject_request(outgoing: httpx2.Request) -> httpx2.Response:
+        assert outgoing.url.path == "/v1/responses"
+        requests.append(json.loads(outgoing.content))
+        return httpx2.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Captured request",
+                    "type": "invalid_request_error",
+                    "param": None,
+                    "code": "captured",
+                }
+            },
+        )
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(reject_request)
+    ) as client:
+        model = OpenAIResponsesModel(
+            "gpt-5.4",
+            provider=OpenAIProvider(
+                openai_client=AsyncOpenAI(api_key="test", http_client=client)
+            ),
+        )
+        agent = workbench.agent(model)
+        with pytest.raises(ModelRequestRejectedError):
+            await workbench.infer(agent, request)
+
+    assert len(requests) == 1
+    assert requests[0]["model"] == "gpt-5.4"
+    assert requests[0]["reasoning"] == {"context": "all_turns", "summary": "auto"}
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

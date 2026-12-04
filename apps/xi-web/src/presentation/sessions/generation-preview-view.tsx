@@ -4,7 +4,7 @@ export function GenerationPreviewView({ preview }: { preview: GenerationPreview 
   if (preview.kind === 'reasoning')
     return (
       <div className="generation-preview reasoning-preview">
-        <span className="quiet">Reasoning</span>
+        <span className="quiet">Reasoning summary</span>
         <div>{preview.text}</div>
       </div>
     )

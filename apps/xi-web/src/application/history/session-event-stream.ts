@@ -25,6 +25,7 @@ export function subscribeToSessionHistory(
         compact: true,
         defer_patch_inputs: true,
         include_preview: onPreview ? true : undefined,
+        include_reasoning_preview: onPreview ? true : undefined,
       },
       {
         onOpen: () => onConnection?.('live'),

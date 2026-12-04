@@ -13,7 +13,7 @@ it('labels live reasoning separately from generated answers', () => {
       }}
     />,
   )
-  expect(view).toContain('Reasoning')
+  expect(view).toContain('Reasoning summary')
   expect(view).toContain('I should inspect the workspace.')
   expect(view).toContain('reasoning-preview')
 })
