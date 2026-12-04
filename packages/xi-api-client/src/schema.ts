@@ -836,8 +836,9 @@ export interface components {
             /**
              * Kind
              * @default text
+             * @enum {string}
              */
-            kind?: 'text' | 'reasoning' | 'tool';
+            kind?: "text" | "reasoning" | "tool";
         };
     };
     responses: never;

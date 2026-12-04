@@ -23,3 +23,7 @@ it('keeps tool call arguments labeled as a tool preview', () => {
     <GenerationPreviewView
       preview={{ runId: 'r1', text: 'command: ls', toolName: 'shell', kind: 'tool' }}
     />,
+  )
+  expect(view).toContain('Preparing shell')
+  expect(view).not.toContain('Reasoning')
+})
