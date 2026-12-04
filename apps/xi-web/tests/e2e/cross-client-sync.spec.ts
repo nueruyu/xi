@@ -129,7 +129,12 @@ test('reconnects a silent stream from its cursor after the API recovers an inter
   restarted = true
   await expect(page.getByText('Stopped during restart')).toBeVisible({ timeout: 10000 })
   await expect(page.getByRole('button', { name: 'Stop run' })).toBeHidden()
-  await expect(page.getByText('Session cost · $0.00034', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  await page.getByRole('tab', { name: 'Usage', exact: true }).click()
+  const usagePanel = page.getByRole('tabpanel', { name: 'Usage' })
+  await expect(usagePanel.getByText('$0.00034', { exact: true })).toBeVisible()
+  await expect(usagePanel.getByText('Model requests', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByText('Run cost · $0.00034', { exact: true })).toBeVisible()
   await expect(composer).toHaveValue('Continue')
   expect(cursors.slice(0, 2)).toEqual(['1', '1'])
@@ -209,18 +214,29 @@ test('follows a growing generation preview only while reading the latest run', a
     created_at: session.created_at,
     follow_ups: [],
   }))
+  const events = ['Opening the session workspace.', 'Repositories are ready.'].map(
+    (text, index) => ({
+      id: index + 1,
+      run_id: 'r59',
+      kind: 'workspace',
+      text,
+      detail: null,
+      repository: null,
+    }),
+  )
   await page.addInitScript(() => {
     const NativeEventSource = window.EventSource
     window.EventSource = class extends NativeEventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options)
-        window.addEventListener('test-preview', (event) => {
-          this.dispatchEvent(
-            new MessageEvent('generation_preview', {
-              data: JSON.stringify((event as CustomEvent).detail),
-            }),
-          )
-        })
+        queueMicrotask(() => this.dispatchEvent(new Event('open')))
+        for (const name of ['generation_preview', 'workspace_opening']) {
+          window.addEventListener(`test-${name}`, (event) => {
+            this.dispatchEvent(
+              new MessageEvent(name, { data: JSON.stringify((event as CustomEvent).detail) }),
+            )
+          })
+        }
       }
     }
   })
@@ -232,28 +248,85 @@ test('follows a growing generation preview only while reading the latest run', a
       return
     }
     if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({ json: { session, runs, events: [] } })
+      return route.fulfill({ json: { session, runs, events } })
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
-  const emit = (text: string, kind: 'text' | 'reasoning' = 'text') =>
+  const emit = (
+    text: string | null,
+    toolName: string | null = null,
+    kind?: 'text' | 'reasoning' | 'tool',
+  ) =>
     page.evaluate(
-      ({ body, previewKind }) => {
+      ({ body, toolName, kind }) => {
         window.dispatchEvent(
-          new CustomEvent('test-preview', {
-            detail: { run_id: 'r59', tool_name: null, text: body, kind: previewKind },
+          new CustomEvent('test-generation_preview', {
+            detail: body === null ? null : { run_id: 'r59', tool_name: toolName, text: body, kind },
           }),
         )
       },
-      { body: text, previewKind: kind },
+      { body: text, toolName, kind },
     )
+  const emitOpening = (runId: string | null) =>
+    page.evaluate((id) => {
+      window.dispatchEvent(new CustomEvent('test-workspace_opening', { detail: id }))
+    }, runId)
 
   await page.goto('http://localhost:5174/sessions/s')
-  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  const panel = page.getByRole('region', { name: 'Conversation' })
   await expect(panel.getByText('Task 59', { exact: true })).toBeInViewport()
   const bottomGap = () =>
     panel.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight)
+  const thinking = panel.getByRole('status').filter({ hasText: 'Thinking' })
+  await expect(thinking).toBeInViewport()
+  for (const event of events)
+    await expect(panel.getByText(event.text, { exact: true })).toHaveCount(0)
+  const opening = panel.getByRole('status').filter({ hasText: 'Opening the session workspace' })
+  await emitOpening('r59')
+  await expect(opening).toBeInViewport()
+  await expect(thinking).toBeHidden()
+  await emitOpening(null)
+  await expect(opening).toHaveCount(0)
+  await expect(thinking).toBeInViewport()
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const patch = 'command: xic apply-patch <<EOF\n+ const writable = true\nEOF'
+  const patchPreview = panel.locator('.generation-preview pre')
+  await emit(patch, 'shell')
+  const toolActivity = panel.locator('.run-tool-activity > summary')
+  await expect(toolActivity).toHaveText('Tool activity · Preparing shell')
+  await toolActivity.press('Enter')
+  await expect(patchPreview).toHaveText(/.+/)
+  const first = (await patchPreview.textContent())!
+  expect(patch.startsWith(first)).toBe(true)
+  await expect(thinking).toBeHidden()
+  await page.clock.runFor(64)
+  const partial = (await patchPreview.textContent())!
+  expect(partial.length).toBeGreaterThan(first.length)
+  expect(partial.length).toBeLessThan(patch.length)
+  expect(patch.startsWith(partial)).toBe(true)
+  await page.clock.runFor(200)
+  await expect(patchPreview).toHaveText(patch)
+  const largePatch = patch + 'x'.repeat(1000)
+  await emit(largePatch, 'shell')
+  await expect(patchPreview).toHaveText(largePatch)
+  await emit(null)
+  await expect(thinking).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
+  await emit(patch, 'shell')
+  await expect(patchPreview).toHaveText(/^c(o)?$/)
+  await page.clock.runFor(220)
+  await expect(patchPreview).toHaveText(patch)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await emit('First streamed line')
+  const responsePreview = panel.locator('.generation-preview > div')
+  await expect(responsePreview).toHaveText(/^F(i)?$/)
+  await emit('Replacement')
+  await expect(responsePreview).toHaveText('Replacement')
+  await page.clock.resume()
   await emit('First streamed line')
   await expect(panel.getByText('First streamed line', { exact: true })).toBeInViewport()
   const initialHeight = await panel.evaluate((node) => node.scrollHeight)
@@ -263,18 +336,30 @@ test('follows a growing generation preview only while reading the latest run', a
     .toBeGreaterThan(initialHeight + 500)
   await expect.poll(bottomGap).toBeLessThan(3)
 
-  await panel.evaluate((node) => {
-    node.scrollTop = node.scrollHeight / 3
-  })
+  const earlierInstruction = panel.getByText('Task 58', { exact: true })
+  await earlierInstruction.scrollIntoViewIfNeeded()
   const jump = page.getByRole('button', { name: 'Jump to latest' })
   await expect(jump).toBeVisible()
-  const readingOffset = await panel.evaluate((node) => node.scrollTop)
+  await expect(earlierInstruction).toBeInViewport()
+  const instructionTop = () =>
+    earlierInstruction.evaluate((node) => node.getBoundingClientRect().top)
+  const readingPosition = await instructionTop()
+  const beforeExpansion = await panel.evaluate((node) => node.scrollHeight)
   await emit('Longer preview line\n'.repeat(200))
-  await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBe(readingOffset)
+  await expect(responsePreview).toContainText('Longer preview line')
+  await expect
+    .poll(() => panel.evaluate((node) => node.scrollHeight))
+    .toBeGreaterThan(beforeExpansion + 500)
+  await expect.poll(instructionTop).toBeCloseTo(readingPosition, 0)
   await expect(jump).toBeVisible()
   await jump.click()
   await expect.poll(bottomGap).toBeLessThan(3)
   await expect(panel.locator('.generation-preview')).toContainText('Longer preview line')
-  await emit('Reasoning preview', 'reasoning')
-  await expect(panel.locator('.reasoning-preview')).toContainText('Reasoning preview')
+  await emit('Inspect the workspace.', null, 'reasoning')
+  const reasoning = panel.locator('.reasoning-preview')
+  await expect(reasoning.getByText('Reasoning', { exact: true })).toBeVisible()
+  await expect(reasoning).toContainText('Inspect the workspace.')
+  await emit('Regular answer.', null, 'text')
+  await expect(reasoning).toHaveCount(0)
+  await expect(responsePreview).toHaveText('Regular answer.')
 })

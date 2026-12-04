@@ -1,5 +1,6 @@
-from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
-from typing import Literal, cast
+from collections.abc import AsyncIterable, Awaitable, Callable
+from functools import partial
+from typing import cast
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -8,13 +9,9 @@ from pydantic_ai.messages import (
     ModelResponse,
     ToolCallPart,
 )
-from pydantic_ai.models import Model, ModelRequestContext, infer_model_profile
-from pydantic_ai.models.openai import (
-    OpenAIResponsesModel,
-    OpenAIResponsesModelSettings,
-)
-from pydantic_ai.profiles.openai import OpenAIModelProfile, OpenAIReasoningEffort
+from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.result import AgentStream
+from pydantic_ai.settings import ModelSettings
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
@@ -41,65 +38,6 @@ from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
 
 _TOOL_CALL_LIMIT = 200
-_OPENAI_REASONING_SUMMARY: Literal["auto"] = "auto"
-_DEFAULT_OPENAI_REASONING_EFFORT: OpenAIReasoningEffort = "low"
-_OPENAI_REASONING_EFFORT_ORDER: tuple[OpenAIReasoningEffort, ...] = (
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-)
-_OPENAI_RESPONSES_PROVIDERS = frozenset(
-    {"openai", "openai-responses", "azure-responses"}
-)
-
-
-def _openai_reasoning_settings(
-    model: str | Model,
-) -> OpenAIResponsesModelSettings | None:
-    if isinstance(model, OpenAIResponsesModel):
-        profile = model.profile
-        existing_settings: Mapping[str, object] = model.settings or {}
-    elif isinstance(model, str):
-        provider, separator, _ = model.partition(":")
-        if not separator or provider not in _OPENAI_RESPONSES_PROVIDERS:
-            return None
-        profile = cast(OpenAIModelProfile, infer_model_profile(model))
-        existing_settings = {}
-    else:
-        return None
-
-    if not profile.get("supports_thinking", False):
-        return None
-    existing_effort = existing_settings.get("openai_reasoning_effort")
-    if existing_effort == "none":
-        return None
-
-    settings: OpenAIResponsesModelSettings = {}
-    if existing_settings.get("openai_reasoning_summary") is None:
-        settings["openai_reasoning_summary"] = _OPENAI_REASONING_SUMMARY
-    if existing_effort is None and not profile.get(
-        "thinking_enabled_by_default", False
-    ):
-        accepted_efforts = profile.get("openai_reasoning_efforts")
-        effort: OpenAIReasoningEffort | None = (
-            _DEFAULT_OPENAI_REASONING_EFFORT
-            if accepted_efforts is None
-            else next(
-                (
-                    effort
-                    for effort in _OPENAI_REASONING_EFFORT_ORDER
-                    if effort in accepted_efforts
-                ),
-                None,
-            )
-        )
-        if effort is None:
-            return None
-        settings["openai_reasoning_effort"] = effort
-    return settings or None
 
 
 class _LiveFollowUps:
@@ -163,6 +101,9 @@ class PydanticCodingAgent(CodingAgent):
             [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
         ],
         *,
+        model_settings: ModelSettings | None = None,
+        publish_preview: Callable[[SessionId, GenerationPreview | None], None]
+        | None = None,
         submit_tool: SubmitToolExecution,
         list_tools: ListToolExecutions,
         wait_tools: WaitForToolExecutions,
@@ -170,6 +111,7 @@ class PydanticCodingAgent(CodingAgent):
     ) -> None:
         self._history = history
         self._model = model
+        self._model_settings = model_settings
         self._submit_tool = submit_tool
         self._list_tools = list_tools
         self._wait_tools = wait_tools
@@ -178,11 +120,7 @@ class PydanticCodingAgent(CodingAgent):
         self._pending = pending
         self._acknowledge = acknowledge
         self._record = record
-        self._previews: dict[SessionId, StreamingResponsePreview] = {}
-
-    def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
-        preview = self._previews.get(session_id)
-        return preview.read() if preview is not None else None
+        self._publish_preview = publish_preview
 
     async def infer(self, request: InferenceRequest) -> str:
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
@@ -201,8 +139,10 @@ class PydanticCodingAgent(CodingAgent):
             preview = None
             if isinstance(events, AgentStream):
                 events = cast(AgentStream[object, object], events)
-                preview = StreamingResponsePreview(events)
-                self._previews[request.session_id] = preview
+                if self._publish_preview is not None:
+                    preview = StreamingResponsePreview(
+                        events, partial(self._publish_preview, request.session_id)
+                    )
             try:
                 await observe_stream(
                     events,
@@ -214,7 +154,7 @@ class PydanticCodingAgent(CodingAgent):
                 )
             finally:
                 if preview is not None:
-                    self._previews.pop(request.session_id, None)
+                    preview.clear()
 
         meter = RunMeter(observe)
         history, checkpoint = await self._history.resume(
@@ -227,7 +167,7 @@ class PydanticCodingAgent(CodingAgent):
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",
-            model_settings=_openai_reasoning_settings(self._model),
+            model_settings=self._model_settings,
             toolsets=toolsets,
             name="xi_coding",
             capabilities=[

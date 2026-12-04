@@ -108,7 +108,12 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
     detail: null,
     repository: null,
   }
-  const preview = { run_id: 'r1', text: 'Typing', tool_name: null, kind: 'text' as const }
+  const preview = {
+    run_id: 'r1',
+    text: 'Inspect the workspace.',
+    tool_name: null,
+    kind: 'reasoning',
+  }
   source.dispatchEvent(new MessageEvent('activity', { data: JSON.stringify(event) }))
   source.dispatchEvent(new MessageEvent('generation_preview', { data: JSON.stringify(preview) }))
   source.dispatchEvent(new MessageEvent('generation_preview', { data: 'null' }))

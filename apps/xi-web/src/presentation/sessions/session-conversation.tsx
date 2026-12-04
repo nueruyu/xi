@@ -2,7 +2,7 @@ import type { GenerationPreview } from '@/domain/run'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
-import { Button, TabsContent } from 'coding-agent-ui'
+import { Button } from 'coding-agent-ui'
 import { RunHistoryView } from './run-history-view'
 import { HistoryFoldouts } from './history-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
@@ -11,6 +11,8 @@ export function SessionConversation({
   sessionId,
   history,
   preview,
+  openingRun,
+  waitingRun,
   viewport,
   bodies,
   controls,
@@ -19,7 +21,9 @@ export function SessionConversation({
   review,
 }: {
   sessionId: string
+  waitingRun?: string
   preview: GenerationPreview | null
+  openingRun: string | null
   history: ReturnType<typeof useSessionConversation>
   viewport: ReturnType<typeof useConversationViewport>
   bodies: ReturnType<typeof useConversationBodies>
@@ -29,10 +33,11 @@ export function SessionConversation({
   review: (runId: string) => void
 }) {
   return (
-    <TabsContent
-      value="conversation"
+    <div
+      role="region"
+      aria-label="Conversation"
+      tabIndex={0}
       className="feed"
-      keepMounted
       ref={viewport.panel}
       onScroll={viewport.onScroll}
       onFocusCapture={(event) => {
@@ -78,7 +83,7 @@ export function SessionConversation({
           <div ref={viewport.list} className="history-list" style={{ height: viewport.listHeight }}>
             {viewport.virtualRows.map((item) => {
               const run = history.runsInRange[item.index]
-              const toolHistory = history.toolHistoryByRun.get(run.id)
+              const changes = history.changes.runs.get(run.id)
               return (
                 <div
                   className="history-run"
@@ -90,21 +95,20 @@ export function SessionConversation({
                   <RunHistoryView
                     sessionId={sessionId}
                     run={run}
+                    waitingForResponse={waitingRun === run.id}
                     preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
+                    openingWorkspace={run.status === 'running' && openingRun === run.id}
                     number={history.rangeStartIndex + item.index + 1}
                     records={history.historyByRun.get(run.id) ?? []}
                     bodies={bodies}
-                    tools={
-                      toolHistory && {
-                        summary: toolHistory,
-                        expanded: history.expandedToolGroupsByRunId.has(run.id),
-                        change: (steps) => history.changeExpandedTools(run.id, steps),
-                      }
-                    }
+                    toolSummary={history.toolHistoryByRun.get(run.id)}
                     actions={{
                       deleting,
                       focusComposer,
-                      review: history.changes.runs.has(run.id) ? () => review(run.id) : undefined,
+                      review: changes && {
+                        open: () => review(run.id),
+                        repositories: [...changes.keys()],
+                      },
                       cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,
                       cancelling: controls.cancellingId === run.id,
                     }}
@@ -127,6 +131,6 @@ export function SessionConversation({
           {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
         </Button>
       )}
-    </TabsContent>
+    </div>
   )
 }

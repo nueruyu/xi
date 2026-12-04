@@ -1,37 +1,22 @@
 import { useSessionPolicyQuery } from '@/application/queries'
 import { useState } from 'react'
 
-export function useSessionPolicyEditor(sessionId: string) {
-  const [open, setOpen] = useState(false)
+export function useSessionPolicyEditor(sessionId: string, active: boolean) {
   const [draft, setDraft] = useState<string>()
-  const { query, save } = useSessionPolicyQuery(sessionId, open)
+  const { query, save } = useSessionPolicyQuery(sessionId, active)
 
-  function changeOpen(next: boolean) {
-    if (save.isPending) return
-    setOpen(next)
-    if (!next) {
-      setDraft(undefined)
-      save.reset()
+  function submit() {
+    if (draft !== undefined && !save.isPending) {
+      save.mutate(draft, { onSuccess: () => setDraft(undefined) })
     }
   }
-  const canSave = draft !== undefined && !save.isPending
-  function submit() {
-    if (!canSave) return
-    save.mutate(draft, {
-      onSuccess: () => {
-        setDraft(undefined)
-        setOpen(false)
-      },
-    })
-  }
   return {
-    open,
-    changeOpen,
     query,
     setDraft,
-    canSave,
+    canSave: draft !== undefined && !save.isPending,
     submit,
     saving: save.isPending,
+    saved: save.isSuccess && draft === undefined,
     error: save.error?.message,
     text: draft ?? query.data?.session ?? '',
   }

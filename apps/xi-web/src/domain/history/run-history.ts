@@ -1,9 +1,13 @@
 import { toolOutcome, toolUpdateField } from './history-record'
 import type { Run, RunStatus } from '@/domain/run'
-import type { HistoryRecord, SessionHistory, ToolHistorySummary, ToolOutcome } from './models'
+import type { HistoryRecord, SessionHistory, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: HistoryRecord) {
   return event.kind === 'text' || event.kind === 'completed'
+}
+
+export function isToolActivity(event: HistoryRecord) {
+  return event.kind.startsWith('tool_') || event.toolState !== undefined
 }
 
 export function isSearchableHistoryRecord(event: HistoryRecord) {
@@ -42,7 +46,7 @@ export function groupHistoryRecordsForDisplay(
 ): ReadonlyMap<string, readonly HistoryRecord[]> {
   const groups = new Map<string, HistoryRecord[]>()
   for (const event of history) {
-    if (event.kind === 'usage_updated') continue
+    if (event.kind === 'usage_updated' || event.kind === 'workspace') continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])
@@ -81,19 +85,4 @@ export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, 
     historyByRun.set(id, records)
   }
   return historyByRun
-}
-
-export function buildConversationHistory(
-  history: SessionHistory,
-  toolHistorySummaries: readonly ToolHistorySummary[],
-  expandedToolGroupsByRunId: ReadonlyMap<string, readonly HistoryRecord[]>,
-) {
-  const toolHistoryByRun = new Map(toolHistorySummaries.map((summary) => [summary.runId, summary]))
-  const expandedEvents = toolHistorySummaries.flatMap(
-    ({ runId }) => expandedToolGroupsByRunId.get(runId) ?? [],
-  )
-  const records = expandedEvents.length
-    ? [...history, ...expandedEvents].sort((a, b) => a.id - b.id)
-    : history
-  return { historyByRun: buildRunHistories(records), toolHistoryByRun }
 }

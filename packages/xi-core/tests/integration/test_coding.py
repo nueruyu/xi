@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
@@ -25,9 +25,10 @@ from pydantic_ai.models.function import (
     DeltaToolCall,
     FunctionModel,
 )
-from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi_core.application.publication import (
     PublicationAuthorizationService,
@@ -93,6 +94,7 @@ from xi_core.domain.run import (
 from xi_core.domain.session import Session, SessionId
 from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
 from xi_core.infrastructure.pydantic_agent import (
+    DEFAULT_CODING_MODEL_SETTINGS,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
@@ -215,7 +217,14 @@ class _Workbench:
             publication,
         )
 
-    def agent(self, model: Model) -> PydanticCodingAgent:
+    def agent(
+        self,
+        model: Model,
+        *,
+        model_settings: ModelSettings | None = None,
+        publish_preview: Callable[[SessionId, GenerationPreview | None], None]
+        | None = None,
+    ) -> PydanticCodingAgent:
         return PydanticCodingAgent(
             self.history,
             model,
@@ -226,6 +235,8 @@ class _Workbench:
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations.record,
+            model_settings=model_settings,
+            publish_preview=publish_preview,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,
@@ -239,19 +250,23 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("preview", "Edit a file")
-    finish_arguments = asyncio.Event()
     finish_reasoning = asyncio.Event()
+    grow_arguments = asyncio.Event()
+    finish_arguments = asyncio.Event()
     finish_text = asyncio.Event()
+    argument_chunks = 32
     response = "Answer " * 1000
 
     async def stream(
-        messages: list[ModelMessage], _: AgentInfo
+        messages: list[ModelMessage], _info: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaThinkingPart] | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
-            yield {0: DeltaThinkingPart(content="I should inspect the workspace.")}
+            yield {0: DeltaThinkingPart(content="Inspect the workspace.")}
             await finish_reasoning.wait()
             yield {1: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
-            yield {1: DeltaToolCall(json_args="\\n+++ b")}
+            await grow_arguments.wait()
+            for _ in range(argument_chunks):
+                yield {1: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
             yield {1: DeltaToolCall(json_args='"}')}
         else:
@@ -260,25 +275,43 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
             await finish_text.wait()
             yield "."
 
-    agent = workbench.agent(FunctionModel(stream_function=stream))
+    updates: asyncio.Queue[GenerationPreview | None] = asyncio.Queue()
+    shell_previews: list[GenerationPreview] = []
+
+    def publish(session_id: SessionId, preview: GenerationPreview | None) -> None:
+        assert session_id == request.session_id
+        if preview is not None and preview.tool_name == "shell":
+            shell_previews.append(preview)
+        updates.put_nowait(preview)
+
+    agent = workbench.agent(
+        FunctionModel(stream_function=stream), publish_preview=publish
+    )
 
     async def wait_for_preview(expected: GenerationPreview) -> None:
         async with asyncio.timeout(5):
-            while agent.generation_preview(request.session_id) != expected:
-                await asyncio.sleep(0.01)
-        assert agent.generation_preview(SessionId("other")) is None
+            while await updates.get() != expected:
+                pass
 
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
-            GenerationPreview(
-                "preview", "I should inspect the workspace.", kind="reasoning"
-            )
+            GenerationPreview("preview", "Inspect the workspace.", kind="reasoning")
         )
         finish_reasoning.set()
         await wait_for_preview(
-            GenerationPreview("preview", "command: --- a\n+++ b", "shell", kind="tool")
+            GenerationPreview("preview", "command: --- a", "shell", kind="tool")
         )
+        grow_arguments.set()
+        await wait_for_preview(
+            GenerationPreview(
+                "preview",
+                "command: --- a" + "\n+++ b" * argument_chunks,
+                "shell",
+                kind="tool",
+            )
+        )
+        assert 1 < len(shell_previews) < argument_chunks
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
         await wait_for_preview(
@@ -286,88 +319,65 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
         )
     finally:
         finish_reasoning.set()
+        grow_arguments.set()
         finish_arguments.set()
         finish_text.set()
         result = await task
     assert result == response + "so far."
-    assert agent.generation_preview(request.session_id) is None
+    remaining = [updates.get_nowait() for _ in range(updates.qsize())]
+    assert remaining[-1] is None
 
 
 @pytest.mark.parametrize(
-    ("model_name", "model_settings", "expected_effort", "expected_summary"),
+    ("model_settings", "agent_settings", "expected"),
     [
-        ("gpt-5.4", None, "low", "auto"),
-        ("gpt-4o-mini", None, None, None),
-        ("gpt-5.5", None, None, "auto"),
-        (
-            "gpt-5.5",
-            {
-                "openai_reasoning_effort": "high",
-                "openai_reasoning_summary": "concise",
-            },
-            "high",
-            "concise",
-        ),
-        (
-            "gpt-5.4",
-            {
-                "openai_reasoning_effort": "high",
-                "openai_reasoning_summary": "concise",
-            },
-            "high",
-            "concise",
-        ),
+        ({}, DEFAULT_CODING_MODEL_SETTINGS, {"effort": "low", "summary": "auto"}),
+        ({"thinking": "high"}, None, {"effort": "high"}),
+        ({"thinking": False}, None, {"effort": "none"}),
     ],
 )
-async def test_openai_responses_requests_reasoning_only_for_supported_models(
+async def test_generation_preview_respects_model_settings(
     tmp_path: Path,
-    model_name: str,
-    model_settings: OpenAIResponsesModelSettings | None,
-    expected_effort: str | None,
-    expected_summary: str | None,
+    model_settings: ModelSettings,
+    agent_settings: ModelSettings | None,
+    expected: dict[str, str],
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
-    request = await workbench.start(f"openai-{model_name}", "Inspect the repository")
-    requests: list[dict[str, object]] = []
+    request = await workbench.start("openai-settings", "Inspect the repository")
+    captures: list[dict[str, object]] = []
 
-    def reject_request(outgoing: httpx2.Request) -> httpx2.Response:
+    def capture(outgoing: httpx2.Request) -> httpx2.Response:
         assert outgoing.url.path == "/v1/responses"
-        requests.append(json.loads(outgoing.content))
+        captures.append(json.loads(outgoing.content))
         return httpx2.Response(
             400,
             json={
                 "error": {
                     "message": "Captured request",
                     "type": "invalid_request_error",
-                    "param": None,
-                    "code": "captured",
                 }
             },
         )
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(reject_request)
-    ) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(capture)) as client:
         model = OpenAIResponsesModel(
-            model_name,
+            "gpt-5.4",
             provider=OpenAIProvider(
                 openai_client=AsyncOpenAI(api_key="test", http_client=client)
             ),
             settings=model_settings,
         )
-        agent = workbench.agent(model)
+        agent = workbench.agent(
+            model,
+            model_settings=agent_settings,
+            publish_preview=lambda _session, _preview: None,
+        )
         with pytest.raises(ModelRequestRejectedError):
             await workbench.infer(agent, request)
 
-    assert len(requests) == 1
-    assert requests[0]["model"] == model_name
-    if expected_summary is None:
-        assert "reasoning" not in requests[0]
-    else:
-        reasoning = cast(dict[str, object], requests[0]["reasoning"])
-        assert reasoning.get("effort") == expected_effort
-        assert reasoning.get("summary") == expected_summary
+    assert len(captures) == 1
+    assert captures[0]["reasoning"] == {"context": "all_turns", **expected}
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

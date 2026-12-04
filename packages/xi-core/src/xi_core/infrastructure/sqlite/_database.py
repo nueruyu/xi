@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 
@@ -10,7 +10,10 @@ from ._migrations import initialize_schema
 
 
 class SqliteDatabase:
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self, path: Path, *, on_commit: Callable[[], None] | None = None
+    ) -> None:
+        self._on_commit = on_commit
         self._path = path
         self._transactions: dict[asyncio.Task[object], aiosqlite.Connection] = {}
 
@@ -59,6 +62,8 @@ class SqliteDatabase:
                 raise
             else:
                 await connection.commit()
+                if self._on_commit is not None and connection.total_changes:
+                    self._on_commit()
             finally:
                 del self._transactions[owner]
 

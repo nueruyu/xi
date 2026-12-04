@@ -19,6 +19,8 @@ from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.pydantic_agent import (
+    DEFAULT_CODING_MODEL,
+    DEFAULT_CODING_MODEL_SETTINGS,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
@@ -51,11 +53,13 @@ from xi_core.infrastructure.xic import XicRequestHandler
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
+from ._session_event_feed import SessionEventFeed
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     data: Path
-    model: str = "openai:gpt-5.4"
+    model: str = DEFAULT_CODING_MODEL
     author_name: str = "xi"
     author_email: str = "xi@localhost"
     github_app_client_id: str | None = None
@@ -66,7 +70,7 @@ class Settings:
         key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
         return cls(
             Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
-            os.getenv("XI_MODEL", "openai:gpt-5.4"),
+            os.getenv("XI_MODEL", DEFAULT_CODING_MODEL),
             os.getenv("XI_GIT_NAME", "xi"),
             os.getenv("XI_GIT_EMAIL", "xi@localhost"),
             os.getenv("XI_GITHUB_APP_CLIENT_ID"),
@@ -94,8 +98,15 @@ class AppContainer:
         self._delete_model_history = delete_model_history
 
     @cached_property
+    def event_feed(self) -> SessionEventFeed:
+        return SessionEventFeed()
+
+    @cached_property
     def database(self) -> SqliteDatabase:
-        return SqliteDatabase(self.settings.data / "xi.sqlite3")
+        return SqliteDatabase(
+            self.settings.data / "xi.sqlite3",
+            on_commit=self.event_feed.history_committed,
+        )
 
     @cached_property
     def transaction_scope(self) -> SqliteTransactionScope:
@@ -268,6 +279,12 @@ class AppContainer:
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.run_observations.record,
+            model_settings=(
+                DEFAULT_CODING_MODEL_SETTINGS
+                if self.settings.model == DEFAULT_CODING_MODEL
+                else None
+            ),
+            publish_preview=self.event_feed.publish,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,

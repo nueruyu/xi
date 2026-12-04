@@ -4,9 +4,9 @@ export {
   acceptedFollowUp,
   isAssistantMessage,
   isSearchableHistoryRecord,
+  isToolActivity,
   buildRunHistories,
   groupHistoryRecordsForDisplay,
-  buildConversationHistory,
   type RunHistory,
   type RunHistoryRecord,
   type DisplayedToolState,
@@ -19,5 +19,6 @@ export type {
   MessageRef,
   ToolExecutionState,
   ToolHistorySummary,
+  ToolHistoryCounts,
   ToolOutcome,
 } from './models'

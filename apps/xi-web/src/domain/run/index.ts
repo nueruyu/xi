@@ -15,7 +15,7 @@ export interface GenerationPreview {
   readonly runId: string
   readonly text: string
   readonly toolName: string | null
-  readonly kind?: 'text' | 'reasoning' | 'tool'
+  readonly kind: 'text' | 'reasoning' | 'tool'
 }
 
 export interface InstructionText {

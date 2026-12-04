@@ -10,7 +10,6 @@ from ...run import (
     RunDiff,
     WorkspaceDiff,
     WorkspaceObservation,
-    WorkspacePreparation,
 )
 from .._open_workspace import WorkspaceChanges
 
@@ -42,7 +41,6 @@ class ObserveWorkspaceChanges:
 
     @asynccontextmanager
     async def open(self, run_id: RunId, session: Session) -> AsyncGenerator[None]:
-        await self._record(run_id, WorkspacePreparation(ready=False))
         async with self._attach(run_id, session) as workspace:
             starts: dict[str, str | None] = {}
             for slug in tuple(workspace.baselines):
@@ -53,7 +51,6 @@ class ObserveWorkspaceChanges:
                     await self._record(
                         run_id, DiffUnavailable(slug, str(error), run_only=True)
                     )
-            await self._record(run_id, WorkspacePreparation(ready=True))
             try:
                 yield
             finally:

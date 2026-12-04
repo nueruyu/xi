@@ -29,9 +29,9 @@ async def observe_stream(
     async for event in events:
         if preview is not None:
             if isinstance(event, (PartStartEvent, PartDeltaEvent)):
-                preview.index = event.index
-            elif isinstance(event, PartEndEvent) and preview.index == event.index:
-                preview.index = None
+                preview.update(event.index)
+            elif isinstance(event, PartEndEvent):
+                preview.finish(event.index)
         if isinstance(event, EnqueuedMessagesEvent):
             if delivered is not None:
                 await delivered(event.enqueue_id)

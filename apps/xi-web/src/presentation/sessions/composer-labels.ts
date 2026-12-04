@@ -1,7 +1,7 @@
 const send = {
   shortcut: 'Send',
   submitLabel: 'Send instruction',
-  hint: 'xi asks before writing to GitHub.',
+  hint: undefined,
 }
 const queue = {
   shortcut: 'Queue',

@@ -1,83 +1,85 @@
-import { Settings2 } from 'lucide-react'
 import { useSessionPolicyEditor } from '@/application/session'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from 'coding-agent-ui'
+import { Button, RetryNotice } from 'coding-agent-ui'
 
 export function SessionPolicyEditor({
   sessionId,
+  active,
+  environment,
   repositories,
 }: {
   sessionId: string
+  active: boolean
+  environment: string
   repositories: readonly string[]
 }) {
-  const { open, changeOpen, query, setDraft, canSave, submit, saving, error, text } =
-    useSessionPolicyEditor(sessionId)
+  const { query, setDraft, canSave, submit, saving, saved, error, text } = useSessionPolicyEditor(
+    sessionId,
+    active,
+  )
+
   return (
-    <>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label="Session environment policy"
-        onClick={() => changeOpen(true)}
-      >
-        <Settings2 size={16} />
-      </Button>
-      <Dialog open={open} onOpenChange={changeOpen}>
-        <DialogContent className="workbench-dialog environment-dialog">
-          <DialogHeader>
-            <DialogTitle>Environment policy</DialogTitle>
-            <DialogDescription>Policy changes take effect on the next run.</DialogDescription>
-          </DialogHeader>
-          {query.isPending && <p role="status">Loading settings…</p>}
-          {query.error && <p role="alert">{query.error.message}</p>}
-          {query.data && (
-            <form
-              className="dialog-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                submit()
-              }}
-            >
-              <label>
-                Environment at session creation
-                <textarea
-                  rows={4}
-                  readOnly
-                  value={query.data.environment}
-                  placeholder="Using xi defaults"
-                />
-              </label>
-              <EnvironmentPolicyInput
-                label="Session overrides (TOML)"
-                repositories={repositories}
-                value={text}
-                inheritedHosts={query.data.inheritedHosts}
-                inheritedPolicy={query.data.environment}
-                disabled={saving}
-                onChange={setDraft}
+    <div className="session-settings">
+      <section className="session-environment">
+        <h2>Environment</h2>
+        <p>{environment}</p>
+        {repositories.length > 0 && (
+          <ul aria-label="Session repositories">
+            {repositories.map((repository) => (
+              <li key={repository}>
+                <code>{repository}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="session-environment">
+        <h2>Environment policy</h2>
+        <p className="quiet">Policy changes take effect on the next run.</p>
+        {query.isPending && <p role="status">Loading settings…</p>}
+        {query.error && (
+          <RetryNotice
+            message={query.error.message}
+            label="Retry settings"
+            retry={() => void query.refetch()}
+          />
+        )}
+        {query.data && (
+          <form
+            className="dialog-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              submit()
+            }}
+          >
+            <label>
+              Environment at session creation
+              <textarea
+                rows={4}
+                readOnly
+                value={query.data.environment}
+                placeholder="Using xi defaults"
               />
-              {error && <p role="alert">{error}</p>}
-              <DialogFooter>
-                <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
-                  Close
-                </DialogClose>
-                <Button type="submit" disabled={!canSave}>
-                  Save changes
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+            </label>
+            <EnvironmentPolicyInput
+              label="Session overrides (TOML)"
+              repositories={repositories}
+              value={text}
+              inheritedHosts={query.data.inheritedHosts}
+              inheritedPolicy={query.data.environment}
+              disabled={saving}
+              onChange={setDraft}
+            />
+            {error && <p role="alert">{error}</p>}
+            <div className="session-settings-actions">
+              <Button type="submit" size="sm" disabled={!canSave}>
+                Save changes
+              </Button>
+              {saved && <p role="status">Settings saved.</p>}
+            </div>
+          </form>
+        )}
+      </section>
+    </div>
   )
 }

@@ -24,4 +24,12 @@ export interface ToolHistorySummary {
   runId: string
   throughEventId: number
   eventCount: number
+  counts?: ToolHistoryCounts
+}
+
+export interface ToolHistoryCounts {
+  calls: number
+  failed: number
+  cancelled: number
+  interrupted: number
 }

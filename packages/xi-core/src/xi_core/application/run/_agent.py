@@ -24,8 +24,5 @@ class GenerationPreview:
 
 
 class CodingAgent(ABC):
-    def generation_preview(self, session_id: SessionId) -> GenerationPreview | None:
-        return None
-
     @abstractmethod
     async def infer(self, request: InferenceRequest) -> str: ...

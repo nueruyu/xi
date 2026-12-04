@@ -1,7 +1,7 @@
 import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
 import type { SessionExportFile } from '@/application/history'
 import type { FullSessionHistory } from '@/application/read-models'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import { historyQueries } from './history'
 import { queryKeys } from './keys'
@@ -12,12 +12,20 @@ import {
   type CachedSession,
 } from '@/application/session-cache'
 
-export function useLoadRunTools(id: string, summary: ToolHistorySummary) {
+export function useRunToolHistory(
+  id: string,
+  runId: string,
+  summary: ToolHistorySummary | undefined,
+  open: boolean,
+) {
   const api = useXiApi().history
-  const client = useQueryClient()
-  return useMutation({
+  return useQuery({
+    ...(summary
+      ? historyQueries.tools(api, id, summary)
+      : { queryKey: queryKeys.tools(id, runId, 0), queryFn: skipToken }),
+    enabled: open && summary !== undefined,
+    retry: false,
     gcTime: 0,
-    mutationFn: () => client.fetchQuery(historyQueries.tools(api, id, summary)),
   })
 }
 

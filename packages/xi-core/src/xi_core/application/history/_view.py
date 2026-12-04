@@ -29,3 +29,7 @@ class ToolHistorySummary:
     run_id: RunId
     through_event_id: int
     event_count: int
+    calls: int
+    failed: int
+    cancelled: int
+    interrupted: int
