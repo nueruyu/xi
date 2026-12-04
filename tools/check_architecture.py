@@ -9,42 +9,59 @@ import sysconfig
 from configparser import ConfigParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TypedDict, cast
+from typing import cast
 
-_ROOT = Path(__file__).resolve().parents[1]
-_DEFAULT_POLICY = _ROOT / ".xi" / "architecture.json"
+from architecture_policy import (
+    DEFAULT_POLICY,
+    REPOSITORY_ROOT,
+    RESOLVED_POLICY_ENV,
+    PythonPolicy,
+    load_policy,
+    python_module,
+)
+
 _PYTHON_SETUP = "uv sync --all-packages --dev --locked"
 _NODE_SETUP = "npm ci"
 
 
-class _PythonImports(TypedDict):
-    rootPackages: list[str]
-    contracts: list[dict[str, str | bool | list[str]]]
-
-
-class _PythonPolicy(TypedDict):
-    imports: _PythonImports
-    moduleNamingRoots: list[str]
-
-
-class _Policy(TypedDict):
-    python: _PythonPolicy
-
-
-def _write_import_contracts(path: Path, imports: _PythonImports) -> None:
+def _write_import_contracts(path: Path, policy: PythonPolicy) -> None:
+    imports = policy["imports"]
+    layers = {
+        layer_id: python_module(Path(layer["path"]))
+        for layer_id, layer in policy["layers"].items()
+    }
     config = ConfigParser(interpolation=None)
-    config["importlinter"] = {"root_packages": "\n".join(imports["rootPackages"])}
-    for index, contract in enumerate(imports["contracts"], start=1):
+    config["importlinter"] = {"root_packages": "\n".join(imports["root_packages"])}
+    if layer_order := imports.get("layer_order"):
+        modules = [layers[layer_id] for layer_id in layer_order]
+        config["importlinter:contract:layer-order"] = {
+            "name": "xi-core dependencies point inward",
+            "type": "layers",
+            "layers": "\n".join(modules),
+        }
+    for index, contract in enumerate(imports.get("forbidden", []), start=1):
+        scope = contract["scope"]
+        if scope not in ("direct", "transitive"):
+            raise ValueError(
+                f"Invalid dependency scope for {contract['name']}: {scope}"
+            )
+        targets = [
+            *contract.get("to", []),
+            *(layers[layer_id] for layer_id in contract.get("to_layers", [])),
+        ]
         config[f"importlinter:contract:{index}"] = {
-            field: "\n".join(value) if isinstance(value, list) else str(value)
-            for field, value in contract.items()
+            "name": contract["name"],
+            "type": "forbidden",
+            "source_modules": "\n".join(contract["from"]),
+            "forbidden_modules": "\n".join(targets),
+            "allow_indirect_imports": str(scope == "direct"),
         }
     with path.open("w", encoding="utf-8") as file:
         config.write(file)
 
 
 def _python_checks(
-    policy: _PythonPolicy, temporary: Path
+    policy: PythonPolicy, temporary: Path
 ) -> list[tuple[str, list[str]]]:
     lint_imports = shutil.which("lint-imports", path=sysconfig.get_path("scripts"))
     missing = [
@@ -60,7 +77,7 @@ def _python_checks(
         )
 
     config = temporary / "import-linter.ini"
-    _write_import_contracts(config, policy["imports"])
+    _write_import_contracts(config, policy)
     return [
         (
             "Python module names",
@@ -72,7 +89,7 @@ def _python_checks(
                 "--select",
                 "N999",
                 "--",
-                *policy["moduleNamingRoots"],
+                *policy["module_naming_roots"],
             ],
         ),
         (
@@ -87,12 +104,18 @@ def _python_checks(
 
 
 def _web_check() -> tuple[str, list[str]]:
-    npm = shutil.which("npm")
-    if not npm or not (_ROOT / "node_modules" / "eslint" / "package.json").is_file():
+    node = shutil.which("node")
+    eslint = REPOSITORY_ROOT / "node_modules" / "eslint" / "bin" / "eslint.js"
+    if not node or not eslint.is_file():
         raise FileNotFoundError(
             f"Install Node.js and run `{_NODE_SETUP}` to set up TypeScript checks."
         )
-    return "TypeScript architecture", [npm, "run", "web:lint:architecture"]
+    return "TypeScript architecture", [
+        node,
+        str(eslint),
+        "apps/xi-web/**/*.{ts,tsx}",
+        "packages/**/*.{ts,tsx}",
+    ]
 
 
 def main() -> int:
@@ -105,24 +128,26 @@ def main() -> int:
     parser.add_argument(
         "--policy",
         type=Path,
-        default=_DEFAULT_POLICY,
+        default=DEFAULT_POLICY,
         help="Use another architecture policy file.",
     )
     args = parser.parse_args()
     policy_path = cast(Path, args.policy).resolve()
     group = cast(str, args.group)
-    env = {**os.environ, "XI_ARCHITECTURE_POLICY": str(policy_path)}
-
     try:
-        policy = cast(_Policy, json.loads(policy_path.read_text(encoding="utf-8")))
+        policy = load_policy(policy_path)
     except (OSError, ValueError) as error:
         print(f"Cannot load {policy_path}: {error}", file=sys.stderr)
         return 2
 
     with TemporaryDirectory(prefix="xi-architecture-") as directory:
+        temporary = Path(directory)
         try:
+            resolved = temporary / "policy.json"
+            resolved.write_text(json.dumps(policy), encoding="utf-8")
+            env = {**os.environ, RESOLVED_POLICY_ENV: str(resolved)}
             checks = (
-                _python_checks(policy["python"], Path(directory))
+                _python_checks(policy["python"], temporary)
                 if group != "typescript"
                 else []
             )
@@ -139,7 +164,12 @@ def main() -> int:
         failed: list[str] = []
         for name, command in checks:
             print(f"\n== {name} ==", flush=True)
-            if subprocess.run(command, cwd=_ROOT, env=env, check=False).returncode != 0:
+            if (
+                subprocess.run(
+                    command, cwd=REPOSITORY_ROOT, env=env, check=False
+                ).returncode
+                != 0
+            ):
                 failed.append(name)
         if failed:
             print(f"Architecture checks failed: {', '.join(failed)}", file=sys.stderr)

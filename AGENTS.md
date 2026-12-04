@@ -7,9 +7,9 @@ package boundaries.
   application logic in use cases and wire concrete adapters in the entry point.
 - `xi-git` and `xi-sandbox` do not depend on another xi package.
   `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi-core` infrastructure.
-- In the layers listed in `.xi/architecture.json`, group code into feature folders
+- In the feature layers listed in `.xi/architecture.toml`, group code into feature folders
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
-  outside that folder. Register additional public entry points in `.xi/architecture.json`.
+  outside that folder. Register additional public entry points in `.xi/architecture.toml`.
 - In TypeScript, use filenames without leading underscores.
 - In xi-web, keep TanStack Query imports, options, and cache operations in
   `application/queries`. Feature hooks consume its feature-specific operations.

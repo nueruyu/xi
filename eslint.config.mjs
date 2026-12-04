@@ -1,19 +1,29 @@
 import { readFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import babel from '@babel/eslint-parser'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
+import { namingPlugin } from './tools/architecture-naming.mjs'
 
 const webSource = 'apps/xi-web/src'
-const policyPath =
-  process.env.XI_ARCHITECTURE_POLICY ?? resolve(import.meta.dirname, '.xi/architecture.json')
-const { typescript } = JSON.parse(readFileSync(policyPath, 'utf8'))
-const layerRoots = Object.keys(typescript.layers)
-const featureLayers = layerRoots.map((root) => ({ type: basename(root), pattern: `${root}/*` }))
-const { packages: restrictedPackages, allowedFrom, message } = typescript.restrictedImports
+const policyPath = process.env.XI_RESOLVED_ARCHITECTURE_POLICY
+if (!policyPath) throw new Error('Run npm run web:lint:architecture to load .xi/architecture.toml.')
+const { typescript, naming = [] } = JSON.parse(readFileSync(policyPath, 'utf8'))
+const layers = Object.entries(typescript.layers)
+const featureLayers = layers.filter(([, layer]) => layer.feature_entry)
+const forbiddenLayers = Object.entries(typescript.forbidden_layers)
+const unknownLayer = forbiddenLayers
+  .flatMap(([from, targets]) => [from, ...targets])
+  .find((id) => !Object.hasOwn(typescript.layers, id))
+if (unknownLayer) throw new Error(`Unknown TypeScript layer ID: ${unknownLayer}`)
+const {
+  packages: restrictedPackages,
+  allowed_from: allowedFrom,
+  message,
+} = typescript.restricted_imports
 
-const additionalEntryPoints = typescript.additionalEntryPoints.map((path) => {
-  const layer = layerRoots.find((root) => path.startsWith(`${root}/`))
+const additionalEntryPoints = (typescript.additional_entry_points ?? []).map((path) => {
+  const layer = featureLayers.find(([, { path: root }]) => path.startsWith(`${root}/`))?.[1].path
   if (
     !layer ||
     !/\.tsx?$/.test(path) ||
@@ -43,12 +53,16 @@ export default [
         },
       },
     },
-    plugins: { 'check-file': checkFile },
+    plugins: {
+      'check-file': checkFile,
+      'xi-architecture': namingPlugin(import.meta.dirname, naming),
+    },
     rules: {
       'check-file/filename-naming-convention': [
         'error',
-        { '**/*.{ts,tsx}': typescript.filenamePattern },
+        { '**/*.{ts,tsx}': typescript.filename_pattern },
       ],
+      'xi-architecture/symbol-names': 'error',
     },
   },
   {
@@ -70,8 +84,10 @@ export default [
     settings: {
       'boundaries/root-path': import.meta.dirname,
       'boundaries/elements': [
-        ...featureLayers,
-        { type: 'composition', pattern: `${webSource}/composition` },
+        ...layers.map(([type, { path, feature_entry }]) => ({
+          type,
+          pattern: feature_entry ? `${path}/*` : path,
+        })),
         { type: 'shared', pattern: `${webSource}/lib` },
         { type: 'entry', pattern: webSource },
         { type: 'workspace', pattern: 'packages/*/{src,web}' },
@@ -90,12 +106,12 @@ export default [
           default: 'allow',
           policies: [
             {
-              disallow: featureLayers.map(({ type }) => ({
+              disallow: featureLayers.map(([type, layer]) => ({
                 to: {
                   element: {
                     type,
                     path: '!{{ from.element.path }}',
-                    fileInternalPath: '!index.ts',
+                    fileInternalPath: `!${layer.feature_entry}`,
                   },
                 },
               })),
@@ -103,7 +119,7 @@ export default [
                 'Use a public entry point of {{to.element.path}}, not {{to.element.fileInternalPath}}, when outside the feature.',
             },
             ...(additionalEntryPoints.length ? [{ allow: additionalEntryPoints }] : []),
-            ...Object.entries(typescript.forbiddenLayers).map(([from, to]) => ({
+            ...forbiddenLayers.map(([from, to]) => ({
               from: { element: { type: from } },
               disallow: to.map((type) => ({ to: { element: { type } } })),
               message:

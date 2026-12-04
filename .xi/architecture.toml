@@ -1,0 +1,104 @@
+[python]
+module_naming_roots = ["apps", "packages"]
+additional_entry_points = ["packages/xi-core/src/xi_core/infrastructure/web_research/exceptions.py"]
+
+[python.layers.application]
+path = "packages/xi-core/src/xi_core/application"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
+
+[python.layers.domain]
+path = "packages/xi-core/src/xi_core/domain"
+feature_entry = "__init__.py"
+allowed_entries = [
+  "*/", "__init__.py", "_ids.py", "environment-defaults.json",
+  "environment_policy.py", "exceptions.py", "repository_access.py",
+]
+
+[python.layers.infrastructure]
+path = "packages/xi-core/src/xi_core/infrastructure"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_workspace_limits.py", "python_tools.py"]
+
+[python.imports]
+root_packages = ["toml_policy", "xi_api", "xi_cli", "xi_core", "xi_git", "xi_github", "xi_sandbox"]
+# Outer to inner. These are layer IDs, not module names.
+layer_order = ["infrastructure", "application", "domain"]
+
+[[python.imports.forbidden]]
+name = "xi-core does not depend on its entry points"
+from = ["xi_core"]
+to = ["xi_api", "xi_cli"]
+scope = "transitive"
+
+[[python.imports.forbidden]]
+name = "xi-git does not depend on other xi packages"
+from = ["xi_git"]
+to = ["xi_api", "xi_cli", "xi_core", "xi_github", "xi_sandbox"]
+scope = "transitive"
+
+[[python.imports.forbidden]]
+name = "xi-sandbox does not depend on other xi packages"
+from = ["xi_sandbox"]
+to = ["xi_api", "xi_cli", "xi_core", "xi_git", "xi_github"]
+scope = "transitive"
+
+[[python.imports.forbidden]]
+name = "xi-github may only depend on xi-git among xi packages"
+from = ["xi_github"]
+to = ["xi_api", "xi_cli", "xi_core", "xi_sandbox"]
+scope = "transitive"
+
+[[python.imports.forbidden]]
+name = "HTTP routes do not import concrete workbench adapters"
+from = ["xi_api.routes"]
+to_layers = ["infrastructure"]
+scope = "direct" # Routes can use the application container, which wires the concrete adapters.
+
+[typescript]
+filename_pattern = "!(_*)"
+
+[typescript.layers.domain]
+path = "apps/xi-web/src/domain"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[typescript.layers.application]
+path = "apps/xi-web/src/application"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[typescript.layers.infrastructure]
+path = "apps/xi-web/src/infrastructure"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[typescript.layers.presentation]
+path = "apps/xi-web/src/presentation"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[typescript.layers.composition]
+path = "apps/xi-web/src/composition"
+
+[typescript.forbidden_layers]
+domain = ["application", "infrastructure", "presentation", "composition"]
+application = ["infrastructure", "presentation", "composition"]
+infrastructure = ["presentation", "composition"]
+presentation = ["infrastructure", "composition"]
+
+[typescript.restricted_imports]
+message = "Keep TanStack Query operations in application/queries."
+packages = ["@tanstack/react-query", "@tanstack/query-core"]
+allowed_from = ["apps/xi-web/src/application/queries/**", "apps/xi-web/src/composition/app.tsx"]
+
+[[naming]]
+id = "application-dto-names"
+files = ["packages/xi-core/src/xi_core/application/**/_dto.py"]
+kinds = ["class"]
+name_pattern = '(Request|Response|DTO)$'
+
+[[placement]]
+id = "application-dto-placement"
+files = ["packages/xi-core/src/xi_core/application/**/_dto.py"]
+allowed_paths = ["packages/xi-core/src/xi_core/application/*/_dto.py"]

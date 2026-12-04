@@ -69,19 +69,34 @@ layout and Python checks, or `typescript` for the ESLint checks. Use
 runs the `python` group and `npm run web:lint:architecture` in separate jobs.
 
 Import Linter checks Python package and layer dependencies. Ruff checks Python
-module names. The architecture tests check layered folder layouts, Python
-feature entry points and re-exports, and Python DTO class names. The web check
-covers xi-web layer boundaries, feature entry points, the TanStack Query import
-boundary, and TypeScript filenames.
+module names. The architecture tests check layered folder layouts, file
+placement, Python feature entry points and re-exports, and Python symbol names.
+The web check covers xi-web layer boundaries, feature entry points, the TanStack
+Query import boundary, and TypeScript filenames and symbol names.
 
-`.xi/architecture.json` defines the policy, including import boundaries and
-the layers that follow the feature or adapter layout. The file names listed next
-to each layer are shared files allowed at its root. Use the unit's `__init__.py`
-or `index.ts` as its primary public entry point.
+`.xi/architecture.toml` is the policy. Layer keys are IDs used by dependency
+rules, independent of their directory names. `allowed_entries` matches direct
+children of a layer. Patterns with a trailing slash match directories, while
+patterns without it match files. Omit the key
+to allow all entries, or set it to an empty list to allow none. Python's
+generated `__pycache__` directories are ignored. Set `feature_entry` only on
+layers whose subdirectories act as features or adapters with a public entry point.
 For a separate public surface, such as a family of variants or extension APIs,
-add its exact repository-relative file path to `additionalEntryPoints` for that
+add its exact repository-relative file path to `additional_entry_points` for that
 language. This does not expose neighboring files, expose the contents of a
 subdirectory, or permit an otherwise forbidden layer dependency.
+
+Python's `layer_order` lists layers from outer to inner. A forbidden Python
+dependency with `scope = "direct"` rejects imports written in the source module.
+`scope = "transitive"` also rejects paths through other modules.
+Use `to_layers` to refer to layer IDs, or `to` for Python module names.
+
+Each `[[naming]]` rule selects top-level declarations by repository-relative
+file glob and kind, then tests the name against `name_pattern` as a regular
+expression. Overlapping rules all apply. Python recognizes `class` and
+`function`, and treats enum subclasses as classes. TypeScript also recognizes
+`interface`, `enum`, and `type_alias`. Use `[[placement]]` when the file
+location itself needs checking independently of its declarations.
 
 ## Test layout
 
