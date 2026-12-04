@@ -71,8 +71,10 @@ without editing the checked-in file. CI runs the `python` group and
 Import Linter checks Python package and layer dependencies. Ruff checks Python
 module names. Both groups check layered folder layouts and file placement. The
 Python architecture tests also check feature entry points, re-exports, and
-symbol names. ESLint checks TypeScript dependencies, feature entry points,
-filenames, symbol names, and xi-web's TanStack Query import boundary.
+symbol names. The TypeScript checker passes the selected policy to ESLint's
+Node API without loading an ESLint configuration file. It checks dependencies,
+feature entry points, filenames, symbol names, and xi-web's TanStack Query
+import boundary. It still uses project `tsconfig.json` files for import resolution.
 
 `.xi/architecture.toml` lists the projects in the repository by ID. Each project
 sets its language, repository-relative root, and source directory. Other paths

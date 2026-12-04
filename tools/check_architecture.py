@@ -109,17 +109,17 @@ def _python_checks(
     ]
 
 
-def _web_check(projects: list[Project]) -> tuple[str, list[str]]:
+def _web_check(policy_path: Path) -> tuple[str, list[str]]:
     node = shutil.which("node")
-    eslint = REPOSITORY_ROOT / "node_modules" / "eslint" / "bin" / "eslint.js"
+    eslint = REPOSITORY_ROOT / "node_modules" / "eslint" / "package.json"
     if not node or not eslint.is_file():
         raise FileNotFoundError(
             f"Install Node.js and run `{_NODE_SETUP}` to set up TypeScript checks."
         )
     return "TypeScript architecture", [
         node,
-        str(eslint),
-        *(f"{project['root']}/**/*.{{ts,tsx}}" for project in projects),
+        str(Path(__file__).with_name("check-typescript-architecture.mjs")),
+        str(policy_path),
     ]
 
 
@@ -160,8 +160,8 @@ def main() -> int:
             checks: list[tuple[str, list[str]]] = []
             if group != "typescript" and (projects := projects_for(policy, "python")):
                 checks.extend(_python_checks(projects, rules, temporary))
-            if group != "python" and (projects := projects_for(policy, "typescript")):
-                checks.append(_web_check(projects))
+            if group != "python" and projects_for(policy, "typescript"):
+                checks.append(_web_check(resolved))
             layout_findings = [
                 f"{project_id}: {finding}"
                 for project_id, project in policy["projects"].items()

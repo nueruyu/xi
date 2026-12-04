@@ -86,7 +86,7 @@ jobs:
       - name: TypeScript architecture lint
         run: npm run web:lint:architecture
       - name: TypeScript architecture tooling tests
-        run: node --test tools/architecture-naming.test.mjs
+        run: node --test tools/*.test.mjs
       - name: Prettier format
         run: npm run web:format:check
       - run: npm run web:build

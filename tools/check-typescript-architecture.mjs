@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
 import babel from '@babel/eslint-parser'
+import { ESLint } from 'eslint'
 import { defaultConditionNames } from 'eslint-import-resolver-typescript'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
-import { namingPlugin } from './tools/architecture-naming.mjs'
+import { namingPlugin } from './architecture-naming.mjs'
 
-const policyPath = process.env.XI_RESOLVED_ARCHITECTURE_POLICY
+const policyPath = process.argv[2]
 if (!policyPath) throw new Error('Run npm run web:lint:architecture to load .xi/architecture.toml.')
+const root = process.cwd()
 const policy = JSON.parse(readFileSync(policyPath, 'utf8'))
 const projects = Object.entries(policy.projects).filter(
   ([, project]) => project.language === 'typescript',
@@ -60,7 +62,7 @@ const dependencyPolicies = policy.dependency_rules
     message: `${rule.name}: {{from.file.path}} must not import {{to.file.path}}.`,
   }))
 
-export default [
+const config = [
   { ignores: ['**/dist/**'] },
   {
     files: projects.map(([, project]) => typescriptFiles(project.root)),
@@ -77,7 +79,7 @@ export default [
     },
     plugins: {
       'check-file': checkFile,
-      'xi-architecture': namingPlugin(import.meta.dirname, naming),
+      'xi-architecture': namingPlugin(root, naming),
     },
     rules: { 'xi-architecture/symbol-names': 'error' },
   },
@@ -114,7 +116,7 @@ export default [
     files: projects.map(([, project]) => typescriptFiles(source(project))),
     plugins: { boundaries },
     settings: {
-      'boundaries/root-path': import.meta.dirname,
+      'boundaries/root-path': root,
       'boundaries/elements': [
         ...layers.map(({ type, path, entry }) => ({ type, pattern: entry ? `${path}/*` : path })),
         ...projects.map(([type, project]) => ({ type, pattern: source(project) })),
@@ -152,7 +154,7 @@ export default [
       'import/resolver': {
         typescript: {
           ...(project.tsconfig && {
-            project: resolve(import.meta.dirname, project.root, project.tsconfig),
+            project: resolve(root, project.root, project.tsconfig),
           }),
           // Use in-repo source exports, including when build output already exists.
           conditionNames: ['development', ...defaultConditionNames],
@@ -162,3 +164,10 @@ export default [
     },
   })),
 ]
+
+const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: config })
+const results = await eslint.lintFiles(projects.map(([, project]) => typescriptFiles(project.root)))
+const formatter = await eslint.loadFormatter('stylish')
+const report = await formatter.format(results)
+if (report) process.stdout.write(report)
+process.exitCode = results.some(({ errorCount }) => errorCount > 0) ? 1 : 0
