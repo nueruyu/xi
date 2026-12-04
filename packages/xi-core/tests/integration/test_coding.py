@@ -25,7 +25,7 @@ from pydantic_ai.models.function import (
     DeltaToolCall,
     FunctionModel,
 )
-from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai_harness.step_persistence import SqliteStepStore
@@ -294,16 +294,37 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
 
 
 @pytest.mark.parametrize(
-    ("model_name", "expected_reasoning"),
+    ("model_name", "model_settings", "expected_effort", "expected_summary"),
     [
-        ("gpt-5.4", {"context": "all_turns", "effort": "low", "summary": "auto"}),
-        ("gpt-4o-mini", None),
+        ("gpt-5.4", None, "low", "auto"),
+        ("gpt-4o-mini", None, None, None),
+        ("gpt-5.5", None, None, "auto"),
+        (
+            "gpt-5.5",
+            {
+                "openai_reasoning_effort": "high",
+                "openai_reasoning_summary": "concise",
+            },
+            "high",
+            "concise",
+        ),
+        (
+            "gpt-5.4",
+            {
+                "openai_reasoning_effort": "high",
+                "openai_reasoning_summary": "concise",
+            },
+            "high",
+            "concise",
+        ),
     ],
 )
 async def test_openai_responses_requests_reasoning_only_for_supported_models(
     tmp_path: Path,
     model_name: str,
-    expected_reasoning: dict[str, str] | None,
+    model_settings: OpenAIResponsesModelSettings | None,
+    expected_effort: str | None,
+    expected_summary: str | None,
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
@@ -333,6 +354,7 @@ async def test_openai_responses_requests_reasoning_only_for_supported_models(
             provider=OpenAIProvider(
                 openai_client=AsyncOpenAI(api_key="test", http_client=client)
             ),
+            settings=model_settings,
         )
         agent = workbench.agent(model)
         with pytest.raises(ModelRequestRejectedError):
@@ -340,10 +362,12 @@ async def test_openai_responses_requests_reasoning_only_for_supported_models(
 
     assert len(requests) == 1
     assert requests[0]["model"] == model_name
-    if expected_reasoning is None:
+    if expected_summary is None:
         assert "reasoning" not in requests[0]
     else:
-        assert requests[0]["reasoning"] == expected_reasoning
+        reasoning = cast(dict[str, object], requests[0]["reasoning"])
+        assert reasoning.get("effort") == expected_effort
+        assert reasoning.get("summary") == expected_summary
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

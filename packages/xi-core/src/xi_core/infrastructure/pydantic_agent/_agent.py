@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterable, Awaitable, Callable
+from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from typing import Literal, cast
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
@@ -61,36 +61,45 @@ def _openai_reasoning_settings(
 ) -> OpenAIResponsesModelSettings | None:
     if isinstance(model, OpenAIResponsesModel):
         profile = model.profile
+        existing_settings: Mapping[str, object] = model.settings or {}
     elif isinstance(model, str):
         provider, separator, _ = model.partition(":")
         if not separator or provider not in _OPENAI_RESPONSES_PROVIDERS:
             return None
         profile = cast(OpenAIModelProfile, infer_model_profile(model))
+        existing_settings = {}
     else:
         return None
 
     if not profile.get("supports_thinking", False):
         return None
-    accepted_efforts = profile.get("openai_reasoning_efforts")
-    effort: OpenAIReasoningEffort | None = (
-        _DEFAULT_OPENAI_REASONING_EFFORT
-        if accepted_efforts is None
-        else next(
-            (
-                effort
-                for effort in _OPENAI_REASONING_EFFORT_ORDER
-                if effort in accepted_efforts
-            ),
-            None,
-        )
-    )
-    if effort is None:
+    existing_effort = existing_settings.get("openai_reasoning_effort")
+    if existing_effort == "none":
         return None
-    settings: OpenAIResponsesModelSettings = {
-        "openai_reasoning_effort": effort,
-        "openai_reasoning_summary": _OPENAI_REASONING_SUMMARY,
-    }
-    return settings
+
+    settings: OpenAIResponsesModelSettings = {}
+    if existing_settings.get("openai_reasoning_summary") is None:
+        settings["openai_reasoning_summary"] = _OPENAI_REASONING_SUMMARY
+    if existing_effort is None and not profile.get(
+        "thinking_enabled_by_default", False
+    ):
+        accepted_efforts = profile.get("openai_reasoning_efforts")
+        effort: OpenAIReasoningEffort | None = (
+            _DEFAULT_OPENAI_REASONING_EFFORT
+            if accepted_efforts is None
+            else next(
+                (
+                    effort
+                    for effort in _OPENAI_REASONING_EFFORT_ORDER
+                    if effort in accepted_efforts
+                ),
+                None,
+            )
+        )
+        if effort is None:
+            return None
+        settings["openai_reasoning_effort"] = effort
+    return settings or None
 
 
 class _LiveFollowUps:
