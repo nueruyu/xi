@@ -3,7 +3,7 @@ import json
 from collections.abc import Callable
 
 from pydantic import TypeAdapter, ValidationError
-from pydantic_ai.messages import TextPart, ToolCallPart
+from pydantic_ai.messages import TextPart, ThinkingPart, ToolCallPart
 from pydantic_ai.result import AgentStream
 
 from ...application.run import GenerationPreview
@@ -48,8 +48,12 @@ def _generation_preview(
     part = parts[index]
     if isinstance(part, TextPart) and part.content:
         return GenerationPreview(stream.run_id, _tail(part.content))
+    if isinstance(part, ThinkingPart) and part.content:
+        return GenerationPreview(stream.run_id, _tail(part.content), kind="reasoning")
     if isinstance(part, ToolCallPart):
-        return GenerationPreview(stream.run_id, _argument_preview(part), part.tool_name)
+        return GenerationPreview(
+            stream.run_id, _argument_preview(part), part.tool_name, kind="tool"
+        )
     return None
 
 

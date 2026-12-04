@@ -30,6 +30,7 @@ export function subscribeToSessionHistory(
         compact: true,
         defer_patch_inputs: true,
         include_preview: onPreview || onWorkspaceOpening ? true : undefined,
+        include_reasoning_preview: onPreview ? true : undefined,
       },
       {
         onOpen: () => onConnection?.('live'),
@@ -46,6 +47,7 @@ export function subscribeToSessionHistory(
               runId: preview.run_id,
               text: preview.text,
               toolName: preview.tool_name ?? null,
+              kind: preview.kind ?? (preview.tool_name ? 'tool' : 'text'),
             },
           ),
         onWorkspaceOpening,

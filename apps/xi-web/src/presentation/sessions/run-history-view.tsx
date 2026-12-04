@@ -1,6 +1,6 @@
 import {
   acceptedFollowUp,
-  isToolActivity,
+  isRunActivity,
   type MessageRef,
   type RunHistory,
   type ToolHistorySummary,
@@ -15,7 +15,7 @@ import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
 import { ReuseInstruction } from './reuse-instruction'
-import { RunToolActivity } from './run-tool-activity'
+import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
 
 function InstructionBody({
@@ -79,8 +79,8 @@ export function RunHistoryView({
     !preview &&
     !answer &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
-  const toolRecords = useMemo(() => records.filter(isToolActivity), [records])
-  const toolPreview = preview?.toolName ? preview : null
+  const activityRecords = useMemo(() => records.filter(isRunActivity), [records])
+  const activityPreview = preview && preview.kind !== 'text' ? preview : null
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
@@ -93,18 +93,18 @@ export function RunHistoryView({
         <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
       </div>
       <div className="agent-message">
-        {(toolSummary || toolRecords.length > 0 || toolPreview) && (
-          <RunToolActivity
+        {(toolSummary || activityRecords.length > 0 || activityPreview) && (
+          <RunActivity
             sessionId={sessionId}
             runId={run.id}
             status={run.status}
-            records={toolRecords}
+            records={activityRecords}
             summary={toolSummary}
-            preview={toolPreview}
+            preview={activityPreview}
           />
         )}
         {records.map((event) => {
-          if (isToolActivity(event)) return null
+          if (isRunActivity(event)) return null
           if (event.kind !== 'follow_up_accepted')
             return (
               <HistoryRecordRow
@@ -148,7 +148,7 @@ export function RunHistoryView({
             </div>
           )
         })}
-        {preview && !toolPreview && <StreamingPreview preview={preview} />}
+        {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
         <footer className="run-footer copy-group">
           {openingWorkspace || thinking ? (
             <span className="thinking-indicator" role="status">

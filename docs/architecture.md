@@ -52,13 +52,19 @@ distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
 
 While a model response is streaming, the live session feed shows the latest
-text or tool arguments being generated. The SDK stream samples at most once per
-50 milliseconds and keeps up to 4,096 trailing characters. The SSE feed replaces
-pending snapshots for the same preview and wakes when a preview arrives or a
-database write commits.
+text, reasoning or tool arguments being generated. Clients opt in to reasoning
+so older clients do not display it as answer text. The SDK stream samples at
+most once per 50 milliseconds and keeps up to 4,096 trailing characters. The
+SSE feed replaces pending snapshots for the same preview and wakes when a
+preview arrives or a database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
-see the current preview, and completed text and tool calls follow the usual
-timeline and replay paths.
+see the current preview. Completed text, readable reasoning and tool calls
+follow the usual timeline and replay paths. Reasoning is stored as a run event
+when a non-blank thinking part ends, independently of preview subscriptions.
+The API requests readable reasoning through the SDK. `XI_REASONING_EFFORT`
+can override reasoning effort, otherwise the built-in GPT-5.4 model uses low
+and other models keep their provider defaults. Previews display only reasoning
+text returned by the provider.
 The live feed also carries the ID of the run whose workspace is opening. That
 status clears when preparation ends and does not enter the run history.
 

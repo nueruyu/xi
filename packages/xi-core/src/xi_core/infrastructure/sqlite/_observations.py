@@ -5,6 +5,7 @@ from pydantic import TypeAdapter
 
 from ...application.history import tool_event_kind
 from ...application.run import (
+    AgentReasoning,
     AgentText,
     ApprovalRequested,
     DiffSummary,
@@ -37,6 +38,8 @@ def _activity_columns(
             return "usage_updated", "", None, None
         case AgentText(text):
             return "text", text, None, None
+        case AgentReasoning(text):
+            return "reasoning", text, None, None
         case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
         case ToolCall(name, arguments):

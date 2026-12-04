@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 
+from pydantic import TypeAdapter
 from xi_core.application import (
     environment,
     history,
@@ -19,9 +20,12 @@ from xi_core.domain.environment_policy import WebResearchPolicy
 from xi_core.domain.run import RunId
 from xi_core.domain.session import Session, SessionId
 from xi_core.infrastructure.pydantic_agent import (
+    DEFAULT_CODING_MODEL,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+    ReasoningEffort,
+    coding_model_settings,
 )
 from xi_core.infrastructure.python_tools import package_trust_environment
 from xi_core.infrastructure.runtime import (
@@ -53,26 +57,32 @@ from xi_sandbox.guest_bridge import Handler
 
 from ._session_event_feed import SessionEventFeed
 
+_reasoning_effort = TypeAdapter(ReasoningEffort | None)
+
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     data: Path
-    model: str = "openai:gpt-5.4"
+    model: str = DEFAULT_CODING_MODEL
     author_name: str = "xi"
     author_email: str = "xi@localhost"
     github_app_client_id: str | None = None
     github_app_private_key: Path | None = None
+    reasoning_effort: ReasoningEffort | None = None
 
     @classmethod
     def from_environment(cls) -> "Settings":
         key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
         return cls(
             Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
-            os.getenv("XI_MODEL", "openai:gpt-5.4"),
+            os.getenv("XI_MODEL", DEFAULT_CODING_MODEL),
             os.getenv("XI_GIT_NAME", "xi"),
             os.getenv("XI_GIT_EMAIL", "xi@localhost"),
             os.getenv("XI_GITHUB_APP_CLIENT_ID"),
             Path(key_file).expanduser() if key_file else None,
+            reasoning_effort=_reasoning_effort.validate_python(
+                os.getenv("XI_REASONING_EFFORT", "").strip() or None
+            ),
         )
 
 
@@ -277,6 +287,9 @@ class AppContainer:
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
             self.run_observations.record,
+            model_settings=coding_model_settings(
+                self.settings.model, self.settings.reasoning_effort
+            ),
             publish_preview=self.event_feed.publish,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,

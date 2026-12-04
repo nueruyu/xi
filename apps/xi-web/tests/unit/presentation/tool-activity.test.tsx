@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ToolActivityRow } from '@/presentation/sessions/history-record-row'
-import { toolActivity, toolActivityLabel } from '@/presentation/sessions/tool-activity'
+import { ReasoningActivityRow, ToolActivityRow } from '@/presentation/sessions/history-record-row'
+import { toolActivity, runActivityLabel } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -96,15 +96,31 @@ it('uses the same call counts before and after loading archived activity', () =>
   const failed = { ...call, id: 3, result: timeout }
   const interrupted = { ...call, id: 4, result: activity(5, 'tool_interrupted') }
   const archived = { calls: 3, failed: 1, interrupted: 1, cancelled: 0 }
-  const label = 'Tool activity · 3 calls · 1 failed · 1 interrupted'
-  expect(toolActivityLabel([unmatched, failed, interrupted], 'interrupted')).toBe(label)
-  expect(toolActivityLabel([], 'interrupted', archived)).toBe(label)
+  const label = 'Activity · 3 tool calls · 1 failed · 1 interrupted'
+  expect(runActivityLabel([unmatched, failed, interrupted], 'interrupted')).toBe(label)
+  expect(runActivityLabel([], 'interrupted', archived)).toBe(label)
 })
 
 it('indicates current calls independently of terminal outcomes', () => {
   const running = { ...call, started: activity(2, 'tool_started') }
   const waiting = { ...call, id: 3 }
-  expect(toolActivityLabel([running, waiting], 'running', undefined, 'shell')).toBe(
-    'Tool activity · 2 calls · 1 running · 1 waiting · Preparing shell',
+  expect(
+    runActivityLabel([running, waiting], 'running', undefined, {
+      runId: 'r',
+      kind: 'tool',
+      toolName: 'shell',
+      text: '',
+    }),
+  ).toBe('Activity · 2 tool calls · 1 running · 1 waiting · Preparing shell')
+})
+
+it('counts reasoning separately from tools and shows an excerpt when collapsed', () => {
+  const reasoning = { ...activity(2, 'reasoning'), text: 'Inspect the workspace.\nMore details.' }
+  expect(runActivityLabel([call, reasoning], 'completed')).toBe(
+    'Activity · 1 reasoning step · 1 tool call',
   )
+  expect(runActivityLabel([reasoning], 'completed')).toBe('Activity · 1 reasoning step')
+  const html = renderToStaticMarkup(<ReasoningActivityRow event={reasoning} />)
+  expect(html).toContain('Inspect the workspace. More details.')
+  expect(html).not.toContain('tool-details')
 })

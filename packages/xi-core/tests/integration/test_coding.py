@@ -5,9 +5,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
 
+import httpx2
 import pytest
 from microsandbox import ExecTimeoutError
+from openai import AsyncOpenAI
 from pydantic_ai import FunctionToolset
+from pydantic_ai.exceptions import ModelRequestRejectedError
 from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
@@ -16,8 +19,16 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models import Model
-from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
+from pydantic_ai.models.function import (
+    AgentInfo,
+    DeltaThinkingPart,
+    DeltaToolCall,
+    FunctionModel,
+)
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
+from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
 from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi_core.application.publication import (
     PublicationAuthorizationService,
@@ -25,6 +36,7 @@ from xi_core.application.publication import (
 )
 from xi_core.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentReasoning,
     AgentText,
     ExecutionObservation,
     GenerationPreview,
@@ -83,9 +95,11 @@ from xi_core.domain.run import (
 from xi_core.domain.session import Session, SessionId
 from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
 from xi_core.infrastructure.pydantic_agent import (
+    DEFAULT_CODING_MODEL,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+    coding_model_settings,
 )
 from xi_core.infrastructure.pydantic_agent._tool_execution import register_tool
 from xi_core.infrastructure.python_tools import package_trust_environment
@@ -96,6 +110,7 @@ from xi_core.infrastructure.runtime import (
 from xi_core.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
     SqliteRunQueryService,
     SqliteRuns,
@@ -209,6 +224,7 @@ class _Workbench:
         self,
         model: Model,
         *,
+        model_settings: ModelSettings | None = None,
         publish_preview: Callable[[SessionId, GenerationPreview | None], None]
         | None = None,
     ) -> PydanticCodingAgent:
@@ -222,6 +238,7 @@ class _Workbench:
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
             self.observations.record,
+            model_settings=model_settings,
             publish_preview=publish_preview,
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
@@ -230,12 +247,14 @@ class _Workbench:
         )
 
 
-async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
+async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     tmp_path: Path,
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("preview", "Edit a file")
+    finish_reasoning = asyncio.Event()
+    grow_arguments = asyncio.Event()
     finish_arguments = asyncio.Event()
     finish_text = asyncio.Event()
     argument_chunks = 32
@@ -243,13 +262,16 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
 
     async def stream(
         messages: list[ModelMessage], _info: AgentInfo
-    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+    ) -> AsyncIterator[str | dict[int, DeltaThinkingPart] | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
-            yield {0: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
+            yield {0: DeltaThinkingPart(content="Inspect the workspace.")}
+            await finish_reasoning.wait()
+            yield {1: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
+            await grow_arguments.wait()
             for _ in range(argument_chunks):
-                yield {0: DeltaToolCall(json_args="\\n+++ b")}
+                yield {1: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
-            yield {0: DeltaToolCall(json_args='"}')}
+            yield {1: DeltaToolCall(json_args='"}')}
         else:
             yield response
             yield "so far"
@@ -277,8 +299,20 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
+            GenerationPreview("preview", "Inspect the workspace.", kind="reasoning")
+        )
+        assert not any(isinstance(e.observed, AgentReasoning) for e in workbench.events)
+        finish_reasoning.set()
+        await wait_for_preview(
+            GenerationPreview("preview", "command: --- a", "shell", kind="tool")
+        )
+        grow_arguments.set()
+        await wait_for_preview(
             GenerationPreview(
-                "preview", "command: --- a" + "\n+++ b" * argument_chunks, "shell"
+                "preview",
+                "command: --- a" + "\n+++ b" * argument_chunks,
+                "shell",
+                kind="tool",
             )
         )
         assert 1 < len(shell_previews) < argument_chunks
@@ -288,12 +322,108 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
             GenerationPreview("preview", "…" + (response + "so far")[-4096:])
         )
     finally:
+        finish_reasoning.set()
+        grow_arguments.set()
         finish_arguments.set()
         finish_text.set()
         result = await task
     assert result == response + "so far."
     remaining = [updates.get_nowait() for _ in range(updates.qsize())]
     assert remaining[-1] is None
+    events = await SqliteHistoryQueryService(workbench.db).timeline_after(
+        request.session_id, 0
+    )
+    assert events is not None
+    reasoning = [event for event in events if event.kind == "reasoning"]
+    assert [event.text for event in reasoning] == ["Inspect the workspace."]
+    assert reasoning[0].cursor < next(
+        event.cursor for event in events if event.kind == "text"
+    )
+
+
+@pytest.mark.parametrize(
+    ("model_name", "model_settings", "agent_settings", "expected"),
+    [
+        (
+            "gpt-5.4",
+            {},
+            coding_model_settings(DEFAULT_CODING_MODEL, None),
+            {"effort": "low", "summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", None),
+            {"summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", "high"),
+            {"effort": "high", "summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", "none"),
+            {"effort": "none"},
+        ),
+        (
+            "gpt-4o-mini",
+            {},
+            coding_model_settings("openai:gpt-4o-mini", None),
+            None,
+        ),
+        ("gpt-5.4", {"thinking": "high"}, None, {"effort": "high"}),
+        ("gpt-5.4", {"thinking": False}, None, {"effort": "none"}),
+    ],
+)
+async def test_generation_preview_respects_model_settings(
+    tmp_path: Path,
+    model_name: str,
+    model_settings: ModelSettings,
+    agent_settings: ModelSettings | None,
+    expected: dict[str, str] | None,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("openai-settings", "Inspect the repository")
+    captures: list[dict[str, object]] = []
+
+    def capture(outgoing: httpx2.Request) -> httpx2.Response:
+        assert outgoing.url.path == "/v1/responses"
+        captures.append(json.loads(outgoing.content))
+        return httpx2.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Captured request",
+                    "type": "invalid_request_error",
+                }
+            },
+        )
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(capture)) as client:
+        model = OpenAIResponsesModel(
+            model_name,
+            provider=OpenAIProvider(
+                openai_client=AsyncOpenAI(api_key="test", http_client=client)
+            ),
+            settings=model_settings,
+        )
+        agent = workbench.agent(
+            model,
+            model_settings=agent_settings,
+            publish_preview=lambda _session, _preview: None,
+        )
+        with pytest.raises(ModelRequestRejectedError):
+            await workbench.infer(agent, request)
+
+    assert len(captures) == 1
+    if expected is None:
+        assert "reasoning" not in captures[0]
+    else:
+        assert captures[0]["reasoning"] == {"context": "all_turns", **expected}
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

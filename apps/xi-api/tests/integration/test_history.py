@@ -65,10 +65,14 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                     session_app.CreateSessionRequest(environment_id=env.environment.id)
                 )
                 identifier = session.session.id
+                preview_session = SessionId(identifier)
                 run = await container.send_message.execute(
                     identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
                 )
                 await container.begin_next_run.execute()
+                reasoning = GenerationPreview(
+                    run.run.id, "Reasoning text", kind="reasoning"
+                )
                 queue = await container.list_session_events.execute(identifier, 0)
                 cursor = queue.events[-1].id
                 async with container.database.transaction_scope():
@@ -99,12 +103,14 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         container.event_feed.publish(
                             SessionId("other"), GenerationPreview("other", "private")
                         )
+                        container.event_feed.publish(preview_session, reasoning)
+                        container.event_feed.publish(preview_session, None)
                         container.event_feed.publish(
-                            SessionId(identifier),
+                            preview_session,
                             GenerationPreview(run.run.id, "part one"),
                         )
-                        # Both arrive before the SSE writer can resume.
-                        container.event_feed.publish(SessionId(identifier), None)
+                        # The snapshots and clears arrive before the SSE writer resumes.
+                        container.event_feed.publish(preview_session, None)
                         assert await anext(lines) == "event: generation_preview"
                         assert json.loads(
                             (await anext(lines)).removeprefix("data: ")
@@ -112,6 +118,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "run_id": run.run.id,
                             "text": "part one",
                             "tool_name": None,
+                            "kind": "text",
                         }
                         assert await anext(lines) == ""
                         assert await anext(lines) == "event: generation_preview"
@@ -176,6 +183,24 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                                 identifier, cursor
                             )
                         ).events == finished.events
+                    container.event_feed.publish(preview_session, reasoning)
+                    async with client.stream(
+                        "GET",
+                        f"http://127.0.0.1:{port}/api/sessions/{identifier}/events"
+                        f"?cursor={finished.events[-1].id}&include_preview=true"
+                        "&include_reasoning_preview=true",
+                    ) as response:
+                        assert response.status_code == 200
+                        lines = response.aiter_lines()
+                        assert await anext(lines) == "event: generation_preview"
+                        assert json.loads(
+                            (await anext(lines)).removeprefix("data: ")
+                        ) == {
+                            "run_id": run.run.id,
+                            "text": "Reasoning text",
+                            "tool_name": None,
+                            "kind": "reasoning",
+                        }
         finally:
             server.should_exit = True
             await task

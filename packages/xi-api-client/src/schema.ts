@@ -833,6 +833,12 @@ export interface components {
              * @default null
              */
             tool_name?: string | null;
+            /**
+             * Kind
+             * @default text
+             * @enum {string}
+             */
+            kind?: "text" | "reasoning" | "tool";
         };
     };
     responses: never;
@@ -1444,6 +1450,7 @@ export interface operations {
                 cursor?: number;
                 defer_patches?: boolean;
                 include_preview?: boolean;
+                include_reasoning_preview?: boolean;
                 compact?: boolean;
                 defer_patch_inputs?: boolean;
                 run_id?: string | null;

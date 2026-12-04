@@ -11,9 +11,11 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.result import AgentStream
+from pydantic_ai.settings import ModelSettings
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
+    AgentReasoning,
     AgentText,
     CodingAgent,
     GenerationPreview,
@@ -97,9 +99,11 @@ class PydanticCodingAgent(CodingAgent):
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
         record: Callable[
-            [RunId, AgentText | ModelToolResponse | ModelUsage], Awaitable[None]
+            [RunId, AgentText | AgentReasoning | ModelToolResponse | ModelUsage],
+            Awaitable[None],
         ],
         *,
+        model_settings: ModelSettings | None = None,
         publish_preview: Callable[[SessionId, GenerationPreview | None], None]
         | None = None,
         submit_tool: SubmitToolExecution,
@@ -109,6 +113,7 @@ class PydanticCodingAgent(CodingAgent):
     ) -> None:
         self._history = history
         self._model = model
+        self._model_settings = model_settings
         self._submit_tool = submit_tool
         self._list_tools = list_tools
         self._wait_tools = wait_tools
@@ -123,7 +128,7 @@ class PydanticCodingAgent(CodingAgent):
         live = _LiveFollowUps(request.run_id, self._pending, self._acknowledge)
 
         async def observe(
-            observation: AgentText | ModelToolResponse | ModelUsage,
+            observation: AgentText | AgentReasoning | ModelToolResponse | ModelUsage,
         ) -> None:
             await self._record(request.run_id, observation)
 
@@ -164,6 +169,7 @@ class PydanticCodingAgent(CodingAgent):
         agent = Agent(
             self._model,
             instructions="Work in the isolated session VM.",
+            model_settings=self._model_settings,
             toolsets=toolsets,
             name="xi_coding",
             capabilities=[

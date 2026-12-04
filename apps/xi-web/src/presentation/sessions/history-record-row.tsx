@@ -1,7 +1,7 @@
 import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
-import { ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
+import { Brain, ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import type { RunHistoryRecord } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
@@ -86,6 +86,30 @@ export function ToolActivityRow({
   if (event.kind === 'tool_call' || outcome === 'completed')
     return <StandaloneTool sessionId={sessionId} event={event} />
   return <p className="quiet">{event.text}</p>
+}
+
+const reasoningPreviewLength = 160
+
+export function ReasoningActivityRow({ event }: { event: RunHistoryRecord }) {
+  const foldout = useHistoryFoldout(`event-${event.id}`)
+  const excerpt = event.text.trim().slice(0, reasoningPreviewLength).replace(/\s+/g, ' ')
+  return (
+    <details className="tool-step reasoning-step" {...foldout}>
+      <summary>
+        <ChevronRight size={14} className="tool-chevron" />
+        <Brain size={14} />
+        <span className="reasoning-subject">
+          {excerpt}
+          {event.text.trim().length > reasoningPreviewLength ? '…' : ''}
+        </span>
+      </summary>
+      {foldout.open && (
+        <div className="tool-details">
+          <MessageMarkdown text={event.text} />
+        </div>
+      )}
+    </details>
+  )
 }
 
 export function HistoryRecordRow({

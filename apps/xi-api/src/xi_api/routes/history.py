@@ -142,6 +142,7 @@ def history_routes(container: AppContainer) -> APIRouter:
         cursor: HistoryCursor = 0,
         defer_patches: bool = False,
         include_preview: bool = False,
+        include_reasoning_preview: bool = False,
         compact: bool = False,
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
@@ -205,6 +206,12 @@ def history_routes(container: AppContainer) -> APIRouter:
                     updates.previews.clear()
                     for preview in pending:
                         if preview and run_id is not None and preview.run_id != run_id:
+                            preview = None
+                        if (
+                            preview is not None
+                            and preview.kind == "reasoning"
+                            and not include_reasoning_preview
+                        ):
                             preview = None
                         if preview != last_preview:
                             last_preview = preview

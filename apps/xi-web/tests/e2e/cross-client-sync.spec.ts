@@ -244,6 +244,7 @@ test('follows a growing generation preview only while reading the latest run', a
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) {
       expect(url.searchParams.get('include_preview')).toBe('true')
+      expect(url.searchParams.get('include_reasoning_preview')).toBe('true')
       return
     }
     if (url.pathname.endsWith('/sessions/s'))
@@ -252,16 +253,20 @@ test('follows a growing generation preview only while reading the latest run', a
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
-  const emit = (text: string | null, toolName: string | null = null) =>
+  const emit = (
+    text: string | null,
+    toolName: string | null = null,
+    kind?: 'text' | 'reasoning' | 'tool',
+  ) =>
     page.evaluate(
-      ({ body, toolName }) => {
+      ({ body, toolName, kind }) => {
         window.dispatchEvent(
           new CustomEvent('test-generation_preview', {
-            detail: body === null ? null : { run_id: 'r59', tool_name: toolName, text: body },
+            detail: body === null ? null : { run_id: 'r59', tool_name: toolName, text: body, kind },
           }),
         )
       },
-      { body: text, toolName },
+      { body: text, toolName, kind },
     )
   const emitOpening = (runId: string | null) =>
     page.evaluate((id) => {
@@ -290,8 +295,8 @@ test('follows a growing generation preview only while reading the latest run', a
   const patch = 'command: xic apply-patch <<EOF\n+ const writable = true\nEOF'
   const patchPreview = panel.locator('.generation-preview pre')
   await emit(patch, 'shell')
-  const toolActivity = panel.locator('.run-tool-activity > summary')
-  await expect(toolActivity).toHaveText('Tool activity · Preparing shell')
+  const toolActivity = panel.locator('.run-activity > summary')
+  await expect(toolActivity).toHaveText('Activity · Preparing shell')
   await toolActivity.press('Enter')
   await expect(patchPreview).toHaveText(/.+/)
   const first = (await patchPreview.textContent())!
@@ -350,4 +355,11 @@ test('follows a growing generation preview only while reading the latest run', a
   await jump.click()
   await expect.poll(bottomGap).toBeLessThan(3)
   await expect(panel.locator('.generation-preview')).toContainText('Longer preview line')
+  await emit('Inspect the workspace.', null, 'reasoning')
+  const reasoning = panel.locator('.reasoning-preview')
+  await expect(reasoning.getByText('Reasoning', { exact: true })).toBeVisible()
+  await expect(reasoning).toContainText('Inspect the workspace.')
+  await emit('Regular answer.', null, 'text')
+  await expect(reasoning).toHaveCount(0)
+  await expect(responsePreview).toHaveText('Regular answer.')
 })

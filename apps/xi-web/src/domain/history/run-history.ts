@@ -10,6 +10,10 @@ export function isToolActivity(event: HistoryRecord) {
   return event.kind.startsWith('tool_') || event.toolState !== undefined
 }
 
+export function isRunActivity(event: HistoryRecord) {
+  return event.kind === 'reasoning' || isToolActivity(event)
+}
+
 export function isSearchableHistoryRecord(event: HistoryRecord) {
   return isAssistantMessage(event) || event.kind === 'follow_up_accepted'
 }

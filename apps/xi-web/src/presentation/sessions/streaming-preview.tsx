@@ -6,7 +6,7 @@ const revealDurationMs = 200
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined
 
 export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
-  const { text, toolName } = preview
+  const { kind, text, toolName } = preview
   const output = useRef<HTMLSpanElement>(null)
   const previous = useRef('')
   const deadline = useRef(0)
@@ -60,7 +60,12 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
   }, [text, toolName])
   const content = <span ref={output} />
   return (
-    <div className="generation-preview">
+    <div
+      className={
+        kind === 'reasoning' ? 'generation-preview reasoning-preview' : 'generation-preview'
+      }
+    >
+      {kind === 'reasoning' && <span className="quiet">Reasoning</span>}
       {toolName && <span className="quiet">Preparing {toolName}</span>}
       {toolName ? <pre>{content}</pre> : <div>{content}</div>}
     </div>

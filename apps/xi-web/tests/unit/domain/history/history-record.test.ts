@@ -35,13 +35,14 @@ it('pairs interleaved tool results by invocation, preserving older entries and n
   })
   const entries = buildRunHistories([
     event(1, 'tool_call', 'a'),
-    event(2, 'text'),
+    event(2, 'reasoning'),
     event(3, 'tool_call', 'b'),
     event(4, 'tool_result', 'b'),
     event(5, 'tool_error', 'a'),
     event(6, 'tool_result'),
     event(7, 'tool_result', 'missing'),
   ]).get('run')!
+  expect(entries[1].kind).toBe('reasoning')
   expect(entries.map((entry) => [entry.id, entry.result?.id])).toEqual([
     [1, 5],
     [2, undefined],
