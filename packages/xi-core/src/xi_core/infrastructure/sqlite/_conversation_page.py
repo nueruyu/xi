@@ -18,9 +18,11 @@ from ...domain.run import RunId
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
     TOOL_EVENTS,
+    TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     timeline_entry,
     timeline_sql,
+    tool_history_summary,
 )
 
 _max_runs = 50
@@ -87,7 +89,7 @@ async def read_conversation_page(
     )
     # Weigh the compact projection in SQLite before materializing its rows.
     weights = await connection.execute_fetchall(
-        f"""SELECT e.run_id, ({TOOL_EVENTS}) AS tool, count(*) AS records, max(e.id) AS cursor,
+        f"""SELECT e.run_id, ({TOOL_EVENTS}) AS tool, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS},
                    sum(192 + length(CAST(coalesce(e.text, '') AS BLOB))
                        + length(CAST(coalesce(e.detail, '') AS BLOB))) AS bytes
             FROM ({select}) e GROUP BY e.run_id, tool""",
@@ -125,9 +127,7 @@ async def read_conversation_page(
         chosen.append(row)
         size += weight
         if summarize_tools and tools is not None:
-            summaries.append(
-                ToolHistorySummary(run.id, int(tools["cursor"]), int(tools["records"]))
-            )
+            summaries.append(tool_history_summary(tools))
     chosen.sort(key=lambda row: int(row["rowid"]))
     ids = tuple(str(row["id"]) for row in chosen)
 

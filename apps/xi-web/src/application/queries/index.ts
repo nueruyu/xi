@@ -21,7 +21,7 @@ export { usePublicationApprovalQueries, usePublicationDiff } from './publication
 export { UnconfirmedDelivery } from './delivery-error'
 export {
   useChangeIndex,
-  useLoadRunTools,
+  useRunToolHistory,
   useMessageBodies,
   useMessageCharacters,
   useSessionEvent,

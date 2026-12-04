@@ -2,7 +2,11 @@ from typing import Literal
 
 from aiosqlite import Connection, Row
 
-from ...application.history import TOOL_EVENT_STATES, SessionTimelineEntry
+from ...application.history import (
+    TOOL_EVENT_STATES,
+    SessionTimelineEntry,
+    ToolHistorySummary,
+)
 from ...domain.run import RunId
 from ._observations import patch_line_count
 
@@ -89,6 +93,24 @@ _TOOL_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected
 TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in _TOOL_KINDS) + ")"
 OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
     AND runs.rowid < {RECENT_RUN_ROWID}"""
+
+TOOL_HISTORY_COUNTS = """count(*) AS event_count,
+    count(*) FILTER (WHERE e.kind IN ('tool_call', 'tool_reply', 'tool_rejected')) AS calls,
+    count(*) FILTER (WHERE e.kind IN ('tool_error', 'tool_rejected')) AS failed,
+    count(*) FILTER (WHERE e.kind = 'tool_cancelled') AS cancelled,
+    count(*) FILTER (WHERE e.kind = 'tool_interrupted') AS interrupted"""
+
+
+def tool_history_summary(row: Row) -> ToolHistorySummary:
+    return ToolHistorySummary(
+        run_id=RunId(row["run_id"]),
+        through_event_id=row["cursor"],
+        event_count=row["event_count"],
+        calls=row["calls"],
+        failed=row["failed"],
+        cancelled=row["cancelled"],
+        interrupted=row["interrupted"],
+    )
 
 
 def timeline_entry(row: Row) -> SessionTimelineEntry:

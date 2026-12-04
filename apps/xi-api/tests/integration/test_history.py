@@ -667,6 +667,12 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
             and marker["text"] == "103"
             and marker["id"] == full[-1]["id"]
         )
+        assert json.loads(marker["detail"]) == {
+            "calls": 102,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+        }
         endpoint = path + f"/runs/{old}/tools"
         through = {"through": marker["id"]}
         first = client.get(endpoint, params=through).json()["events"]
@@ -956,6 +962,72 @@ def test_history_rejects_cursors_and_event_ids_outside_storage_range(
         boundary = client.get(replay, headers={"last-event-id": str(past_end - 1)})
         assert boundary.status_code == 200
         assert boundary.text == "event: replay_end\ndata: 1\n\n"
+
+
+def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        run = client.post(path + "/messages", json={"prompt": "Inspect"}).json()["run"]
+        run_id = run["id"]
+        command = json.dumps({"command": "x" * (65 * 1024)})
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                """INSERT INTO run_events (run_id, kind, text, detail, tool_call_id)
+                   VALUES (?, ?, 'shell', ?, ?)""",
+                [
+                    (run_id, "tool_call", command, "one"),
+                    (
+                        run_id,
+                        "tool_result",
+                        '{"exit_code":1,"stdout":"","stderr":""}',
+                        "one",
+                    ),
+                    (run_id, "tool_call", None, "two"),
+                    (run_id, "tool_error", "Could not start", "two"),
+                    (run_id, "tool_call", None, "three"),
+                    (run_id, "tool_started", None, "three"),
+                ],
+            )
+            db.execute("UPDATE runs SET status='running' WHERE id=?", (run_id,))
+        active = client.get(path, params={"run_page": "latest"}).json()
+        assert any(event["kind"] == "tool_call" for event in active["events"])
+        assert not any(event["kind"] == "tool_history" for event in active["events"])
+
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute(
+                "UPDATE runs SET status='interrupted',outcome_text='Process stopped' WHERE id=?",
+                (run_id,),
+            )
+            db.execute(
+                """INSERT INTO run_events (run_id, kind, text, tool_call_id)
+                   VALUES (?, 'tool_interrupted', 'shell', 'three')""",
+                (run_id,),
+            )
+        snapshot = client.get(path, params={"run_page": "latest"}).json()
+        tools = [
+            event for event in snapshot["events"] if event["kind"].startswith("tool_")
+        ]
+        (summary,) = tools
+        assert summary["kind"] == "tool_history" and summary["text"] == "7"
+        assert json.loads(summary["detail"]) == {
+            "calls": 3,
+            "failed": 1,
+            "cancelled": 0,
+            "interrupted": 1,
+        }
+        archived = client.get(
+            path + f"/runs/{run_id}/tools", params={"through": summary["id"]}
+        ).json()["events"]
+        assert len(archived) == 7
+        assert archived[0]["detail"] == command
+        assert archived[-1]["kind"] == "tool_interrupted"
 
 
 def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index(

@@ -1,8 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { HistoryRecordRow } from '@/presentation/sessions/history-record-row'
-import { toolActivity } from '@/presentation/sessions/tool-activity'
-import { groupToolActivity } from '@/presentation/sessions/tool-activity-group'
+import { ToolActivityRow } from '@/presentation/sessions/history-record-row'
+import { toolActivity, toolActivityLabel } from '@/presentation/sessions/tool-activity'
 import { elapsedLabel } from '@/presentation/sessions/format'
 import { activity } from '../../session-fixtures'
 import type { RunStatus } from '@/domain/run'
@@ -16,13 +15,7 @@ const timeout = {
 
 it('shows the shell error immediately while the run is still running', () => {
   const html = renderToStaticMarkup(
-    <HistoryRecordRow
-      sessionId="s"
-      event={timeout}
-      status="running"
-      loading={false}
-      requestMessage={vi.fn()}
-    />,
+    <ToolActivityRow sessionId="s" event={timeout} status="running" />,
   )
   expect(html).toContain('role="status"')
   expect(html).toContain('Tool failed · shell')
@@ -63,8 +56,8 @@ it('uses the exit result ahead of run status and progress', () => {
   }
   expect(toolActivity({ ...call, result, progress }, 'stopping')).toMatchObject({
     state: 'Exit 1',
-    failure: 'err',
-    failed: true,
+    failure: null,
+    failed: false,
     command: 'git status',
     processOutput: { code: 1, stdout: 'out', stderr: 'err' },
     latestStdout: undefined,
@@ -98,40 +91,20 @@ it('distinguishes acceptance from the start of an individual tool', () => {
   })
 })
 
-it('groups adjacent successful reads while preserving messages and failures in place', () => {
-  const read = { ...call, text: 'read_file', toolCallId: 'a', result: activity(2, 'tool_result') }
-  const search = { ...read, id: 3, toolCallId: 'b', text: 'search_files' }
-  const message = activity(5, 'text')
-  const failure = { ...read, id: 6, toolCallId: 'c', result: timeout }
-  expect(groupToolActivity([read, search, message, read, failure, search])).toEqual([
-    { calls: [read, search] },
-    message,
-    { calls: [read] },
-    failure,
-    { calls: [search] },
-  ])
+it('uses the same call counts before and after loading archived activity', () => {
+  const unmatched = { ...call, result: activity(2, 'tool_result') }
+  const failed = { ...call, id: 3, result: timeout }
+  const interrupted = { ...call, id: 4, result: activity(5, 'tool_interrupted') }
+  const archived = { calls: 3, failed: 1, interrupted: 1, cancelled: 0 }
+  const label = 'Tool activity · 3 calls · 1 failed · 1 interrupted'
+  expect(toolActivityLabel([unmatched, failed, interrupted], 'interrupted')).toBe(label)
+  expect(toolActivityLabel([], 'interrupted', archived)).toBe(label)
 })
 
-it('groups completed edits and successful commands but keeps unsuccessful or unknown exits visible', () => {
-  const edit = {
-    ...call,
-    text: 'apply_patch',
-    toolCallId: 'edit',
-    result: activity(2, 'tool_result'),
-  }
-  const shell = {
-    ...call,
-    toolCallId: 'cmd',
-    result: { ...activity(4, 'tool_result'), detail: '{"exit_code":0,"stdout":"","stderr":""}' },
-  }
-  const failed = {
-    ...shell,
-    result: { ...shell.result, detail: '{"exit_code":1,"stdout":"","stderr":"failed"}' },
-  }
-  const unknown = { ...shell, result: activity(6, 'tool_result') }
-  expect(groupToolActivity([edit, shell, failed, unknown])).toEqual([
-    { calls: [edit, shell] },
-    failed,
-    unknown,
-  ])
+it('indicates current calls independently of terminal outcomes', () => {
+  const running = { ...call, started: activity(2, 'tool_started') }
+  const waiting = { ...call, id: 3 }
+  expect(toolActivityLabel([running, waiting], 'running', undefined, 'shell')).toBe(
+    'Tool activity · 2 calls · 1 running · 1 waiting · Preparing shell',
+  )
 })

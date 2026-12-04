@@ -83,7 +83,6 @@ export function SessionConversation({
           <div ref={viewport.list} className="history-list" style={{ height: viewport.listHeight }}>
             {viewport.virtualRows.map((item) => {
               const run = history.runsInRange[item.index]
-              const toolHistory = history.toolHistoryByRun.get(run.id)
               const changes = history.changes.runs.get(run.id)
               return (
                 <div
@@ -102,13 +101,7 @@ export function SessionConversation({
                     number={history.rangeStartIndex + item.index + 1}
                     records={history.historyByRun.get(run.id) ?? []}
                     bodies={bodies}
-                    tools={
-                      toolHistory && {
-                        summary: toolHistory,
-                        expanded: history.expandedToolGroupsByRunId.has(run.id),
-                        change: (steps) => history.changeExpandedTools(run.id, steps),
-                      }
-                    }
+                    toolSummary={history.toolHistoryByRun.get(run.id)}
                     actions={{
                       deleting,
                       focusComposer,

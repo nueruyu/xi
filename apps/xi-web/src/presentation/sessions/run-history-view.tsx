@@ -1,13 +1,12 @@
 import {
   acceptedFollowUp,
-  type HistoryRecord,
+  isToolActivity,
   type MessageRef,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { ChevronRight, GitCompareArrows } from 'lucide-react'
 import { useMemo } from 'react'
-import { groupToolActivity, ToolActivityGroup } from './tool-activity-group'
 import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
@@ -16,7 +15,7 @@ import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { DeferredMessage } from './deferred-message'
 import { ReuseInstruction } from './reuse-instruction'
-import { ToolHistoryButton } from './tool-history-button'
+import { RunToolActivity } from './run-tool-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
 
 function InstructionBody({
@@ -52,7 +51,7 @@ export function RunHistoryView({
   openingWorkspace,
   waitingForResponse,
   records,
-  tools,
+  toolSummary,
   bodies,
   actions,
 }: {
@@ -63,11 +62,7 @@ export function RunHistoryView({
   preview: GenerationPreview | null
   openingWorkspace: boolean
   records: RunHistory
-  tools?: {
-    summary: ToolHistorySummary
-    expanded: boolean
-    change: (steps?: readonly HistoryRecord[]) => void
-  }
+  toolSummary?: ToolHistorySummary
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
     review?: { open: () => void; repositories: string[] }
@@ -84,7 +79,8 @@ export function RunHistoryView({
     !preview &&
     !answer &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
-  const entries = useMemo(() => groupToolActivity(records), [records])
+  const toolRecords = useMemo(() => records.filter(isToolActivity), [records])
+  const toolPreview = preview?.toolName ? preview : null
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
       <div
@@ -97,28 +93,23 @@ export function RunHistoryView({
         <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
       </div>
       <div className="agent-message">
-        {tools && (
-          <div className="archived-tools">
-            <ToolHistoryButton sessionId={sessionId} {...tools} />
-          </div>
+        {(toolSummary || toolRecords.length > 0 || toolPreview) && (
+          <RunToolActivity
+            sessionId={sessionId}
+            runId={run.id}
+            status={run.status}
+            records={toolRecords}
+            summary={toolSummary}
+            preview={toolPreview}
+          />
         )}
-        {entries.map((event) => {
-          if ('calls' in event)
-            return (
-              <ToolActivityGroup
-                key={event.calls[0].id}
-                calls={event.calls}
-                sessionId={sessionId}
-                status={run.status}
-              />
-            )
+        {records.map((event) => {
+          if (isToolActivity(event)) return null
           if (event.kind !== 'follow_up_accepted')
             return (
               <HistoryRecordRow
                 key={event.id}
-                sessionId={sessionId}
                 event={event}
-                status={run.status}
                 loading={bodies.isLoading(event.id)}
                 requestMessage={bodies.request}
               />
@@ -157,7 +148,7 @@ export function RunHistoryView({
             </div>
           )
         })}
-        {preview && <StreamingPreview key={preview.toolName ?? ''} preview={preview} />}
+        {preview && !toolPreview && <StreamingPreview preview={preview} />}
         <footer className="run-footer copy-group">
           {openingWorkspace || thinking ? (
             <span className="thinking-indicator" role="status">

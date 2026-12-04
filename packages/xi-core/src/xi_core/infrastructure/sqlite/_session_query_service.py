@@ -23,10 +23,12 @@ from ._run_query_service import read_run_views
 from ._timeline_projection import (
     OLD_TOOLS,
     RECENT_RUN_ROWID,
+    TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,
     timeline_sql,
+    tool_history_summary,
 )
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
@@ -233,19 +235,14 @@ class SqliteSessionQueryService(SessionQueryService):
             tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
             if summarize_old_tools:
                 summaries = await connection.execute_fetchall(
-                    f"""SELECT e.run_id, max(e.id) AS cursor, count(*) AS count
+                    f"""SELECT e.run_id, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS}
                         FROM run_events e JOIN runs ON runs.id=e.run_id
                         WHERE runs.session_id=:session AND {OLD_TOOLS}
                         GROUP BY e.run_id ORDER BY cursor""",
                     bindings,
                 )
                 tool_history_summaries = tuple(
-                    ToolHistorySummary(
-                        run_id=RunId(row["run_id"]),
-                        through_event_id=row["cursor"],
-                        event_count=row["count"],
-                    )
-                    for row in summaries
+                    tool_history_summary(row) for row in summaries
                 )
             start = None
             if compact and limit_activity:

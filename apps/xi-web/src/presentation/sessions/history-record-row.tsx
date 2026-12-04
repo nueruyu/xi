@@ -53,21 +53,50 @@ function ToolReply({ event }: { event: RunHistoryRecord }) {
   )
 }
 
-export function HistoryRecordRow({
+export function ToolActivityRow({
   sessionId,
   event,
   status,
-  loading,
-  requestMessage,
 }: {
   sessionId: string
   event: RunHistoryRecord
   status: RunStatus
-  loading: boolean
-  requestMessage: (id: number) => void
 }) {
   if (event.kind === 'tool_call' && event.toolCallId)
     return <ToolStep sessionId={sessionId} call={event} runStatus={status} />
+  const outcome = toolOutcome(event)
+  if (outcome === 'cancelled' || outcome === 'interrupted') {
+    return (
+      <div className="activity-row" role="status">
+        <Terminal size={14} />
+        {terminalToolLabels[outcome]} · {event.text}
+      </div>
+    )
+  }
+  if (event.kind === 'tool_reply' || event.kind === 'tool_rejected')
+    return <ToolReply event={event} />
+  if (outcome === 'failed') {
+    return (
+      <div className="run-error" role="status">
+        <strong>Tool failed · {event.text}</strong>
+        <pre>{event.detail}</pre>
+      </div>
+    )
+  }
+  if (event.kind === 'tool_call' || outcome === 'completed')
+    return <StandaloneTool sessionId={sessionId} event={event} />
+  return <p className="quiet">{event.text}</p>
+}
+
+export function HistoryRecordRow({
+  event,
+  loading,
+  requestMessage,
+}: {
+  event: RunHistoryRecord
+  loading: boolean
+  requestMessage: (id: number) => void
+}) {
   if (
     [
       'queued',
@@ -122,28 +151,6 @@ export function HistoryRecordRow({
         {event.text}
       </p>
     )
-  }
-  const outcome = toolOutcome(event)
-  if (outcome === 'cancelled' || outcome === 'interrupted') {
-    return (
-      <div className="activity-row" role="status">
-        <Terminal size={14} />
-        {terminalToolLabels[outcome]} · {event.text}
-      </div>
-    )
-  }
-  if (event.kind === 'tool_reply' || event.kind === 'tool_rejected')
-    return <ToolReply event={event} />
-  if (outcome === 'failed') {
-    return (
-      <div className="run-error" role="status">
-        <strong>Tool failed · {event.text}</strong>
-        <pre>{event.detail}</pre>
-      </div>
-    )
-  }
-  if (event.kind === 'tool_call' || outcome === 'completed') {
-    return <StandaloneTool sessionId={sessionId} event={event} />
   }
   return (
     <div className="activity-row">

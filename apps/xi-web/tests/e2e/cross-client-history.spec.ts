@@ -123,6 +123,7 @@ test('loads large tool inputs and outputs on expansion and keeps their summaries
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
   await page.goto('http://localhost:5174/sessions/s')
+  await page.locator('.run-tool-activity > summary').click()
   const summary = page.locator('.tool-step summary').filter({ hasText: 'shell' })
   await expect(summary).toContainText('Exit 9')
   expect(reads).toBe(0)
@@ -277,12 +278,12 @@ test('a late archive response does not reopen history after jumping to latest', 
   await expect(latestInstruction).toBeInViewport()
 })
 
-test('opens archived tool activity on demand and restores keyboard focus after retry', async ({
+test('opens interrupted tool activity on demand and keeps the same disclosure after retry', async ({
   page,
 }) => {
   const session = sessionResponse('Archived tools')
   const runs = [
-    { id: 'r0', prompt: 'Inspect', status: 'completed', follow_ups: [], created_at: 'today' },
+    { id: 'r0', prompt: 'Inspect', status: 'interrupted', follow_ups: [], created_at: 'today' },
   ]
   const base = { run_id: 'r0', text: 'shell', detail: null, repository: null }
   const call = {
@@ -296,11 +297,17 @@ test('opens archived tool activity on demand and restores keyboard focus after r
   const second = { ...call, id: 3, tool_call_id: 'second', detail: '{"command":"second command"}' }
   const results = [call, second].map((item, i) => ({
     ...item,
-    kind: 'tool_result',
+    kind: i === 0 ? 'tool_result' : 'tool_interrupted',
     id: i + 4,
     detail: '{"exit_code":0,"stdout":"Tool output"}',
   }))
-  const marker = { ...base, id: 5, kind: 'tool_history', text: '4' }
+  const marker = {
+    ...base,
+    id: 5,
+    kind: 'tool_history',
+    text: '4',
+    detail: JSON.stringify({ calls: 2, failed: 0, cancelled: 0, interrupted: 1 }),
+  }
   const cursors: number[] = []
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -322,21 +329,23 @@ test('opens archived tool activity on demand and restores keyboard focus after r
   })
   await page.goto('http://localhost:5174/sessions/s')
   const run = page.getByRole('article', { name: 'Run 1', exact: true })
-  const show = run.getByRole('button', { name: 'Show tool activity (4)' })
+  const activity = run.locator('.run-tool-activity > summary')
+  await expect(activity).toHaveText('Tool activity · 2 calls · 1 interrupted')
+  await expect(run.getByText('Archived observation')).toBeVisible()
   expect(cursors).toEqual([])
-  await show.click()
+  await activity.press('Enter')
   await expect(run.getByRole('alert')).toBeVisible()
   await expect(run.locator('.tool-step')).toHaveCount(0)
-  await show.press('Enter')
-  const hide = run.getByRole('button', { name: 'Hide tool activity' })
-  await expect(hide).toBeFocused()
-  await expect(run.locator('.tool-step')).toHaveCount(2)
-  const rows = run.locator('.tool-step, #event-2')
+  await run.getByRole('button', { name: 'Retry tool activity' }).click()
+  const rows = run.locator('.tool-step')
+  await expect(rows).toHaveCount(2)
+  await expect(activity).toHaveText('Tool activity · 2 calls · 1 interrupted')
   await expect(rows.nth(0)).toContainText('first command')
-  await expect(rows.nth(1)).toContainText('Archived observation')
-  await expect(rows.nth(2)).toContainText('second command')
-  await hide.click()
-  await show.click()
+  await expect(rows.nth(1)).toContainText('second command')
+  await expect(run.getByText('Archived observation')).toBeVisible()
+  await activity.press('Enter')
+  await expect(rows).toHaveCount(0)
+  await activity.press('Enter')
   await expect(run.locator('.tool-step')).toHaveCount(2)
   expect(cursors).toEqual([0, 0])
 })
