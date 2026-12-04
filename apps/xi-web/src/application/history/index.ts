@@ -1,10 +1,5 @@
 export { exportSession, type SessionExportFile } from './export-session'
-export {
-  useSessionExport,
-  useLoadRunTools,
-  useSessionEvent,
-  useSessionPatch,
-} from './history-hooks'
+export { useSessionExport } from './use-session-export'
 export type { Match, MessageLocation } from './conversation-search'
 export { useConversationSearch } from './use-conversation-search'
 export { useReviewSelection } from './change-review'

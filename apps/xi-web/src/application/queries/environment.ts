@@ -1,5 +1,12 @@
 import type { ApiSchemas, EnvironmentApi } from '@xi/api-client'
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import {
+  mutationOptions,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { useXiApi } from '@/application/api-context'
 import type { EnvironmentInput } from '@/application/environment'
 import type { Environment } from '@/domain/environment'
 import { queryKeys } from './keys'
@@ -15,7 +22,7 @@ function toEnvironment(dto: ApiSchemas['EnvironmentPayload']): Environment {
   }
 }
 
-export const environmentQueries = {
+const environmentQueries = {
   list: (api: EnvironmentApi) =>
     queryOptions({
       queryKey: queryKeys.environments,
@@ -36,4 +43,18 @@ export const environmentQueries = {
         return toEnvironment(result.environment)
       },
     }),
+}
+
+export function useEnvironments() {
+  const api = useXiApi().environments
+  return useQuery(environmentQueries.list(api))
+}
+
+export function useSaveEnvironment() {
+  const api = useXiApi().environments
+  const client = useQueryClient()
+  return useMutation({
+    ...environmentQueries.save(api),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.environments }),
+  })
 }

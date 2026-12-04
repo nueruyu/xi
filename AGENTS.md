@@ -7,15 +7,20 @@ package boundaries.
   application logic in use cases and wire concrete adapters in the entry point.
 - `xi-git` and `xi-sandbox` do not depend on another xi package.
   `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi-core` infrastructure.
-- In TypeScript, use filenames without leading underscores. Import from a
-  feature's `index.ts` outside the feature.
+- In the layers listed in `architecture.json`, group code into feature folders
+  or adapter folders. Import from the folder's `__init__.py` or `index.ts`
+  outside that folder. Register additional public entry points in `architecture.json`.
+- In TypeScript, use filenames without leading underscores.
+- In xi-web, keep TanStack Query imports, options, and cache operations in
+  `application/queries`. Feature hooks consume its feature-specific operations.
+  The composition root sets up the query provider.
 - In Python, prefix implementation modules with `_` when their public symbols
   are exported from the package's `__init__.py`. Leave names unprefixed for
   modules that callers import directly.
 - Group Python use cases under each feature's `_use_cases/` package. Export
   them through the feature's `__init__.py`.
-- Define layer exceptions in `exceptions.py` and import them from that module.
-  Do not re-export them from `__init__.py`.
+- Name classes in application `_dto.py` files with the `Request`, `Response`,
+  or `DTO` suffix. Define layer exceptions in `exceptions.py`.
 - Give each use case, aggregate, and repository contract or implementation
   its own file. Plain data models may share a file. Use value objects for domain IDs.
 - Use named constants for limits, timeouts, and application-specific protocol

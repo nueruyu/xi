@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { useEnvironments } from '@/application/environment'
 import type { Session } from '@/domain/session'
-import { useCreateSession, useDeleteSession, useRenameSession } from './session-queries'
+import {
+  useCreateSession,
+  useDeleteSession,
+  useEnvironments,
+  useRenameSession,
+} from '@/application/queries'
 
 export function useNewSession(onCreated: (id: string) => void) {
   const [open, setOpen] = useState(false)

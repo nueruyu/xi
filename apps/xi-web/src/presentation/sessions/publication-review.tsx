@@ -13,7 +13,7 @@ import {
   RetryNotice,
 } from 'coding-agent-ui'
 import { useState } from 'react'
-import { usePublicationDiff } from '@/application/publication'
+import { usePublicationDiff } from '@/application/queries'
 import type { PublicationProposal } from '@/domain/publication'
 
 export function PublicationReview({

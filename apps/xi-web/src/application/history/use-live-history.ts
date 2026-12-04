@@ -1,58 +1,36 @@
 import {
-  historyQueries,
-  queryKeys,
-  readLiveCatchUpPage,
-  sessionQueries,
+  useCachedSessionSummary,
+  useLiveHistoryCache,
+  useLiveHistoryCatchUp,
+  useLiveHistorySnapshot,
 } from '@/application/queries'
 import { useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { GenerationPreview } from '@/domain/run'
 import { useXiApi } from '@/application/api-context'
-import {
-  refreshRuns,
-  releaseHistoryDetails,
-  receiveLiveHistory,
-  type CachedSession,
-  reconcileInitialSnapshot,
-} from '@/application/session-cache'
+import type { CachedSession } from '@/application/session-cache'
 import type { SessionConnection } from '@/application/read-models'
-import { catchUpHistory, runTransitions } from './live-sync'
 import { subscribeToSessionHistory } from './session-event-stream'
 
-const disconnectedSnapshotPollMs = 2000
 const silentStreamRetryMs = 1500
 
 export function useLiveHistory(id: string) {
-  const { history, sessions, runs } = useXiApi()
-  const client = useQueryClient()
+  const history = useXiApi().history
+  const cache = useLiveHistoryCache(id)
+  const { release } = cache
   const [preview, setPreview] = useState<GenerationPreview | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
-  // The frame already refreshes the lightweight session list. Observe its cache
-  // so an external rename does not require another history download.
-  const list = useQuery({
-    ...sessionQueries.list(sessions),
-    enabled: false,
-    select: (sessions) => sessions.find((item) => item.id === id),
-  })
+  // Observe the list so an external rename does not require another history download.
+  const list = useCachedSessionSummary(id)
   const summary = list.data
-  const query = useQuery({
-    refetchInterval:
-      connection === 'disconnected' && summary?.lastEventId === undefined
-        ? disconnectedSnapshotPollMs
-        : false,
-    ...historyQueries.initialSnapshot(history, id, (snapshot) =>
-      reconcileInitialSnapshot(
-        snapshot,
-        client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
-      ),
-    ),
-  })
+  const query = useLiveHistorySnapshot(
+    id,
+    connection === 'disconnected' && summary?.lastEventId === undefined,
+  )
   const ready = query.data !== undefined
   useEffect(() => {
     if (!ready) return
-    const key = queryKeys.sessionSnapshot(id)
-    const after = client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0
+    const after = cache.resumeCursor()
     let alive = true
     let syncing = false
     let dirty = false
@@ -60,7 +38,7 @@ export function useLiveHistory(id: string) {
       syncing = true
       while (dirty && alive) {
         dirty = false
-        await refreshRuns(runs, client, id)
+        await cache.refresh()
       }
       syncing = false
     }
@@ -69,12 +47,7 @@ export function useLiveHistory(id: string) {
       id,
       after,
       (event) => {
-        client.setQueryData<CachedSession>(
-          key,
-          (data) =>
-            data && receiveLiveHistory(data, { events: [event], receivedThrough: event.id }),
-        )
-        if (runTransitions.has(event.kind)) {
+        if (cache.receive(event)) {
           dirty = true
           if (!syncing) void sync()
         }
@@ -87,21 +60,19 @@ export function useLiveHistory(id: string) {
       unsubscribe()
       setPreview(null)
     }
-  }, [client, history, runs, id, ready, streamAttempt])
+  }, [cache, history, id, ready, streamAttempt])
 
   const serverCursor = summary?.lastEventId ?? 0
   const receivedCursor = query.data?.liveResumeCursor ?? 0
-  useQuery({
-    enabled: ready && connection === 'disconnected' && serverCursor > receivedCursor,
-    ...historyQueries.catchUp(id, async (signal) => {
-      const { after, cursor } = await catchUpHistory(client, id, serverCursor, signal, {
-        readPage: (after) => readLiveCatchUpPage(history, id, after),
-        refreshRuns: () => refreshRuns(runs, client, id),
-      })
+  useLiveHistoryCatchUp(
+    id,
+    ready && connection === 'disconnected' && serverCursor > receivedCursor,
+    async (signal) => {
+      const { after, cursor } = await cache.catchUp(serverCursor, signal)
       if (cursor > after && !signal.aborted) setStreamAttempt((attempt) => attempt + 1)
       return cursor
-    }),
-  })
+    },
+  )
   // A proxy may also keep a dead stream open without reporting an error.
   useEffect(() => {
     if (!ready || connection === 'disconnected' || serverCursor <= receivedCursor) return
@@ -115,10 +86,10 @@ export function useLiveHistory(id: string) {
   const previous = useRef<CachedSession>(undefined)
   useEffect(() => {
     if (detail?.conversationPage && previous.current?.session.id === id)
-      releaseHistoryDetails(client, id, previous.current, detail)
+      release(previous.current, detail)
     previous.current = detail
-  }, [client, detail, id])
-  useEffect(() => () => releaseHistoryDetails(client, id), [client, id])
+  }, [release, detail, id])
+  useEffect(() => () => release(), [release])
   const data =
     detail && summary && detail.session.title !== summary.title
       ? { ...detail, session: { ...detail.session, title: summary.title } }

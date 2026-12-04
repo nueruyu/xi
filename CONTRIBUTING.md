@@ -54,6 +54,32 @@ npm run web:format
 CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
 The npm formatting, build and test commands include the UI workspace package.
 
+## Architecture checks
+
+CI runs these checks in the existing Python and web jobs. To run them locally,
+install the development dependencies and run the following from the repository root:
+
+```sh
+uv run --locked --all-packages lint-imports
+uv run --locked ruff check --select N999 apps packages
+uv run --locked --all-packages pytest tests/architecture
+npm run web:lint:architecture
+```
+
+Import Linter checks Python package and layer dependencies. Ruff checks Python
+module names. The architecture tests check layered folder layouts, Python
+feature entry points and re-exports, and Python DTO class names. The web check
+covers xi-web layer boundaries, feature entry points, the TanStack Query import
+boundary, and TypeScript filenames.
+
+`architecture.json` lists only the layers that follow the feature or adapter
+layout. The file names listed next to each layer are shared files allowed at its
+root. Use the unit's `__init__.py` or `index.ts` as its primary public entry point.
+For a separate public surface, such as a family of variants or extension APIs,
+add its exact repository-relative file path to `additionalEntryPoints` for that
+language. This does not expose neighboring files, expose the contents of a
+subdirectory, or permit an otherwise forbidden layer dependency.
+
 ## Test layout
 
 Each package and the evaluation suite group tests under their own `tests/`

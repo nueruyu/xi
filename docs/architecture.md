@@ -163,8 +163,10 @@ loading, message search and change review. `SessionHistory` is a sequence of
 `HistoryRecord` values. `RunHistory` is the display projection for one run,
 with the start, progress and result records grouped with their tool call. `publication` owns
 approval decisions and diff previews.
-`application/queries` defines TanStack Query keys and typed query and mutation options.
-Feature hooks choose when to fetch and synchronize local state.
+`application/queries` owns TanStack Query keys, query and mutation options, and
+cache operations. Feature hooks choose when to fetch and synchronize local
+state through feature-specific query operations. The composition root sets up
+the query provider.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
 Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are

@@ -1,4 +1,4 @@
-import { useLoadRunTools } from '@/application/history'
+import { useLoadRunTools } from '@/application/queries'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import { Button } from 'coding-agent-ui'
 
