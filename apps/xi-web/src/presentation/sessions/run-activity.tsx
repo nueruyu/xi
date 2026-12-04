@@ -24,22 +24,17 @@ export function RunActivity({
   summary: ToolHistorySummary | undefined
   preview: GenerationPreview | null
 }) {
-  const foldout = useHistoryFoldout(`activity-${runId}`)
+  const foldout = useHistoryFoldout(`run-${runId}`)
   const archive = useRunToolHistory(sessionId, runId, summary, foldout.open)
   const entries = useMemo(() => {
     if (!summary) return records
     const archived = archive.data && buildRunHistories(archive.data).get(runId)
-    return [
-      ...(archived ?? []),
-      ...records.filter((event) => event.kind === 'reasoning' || event.id > summary.throughEventId),
-    ].sort((a, b) => a.id - b.id)
+    const through = summary.throughEventId
+    const retained = records.filter((event) => event.kind === 'reasoning' || event.id > through)
+    return [...(archived ?? []), ...retained].sort((a, b) => a.id - b.id)
   }, [archive.data, records, runId, summary])
-  const label = runActivityLabel(
-    entries,
-    status,
-    !archive.data ? summary?.counts : undefined,
-    preview,
-  )
+  const counts = archive.data ? undefined : summary?.counts
+  const label = runActivityLabel(entries, status, counts, preview)
   return (
     <>
       <details className="run-activity" {...foldout}>
@@ -62,7 +57,12 @@ export function RunActivity({
               event.kind === 'reasoning' ? (
                 <ReasoningActivityRow key={event.id} event={event} />
               ) : (
-                <ToolActivityRow key={event.id} sessionId={sessionId} event={event} status={status} />
+                <ToolActivityRow
+                  key={event.id}
+                  sessionId={sessionId}
+                  event={event}
+                  status={status}
+                />
               ),
             )}
             {preview && <StreamingPreview key={preview.kind} preview={preview} />}
