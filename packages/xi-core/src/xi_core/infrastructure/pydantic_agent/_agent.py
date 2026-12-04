@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterable, Awaitable, Callable
 from functools import partial
+from typing import cast
 
 from pydantic_ai import Agent, FunctionToolset, RunContext, UsageLimits
 from pydantic_ai.capabilities import Hooks
@@ -9,6 +10,7 @@ from pydantic_ai.messages import (
     ToolCallPart,
 )
 from pydantic_ai.models import Model, ModelRequestContext
+from pydantic_ai.result import AgentStream
 
 from ...application.run import (
     AcknowledgeInstructionDelivery,
@@ -28,6 +30,7 @@ from ...application.tool_execution import (
 )
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
+from ._generation_preview import StreamingResponsePreview
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, execution_controls
@@ -130,23 +133,25 @@ class PydanticCodingAgent(CodingAgent):
         async def stream_handler(
             _context: RunContext, events: AsyncIterable[AgentStreamEvent]
         ) -> None:
-            publish = (
-                partial(self._publish_preview, request.session_id)
-                if self._publish_preview is not None
-                else None
-            )
+            preview = None
+            if isinstance(events, AgentStream):
+                events = cast(AgentStream[object, object], events)
+                if self._publish_preview is not None:
+                    preview = StreamingResponsePreview(
+                        events, partial(self._publish_preview, request.session_id)
+                    )
             try:
                 await observe_stream(
                     events,
                     observe,
-                    publish=publish,
+                    preview=preview,
                     delivered=live.delivered,
                     accepted=accepted,
                     proposed=proposed,
                 )
             finally:
-                if publish is not None:
-                    publish(None)
+                if preview is not None:
+                    preview.clear()
 
         meter = RunMeter(observe)
         history, checkpoint = await self._history.resume(

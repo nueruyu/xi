@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { GenerationPreview } from '@/domain/run'
 
-const shortPatchLimit = 800
+const shortCommandLimit = 800
 const revealDurationMs = 200
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined
 
@@ -16,7 +16,7 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
     const caughtUp = shown === previous.current
     const appended = text.startsWith(previous.current) && text.startsWith(shown)
     previous.current = text
-    const animate = !toolName || (toolName === 'apply_patch' && text.length <= shortPatchLimit)
+    const animate = !toolName || (toolName === 'shell' && text.length <= shortCommandLimit)
     if (!animate || !appended || document.hidden || text.startsWith('…')) {
       node.textContent = text
       return

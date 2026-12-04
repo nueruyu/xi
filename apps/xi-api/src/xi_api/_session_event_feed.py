@@ -7,15 +7,24 @@ from dataclasses import dataclass, field
 from xi_core.application.run import GenerationPreview
 from xi_core.domain.session import SessionId
 
+_PREVIEW_QUEUE_LIMIT = 16
+
 
 @dataclass(eq=False)
 class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     history_changed: bool = True
-    # Snapshots supersede each other. A slow client must not block inference.
     previews: deque[GenerationPreview | None] = field(
-        default_factory=lambda: deque(maxlen=16)
+        default_factory=lambda: deque(maxlen=_PREVIEW_QUEUE_LIMIT)
     )
+
+    def put_preview(self, preview: GenerationPreview | None) -> None:
+        # Coalesce pending snapshots without swallowing a clear between parts.
+        if preview is not None and self.previews and self.previews[-1] is not None:
+            self.previews[-1] = preview
+        else:
+            self.previews.append(preview)
+        self.ready.set()
 
 
 class SessionEventFeed:
@@ -33,7 +42,7 @@ class SessionEventFeed:
         if include_preview:
             self._watchers.setdefault(session, set()).add(updates)
             if session in self._latest:
-                updates.previews.append(self._latest[session])
+                updates.put_preview(self._latest[session])
         try:
             yield updates
         finally:
@@ -57,5 +66,4 @@ class SessionEventFeed:
         else:
             self._latest[session] = preview
         for updates in self._watchers.get(session, ()):
-            updates.previews.append(preview)
-            updates.ready.set()
+            updates.put_preview(preview)

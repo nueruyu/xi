@@ -238,14 +238,16 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     request = await workbench.start("preview", "Edit a file")
     finish_arguments = asyncio.Event()
     finish_text = asyncio.Event()
+    argument_chunks = 32
     response = "Answer " * 1000
 
     async def stream(
-        messages: list[ModelMessage], _: AgentInfo
+        messages: list[ModelMessage], _info: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
             yield {0: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
-            yield {0: DeltaToolCall(json_args="\\n+++ b")}
+            for _ in range(argument_chunks):
+                yield {0: DeltaToolCall(json_args="\\n+++ b")}
             await finish_arguments.wait()
             yield {0: DeltaToolCall(json_args='"}')}
         else:
@@ -255,9 +257,12 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
             yield "."
 
     updates: asyncio.Queue[GenerationPreview | None] = asyncio.Queue()
+    shell_previews: list[GenerationPreview] = []
 
     def publish(session_id: SessionId, preview: GenerationPreview | None) -> None:
         assert session_id == request.session_id
+        if preview is not None and preview.tool_name == "shell":
+            shell_previews.append(preview)
         updates.put_nowait(preview)
 
     agent = workbench.agent(
@@ -272,8 +277,11 @@ async def test_live_generation_preview_tracks_unfinished_arguments_and_text(
     task = asyncio.create_task(workbench.infer(agent, request))
     try:
         await wait_for_preview(
-            GenerationPreview("preview", "command: --- a\n+++ b", "shell")
+            GenerationPreview(
+                "preview", "command: --- a" + "\n+++ b" * argument_chunks, "shell"
+            )
         )
+        assert 1 < len(shell_previews) < argument_chunks
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
         await wait_for_preview(

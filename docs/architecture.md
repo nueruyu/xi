@@ -52,9 +52,10 @@ distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
 
 While a model response is streaming, the live session feed shows the latest
-text or tool arguments being generated. The SDK stream publishes snapshots of up to
-4,096 trailing characters as parts change. The SSE feed wakes when a preview arrives
-or a database write commits.
+text or tool arguments being generated. The SDK stream samples at most once per
+50 milliseconds and keeps up to 4,096 trailing characters. The SSE feed replaces
+pending snapshots for the same preview and wakes when a preview arrives or a
+database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview, and completed text and tool calls follow the usual
 timeline and replay paths.
