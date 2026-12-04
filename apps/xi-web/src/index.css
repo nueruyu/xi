@@ -138,7 +138,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .empty-run { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 44px 0; }
 .empty-run svg { color: var(--ring); }
 .run { display: grid; gap: 10px; }
-.user-message { justify-self: stretch; border-inline-start: 3px solid var(--focus-border); border-radius: 0 9px 9px 0; padding: 9px 14px; background: var(--muted); }
+.user-message { justify-self: end; max-width: 85%; border-radius: 9px; padding: 9px 14px; background: var(--muted); }
 .user-message > span { color: var(--muted-foreground); font-size: .8rem; font-weight: 600; }
 .agent-message { display: grid; gap: 10px; padding-block: 3px 16px; }
 .run-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
