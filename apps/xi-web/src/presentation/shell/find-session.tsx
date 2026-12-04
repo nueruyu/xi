@@ -1,7 +1,7 @@
 import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { matchingSessions } from '@/application/session'
+import { matchingSessions } from '@/domain/session'
 import type { useSessions } from '@/application/queries'
 import {
   Button,

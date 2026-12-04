@@ -1,4 +1,4 @@
-import type { SessionListItem } from '@/domain/session'
+import type { SessionListItem } from './index'
 
 export function matchingSessions(sessions: readonly SessionListItem[], query: string) {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)

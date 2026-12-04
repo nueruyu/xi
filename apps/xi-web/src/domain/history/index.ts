@@ -1,4 +1,9 @@
-export { appendHistoryRecord, restoreLoadedToolHistory, toolOutcome } from './history-record'
+export {
+  appendHistoryRecord,
+  restoreLoadedToolHistory,
+  toolOutcome,
+  workspaceChange,
+} from './history-record'
 export { reviewChanges } from './changes'
 export {
   acceptedFollowUp,

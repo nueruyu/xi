@@ -29,3 +29,5 @@ export function sessionWorkState(
   if (!queue.current) return 'queued'
   return awaitingApproval ? 'approval' : 'running'
 }
+
+export { matchingSessions } from './session-search'

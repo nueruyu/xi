@@ -1,4 +1,4 @@
-import { searchMessages, type SearchMessage } from './conversation-search'
+import { searchMessages, type SearchMessage } from '@/application/conversation-search'
 
 let messages: SearchMessage[] = []
 const cache = new Map<string, string>()

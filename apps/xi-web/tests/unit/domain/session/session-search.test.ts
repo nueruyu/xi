@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { matchingSessions } from '@/application/session'
+import { matchingSessions } from '@/domain/session'
 import { session } from '../../../session-fixtures'
 
 it('requires every term across title, environment and repositories, ignoring case and extra spaces', () => {

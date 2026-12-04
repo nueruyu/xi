@@ -1,6 +1,14 @@
+import type { SessionSearchEntries } from '@/application/read-models'
+import {
+  mergeRunHistoryRecords,
+  restoreDeferredMessages,
+  retainInstructionText,
+} from '@/application/session-cache'
 import type { InstructionText, Run } from '@/domain/run'
 import {
   type MessageRef,
+  buildRunHistories,
+  type HistoryRecord,
   acceptedFollowUp,
   isAssistantMessage,
   type RunHistory,
@@ -37,4 +45,28 @@ export function searchSource(runs: readonly Run[], byRun: ReadonlyMap<string, Ru
     }
   }
   return { messages, deferred }
+}
+
+export function conversationSearchSource(
+  runs: readonly Run[],
+  events: readonly HistoryRecord[],
+  archive?: SessionSearchEntries,
+) {
+  if (!archive) return searchSource(runs, buildRunHistories(events))
+
+  // Use the current runs and history, filling in text and older events from the index.
+  const currentRuns = new Map(runs.map((run) => [run.id, run]))
+  const indexedRuns = retainInstructionText(
+    archive.runs
+      .map((run) => {
+        const current = currentRuns.get(run.id)
+        currentRuns.delete(run.id)
+        return current ?? run
+      })
+      .concat([...currentRuns.values()]),
+    archive.runs,
+  )
+  const currentWithText = restoreDeferredMessages(events, archive.events)
+  const indexedEvents = mergeRunHistoryRecords(currentWithText, archive.events)
+  return searchSource(indexedRuns, buildRunHistories(indexedEvents))
 }

@@ -101,6 +101,14 @@ allowed_entries = ["*/", "index.ts"]
 [projects.xi-web.layers.composition]
 path = "src/composition"
 
+[projects.xi-web.layers.lib]
+path = "src/lib"
+
+[[projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "lib" } ]
+to = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
 [[projects.xi-web.dependencies.forbidden]]
 from = [ { layer = "domain" } ]
 to = [ { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]

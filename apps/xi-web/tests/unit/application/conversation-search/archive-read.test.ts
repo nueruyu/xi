@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { archiveRead } from '@/application/history/archive-read'
+import { archiveRead } from '@/application/conversation-search/archive-read'
 
 const candidates = Array.from({ length: 300 }, (_, i) => ({ id: i, runIndex: 300 - i }))
 const page = { candidates, matches: [], limit: 30, canScreen: true, ready: true }

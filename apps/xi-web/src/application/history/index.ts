@@ -1,8 +1,10 @@
-export { exportSession, type SessionExportFile } from './export-session'
-export { useSessionExport } from './use-session-export'
-export type { Match, MessageLocation } from './conversation-search'
-export { useConversationSearch } from './use-conversation-search'
-export { useReviewSelection } from './change-review'
+export {
+  sessionExportData,
+  type SessionExportData,
+  type SessionExportEntry,
+  type SessionExportRun,
+  type ToolDetail,
+} from './session-export-data'
 export { useConversationBodies } from './use-conversation-bodies'
 export { useSessionConversation } from './use-session-conversation'
 export { useLiveHistory } from './use-live-history'

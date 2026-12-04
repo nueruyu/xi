@@ -10,11 +10,12 @@ import {
   appendHistoryRecord,
   isAssistantMessage,
   restoreLoadedToolHistory,
+  workspaceChange,
   type HistoryRecord,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
-import { boundConversation, reconcilePagedSnapshot, workspaceChange } from './conversation-page'
+import { boundConversation, reconcilePagedSnapshot } from './conversation-page'
 
 export type CachedSession = SessionSnapshot & {
   liveResumeCursor: number

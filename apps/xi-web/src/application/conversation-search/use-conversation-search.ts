@@ -6,19 +6,15 @@ import {
   useMessageBodies,
   useMessageCharacters,
 } from '@/application/queries'
-import {
-  mergeRunHistoryRecords,
-  restoreDeferredMessages,
-  retainInstructionText,
-} from '@/application/session-cache'
 import type { Run } from '@/domain/run'
-import { buildRunHistories, type HistoryRecord } from '@/domain/history'
+import type { HistoryRecord } from '@/domain/history'
 import { archiveSearchFilter } from './search-characters'
-import { searchSource } from './search-source'
+import { conversationSearchSource } from './search-source'
+import { useConversationSearchWorker, type ConversationSearchWorker } from './worker-context'
 import { archiveRead } from './archive-read'
 import type { Match, SearchMessage } from './conversation-search'
 
-const emptySource: ReturnType<typeof searchSource> = { messages: [], deferred: [] }
+const emptySource: ReturnType<typeof conversationSearchSource> = { messages: [], deferred: [] }
 
 export function useConversationSearch(
   sessionId: string,
@@ -34,8 +30,8 @@ export function useConversationSearch(
   const archive = useConversationArchive(sessionId, needsArchive, !paged || open)
   const discardArchive = useDiscardConversationArchive(sessionId)
   const archiveReady = !needsArchive || archive.data !== undefined
-  const worker = useRef<Worker | null>(null)
-  const sequence = useRef(0)
+  const createWorker = useConversationSearchWorker()
+  const worker = useRef<ConversationSearchWorker | null>(null)
   const [result, setResult] = useState<{
     source: SearchMessage[]
     query: string
@@ -43,26 +39,10 @@ export function useConversationSearch(
     matches: Match[]
   } | null>(null)
   const [failed, setFailed] = useState(false)
-  const { messages, deferred } = useMemo(() => {
-    if (!open || !archiveReady) return emptySource
-    if (!archive.data) return searchSource(runs, buildRunHistories(events))
-
-    // Use the current runs and history, filling in text and older events from the index.
-    const currentRuns = new Map(runs.map((run) => [run.id, run]))
-    const indexedRuns = retainInstructionText(
-      archive.data.runs
-        .map((run) => {
-          const current = currentRuns.get(run.id)
-          currentRuns.delete(run.id)
-          return current ?? run
-        })
-        .concat([...currentRuns.values()]),
-      archive.data.runs,
-    )
-    const currentWithText = restoreDeferredMessages(events, archive.data.events)
-    const indexedEvents = mergeRunHistoryRecords(currentWithText, archive.data.events)
-    return searchSource(indexedRuns, buildRunHistories(indexedEvents))
-  }, [open, archiveReady, archive.data, runs, events])
+  const { messages, deferred } = useMemo(
+    () => (open && archiveReady ? conversationSearchSource(runs, events, archive.data) : emptySource),
+    [open, archiveReady, archive.data, runs, events],
+  )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the worker to fill the new page
@@ -92,31 +72,21 @@ export function useConversationSearch(
       setFailed(false)
       return
     }
-    const instance = new Worker(new URL('./conversation-search.worker.ts', import.meta.url), {
-      type: 'module',
-    })
+    const instance = createWorker(() => setFailed(true))
     worker.current = instance
-    instance.onerror = () => setFailed(true)
     return () => {
-      instance.terminate()
+      instance.close()
       worker.current = null
     }
-  }, [open, paged, discardArchive])
+  }, [open, paged, discardArchive, createWorker])
   useEffect(() => {
-    worker.current?.postMessage(messages)
+    worker.current?.setMessages(messages)
   }, [messages])
   useEffect(() => {
-    const instance = worker.current
-    if (!instance || !term) return
-    const request = ++sequence.current
-    instance.onmessage = ({ data }: MessageEvent<{ request: number; matches: Match[] }>) => {
-      if (data.request === request)
-        setResult({ source: messages, query: term, limit, matches: data.matches })
-    }
-    instance.postMessage({ request, query: term, limit })
-    return () => {
-      instance.onmessage = null
-    }
+    if (!term) return
+    return worker.current?.search(term, limit, (matches) =>
+      setResult({ source: messages, query: term, limit, matches }),
+    )
   }, [open, messages, term, limit])
 
   function reset() {

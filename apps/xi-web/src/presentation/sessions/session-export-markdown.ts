@@ -1,12 +1,15 @@
 import { isAssistantMessage } from '@/domain/history'
-import type {
-  SessionExportData,
-  SessionExportEntry,
-  SessionExportRun,
-  ToolDetail,
-} from './session-export-data'
+import {
+  sessionExportData,
+  type SessionExportData,
+  type SessionExportEntry,
+  type SessionExportRun,
+  type ToolDetail,
+} from '@/application/history'
+import type { FullSessionHistory } from '@/application/read-models'
+import { fenced } from '@/lib/markdown'
 
-export function renderSessionMarkdown({ session, sessionUsage, runs }: SessionExportData) {
+function renderSessionMarkdown({ session, sessionUsage, runs }: SessionExportData) {
   return (
     blocks([
       `# ${session.title}`,
@@ -94,10 +97,14 @@ function blocks(parts: readonly (string | undefined)[]) {
   return parts.filter((part) => part !== undefined).join('\n\n')
 }
 
-// Tool output and patches can contain Markdown fences of their own.
-function fenced(text: string) {
-  let length = 3
-  for (const match of text.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1)
-  const fence = '`'.repeat(length)
-  return `${fence}\n${text}\n${fence}`
+export interface SessionExportFile {
+  readonly filename: string
+  readonly markdown: string
+}
+
+export function exportSession(snapshot: FullSessionHistory): SessionExportFile {
+  return {
+    filename: `xi-session-${snapshot.session.id}.md`,
+    markdown: renderSessionMarkdown(sessionExportData(snapshot)),
+  }
 }

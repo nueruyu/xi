@@ -5,7 +5,8 @@ import {
   type VirtualItem,
 } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { type Match, type useSessionConversation } from '@/application/history'
+import type { Match } from '@/application/conversation-search'
+import type { useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 import { historyMessageId } from './history-message-id'

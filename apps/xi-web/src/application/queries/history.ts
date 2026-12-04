@@ -10,7 +10,6 @@ import type {
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
-import type { SessionExportFile } from '@/application/history'
 import type { CachedSession } from '@/application/session-cache'
 import { loadArchivedRunHistory } from './load-archived-run-history'
 import { loadToolHistory } from './load-tool-history'
@@ -79,10 +78,10 @@ export const historyQueries = {
       staleTime: Infinity,
     }),
 
-  sessionExport: (
+  sessionExport: <T>(
     api: SessionHistoryApi,
     id: string,
-    render: (snapshot: FullSessionHistory) => SessionExportFile,
+    render: (snapshot: FullSessionHistory) => T,
   ) =>
     queryOptions({
       queryKey: queryKeys.sessionExport(id),

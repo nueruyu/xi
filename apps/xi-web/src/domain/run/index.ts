@@ -1,3 +1,4 @@
+import { exceedsCodePoints } from '@/lib/text-length'
 import type { ModelUsage } from './usage'
 export type { SessionUsage, ModelUsage } from './usage'
 
@@ -53,6 +54,10 @@ export function runQueue(runs: readonly Run[]) {
 }
 
 export const instructionLimit = 100_000
+
+export function instructionExceedsLimit(text: string) {
+  return exceedsCodePoints(text, instructionLimit)
+}
 
 export function instructionText(value: string) {
   const prompt = value.trim()

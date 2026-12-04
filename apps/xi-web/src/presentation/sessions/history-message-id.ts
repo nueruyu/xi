@@ -1,4 +1,4 @@
-import type { MessageLocation } from '@/application/history'
+import type { MessageLocation } from '@/application/conversation-search'
 
 export function promptMessageId(runId: string) {
   return 'prompt-' + runId

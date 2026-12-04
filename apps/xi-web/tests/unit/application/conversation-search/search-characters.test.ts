@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { archiveSearchFilter } from '@/application/history/search-characters'
+import { archiveSearchFilter } from '@/application/conversation-search/search-characters'
 
 it('checks only indexable characters against a literal inventory', () => {
   const filter = archiveSearchFilter('A\u3042!')

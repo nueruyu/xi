@@ -1,3 +1,6 @@
 export { useInstructionComposer } from './use-instruction-composer'
 export { useRunControls } from './use-run-controls'
 export { useInstructionReuse } from './use-instruction-reuse'
+export { createInstructionDrafts } from './draft'
+export { InstructionDraftProvider } from './draft-context'
+export type { InstructionDraft } from './instruction-draft'

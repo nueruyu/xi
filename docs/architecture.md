@@ -165,11 +165,15 @@ those contracts with wire types generated from FastAPI's OpenAPI schema. The
 mock runs locally with a shared session store and execution queue. The package
 does not depend on React, Web models, or caches. The Web composition entry point
 chooses the implementation. Query definitions call the API directly and convert
-responses into Web models. Feature hooks consume those queries and own their
-application flow. The initial history read requests the session and a page of
+responses into Web models. Application functions own workflows and acquisition
+policies. Hooks connect those operations to React state, subscriptions, and
+lifecycle when needed. Domain rules and generic utilities are React-independent;
+`lib` contains utilities without xi-specific dependencies. The initial history read requests the session and a page of
 runs and events in one snapshot. `application/session-cache` reconciles snapshots and run
 updates at their event cursors. `history` owns live synchronization, archive
-loading, message search and change review. `SessionHistory` is a sequence of
+loading, navigation plans and export data. `conversation-search` owns search
+sources and archive search strategy. The composition root supplies the browser
+worker and instruction draft storage adapters. `SessionHistory` is a sequence of
 `HistoryRecord` values. `RunHistory` is the display projection for one run,
 with the start, progress and result records grouped with their tool call. `publication` owns
 approval decisions and diff previews.
@@ -177,7 +181,9 @@ approval decisions and diff previews.
 cache operations. Feature hooks choose when to fetch and synchronize local
 state through feature-specific query operations. The composition root sets up
 the query provider.
-Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
+Presentation owns rendering, dialogs, form state, output formatting, keyboard
+and focus behavior, and DOM scrolling. Keep calculations in ordinary functions
+and use hooks only when React integration is needed.
 Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are
 available separately from the React components.

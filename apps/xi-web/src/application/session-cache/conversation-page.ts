@@ -1,24 +1,12 @@
 import type { ConversationRequest, InitialConversationSnapshot } from '@/application/read-models'
-import type { HistoryRecord } from '@/domain/history'
+import { workspaceChange, type HistoryRecord } from '@/domain/history'
+import { createSerializedSizeEstimator } from '@/lib/serialized-size'
 import { retainInstructionText } from './message-text'
 import { mergeRunHistoryRecords, restoreDeferredMessages, type CachedSession } from './snapshot'
 
 const retainedBytes = 2 * 1024 * 1024
 const retainedRuns = 200
-const encoder = new TextEncoder()
-const weights = new WeakMap<object, number>()
-
-function byteSize(value: object) {
-  const known = weights.get(value)
-  if (known !== undefined) return known
-  const size = encoder.encode(JSON.stringify(value)).byteLength
-  weights.set(value, size)
-  return size
-}
-
-export function workspaceChange(event: HistoryRecord) {
-  return event.kind === 'diff' || event.kind === 'diff_summary' || event.kind === 'diff_unavailable'
-}
+const byteSize = createSerializedSizeEstimator()
 
 function latestWorkspaceChanges(events: readonly HistoryRecord[]) {
   const latest = new Map<string | null, HistoryRecord>()

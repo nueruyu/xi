@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from 'coding-agent-ui'
-import type { useReviewSelection } from '@/application/history'
+import type { useReviewSelection } from './use-review-selection'
 import { useSessionPatch } from '@/application/queries'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {

@@ -1,7 +1,7 @@
 import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useConversationSearch, type Match } from '@/application/history'
+import { useConversationSearch, type Match } from '@/application/conversation-search'
 import type { HistoryRecord } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'

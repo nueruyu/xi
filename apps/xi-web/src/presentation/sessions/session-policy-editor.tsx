@@ -1,4 +1,4 @@
-import { useSessionPolicyEditor } from '@/application/session'
+import { useSessionPolicyEditor } from './use-session-policy-editor'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
 import { Button, RetryNotice } from 'coding-agent-ui'
 

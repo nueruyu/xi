@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react'
-import { useSessionExport } from '@/application/history'
+import { useSessionExportQuery } from '@/application/queries'
+import { exportSession } from './session-export-markdown'
 import {
   Button,
   CopyButton,
@@ -19,7 +20,7 @@ function downloadMarkdown(filename: string, markdown: string) {
 }
 
 function ExportActions({ sessionId }: { sessionId: string }) {
-  const query = useSessionExport(sessionId)
+  const query = useSessionExportQuery(sessionId, exportSession)
   if (query.isError)
     return (
       <RetryNotice

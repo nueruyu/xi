@@ -3,7 +3,6 @@ import { Layers2, PanelRight, Square } from 'lucide-react'
 import { useRef, type CSSProperties } from 'react'
 import {
   useConversationBodies,
-  useReviewSelection,
   useLiveHistory,
   useSessionConversation,
 } from '@/application/history'
@@ -22,6 +21,7 @@ import { SessionConversation } from './session-conversation'
 import { SessionPane } from './session-pane'
 import { SessionPolicyEditor } from './session-policy-editor'
 import { SessionUsage } from './model-usage'
+import { useReviewSelection } from './use-review-selection'
 import { useSessionPane } from './use-session-pane'
 import { useConversationViewport } from './use-conversation-viewport'
 

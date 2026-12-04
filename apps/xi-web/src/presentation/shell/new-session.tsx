@@ -2,7 +2,7 @@ import { SessionNameInput } from './session-name-input'
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
-import { useNewSession } from '@/application/session'
+import { useNewSession } from './use-session-management'
 import {
   RetryNotice,
   Button,
