@@ -8,7 +8,6 @@ from xi_core.application.run import (
     DiffUnavailable,
     RunDiff,
     WorkspaceDiff,
-    WorkspacePreparation,
 )
 from xi_core.application.workspace import ObserveWorkspaceChanges, WorkspaceChanges
 from xi_core.domain.run import RunId
@@ -54,7 +53,7 @@ async def test_failed_comparison_preserves_the_other_scope(fails: str) -> None:
     async with scope:
         pass
     observations = [call.args[1] for call in record.await_args_list]
-    assert WorkspacePreparation(ready=True) in observations
+    assert len(observations) == 2
     session = (
         WorkspaceDiff(repo, "session")
         if fails in {"start", "run"}
@@ -84,9 +83,9 @@ async def test_repository_opened_during_run_reuses_its_baseline(
     workspace.diff.assert_awaited_once_with(repo, "base", "end")
     observations = [call.args[1] for call in record.await_args_list]
     if isinstance(patch, DiffStat):
-        assert observations[-2:] == [
+        assert observations == [
             DiffSummary(repo, patch.text),
             DiffSummary(repo, patch.text, run_only=True),
         ]
     else:
-        assert observations[-2:] == [WorkspaceDiff(repo, patch), RunDiff(repo, None)]
+        assert observations == [WorkspaceDiff(repo, patch), RunDiff(repo, None)]
