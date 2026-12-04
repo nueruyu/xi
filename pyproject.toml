@@ -57,46 +57,6 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
 
-[tool.importlinter]
-root_packages = ["toml_policy", "xi_api", "xi_cli", "xi_core", "xi_git", "xi_github", "xi_sandbox"]
-
-[[tool.importlinter.contracts]]
-name = "xi-core dependencies point inward"
-type = "layers"
-containers = ["xi_core"]
-layers = ["infrastructure", "application", "domain"]
-
-[[tool.importlinter.contracts]]
-name = "xi-core does not depend on its entry points"
-type = "forbidden"
-source_modules = ["xi_core"]
-forbidden_modules = ["xi_api", "xi_cli"]
-
-[[tool.importlinter.contracts]]
-name = "xi-git does not depend on other xi packages"
-type = "forbidden"
-source_modules = ["xi_git"]
-forbidden_modules = ["xi_api", "xi_cli", "xi_core", "xi_github", "xi_sandbox"]
-
-[[tool.importlinter.contracts]]
-name = "xi-sandbox does not depend on other xi packages"
-type = "forbidden"
-source_modules = ["xi_sandbox"]
-forbidden_modules = ["xi_api", "xi_cli", "xi_core", "xi_git", "xi_github"]
-
-[[tool.importlinter.contracts]]
-name = "xi-github may only depend on xi-git among xi packages"
-type = "forbidden"
-source_modules = ["xi_github"]
-forbidden_modules = ["xi_api", "xi_cli", "xi_core", "xi_sandbox"]
-
-[[tool.importlinter.contracts]]
-name = "HTTP routes do not import concrete workbench adapters"
-type = "forbidden"
-source_modules = ["xi_api.routes"]
-forbidden_modules = ["xi_core.infrastructure"]
-allow_indirect_imports = true
-
 [tool.pyright]
 include = [
     "apps/xi-cli/src",

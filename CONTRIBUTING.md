@@ -56,15 +56,17 @@ The npm formatting, build and test commands include the UI workspace package.
 
 ## Architecture checks
 
-CI runs these checks in the existing Python and web jobs. To run them locally,
-install the development dependencies and run the following from the repository root:
+Run the architecture checks from the repository root after the usual developer
+setup (`uv sync --all-packages --dev --locked` and `npm ci`):
 
 ```sh
-uv run --locked --all-packages lint-imports
-uv run --locked ruff check --select N999 apps packages
-uv run --locked --all-packages pytest tests/architecture
-npm run web:lint:architecture
+uv run --locked --no-sync python tools/check_architecture.py
 ```
+
+The command does not install dependencies. Pass `python` for the repository
+layout and Python checks, or `typescript` for the ESLint checks. Use
+`--policy PATH` to try another policy without editing the checked-in file. CI
+runs the `python` group and `npm run web:lint:architecture` in separate jobs.
 
 Import Linter checks Python package and layer dependencies. Ruff checks Python
 module names. The architecture tests check layered folder layouts, Python
@@ -72,9 +74,10 @@ feature entry points and re-exports, and Python DTO class names. The web check
 covers xi-web layer boundaries, feature entry points, the TanStack Query import
 boundary, and TypeScript filenames.
 
-`architecture.json` lists only the layers that follow the feature or adapter
-layout. The file names listed next to each layer are shared files allowed at its
-root. Use the unit's `__init__.py` or `index.ts` as its primary public entry point.
+`.xi/architecture.json` defines the policy, including import boundaries and
+the layers that follow the feature or adapter layout. The file names listed next
+to each layer are shared files allowed at its root. Use the unit's `__init__.py`
+or `index.ts` as its primary public entry point.
 For a separate public surface, such as a family of variants or extension APIs,
 add its exact repository-relative file path to `additionalEntryPoints` for that
 language. This does not expose neighboring files, expose the contents of a

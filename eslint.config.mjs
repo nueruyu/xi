@@ -1,19 +1,16 @@
+import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import babel from '@babel/eslint-parser'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
-import architecture from './architecture.json' with { type: 'json' }
 
 const webSource = 'apps/xi-web/src'
-const { typescript } = architecture
+const policyPath =
+  process.env.XI_ARCHITECTURE_POLICY ?? resolve(import.meta.dirname, '.xi/architecture.json')
+const { typescript } = JSON.parse(readFileSync(policyPath, 'utf8'))
 const layerRoots = Object.keys(typescript.layers)
 const featureLayers = layerRoots.map((root) => ({ type: basename(root), pattern: `${root}/*` }))
-const forbiddenLayers = {
-  domain: ['application', 'infrastructure', 'presentation', 'composition'],
-  application: ['infrastructure', 'presentation', 'composition'],
-  infrastructure: ['presentation', 'composition'],
-  presentation: ['infrastructure', 'composition'],
-}
+const { packages: restrictedPackages, allowedFrom, message } = typescript.restrictedImports
 
 const additionalEntryPoints = typescript.additionalEntryPoints.map((path) => {
   const layer = layerRoots.find((root) => path.startsWith(`${root}/`))
@@ -22,7 +19,7 @@ const additionalEntryPoints = typescript.additionalEntryPoints.map((path) => {
     !/\.tsx?$/.test(path) ||
     !path.split('/').every((part) => /^[\w-][\w.-]*$/.test(part))
   ) {
-    throw new Error(`Invalid TypeScript public entry point in architecture.json: ${path}`)
+    throw new Error(`Invalid TypeScript public entry point in ${policyPath}: ${path}`)
   }
   const [feature, ...file] = path.slice(layer.length + 1).split('/')
   if (!file.length) {
@@ -48,22 +45,21 @@ export default [
     },
     plugins: { 'check-file': checkFile },
     rules: {
-      'check-file/filename-naming-convention': ['error', { '**/*.{ts,tsx}': '!(_*)' }],
+      'check-file/filename-naming-convention': [
+        'error',
+        { '**/*.{ts,tsx}': typescript.filenamePattern },
+      ],
     },
   },
   {
     files: [`${webSource}/**/*.{ts,tsx}`],
-    ignores: [`${webSource}/application/queries/**`, `${webSource}/composition/app.tsx`],
+    ignores: allowedFrom,
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              regex: '^@tanstack/(react-query|query-core)(/|$)',
-              message: 'Keep TanStack Query operations in application/queries.',
-            },
-          ],
+          paths: restrictedPackages.map((name) => ({ name, message })),
+          patterns: restrictedPackages.map((name) => ({ group: [`${name}/**`], message })),
         },
       ],
     },
@@ -107,7 +103,7 @@ export default [
                 'Use a public entry point of {{to.element.path}}, not {{to.element.fileInternalPath}}, when outside the feature.',
             },
             ...(additionalEntryPoints.length ? [{ allow: additionalEntryPoints }] : []),
-            ...Object.entries(forbiddenLayers).map(([from, to]) => ({
+            ...Object.entries(typescript.forbiddenLayers).map(([from, to]) => ({
               from: { element: { type: from } },
               disallow: to.map((type) => ({ to: { element: { type } } })),
               message:

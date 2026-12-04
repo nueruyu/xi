@@ -1,6 +1,6 @@
 import ast
 import json
-import tomllib
+import os
 from pathlib import Path
 from typing import TypedDict, cast
 
@@ -15,8 +15,13 @@ class _Layout(TypedDict):
     additionalEntryPoints: list[str]
 
 
+class _PythonImports(TypedDict):
+    rootPackages: list[str]
+
+
 class _PythonLayout(_Layout):
     dtoSuffixes: list[str]
+    imports: _PythonImports
 
 
 class _Architecture(TypedDict):
@@ -24,9 +29,10 @@ class _Architecture(TypedDict):
     typescript: _Layout
 
 
-_POLICY = cast(
-    _Architecture, json.loads((_ROOT / "architecture.json").read_text(encoding="utf-8"))
+_POLICY_PATH = Path(
+    os.environ.get("XI_ARCHITECTURE_POLICY", _ROOT / ".xi" / "architecture.json")
 )
+_POLICY = cast(_Architecture, json.loads(_POLICY_PATH.read_text(encoding="utf-8")))
 
 
 def _layer_children(layer: Path) -> list[Path]:
@@ -120,11 +126,7 @@ def test_python_imports_use_public_feature_entry_points() -> None:
         if unit.is_dir()
     }
     public_modules = {_module_name(Path(p)) for p in layout["additionalEntryPoints"]}
-    with (_ROOT / "pyproject.toml").open("rb") as project:
-        packages = cast(
-            list[str], tomllib.load(project)["tool"]["importlinter"]["root_packages"]
-        )
-    graph = build_graph(*packages, cache_dir=None)
+    graph = build_graph(*layout["imports"]["rootPackages"], cache_dir=None)
     violations: list[str] = []
     for importer in sorted(graph.modules):
         for target in sorted(graph.find_modules_directly_imported_by(importer)):
