@@ -329,6 +329,30 @@ async def test_inference_keeps_history_without_opening_a_workspace(
     assert not (tmp_path / "history" / workbench.session.id.value).exists()
 
 
+async def test_inference_can_finish_after_more_than_sixty_model_turns(
+    tmp_path: Path,
+) -> None:
+    workbench = _Workbench(tmp_path)
+    await workbench.initialize()
+    request = await workbench.start("long-run", "Finish the task")
+    final_turn = 61
+    model_turns = 0
+
+    async def stream(
+        _: list[ModelMessage], _info: AgentInfo
+    ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+        nonlocal model_turns
+        model_turns += 1
+        if model_turns < final_turn:
+            yield {0: DeltaToolCall(name="list_tool_executions", json_args="{}")}
+        else:
+            yield "Done"
+
+    agent = workbench.agent(FunctionModel(stream_function=stream))
+    assert await workbench.infer(agent, request) == "Done"
+    assert model_turns == final_turn
+
+
 @pytest.mark.parametrize("decision", ["allow", "deny", "stop_during_push"])
 async def test_xic_calls_the_publication_use_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, decision: str

@@ -2,7 +2,7 @@ import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router
 import { FolderClosed, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionListItem } from '@/domain/session'
-import { useSessions } from '@/application/session'
+import { useSessions } from '@/application/queries'
 import { Button } from 'coding-agent-ui'
 import { FindSession } from './find-session'
 import { NewSession } from './new-session'

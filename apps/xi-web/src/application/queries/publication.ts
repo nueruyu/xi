@@ -1,12 +1,20 @@
 import type { PublicationApi } from '@xi/api-client'
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import {
+  mutationOptions,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useXiApi } from '@/application/api-context'
 import type { ApprovalDecision, PublicationApprovals, PublicationScope } from '@/domain/publication'
 import { queryKeys } from './keys'
 
 const activeApprovalPollMs = 500
 const idleApprovalPollMs = 3000
 
-export const publicationQueries = {
+const publicationQueries = {
   diff: (api: PublicationApi, id: string, approvalId: string) =>
     queryOptions({
       queryKey: queryKeys.publicationDiff(id, approvalId),
@@ -42,4 +50,22 @@ export const publicationQueries = {
     }),
   revoke: (api: PublicationApi, id: string) =>
     mutationOptions({ mutationFn: (scope: PublicationScope) => api.revokePublication(id, scope) }),
+}
+
+export function usePublicationDiff(sessionId: string, approvalId: string, open: boolean) {
+  const api = useXiApi().publications
+  return useQuery({ ...publicationQueries.diff(api, sessionId, approvalId), enabled: open })
+}
+
+export function usePublicationApprovalQueries(id: string, active: boolean) {
+  const api = useXiApi().publications
+  const client = useQueryClient()
+  const refresh = useCallback(
+    () => client.invalidateQueries({ queryKey: queryKeys.approvals(id) }),
+    [client, id],
+  )
+  const query = useQuery(publicationQueries.approvals(api, id, active))
+  const decide = useMutation({ ...publicationQueries.decide(api, id), onSettled: refresh })
+  const revoke = useMutation({ ...publicationQueries.revoke(api, id), onSettled: refresh })
+  return { query, refresh, decide, revoke }
 }

@@ -1,7 +1,7 @@
 import { elapsedLabel, failurePreview, millisecondsPerSecond } from './format'
 import { ChevronRight, Terminal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useSessionEvent } from '@/application/history'
+import { useSessionEvent } from '@/application/queries'
 import { formatToolDetail, processResult, toolActivity } from './tool-activity'
 import { CopyButton, RetryNotice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'

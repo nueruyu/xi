@@ -54,6 +54,58 @@ npm run web:format
 CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
 The npm formatting, build and test commands include the UI workspace package.
 
+## Architecture checks
+
+Run the architecture checks from the repository root after the usual developer
+setup (`uv sync --all-packages --dev --locked` and `npm ci`):
+
+```sh
+uv run --locked --no-sync python tools/check_architecture.py
+```
+
+The command does not install dependencies. Pass `python` or `typescript` to
+check only projects in that language. Use `--policy PATH` to try another policy
+without editing the checked-in file. CI runs the `python` group and
+`npm run web:lint:architecture` in separate jobs.
+
+Import Linter checks Python package and layer dependencies. Ruff checks Python
+module names. Both groups check layered folder layouts and file placement. The
+Python architecture tests also check feature entry points, re-exports, and
+symbol names. The TypeScript checker passes the selected policy to ESLint's
+Node API without loading an ESLint configuration file. It checks dependencies,
+feature entry points, filenames, symbol names, and xi-web's TanStack Query
+import boundary. It still uses project `tsconfig.json` files for import resolution.
+
+`.xi/architecture.toml` lists the projects in the repository by ID. Each project
+sets its language, repository-relative root, and source directory. Other paths
+and file globs within the project are relative to that root. Python projects
+also specify their importable module. Layer keys are IDs used by dependency
+rules, independent of their directory names. `allowed_entries` matches direct
+children of a layer. Patterns with a trailing slash match directories, while
+patterns without it match files. Omit the key to allow all entries, or set it
+to an empty list to allow none. Python's
+generated `__pycache__` directories are ignored. Set `feature_entry` only on
+layers whose subdirectories act as features or adapters with a public entry point.
+For a separate public surface, such as a family of variants or extension APIs,
+add its exact project-relative file path to the project's `additional_entry_points`.
+This does not expose neighboring files, expose the contents of a
+subdirectory, or permit an otherwise forbidden layer dependency.
+
+Use `projects.<id>.dependencies` for rules within that project and the optional
+`workspace.dependencies` for rules between projects. In a workspace rule, each
+`from` or `to` selector names a `project`; within a project rule, that project
+is implicit. Use `layer` or `path` to narrow a selector, or omit both for the
+project's source package. `scope = "direct"` rejects direct imports. Python
+also supports `scope = "transitive"` and `layer_order` from outer to inner.
+Rules spanning different languages are not supported.
+
+Each project `naming` rule selects top-level declarations by project-relative
+file glob and kind, then tests the name against `name_pattern` as a regular
+expression. Overlapping rules all apply. Python recognizes `class` and
+`function`, and treats enum subclasses as classes. TypeScript also recognizes
+`interface`, `enum`, and `type_alias`. Use `placement` when the file
+location itself needs checking independently of its declarations.
+
 ## Test layout
 
 Each package and the evaluation suite group tests under their own `tests/`

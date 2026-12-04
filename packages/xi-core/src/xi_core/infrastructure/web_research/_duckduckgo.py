@@ -1,35 +1,22 @@
-"""Read the search response before DDGS discards non-200 statuses."""
+"""DDGS metasearch adapter."""
 
 import logging
-import os
-from dataclasses import replace
-from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
-from bs4 import BeautifulSoup
-from ddgs.engines.duckduckgo import Duckduckgo
+from ddgs import DDGS  # pyright: ignore[reportUnknownVariableType]
+from ddgs.exceptions import DDGSException
 from ddgs.results import TextResult
 
 from .exceptions import SearchUnavailable
 
 _log = logging.getLogger(__name__)
 _FETCH_HINT = "Use web_fetch if you know the source URL."
+_SEARCH_UNAVAILABLE = f"Web search is unavailable. {_FETCH_HINT}"
+_UNREADABLE_MESSAGE = f"Web search returned unreadable search results. {_FETCH_HINT}"
+_NO_RESULTS_MESSAGE = "No results found."
+_DDGS_TIMEOUT_SECONDS = 10
+_DDGS_CANDIDATE_LIMIT = 10
 _DDG_HOSTS = {"duckduckgo.com", "html.duckduckgo.com"}
-
-
-def _page_marker(html: str) -> Literal["challenge", "empty"] | None:
-    # Ordinary result pages need only the DDGS parser.
-    if not any(
-        marker in html
-        for marker in ("challenge-form", "anomaly-modal", "no-results__message")
-    ):
-        return None
-    document = BeautifulSoup(html, "html.parser")
-    if document.select_one("form#challenge-form, [class*='anomaly-modal']"):
-        return "challenge"
-    if document.select_one(".no-results__message"):
-        return "empty"
-    return None
 
 
 def _target(link: str) -> str | None:
@@ -47,36 +34,32 @@ def _target(link: str) -> str | None:
 
 def search(query: str) -> list[TextResult]:
     try:
-        engine = Duckduckgo(proxy=os.environ.get("DDGS_PROXY"), timeout=10)
-        payload = engine.build_payload(query, "us-en", "moderate", None)
-        response = engine.http_client.request(
-            engine.search_method, engine.search_url, data=payload
+        results = DDGS(timeout=_DDGS_TIMEOUT_SECONDS).text(
+            query, max_results=_DDGS_CANDIDATE_LIMIT
         )
-        status = int(response.status_code)
-        html = response.text if status == 200 else ""
+    except DDGSException as exc:
+        if str(exc) == _NO_RESULTS_MESSAGE:
+            return []
+        _log.warning("Web search unavailable (%s)", type(exc).__name__)
+        raise SearchUnavailable(_SEARCH_UNAVAILABLE) from exc
     except Exception as exc:
-        _log.warning("DuckDuckGo transport failed (%s)", type(exc).__name__)
-        raise SearchUnavailable(f"DuckDuckGo is unavailable. {_FETCH_HINT}") from exc
+        _log.warning("Web search failed (%s)", type(exc).__name__)
+        raise SearchUnavailable(_SEARCH_UNAVAILABLE) from exc
 
-    marker = _page_marker(html)
-    if status != 200 or marker == "challenge":
-        _log.warning("DuckDuckGo search unavailable (HTTP %d)", status)
-        raise SearchUnavailable(
-            f"DuckDuckGo did not serve search results (HTTP {status}). {_FETCH_HINT}"
-        )
-
-    unreadable = f"DuckDuckGo returned an unreadable search page. {_FETCH_HINT}"
-    try:
-        candidates = engine.post_extract_results(engine.extract_results(html))
-        hits = [
-            replace(item, href=url)
-            for item in candidates
-            if (url := _target(item.href))
-        ]
-    except Exception as exc:
-        _log.warning("DuckDuckGo HTML parsing failed (%s)", type(exc).__name__)
-        raise SearchUnavailable(unreadable) from exc
-    if hits or marker == "empty":
-        return hits
-    _log.warning("DuckDuckGo returned an unrecognized search page (HTTP %d)", status)
-    raise SearchUnavailable(unreadable)
+    hits: list[TextResult] = []
+    for result in results:
+        title = result.get("title")
+        href = result.get("href")
+        body = result.get("body")
+        if (
+            not isinstance(title, str)
+            or not isinstance(href, str)
+            or not isinstance(body, str)
+        ):
+            continue
+        if url := _target(href):
+            hits.append(TextResult(title=title, href=url, body=body))
+    if results and not hits:
+        _log.warning("Web search returned no usable results")
+        raise SearchUnavailable(_UNREADABLE_MESSAGE)
+    return hits

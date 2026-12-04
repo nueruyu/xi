@@ -1,7 +1,7 @@
 import { messageBodyBatchSize } from '@/application/read-models'
 import { useState } from 'react'
 import type { MessageRef } from '@/domain/history'
-import { useMessageBodies } from './history-hooks'
+import { useMessageBodies } from '@/application/queries'
 
 export function useConversationBodies(
   sessionId: string,

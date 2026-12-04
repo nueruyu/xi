@@ -1,11 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
-import { queryKeys } from '@/application/queries'
+import { queryKeys, releaseHistoryDetails } from '@/application/queries'
 import {
   mergeConversationPage,
   receiveLiveHistory,
   reconcileInitialSnapshot,
-  releaseHistoryDetails,
 } from '@/application/session-cache'
 import type { InitialConversationSnapshot } from '@/application/read-models'
 import { activity, run, session } from '../../../session-fixtures'

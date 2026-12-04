@@ -52,8 +52,9 @@ distinct timeline entries. The history API includes the typed execution state
 on lifecycle entries and retains the event kind for existing clients.
 
 While a model response is streaming, the live session feed shows the latest
-text or tool arguments being generated. The SDK stream publishes a snapshot of up to 4,096 trailing characters on
-part updates. The SSE feed wakes when a preview arrives or a database write commits.
+text or tool arguments being generated. The SDK stream publishes snapshots of up to
+4,096 trailing characters as parts change. The SSE feed wakes when a preview arrives
+or a database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview, and completed text and tool calls follow the usual
 timeline and replay paths.
@@ -163,8 +164,10 @@ loading, message search and change review. `SessionHistory` is a sequence of
 `HistoryRecord` values. `RunHistory` is the display projection for one run,
 with the start, progress and result records grouped with their tool call. `publication` owns
 approval decisions and diff previews.
-`application/queries` defines TanStack Query keys and typed query and mutation options.
-Feature hooks choose when to fetch and synchronize local state.
+`application/queries` owns TanStack Query keys, query and mutation options, and
+cache operations. Feature hooks choose when to fetch and synchronize local
+state through feature-specific query operations. The composition root sets up
+the query provider.
 Presentation owns rendering, keyboard and focus behavior, and DOM scrolling.
 Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
 The package does not import xi or own workbench state. Its text utilities are
@@ -198,6 +201,12 @@ the selected repositories and operation. It caches tokens under that exact
 scope until shortly before expiry. Checkout, publication tools and the proxy
 all authenticate as the same App. The guest receives repository data and
 command results. The private key and installation tokens stay on the host.
+
+The workbench publication command identifies the failed stage when reading
+the remote branch, validating or importing a bundle, or pushing to GitHub.
+The host logs and the command result include the exit code and any recognized
+Git rejection reason, such as a non-fast-forward update. Raw Git output,
+arguments and credentials are not included in these diagnostics.
 
 Dulwich decodes Git request packets and validates ref names. xi approves the
 actual branch and new commit before forwarding a single-branch push. For
