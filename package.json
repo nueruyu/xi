@@ -12,7 +12,7 @@
     "web:mock": "npm run dev -w xi-web -- --mode mock",
     "web:format": "npm run format --workspaces --if-present",
     "web:format:check": "npm run format:check --workspaces --if-present",
-    "web:lint:architecture": "eslint \"apps/xi-web/**/*.{ts,tsx}\" \"packages/**/*.{ts,tsx}\"",
+    "web:lint:architecture": "python3 tools/check_architecture.py typescript",
     "web:build": "npm run build -w @xi/core && npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
     "web:test": "npm run test --workspaces --if-present",
     "web:e2e": "npm run e2e -w xi-web",

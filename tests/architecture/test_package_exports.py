@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+from tools.architecture_policy import (
+    REPOSITORY_ROOT,
+    load_resolved_policy,
+    projects_for,
+)
+
+_POLICY = load_resolved_policy()
 
 
 def _literal_exports(statements: list[ast.stmt]) -> set[str] | None:
@@ -71,10 +77,10 @@ def _non_private_reexports(init: Path, source_root: Path) -> list[str]:
 
 def test_package_reexports_use_private_implementation_files() -> None:
     violations: list[str] = []
-    for directory in ("apps", "packages"):
-        for source_root in sorted((_REPOSITORY_ROOT / directory).glob("*/src")):
-            for init in sorted(source_root.rglob("__init__.py")):
-                violations.extend(_non_private_reexports(init, source_root))
+    for project in projects_for(_POLICY, "python"):
+        source_root = REPOSITORY_ROOT / project["root"] / project["source"]
+        for init in sorted(source_root.rglob("__init__.py")):
+            violations.extend(_non_private_reexports(init, source_root))
     assert not violations, "\n".join(violations)
 
 

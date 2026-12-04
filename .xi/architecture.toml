@@ -1,0 +1,179 @@
+[projects.xi-core]
+root = "packages/xi-core"
+language = "python"
+source = "src"
+module = "xi_core"
+additional_entry_points = ["src/xi_core/infrastructure/web_research/exceptions.py"]
+
+[projects.xi-core.layers.application]
+path = "src/xi_core/application"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
+
+[projects.xi-core.layers.domain]
+path = "src/xi_core/domain"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
+
+[projects.xi-core.layers.infrastructure]
+path = "src/xi_core/infrastructure"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_workspace_limits.py", "python_tools.py"]
+
+[projects.xi-core.dependencies]
+# Layer IDs, outer to inner.
+layer_order = ["infrastructure", "application", "domain"]
+
+[[projects.xi-core.naming]]
+id = "application-dto-names"
+files = ["src/xi_core/application/**/_dto.py"]
+kinds = ["class"]
+name_pattern = "(Request|Response|DTO)$"
+
+[[projects.xi-core.placement]]
+id = "application-dto-placement"
+files = ["src/xi_core/application/**/_dto.py"]
+allowed_paths = ["src/xi_core/application/*/_dto.py"]
+
+[projects.xi-api]
+root = "apps/xi-api"
+language = "python"
+source = "src"
+module = "xi_api"
+
+[projects.xi-cli]
+root = "apps/xi-cli"
+language = "python"
+source = "src"
+module = "xi_cli"
+
+[projects.xi-git]
+root = "packages/xi-git"
+language = "python"
+source = "src"
+module = "xi_git"
+
+[projects.xi-github]
+root = "packages/xi-github"
+language = "python"
+source = "src"
+module = "xi_github"
+
+[projects.xi-sandbox]
+root = "packages/xi-sandbox"
+language = "python"
+source = "src"
+module = "xi_sandbox"
+
+[projects.toml-policy]
+root = "packages/toml-policy"
+language = "python"
+source = "src"
+module = "toml_policy"
+
+[projects.xi-web]
+root = "apps/xi-web"
+language = "typescript"
+source = "src"
+tsconfig = "tsconfig.json"
+filename_pattern = "!(_*)"
+
+[projects.xi-web.layers.domain]
+path = "src/domain"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[projects.xi-web.layers.application]
+path = "src/application"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[projects.xi-web.layers.infrastructure]
+path = "src/infrastructure"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[projects.xi-web.layers.presentation]
+path = "src/presentation"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[projects.xi-web.layers.composition]
+path = "src/composition"
+
+[[projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "domain" } ]
+to = [ { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "application" } ]
+to = [ { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "infrastructure" } ]
+to = [ { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "presentation" } ]
+to = [ { layer = "infrastructure" }, { layer = "composition" } ]
+scope = "direct"
+
+[projects.xi-web.restricted_imports]
+message = "Keep TanStack Query operations in application/queries."
+packages = ["@tanstack/react-query", "@tanstack/query-core"]
+allowed_from = ["src/application/queries/**", "src/composition/app.tsx"]
+
+[projects.coding-agent-ui]
+root = "packages/coding-agent-ui"
+language = "typescript"
+source = "src"
+tsconfig = "tsconfig.json"
+filename_pattern = "!(_*)"
+
+[projects."@xi/core"]
+root = "packages/xi-core"
+language = "typescript"
+source = "web"
+tsconfig = "web/tsconfig.json"
+filename_pattern = "!(_*)"
+
+[projects."@xi/api-client"]
+root = "packages/xi-api-client"
+language = "typescript"
+source = "src"
+tsconfig = "tsconfig.json"
+filename_pattern = "!(_*)"
+
+# Rules that connect different projects.
+[[workspace.dependencies.forbidden]]
+name = "xi-core does not depend on its entry points"
+from = [ { project = "xi-core" } ]
+to = [ { project = "xi-api" }, { project = "xi-cli" } ]
+scope = "transitive"
+
+[[workspace.dependencies.forbidden]]
+name = "xi-git does not depend on other xi packages"
+from = [ { project = "xi-git" } ]
+to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
+scope = "transitive"
+
+[[workspace.dependencies.forbidden]]
+name = "xi-sandbox does not depend on other xi packages"
+from = [ { project = "xi-sandbox" } ]
+to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-git" }, { project = "xi-github" } ]
+scope = "transitive"
+
+[[workspace.dependencies.forbidden]]
+name = "xi-github may only depend on xi-git among xi packages"
+from = [ { project = "xi-github" } ]
+to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-sandbox" } ]
+scope = "transitive"
+
+[[workspace.dependencies.forbidden]]
+name = "HTTP routes do not import concrete workbench adapters"
+from = [ { project = "xi-api", path = "src/xi_api/routes" } ]
+to = [ { project = "xi-core", layer = "infrastructure" } ]
+scope = "direct" # Routes may use the container that wires the adapters.
