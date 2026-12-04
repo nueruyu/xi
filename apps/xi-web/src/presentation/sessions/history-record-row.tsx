@@ -88,16 +88,26 @@ export function ToolActivityRow({
   return <p className="quiet">{event.text}</p>
 }
 
-function Reasoning({ event }: { event: RunHistoryRecord }) {
+const reasoningPreviewLength = 160
+
+export function ReasoningActivityRow({ event }: { event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
+  const excerpt = event.text.trim().slice(0, reasoningPreviewLength).replace(/\s+/g, ' ')
   return (
-    <details className="activity-row" {...foldout}>
+    <details className="tool-step reasoning-step" {...foldout}>
       <summary>
-        <ChevronRight size={14} className="activity-chevron" />
+        <ChevronRight size={14} className="tool-chevron" />
         <Brain size={14} />
-        Reasoning
+        <span className="reasoning-subject">
+          {excerpt}
+          {event.text.trim().length > reasoningPreviewLength ? '…' : ''}
+        </span>
       </summary>
-      {foldout.open && <MessageMarkdown text={event.text} />}
+      {foldout.open && (
+        <div className="tool-details">
+          <MessageMarkdown text={event.text} />
+        </div>
+      )}
     </details>
   )
 }
@@ -125,7 +135,6 @@ export function HistoryRecordRow({
     ].includes(event.kind)
   )
     return null
-  if (event.kind === 'reasoning') return <Reasoning event={event} />
   if (isAssistantMessage(event)) {
     return (
       <div

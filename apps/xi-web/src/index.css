@@ -273,6 +273,7 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .tool-step > summary svg, .tool-state, .tool-time, .tool-repository { color: var(--muted-foreground); }
 .tool-step[open] .tool-chevron { transform: rotate(90deg); }
 .tool-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+.reasoning-subject { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); }
 .tool-state { margin-inline-start: auto; }
 .tool-state[data-failed] { color: var(--destructive); }
 .tool-time { font-variant-numeric: tabular-nums; }
@@ -361,13 +362,13 @@ pre { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white
 .session-settings-actions { display: flex; align-items: center; gap: 8px; }
 .review-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 .review-run { max-width: 100%; justify-self: start; color: var(--primary); }
-.run-tool-activity { min-width: 0; font-size: .84rem; }
-.run-tool-activity > summary { display: flex; align-items: center; gap: 6px; list-style: none; width: fit-content; max-width: 100%; padding: 4px 5px; border-radius: 5px; color: var(--muted-foreground); }
-.run-tool-activity > summary::-webkit-details-marker { display: none; }
-.run-tool-activity > summary:hover { background: var(--muted); }
-.run-tool-activity > summary svg { flex: none; }
-.run-tool-activity[open] > summary svg { transform: rotate(90deg); }
-.run-tool-entries { display: grid; gap: 6px; min-width: 0; margin-inline-start: 12px; }
+.run-activity { min-width: 0; font-size: .84rem; }
+.run-activity > summary { display: flex; align-items: center; gap: 6px; list-style: none; width: fit-content; max-width: 100%; padding: 4px 5px; border-radius: 5px; color: var(--muted-foreground); }
+.run-activity > summary::-webkit-details-marker { display: none; }
+.run-activity > summary:hover { background: var(--muted); }
+.run-activity > summary svg { flex: none; }
+.run-activity[open] > summary svg { transform: rotate(90deg); }
+.run-activity-entries { display: grid; gap: 6px; min-width: 0; margin-inline-start: 12px; }
 .approval-summary { min-width: 0; flex: 1; }
 .approval-summary p { overflow-wrap: anywhere; line-height: 1.35; }
 .publication-card > svg { flex: none; color: var(--warning); }

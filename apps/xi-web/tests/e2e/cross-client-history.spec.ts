@@ -123,7 +123,7 @@ test('loads large tool inputs and outputs on expansion and keeps their summaries
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
   await page.goto('http://localhost:5174/sessions/s')
-  await page.locator('.run-tool-activity > summary').click()
+  await page.locator('.run-activity > summary').click()
   const summary = page.locator('.tool-step summary').filter({ hasText: 'shell' })
   await expect(summary).toContainText('Exit 9')
   expect(reads).toBe(0)
@@ -293,7 +293,8 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
     tool_call_id: 'first',
     detail: '{"command":"first command"}',
   }
-  const note = { ...base, id: 2, kind: 'text', text: 'Archived observation' }
+  const reasoning = { ...base, id: 2, kind: 'reasoning', text: 'Inspect the workspace.' }
+  const note = { ...base, id: 6, kind: 'text', text: 'Archived observation' }
   const second = { ...call, id: 3, tool_call_id: 'second', detail: '{"command":"second command"}' }
   const results = [call, second].map((item, i) => ({
     ...item,
@@ -314,7 +315,7 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/sessions/s')) {
       expect(url.searchParams.get('defer_old_tools')).toBe('true')
-      return route.fulfill({ json: { session, runs, events: [note, marker] } })
+      return route.fulfill({ json: { session, runs, events: [reasoning, marker, note] } })
     }
     if (url.pathname.endsWith('/runs/r0/tools')) {
       const cursor = Number(url.searchParams.get('cursor'))
@@ -329,24 +330,25 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
   })
   await page.goto('http://localhost:5174/sessions/s')
   const run = page.getByRole('article', { name: 'Run 1', exact: true })
-  const activity = run.locator('.run-tool-activity > summary')
-  await expect(activity).toHaveText('Tool activity · 2 calls · 1 interrupted')
+  const activity = run.locator('.run-activity > summary')
+  await expect(activity).toHaveText('Activity · 1 reasoning step · 2 tool calls · 1 interrupted')
   await expect(run.getByText('Archived observation')).toBeVisible()
   expect(cursors).toEqual([])
   await activity.press('Enter')
   await expect(run.getByRole('alert')).toBeVisible()
-  await expect(run.locator('.tool-step')).toHaveCount(0)
+  await expect(run.locator('.tool-activity')).toHaveCount(0)
   await run.getByRole('button', { name: 'Retry tool activity' }).click()
   const rows = run.locator('.tool-step')
-  await expect(rows).toHaveCount(2)
-  await expect(activity).toHaveText('Tool activity · 2 calls · 1 interrupted')
+  await expect(rows).toHaveCount(3)
+  await expect(activity).toHaveText('Activity · 1 reasoning step · 2 tool calls · 1 interrupted')
   await expect(rows.nth(0)).toContainText('first command')
-  await expect(rows.nth(1)).toContainText('second command')
+  await expect(rows.nth(1)).toContainText('Inspect the workspace.')
+  await expect(rows.nth(2)).toContainText('second command')
   await expect(run.getByText('Archived observation')).toBeVisible()
   await activity.press('Enter')
   await expect(rows).toHaveCount(0)
   await activity.press('Enter')
-  await expect(run.locator('.tool-step')).toHaveCount(2)
+  await expect(run.locator('.tool-step')).toHaveCount(3)
   expect(cursors).toEqual([0, 0])
 })
 

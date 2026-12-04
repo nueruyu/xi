@@ -1,6 +1,7 @@
-import type { RunStatus } from '@/domain/run'
+import type { GenerationPreview, RunStatus } from '@/domain/run'
 import {
   toolOutcome,
+  isToolActivity,
   displayedToolState,
   type HistoryRecord,
   type ToolOutcome,
@@ -53,13 +54,15 @@ const toolLabels: Record<DisplayedToolState, string> = {
   unknown: 'No result',
 }
 
-export function toolActivityLabel(
+export function runActivityLabel(
   records: readonly RunHistoryRecord[],
   runStatus: RunStatus,
   archived?: ToolHistoryCounts,
-  preparing?: string | null,
+  preview?: GenerationPreview | null,
 ) {
-  const calls = (archived?.calls ?? 0) + records.length
+  const tools = records.filter(isToolActivity)
+  const reasoning = records.filter((event) => event.kind === 'reasoning').length
+  const calls = (archived?.calls ?? 0) + tools.length
   const counts = {
     running: 0,
     waiting: 0,
@@ -67,7 +70,7 @@ export function toolActivityLabel(
     cancelled: archived?.cancelled ?? 0,
     interrupted: archived?.interrupted ?? 0,
   }
-  for (const record of records) {
+  for (const record of tools) {
     const state =
       record.kind === 'tool_call'
         ? displayedToolState(record, runStatus)
@@ -78,10 +81,12 @@ export function toolActivityLabel(
     else if (state && state in counts) counts[state as keyof typeof counts]++
   }
   return [
-    'Tool activity',
-    ...(calls ? [`${calls} ${calls === 1 ? 'call' : 'calls'}`] : []),
+    'Activity',
+    ...(reasoning ? [`${reasoning} reasoning ${reasoning === 1 ? 'step' : 'steps'}`] : []),
+    ...(calls ? [`${calls} tool ${calls === 1 ? 'call' : 'calls'}`] : []),
     ...Object.entries(counts).flatMap(([status, count]) => (count ? [`${count} ${status}`] : [])),
-    ...(preparing ? [`Preparing ${preparing}`] : []),
+    ...(preview?.toolName ? [`Preparing ${preview.toolName}`] : []),
+    ...(preview?.kind === 'reasoning' ? ['Thinking…'] : []),
   ].join(' · ')
 }
 

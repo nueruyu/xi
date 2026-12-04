@@ -20,7 +20,9 @@ from ._tool_detail import tool_detail
 
 async def observe_stream(
     events: AsyncIterable[AgentStreamEvent],
-    observe: Callable[[AgentText | AgentReasoning | ModelToolResponse], Awaitable[None]],
+    observe: Callable[
+        [AgentText | AgentReasoning | ModelToolResponse], Awaitable[None]
+    ],
     *,
     preview: StreamingResponsePreview | None,
     delivered: Callable[[str], Awaitable[None]] | None,
