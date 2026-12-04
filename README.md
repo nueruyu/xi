@@ -60,6 +60,11 @@ uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 
 npm run web
 ```
 
+To change the coding agent's reasoning effort, set `XI_REASONING_EFFORT` in
+`.env` and restart the API server. Use `none` to request reasoning off.
+When unset, the built-in GPT-5.4 configuration uses `low` and other models
+use their provider defaults. The model and provider determine supported levels.
+
 Open [http://localhost:5173](http://localhost:5173). The VS Code launch
 configurations offer the same two modes. The service is for one user on
 loopback, not for deployment on a public interface. Run one API process per data directory.

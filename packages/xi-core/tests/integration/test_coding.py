@@ -94,10 +94,11 @@ from xi_core.domain.run import (
 from xi_core.domain.session import Session, SessionId
 from xi_core.domain.tool_execution import ProcessOutput, ToolConcurrency
 from xi_core.infrastructure.pydantic_agent import (
-    DEFAULT_CODING_MODEL_SETTINGS,
+    DEFAULT_CODING_MODEL,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+    coding_model_settings,
 )
 from xi_core.infrastructure.pydantic_agent._tool_execution import register_tool
 from xi_core.infrastructure.python_tools import package_trust_environment
@@ -329,18 +330,48 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
 
 
 @pytest.mark.parametrize(
-    ("model_settings", "agent_settings", "expected"),
+    ("model_name", "model_settings", "agent_settings", "expected"),
     [
-        ({}, DEFAULT_CODING_MODEL_SETTINGS, {"effort": "low", "summary": "auto"}),
-        ({"thinking": "high"}, None, {"effort": "high"}),
-        ({"thinking": False}, None, {"effort": "none"}),
+        (
+            "gpt-5.4",
+            {},
+            coding_model_settings(DEFAULT_CODING_MODEL, None),
+            {"effort": "low", "summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", None),
+            {"summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", "high"),
+            {"effort": "high", "summary": "auto"},
+        ),
+        (
+            "gpt-6-luna",
+            {},
+            coding_model_settings("openai:gpt-6-luna", "none"),
+            {"effort": "none"},
+        ),
+        (
+            "gpt-4o-mini",
+            {},
+            coding_model_settings("openai:gpt-4o-mini", None),
+            None,
+        ),
+        ("gpt-5.4", {"thinking": "high"}, None, {"effort": "high"}),
+        ("gpt-5.4", {"thinking": False}, None, {"effort": "none"}),
     ],
 )
 async def test_generation_preview_respects_model_settings(
     tmp_path: Path,
+    model_name: str,
     model_settings: ModelSettings,
     agent_settings: ModelSettings | None,
-    expected: dict[str, str],
+    expected: dict[str, str] | None,
 ) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
@@ -362,7 +393,7 @@ async def test_generation_preview_respects_model_settings(
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(capture)) as client:
         model = OpenAIResponsesModel(
-            "gpt-5.4",
+            model_name,
             provider=OpenAIProvider(
                 openai_client=AsyncOpenAI(api_key="test", http_client=client)
             ),
@@ -377,7 +408,10 @@ async def test_generation_preview_respects_model_settings(
             await workbench.infer(agent, request)
 
     assert len(captures) == 1
-    assert captures[0]["reasoning"] == {"context": "all_turns", **expected}
+    if expected is None:
+        assert "reasoning" not in captures[0]
+    else:
+        assert captures[0]["reasoning"] == {"context": "all_turns", **expected}
 
 
 async def test_inference_keeps_history_without_opening_a_workspace(

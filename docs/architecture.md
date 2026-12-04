@@ -60,9 +60,10 @@ preview arrives or a database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview, and completed text and tool calls follow the usual
 timeline and replay paths.
-The API's built-in GPT-5.4 configuration requests a reasoning summary at low
-effort. Other models retain their own settings. The preview only displays
-reasoning text returned by the provider.
+The API requests readable reasoning through the SDK. `XI_REASONING_EFFORT`
+can override reasoning effort, otherwise the built-in GPT-5.4 model uses low
+and other models keep their provider defaults. Previews display only reasoning
+text returned by the provider.
 The live feed also carries the ID of the run whose workspace is opening. That
 status clears when preparation ends and does not enter the run history.
 
