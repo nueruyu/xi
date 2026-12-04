@@ -15,3 +15,4 @@ export function GenerationPreviewView({ preview }: { preview: GenerationPreview 
       {preview.toolName ? <pre>{preview.text}</pre> : <div>{preview.text}</div>}
     </div>
   )
+}

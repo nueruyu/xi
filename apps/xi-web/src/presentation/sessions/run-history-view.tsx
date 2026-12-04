@@ -162,9 +162,7 @@ export function RunHistoryView({
             </div>
           )
         })}
-        {preview && (
-          <GenerationPreviewView preview={preview} />
-        )}
+        {preview && <GenerationPreviewView preview={preview} />}
       </div>
     </article>
   )
