@@ -348,6 +348,7 @@ test('selects conversation content and file paths independently of workbench con
   expect(await dragText(page.locator('.agent-message .message-markdown p'))).toBe(
     'Updated the parser.',
   )
+  await page.locator('.run-tool-activity > summary').click()
   await page.getByText('Tool result · shell').click()
   expect(await dragText(page.getByText('all tests passed'))).toBe('all tests passed')
 
