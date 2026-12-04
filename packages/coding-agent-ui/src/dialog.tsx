@@ -37,9 +37,13 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  size = 'default',
+  scroll = 'dialog',
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  size?: 'default' | 'wide' | 'large'
+  scroll?: 'dialog' | 'content'
 }) {
   return (
     <DialogPortal>
@@ -48,6 +52,10 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          size === 'wide' && 'max-w-[calc(100%-24px)] sm:max-w-lg',
+          size === 'large' && 'w-[calc(100%-24px)] max-w-[800px] sm:max-w-[800px]',
+          'max-h-[calc(100dvh-24px)] overscroll-contain',
+          scroll === 'content' ? 'overflow-hidden' : 'overflow-y-auto',
           className,
         )}
         {...props}
@@ -102,7 +110,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('cn-font-heading text-base leading-none font-medium', className)}
+      className={cn('cn-font-heading text-[1.15rem] leading-none font-medium', className)}
       {...props}
     />
   )

@@ -4,7 +4,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useConversationSearch, type MessageMatch } from '@/application/conversation-search'
 import type { HistoryRecord } from '@/domain/history'
 import type { Run } from '@/domain/run'
-import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from 'coding-agent-ui'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  SearchInput,
+  SearchResultList,
+  SearchResultItem,
+  Notice,
+} from 'coding-agent-ui'
 import { historyMessageId } from './history-message-id'
 
 const matchesPerPage = 30
@@ -90,12 +100,12 @@ export function FindMessage({
         <Search size={16} />
       </DialogTrigger>
       <DialogContent
-        className="workbench-dialog find-session"
+        size="wide"
         initialFocus={input}
         finalFocus={() => !chosen.current}
       >
         <DialogTitle>Find message</DialogTitle>
-        <input
+        <SearchInput
           ref={input}
           type="search"
           aria-label="Search this conversation"
@@ -115,28 +125,32 @@ export function FindMessage({
           }}
         />
         {term && !matches.length && (
-          <p role="status">{emptySearchStatus(failed, historyError, current && !needsHistory)}</p>
+          <Notice>{emptySearchStatus(failed, historyError, current && !needsHistory)}</Notice>
         )}
         {term && historyError && (
           <Button type="button" onClick={retryHistory}>
             Retry history
           </Button>
         )}
-        <div className="session-matches">
+        <SearchResultList>
           {matches.slice(0, limit).map((m) => (
-            <button type="button" key={historyMessageId(m.target)} onClick={() => choose(m)}>
+            <SearchResultItem
+              type="button"
+              key={historyMessageId(m.target)}
+              onClick={() => choose(m)}
+            >
               <strong>
                 Run {m.runIndex + 1} · {m.speaker}
               </strong>
               <small>{m.excerpt}</small>
-            </button>
+            </SearchResultItem>
           ))}
           {matches.length > limit && (
-            <button type="button" onClick={() => setLimit(limit + matchesPerPage)}>
+            <SearchResultItem type="button" onClick={() => setLimit(limit + matchesPerPage)}>
               Show more matches
-            </button>
+            </SearchResultItem>
           )}
-        </div>
+        </SearchResultList>
       </DialogContent>
     </Dialog>
   )

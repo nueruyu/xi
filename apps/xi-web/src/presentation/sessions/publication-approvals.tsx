@@ -1,6 +1,6 @@
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/publication'
 import { ShieldQuestion } from 'lucide-react'
-import { Button } from 'coding-agent-ui'
+import { Button, Notice } from 'coding-agent-ui'
 import { PublicationReview } from './publication-review'
 
 function actionLabel(action: PublicationScope['action']) {
@@ -107,8 +107,8 @@ export function PublicationApprovals({
           </ul>
         </details>
       )}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {notice && <Notice>{notice}</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
     </section>
   )
 }

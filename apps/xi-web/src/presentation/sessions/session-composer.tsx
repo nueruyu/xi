@@ -4,7 +4,7 @@ import type { ReactNode, RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
 import { useInstructionComposer } from '@/application/run'
 import { isComposing } from 'coding-agent-ui/text'
-import { Button } from 'coding-agent-ui'
+import { Button, Textarea, Notice, Row } from 'coding-agent-ui'
 
 export function SessionComposer({
   sessionId,
@@ -65,7 +65,8 @@ export function SessionComposer({
           submit(canAddToCurrent)
         }}
       >
-        <textarea
+        <Textarea
+          variant="plain"
           ref={input}
           aria-label="Instruction"
           placeholder="Give xi an instruction…"
@@ -88,9 +89,9 @@ export function SessionComposer({
             if (!event.repeat) submit(canAddToCurrent)
           }}
         />
-        <div className="composer-tools">
+        <Row justify="between" className="composer-tools">
           {context}
-          <div className="composer-actions">
+          <Row wrap gap="xs" className="composer-actions">
             <span className="send-shortcut" title={shortcut}>
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} ↵</kbd>
             </span>
@@ -111,15 +112,15 @@ export function SessionComposer({
                 Add to current run
               </Button>
             )}
-          </div>
-        </div>
+          </Row>
+        </Row>
         {overLimit && (
-          <p role="alert">
+          <Notice tone="error">
             Instructions can contain up to {instructionLimit.toLocaleString('en-US')} characters.
             Your text has been kept.
-          </p>
+          </Notice>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
       </form>
       {hint && (
         <p className="composer-hint" id="composer-hint">

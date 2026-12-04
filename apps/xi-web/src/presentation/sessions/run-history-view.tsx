@@ -1,47 +1,22 @@
 import {
   acceptedFollowUp,
   isRunActivity,
-  type MessageRef,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { ChevronRight, GitCompareArrows } from 'lucide-react'
 import { useMemo } from 'react'
-import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
+import { Button, CopyButton, ActivityIndicator } from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
-import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
+import { Run, type GenerationPreview } from '@/domain/run'
 import { StreamingPreview } from './streaming-preview'
 import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
-import { DeferredMessage } from './deferred-message'
+import { InstructionMessage } from './instruction-message'
 import { ReuseInstruction } from './reuse-instruction'
 import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
-
-function InstructionBody({
-  input,
-  copyLabel,
-  request,
-}: {
-  input: InstructionText
-  copyLabel: string
-  request: (id: MessageRef) => void
-}) {
-  if (!input.promptRef)
-    return (
-      <>
-        <CopyButton label={copyLabel} text={input.prompt} />
-        <MessageMarkdown text={input.prompt} />
-      </>
-    )
-  const ref = input.promptRef
-  return (
-    <>
-      <p className="quiet">{input.prompt}…</p>
-      <DeferredMessage label="Load full instruction" load={() => request(ref)} />
-    </>
-  )
-}
+import { RunStatusIndicator } from './run-status'
 
 export function RunHistoryView({
   sessionId,
@@ -83,15 +58,13 @@ export function RunHistoryView({
   const activityPreview = preview && preview.kind !== 'text' ? preview : null
   return (
     <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
-      <div
+      <InstructionMessage
         id={promptMessageId(run.id)}
-        tabIndex={-1}
-        className="user-message copy-group"
-        data-deferred-instruction={run.promptRef}
-      >
-        <span>You</span>
-        <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
-      </div>
+        input={run}
+        label="You"
+        copyLabel="Copy instruction"
+        request={bodies.request}
+      />
       <div className="agent-message">
         {(toolSummary || activityRecords.length > 0 || activityPreview) && (
           <RunActivity
@@ -117,26 +90,17 @@ export function RunHistoryView({
           const instruction = acceptedFollowUp(run, event)
           if (!instruction) return null
           return (
-            <div
+            <InstructionMessage
               key={event.id}
               id={eventMessageId(event.id)}
-              tabIndex={-1}
-              className="user-message follow-up copy-group"
-              data-deferred-instruction={instruction.promptRef}
+              input={instruction}
+              followUp
+              label={
+                `You · ${instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`
+              }
+              copyLabel="Copy follow-up"
+              request={bodies.request}
             >
-              <span>
-                You ·{' '}
-                {instruction.delivered
-                  ? 'Delivered'
-                  : active
-                    ? 'Awaiting delivery'
-                    : 'Not delivered'}
-              </span>
-              <InstructionBody
-                input={instruction}
-                copyLabel="Copy follow-up"
-                request={bodies.request}
-              />
               {!instruction.delivered && !active && !instruction.promptRef && (
                 <ReuseInstruction
                   sessionId={sessionId}
@@ -145,22 +109,17 @@ export function RunHistoryView({
                   onReuse={actions.focusComposer}
                 />
               )}
-            </div>
+            </InstructionMessage>
           )
         })}
         {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
         <footer className="run-footer copy-group">
           {openingWorkspace || thinking ? (
-            <span className="thinking-indicator" role="status">
-              <span aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>{' '}
+            <ActivityIndicator>
               {openingWorkspace ? 'Opening the session workspace…' : 'Thinking…'}
-            </span>
+            </ActivityIndicator>
           ) : (
-            <span className={`status status-${run.status}`}>{run.status}</span>
+            <RunStatusIndicator status={run.status} />
           )}
           {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
           {actions.changes && (

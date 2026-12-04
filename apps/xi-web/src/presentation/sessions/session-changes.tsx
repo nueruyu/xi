@@ -7,6 +7,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Grid,
+  PreformattedText,
 } from 'coding-agent-ui'
 import type { useChangeSelection } from './use-change-selection'
 import { useSessionPatch } from '@/application/queries'
@@ -30,7 +32,7 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
     return (
       <>
         <p>The full patch exceeds 5 MiB. Showing the change summary.</p>
-        <pre className="change-notice">{event.text}</pre>
+        <PreformattedText className="change-notice">{event.text}</PreformattedText>
       </>
     )
   if (event.kind.endsWith('_unavailable'))
@@ -55,7 +57,7 @@ export function SessionChanges({
 }) {
   const { diffs, scopes } = selection
   return (
-    <div className="changes-feed">
+    <Grid className="changes-feed">
       {selection.indexError && (
         <RetryNotice
           message={selection.indexError.message}
@@ -92,11 +94,11 @@ export function SessionChanges({
         </p>
       )}
       {[...diffs].map(([repository, event]) => (
-        <section className="diff panel" key={repository}>
+        <section className="diff" key={repository}>
           <h2>{repository}</h2>
           <RepositoryPatch key={event.id} sessionId={sessionId} event={event} />
         </section>
       ))}
-    </div>
+    </Grid>
   )
 }

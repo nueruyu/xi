@@ -5,7 +5,7 @@ import { Brain, ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide
 import type { RunHistoryRecord } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
 import { DeferredMessage } from './deferred-message'
-import { MessageMarkdown } from 'coding-agent-ui'
+import { MessageMarkdown, Disclosure, DisclosureBody, PreformattedText } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
 import { useHistoryFoldout } from './history-foldouts'
 import { eventMessageId } from './history-message-id'
@@ -21,12 +21,16 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHis
       </div>
     )
   return (
-    <details className="activity-row" {...foldout}>
-      <summary>
-        <ChevronRight size={14} className="activity-chevron" />
-        <Terminal size={14} />
-        {label}
-      </summary>
+    <Disclosure
+      className="activity-row"
+      {...foldout}
+      summary={
+        <>
+          <Terminal size={14} />
+          {label}
+        </>
+      }
+    >
       {foldout.open &&
         (event.detailDeferred ? (
           <DeferredToolDetail
@@ -35,21 +39,32 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHis
             input={event.kind === 'tool_call'}
           />
         ) : (
-          <pre tabIndex={0}>{event.detail && formatToolDetail(event.detail)}</pre>
+          <PreformattedText variant="surface" tabIndex={0}>
+            {event.detail && formatToolDetail(event.detail)}
+          </PreformattedText>
         ))}
-    </details>
+    </Disclosure>
   )
 }
 
 function ToolReply({ event }: { event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
   return (
-    <details className="activity-row" {...foldout}>
-      <summary>
-        {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} · {event.text}
-      </summary>
-      {foldout.open && <pre>{event.detail && formatToolDetail(event.detail)}</pre>}
-    </details>
+    <Disclosure
+      className="activity-row"
+      {...foldout}
+      summary={
+        <>
+          {event.kind === 'tool_rejected' ? 'Tool request rejected' : 'Tool response'} · {event.text}
+        </>
+      }
+    >
+      {foldout.open && (
+        <PreformattedText variant="surface">
+          {event.detail && formatToolDetail(event.detail)}
+        </PreformattedText>
+      )}
+    </Disclosure>
   )
 }
 
@@ -79,7 +94,7 @@ export function ToolActivityRow({
     return (
       <div className="run-error" role="status">
         <strong>Tool failed · {event.text}</strong>
-        <pre>{event.detail}</pre>
+        <PreformattedText>{event.detail}</PreformattedText>
       </div>
     )
   }
@@ -94,21 +109,26 @@ export function ReasoningActivityRow({ event }: { event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
   const excerpt = event.text.trim().slice(0, reasoningPreviewLength).replace(/\s+/g, ' ')
   return (
-    <details className="tool-step reasoning-step" {...foldout}>
-      <summary>
-        <ChevronRight size={14} className="tool-chevron" />
-        <Brain size={14} />
-        <span className="reasoning-subject">
-          {excerpt}
-          {event.text.trim().length > reasoningPreviewLength ? '…' : ''}
-        </span>
-      </summary>
+    <Disclosure
+      className="tool-step reasoning-step"
+      variant="activity"
+      {...foldout}
+      summary={
+        <>
+          <Brain size={14} />
+          <span className="reasoning-subject">
+            {excerpt}
+            {event.text.trim().length > reasoningPreviewLength ? '…' : ''}
+          </span>
+        </>
+      }
+    >
       {foldout.open && (
-        <div className="tool-details">
+        <DisclosureBody>
           <MessageMarkdown text={event.text} />
-        </div>
+        </DisclosureBody>
       )}
-    </details>
+    </Disclosure>
   )
 }
 

@@ -1,6 +1,5 @@
-import { ChevronRight } from 'lucide-react'
 import { useMemo } from 'react'
-import { Button } from 'coding-agent-ui'
+import { Disclosure, Stack, Notice, RetryNotice } from 'coding-agent-ui'
 import { useRunToolHistory } from '@/application/queries'
 import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
@@ -37,21 +36,17 @@ export function RunActivity({
   const label = runActivityLabel(entries, status, counts, preview)
   return (
     <>
-      <details className="run-activity" {...foldout}>
-        <summary>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span>{label}</span>
-        </summary>
+      <Disclosure className="run-activity" {...foldout} summary={<span>{label}</span>}>
         {foldout.open && (
-          <div className="run-activity-entries">
-            {archive.isFetching && <p role="status">Loading tool activity…</p>}
+          <Stack gap="sm" className="run-activity-entries">
+            {archive.isFetching && <Notice>Loading tool activity…</Notice>}
             {archive.error && (
-              <div>
-                <p role="alert">{archive.error.message}</p>
-                <Button size="xs" variant="outline" onClick={() => void archive.refetch()}>
-                  Retry tool activity
-                </Button>
-              </div>
+              <RetryNotice
+                message={archive.error.message}
+                size="xs"
+                label="Retry tool activity"
+                retry={() => void archive.refetch()}
+              />
             )}
             {entries.map((event) =>
               event.kind === 'reasoning' ? (
@@ -66,9 +61,9 @@ export function RunActivity({
               ),
             )}
             {preview && <StreamingPreview key={preview.kind} preview={preview} />}
-          </div>
+          </Stack>
         )}
-      </details>
+      </Disclosure>
       {!foldout.open && preview?.kind === 'reasoning' && (
         <StreamingPreview key={preview.kind} preview={preview} />
       )}

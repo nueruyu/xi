@@ -22,6 +22,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Form,
+  Notice,
 } from 'coding-agent-ui'
 
 export function SessionMenu({
@@ -62,14 +64,12 @@ export function SessionMenu({
       </DropdownMenu>
       <Dialog open={management.renaming} onOpenChange={management.changeRenaming}>
         <DialogContent
-          className="workbench-dialog"
           initialFocus={nameInput}
           finalFocus={trigger}
           showCloseButton={false}
         >
           <DialogTitle>Rename session</DialogTitle>
-          <form
-            className="dialog-form"
+          <Form
             onSubmit={(event) => {
               event.preventDefault()
               management.submitRename()
@@ -83,7 +83,7 @@ export function SessionMenu({
               onChange={(event) => management.setTitle(event.target.value)}
               disabled={management.renamingPending}
             />
-            {management.renameError && <p role="alert">{management.renameError}</p>}
+            {management.renameError && <Notice tone="error">{management.renameError}</Notice>}
             <DialogFooter>
               <DialogClose
                 render={
@@ -96,7 +96,7 @@ export function SessionMenu({
                 Save name
               </Button>
             </DialogFooter>
-          </form>
+          </Form>
         </DialogContent>
       </Dialog>
       <AlertDialog open={management.confirming} onOpenChange={management.changeConfirming}>
@@ -114,7 +114,7 @@ export function SessionMenu({
               Branches and pull requests already pushed to GitHub will stay.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {management.deleteError && <p role="alert">{management.deleteError}</p>}
+          {management.deleteError && <Notice tone="error">{management.deleteError}</Notice>}
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancel} disabled={management.deletingPending}>
               Cancel

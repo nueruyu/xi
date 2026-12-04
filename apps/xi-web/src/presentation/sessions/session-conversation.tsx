@@ -2,7 +2,7 @@ import type { GenerationPreview } from '@/domain/run'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
-import { Button } from 'coding-agent-ui'
+import { Button, ScrollArea, EmptyState } from 'coding-agent-ui'
 import { RunHistoryView } from './run-history-view'
 import { HistoryFoldouts } from './history-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
@@ -33,7 +33,7 @@ export function SessionConversation({
   onShowChanges: (runId: string) => void
 }) {
   return (
-    <div
+    <ScrollArea
       role="region"
       aria-label="Conversation"
       tabIndex={0}
@@ -70,13 +70,13 @@ export function SessionConversation({
         </Button>
       )}
       {history.runCount === 0 && (
-        <div className="empty-run">
-          <CodeXml size={24} />
-          <h2>What do you want to build?</h2>
-          <p className="quiet">
-            The first instruction opens the VM and prepares every repository in this environment.
-          </p>
-        </div>
+        <EmptyState
+          className="empty-run"
+          icon={<CodeXml size={24} />}
+          title="What do you want to build?"
+        >
+          The first instruction opens the VM and prepares every repository in this environment.
+        </EmptyState>
       )}
       <HistoryFoldouts>
         {history.runCount > 0 && (
@@ -131,6 +131,6 @@ export function SessionConversation({
           {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
         </Button>
       )}
-    </div>
+    </ScrollArea>
   )
 }

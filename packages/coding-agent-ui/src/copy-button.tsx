@@ -1,3 +1,4 @@
+import { Textarea } from './form.js'
 import { Check, Copy } from 'lucide-react'
 import {
   createContext,
@@ -33,7 +34,6 @@ export function CopyProvider({ children }: { children: ReactNode }) {
           }}
         >
           <DialogContent
-            className="copy-fallback-dialog"
             initialFocus={field}
             finalFocus={returnTo}
           >
@@ -42,7 +42,7 @@ export function CopyProvider({ children }: { children: ReactNode }) {
               The browser could not write to the clipboard. Copy the selected text using your
               device’s copy command.
             </DialogDescription>
-            <textarea
+            <Textarea
               className="copy-source"
               aria-label="Text to copy"
               ref={field}

@@ -19,6 +19,10 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Field,
+  Form,
+  Notice,
+  Grid,
 } from 'coding-agent-ui'
 
 export function NewSession({
@@ -39,21 +43,20 @@ export function NewSession({
       <DialogTrigger ref={trigger} render={<Button variant="outline" className="new-session" />}>
         <Plus size={16} /> New session
       </DialogTrigger>
-      <DialogContent className="workbench-dialog" initialFocus={name} showCloseButton={false}>
+      <DialogContent initialFocus={name} showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>New session</DialogTitle>
           <DialogDescription>Choose the environment for this session.</DialogDescription>
         </DialogHeader>
-        <form
-          className="dialog-form"
+        <Form
           onSubmit={(event) => {
             event.preventDefault()
             submit(name.current?.value ?? '')
           }}
         >
           <SessionNameInput ref={name} placeholder="New session" disabled={pending} />
-          <div className="dialog-field">
-            <label id="session-environment-label">Environment</label>
+          <Grid gap="xs">
+            <Field id="session-environment-label">Environment</Field>
             <Select
               items={items}
               value={id}
@@ -71,8 +74,8 @@ export function NewSession({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          {environments.isLoading && <p role="status">Loading environments…</p>}
+          </Grid>
+          {environments.isLoading && <Notice>Loading environments…</Notice>}
           {environments.error && (
             <RetryNotice
               message={environments.error.message}
@@ -91,7 +94,7 @@ export function NewSession({
               Set up an environment first
             </Link>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
               Cancel
@@ -100,7 +103,7 @@ export function NewSession({
               {pending ? 'Creating…' : 'Create session'}
             </Button>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   )

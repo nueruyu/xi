@@ -25,6 +25,12 @@ Tailwind CSS 4. Import it from the application's CSS entry after Tailwind.
 @import 'coding-agent-ui/styles.css';
 ```
 
+Use `Stack`, `Row`, `Grid`, `ScrollArea` and `Container` for layout.
+`Input`, `Textarea`, `Field` and `Form` share field styling. `Disclosure`,
+`OutputBlock`, `Notice`, `StatusIndicator` and the search result components
+provide consistent content views. `SplitPane` and `ResizeHandle` are controlled;
+the host decides pane visibility, width limits, and persistence.
+
 Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
 The package also exposes text helpers at `coding-agent-ui/text` and Markdown

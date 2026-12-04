@@ -1,3 +1,4 @@
+import { Disclosure, DescriptionList, DescriptionItem, Panel } from 'coding-agent-ui'
 import type { ModelUsage } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 
@@ -23,22 +24,23 @@ export function UsageDetails({
     scope === 'Session',
   )
   return (
-    <details className="model-usage" {...foldout}>
-      <summary>
-        {scope} cost · {formatCost(usage?.costUsd)}
-      </summary>
+    <Disclosure
+      className="model-usage"
+      {...foldout}
+      summary={`${scope} cost · ${formatCost(usage?.costUsd)}`}
+    >
       <UsageBreakdown usage={usage} missing={missing} estimateLabel />
-    </details>
+    </Disclosure>
   )
 }
 
 export function SessionUsage({ usage, missing }: { usage?: ModelUsage; missing?: number }) {
   return (
     <section className="session-usage" aria-label="Session usage">
-      <div className="session-cost">
+      <Panel variant="muted" className="session-cost">
         <h2>Estimated model cost (USD)</h2>
         <strong>{formatCost(usage?.costUsd)}</strong>
-      </div>
+      </Panel>
       <UsageBreakdown usage={usage} missing={missing} />
     </section>
   )
@@ -90,14 +92,13 @@ function UsageBreakdown({
     <div>
       {estimateLabel && <strong>Estimated model cost (USD)</strong>}
       {rows && (
-        <dl>
+        <DescriptionList>
           {rows.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
-            </div>
+            <DescriptionItem key={label} label={label}>
+              {typeof value === 'number' ? count.format(value) : value}
+            </DescriptionItem>
           ))}
-        </dl>
+        </DescriptionList>
       )}
       {!usage && <p>No model usage recorded.</p>}
       {usage && usage.unmeasuredRequests > 0 && (

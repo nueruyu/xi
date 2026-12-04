@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light;
+  font: 14px/1.55 ui-sans-serif, system-ui, sans-serif;
+  --canvas: light-dark(#f1f5fb, #0b1120);
+  --background: light-dark(#ffffff, #121c31);
+  --foreground: light-dark(#1b2d49, #e2ecfc);
+  --primary: light-dark(#204db8, #9cbfff);
+  --primary-foreground: light-dark(#ffffff, #0a1832);
+  --secondary: light-dark(#e6edf9, #1e2c47);
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(#edf2fa, #17243c);
+  --muted-foreground: light-dark(#4c607c, #aab9d3);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --accent: light-dark(#dce8ff, #243959);
+  --accent-foreground: var(--foreground);
+  --border: light-dark(#c8d5e8, #31405a);
+  --input: var(--border);
+  --ring: light-dark(#5260c5, #a5a4ff);
+  --destructive: light-dark(#a32743, #ff9db2);
+  --warning: light-dark(#704800, #ffda8d);
+  --warning-fill: light-dark(#fff5d9, #362d1f);
+  --focus-border: light-dark(#567ab8, #7796c3);
+  --focus-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-border) 12%, transparent);
+  --scroll-thumb: light-dark(#70819a, #657b99);
+  --scroll-thumb-hover: light-dark(#526c90, #8ba3c3);
+  --cyan: light-dark(#006f88, #79ddf0);
+  --violet: light-dark(#7559ad, #b5a1ef);
+  --added: light-dark(#126455, #8ce5c7);
+  --removed: light-dark(#a32d4a, #ff9db3);
+  --sidebar: light-dark(#e8eff9, #0e182a);
+  color: var(--foreground);
+  background: var(--canvas);
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+      ::-webkit-scrollbar-thumb {
+        border: 3px solid transparent;
+        border-radius: 999px;
+        background: var(--scroll-thumb) padding-box;
+      }
+      ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+      ::-webkit-scrollbar-thumb:active { background-color: var(--primary); }
+  }
+  @supports not selector(::-webkit-scrollbar) { :root { scrollbar-color: var(--scroll-thumb) transparent; } }
+}
+body { margin: 0; }
+[role="dialog"], [role="alertdialog"], [role="tooltip"] { user-select: none; }
+input, textarea, pre, [role="alert"] { user-select: text; }
+button:not(:disabled), summary { cursor: pointer; }
+button:disabled { cursor: default; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--focus-border); outline-offset: 2px; }
+[data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]), button[aria-haspopup="menu"]:focus-visible { outline: none; border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
+h1 { font-size: clamp(1.85rem, 4vw, 2.85rem); line-height: 1.08; letter-spacing: -.048em; font-weight: 650; }
+h2 { font-size: 1.15rem; font-weight: 650; }
+[role="alert"] { color: var(--destructive); overflow-wrap: anywhere; }
+.center-status { margin: 24px auto; }
+.quiet { color: var(--muted-foreground); }
+@media (forced-colors: active) {
+  :is(input, textarea, button[aria-haspopup], .environment-list button):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+}

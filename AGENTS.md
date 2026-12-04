@@ -24,6 +24,12 @@ package boundaries.
   technology. Distinguish a read plan from a read, a search index from an
   archive, and a searcher from its Worker implementation. Use domain terms
   consistently across layers and name predicates as predicates.
+- In xi-web, compose pages from meaningful feature components and shared
+  controls in `coding-agent-ui`. Keep feature-specific state and domain terms
+  out of that package. Use shared layout, form, disclosure, notice, and status
+  components instead of repeating markup or styling them per page. Express
+  visual variations through semantic variants and a common spacing scale.
+  Keep theme variables and global defaults separate from feature styles.
 - In Python, prefix implementation modules with `_` when their public symbols
   are exported from the package's `__init__.py`. Leave names unprefixed for
   modules that callers import directly.

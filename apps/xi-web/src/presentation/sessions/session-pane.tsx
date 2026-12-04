@@ -1,6 +1,6 @@
 import { Maximize2, Minimize2, X } from 'lucide-react'
 import { type ReactNode } from 'react'
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from 'coding-agent-ui'
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger, Row } from 'coding-agent-ui'
 import { sessionPaneTabs, type useSessionPane } from './use-session-pane'
 
 export function SessionPane({
@@ -45,7 +45,7 @@ export function SessionPane({
               </TabsTrigger>
             ))}
           </TabsList>
-          <div className="session-pane-actions">
+          <Row gap="xs" className="session-pane-actions">
             {pane.canSplit && (
               <Button
                 size="icon-sm"
@@ -65,7 +65,7 @@ export function SessionPane({
             >
               <X />
             </Button>
-          </div>
+          </Row>
         </header>
         <TabsContent value="changes" className="session-detail-content">
           {pane.open && changes}

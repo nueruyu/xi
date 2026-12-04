@@ -1,4 +1,6 @@
 import { Button } from './button.js'
+import { Notice } from './notice.js'
+import { Row } from './layout.js'
 
 export function RetryNotice({
   message,
@@ -16,11 +18,11 @@ export function RetryNotice({
   size?: 'xs' | 'sm'
 }) {
   return (
-    <div className={className}>
-      <p role="alert">{message}</p>
+    <Row wrap className={className}>
+      <Notice tone="error">{message}</Notice>
       <Button type="button" size={size} variant="outline" disabled={disabled} onClick={retry}>
         {label}
       </Button>
-    </div>
+    </Row>
   )
 }

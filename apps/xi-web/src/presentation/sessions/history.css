@@ -1,0 +1,63 @@
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .feed { scrollbar-gutter: stable; }
+}
+.run-error, .activity-row > span { user-select: text; }
+.run-error { color: var(--destructive); overflow-wrap: anywhere; }
+.feed:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.feed { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 15px; padding: 28px var(--session-inset); }
+.feed:has(.history-list) { position: relative; overflow-anchor: none; }
+.history-list { position: relative; min-width: 0; }
+.history-run { position: absolute; inset: 0 0 auto; }
+.empty-run { padding: 44px 0; }
+.empty-run svg { color: var(--ring); }
+.user-message { justify-self: end; max-width: 85%; border-radius: 9px; padding: 9px 14px; background: var(--muted); }
+.user-message > span { color: var(--muted-foreground); font-size: .8rem; font-weight: 600; }
+.agent-message { display: grid; gap: 10px; padding-block: 3px 16px; }
+.run-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+.status { text-transform: capitalize; }
+.activity-row, .activity-row summary, .result-link { display: flex; gap: 6px; align-items: center; color: var(--muted-foreground); font-size: .86rem; overflow-wrap: anywhere; }
+.activity-row[open] { display: block; }
+.activity-row summary svg { flex: none; }
+.generation-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reasoning-preview { border-left: 2px solid var(--ring); padding-left: 9px; }
+.generation-preview > div { line-height: 1.65; }
+.generation-preview pre { max-height: none; }
+.result-link { color: var(--primary); text-decoration: underline; }
+.follow-up { margin: 5px 0; }
+.cancel-queued { margin-left: auto; }
+@media (max-height: 450px) {
+  .feed { padding-block: 5px; }
+}
+.run { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.agent-message { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.user-message { min-width: 0; }
+.tool-activity { min-width: 0; }
+.tool-failure { padding: 2px 8px; font-size: .82rem; }
+.tool-step > summary svg, .tool-name, .tool-state, .tool-time { flex: none; }
+.tool-step > summary svg, .tool-state, .tool-time, .tool-repository { color: var(--muted-foreground); }
+.tool-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+.reasoning-subject { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); }
+.tool-state { margin-inline-start: auto; }
+.tool-state[data-failed] { color: var(--destructive); }
+.tool-time { font-variant-numeric: tabular-nums; }
+.tool-repository { font-size: .78rem; }
+.user-message > .copy-action { float: right; margin-left: .5rem; }
+.user-message > .message-markdown { clear: both; }
+.load-history { justify-self: center; }
+.run:focus-visible { outline: 1px solid var(--ring); outline-offset: 2px; }
+.model-usage { margin: .3rem 0; color: var(--muted-foreground); font-size: .78rem; }
+.model-usage summary { cursor: pointer; width: fit-content; }
+.model-usage > div { margin: .4rem 0; padding: .6rem .8rem; max-width: 24rem; border: 1px solid var(--border); border-radius: .4rem; }
+.model-usage dl { margin: .3rem 0 0; }
+.model-usage p { margin: .3rem 0 0; }
+.review-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.review-run { max-width: 100%; justify-self: start; color: var(--primary); }
+.run-activity { min-width: 0; font-size: .84rem; }
+.run-activity > summary { width: fit-content; max-width: 100%; padding: 4px 5px; border-radius: var(--ui-content-radius); color: var(--muted-foreground); }
+.run-activity-entries { margin-inline-start: 12px; }
+.generation-preview > div, .progress-text, .answer-text { font-size: 1.06rem; }
+.run-footer .review-run { font-size: .82rem; }
+.run-footer .model-usage[open] { flex-basis: 100%; }
+@media (max-width: 680px) {
+  .feed { padding-block: 17px; }
+}

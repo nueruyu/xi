@@ -1,5 +1,5 @@
 import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
-import { Button } from 'coding-agent-ui'
+import { Button, Textarea, Field, Notice, Row, PreformattedText } from 'coding-agent-ui'
 import { environmentPolicyTemplate } from './policy-template'
 
 export function EnvironmentPolicyInput({
@@ -39,25 +39,25 @@ export function EnvironmentPolicyInput({
   }
   return (
     <div className="repository-policy-input">
-      <label>
+      <Field>
         {label}
-        <textarea
+        <Textarea
           rows={6}
           spellCheck={false}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         />
-      </label>
+      </Field>
       {preview ? (
         <>
-          <p className="quiet">VM HTTPS hosts: {preview.hosts}</p>
-          <p className="quiet">Web research: {preview.research}</p>
+          <Notice tone="muted">VM HTTPS hosts: {preview.hosts}</Notice>
+          <Notice tone="muted">Web research: {preview.research}</Notice>
         </>
       ) : (
-        <p className="quiet">{previewError}</p>
+        <Notice tone="muted">{previewError}</Notice>
       )}
-      <div className="network-setting">
+      <Row wrap>
         {!value.trim() && (
           <Button
             type="button"
@@ -71,9 +71,9 @@ export function EnvironmentPolicyInput({
         )}
         <details>
           <summary>View TOML template</summary>
-          <pre>{example.text}</pre>
+          <PreformattedText>{example.text}</PreformattedText>
         </details>
-      </div>
+      </Row>
     </div>
   )
 }

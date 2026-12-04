@@ -1,3 +1,4 @@
+import { PreformattedText } from 'coding-agent-ui'
 import { useLayoutEffect, useRef } from 'react'
 import type { GenerationPreview } from '@/domain/run'
 
@@ -67,7 +68,11 @@ export function StreamingPreview({ preview }: { preview: GenerationPreview }) {
     >
       {kind === 'reasoning' && <span className="quiet">Reasoning</span>}
       {toolName && <span className="quiet">Preparing {toolName}</span>}
-      {toolName ? <pre>{content}</pre> : <div>{content}</div>}
+      {toolName ? (
+        <PreformattedText variant="surface">{content}</PreformattedText>
+      ) : (
+        <div>{content}</div>
+      )}
     </div>
   )
 }
