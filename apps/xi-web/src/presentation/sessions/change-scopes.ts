@@ -1,11 +1,11 @@
 import type { Run } from '@/domain/run'
-import type { reviewChanges } from '@/domain/history'
+import type { collectChanges } from '@/domain/history'
 
 const promptLabelLength = 60
 
 export function changeScopes(
   runs: readonly Run[],
-  changes: ReturnType<typeof reviewChanges>,
+  changes: ReturnType<typeof collectChanges>,
   firstRunNumber = 1,
 ) {
   return [

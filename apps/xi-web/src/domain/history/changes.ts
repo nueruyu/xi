@@ -1,6 +1,6 @@
 import type { HistoryRecord } from './models'
 
-export function reviewChanges(events: readonly HistoryRecord[]) {
+export function collectChanges(events: readonly HistoryRecord[]) {
   const workspace = new Map<string, HistoryRecord>()
   const runs = new Map<string, Map<string, HistoryRecord>>()
   for (const event of events) {

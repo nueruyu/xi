@@ -1,29 +1,17 @@
 import type { ConversationRequest, InitialConversationSnapshot } from '@/application/read-models'
-import type { HistoryRecord } from '@/domain/history'
+import { isWorkspaceChange, type HistoryRecord } from '@/domain/history'
+import { createJsonByteSizeEstimator } from '@/lib/json-byte-size'
 import { retainInstructionText } from './message-text'
 import { mergeRunHistoryRecords, restoreDeferredMessages, type CachedSession } from './snapshot'
 
 const retainedBytes = 2 * 1024 * 1024
 const retainedRuns = 200
-const encoder = new TextEncoder()
-const weights = new WeakMap<object, number>()
-
-function byteSize(value: object) {
-  const known = weights.get(value)
-  if (known !== undefined) return known
-  const size = encoder.encode(JSON.stringify(value)).byteLength
-  weights.set(value, size)
-  return size
-}
-
-export function workspaceChange(event: HistoryRecord) {
-  return event.kind === 'diff' || event.kind === 'diff_summary' || event.kind === 'diff_unavailable'
-}
+const byteSize = createJsonByteSizeEstimator()
 
 function latestWorkspaceChanges(events: readonly HistoryRecord[]) {
   const latest = new Map<string | null, HistoryRecord>()
   for (const event of events) {
-    if (!workspaceChange(event)) continue
+    if (!isWorkspaceChange(event)) continue
     const repository = event.repository ?? null
     const previous = latest.get(repository)
     if (!previous || previous.id < event.id) latest.set(repository, event)
@@ -162,7 +150,7 @@ export function mergeConversationPage(
     const ids = new Set(fresh.runs.map((run) => run.id))
     const preserved = current.events.filter(
       (event) =>
-        workspaceChange(event) || (event.id > fresh.liveResumeCursor && ids.has(event.runId)),
+        isWorkspaceChange(event) || (event.id > fresh.liveResumeCursor && ids.has(event.runId)),
     )
     return boundConversation({
       ...fresh,

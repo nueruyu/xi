@@ -1,7 +1,7 @@
 import { SessionNameInput } from './session-name-input'
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
-import { useSessionManagement } from '@/application/session'
+import { useSessionManagement } from './use-session-management'
 import type { Session } from '@/domain/session'
 import {
   AlertDialog,

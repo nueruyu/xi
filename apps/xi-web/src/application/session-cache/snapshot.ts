@@ -10,11 +10,12 @@ import {
   appendHistoryRecord,
   isAssistantMessage,
   restoreLoadedToolHistory,
+  isWorkspaceChange,
   type HistoryRecord,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
-import { boundConversation, reconcilePagedSnapshot, workspaceChange } from './conversation-page'
+import { boundConversation, reconcilePagedSnapshot } from './conversation-page'
 
 export type CachedSession = SessionSnapshot & {
   liveResumeCursor: number
@@ -29,7 +30,7 @@ export function receiveLiveHistory(
 ): CachedSession {
   const known = snapshot.conversationPage ? new Set(snapshot.runs.map((run) => run.id)) : null
   const visible = known
-    ? events.filter((event) => known.has(event.runId) || workspaceChange(event))
+    ? events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
     : events
   return boundConversation({
     ...snapshot,

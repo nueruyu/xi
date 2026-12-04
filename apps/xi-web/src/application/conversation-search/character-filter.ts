@@ -5,14 +5,14 @@ const bucketCount = 960
 const maxHexDigits = bucketCount / 4
 const hexDigits = /^[0-9a-f]+$/
 
-export function archiveSearchFilter(query: string) {
+export function createCharacterFilter(query: string) {
   const required = [...new Set(query.toLowerCase().match(indexedCharacters))]
   const mask = required.reduce(
     (bits, c) => bits | (1n << BigInt(c.codePointAt(0)! % bucketCount)),
     0n,
   )
   return {
-    canScreen: required.length > 0,
+    canFilter: required.length > 0,
     mayMatch(characters?: string | null) {
       if (characters == null || !required.length) return true
       if (!characters.startsWith('~')) return required.every((char) => characters.includes(char))

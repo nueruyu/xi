@@ -2,7 +2,7 @@ import { defaultEnvironmentImage, environmentNameLimit } from '@/domain/environm
 import { codePointLimitPattern } from '@/lib/text-length'
 import { Boxes, ChevronRight, Plus } from 'lucide-react'
 import { useRef } from 'react'
-import { useEnvironmentEditor } from '@/application/environment'
+import { useEnvironmentEditor } from './use-environment-editor'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
 import {
   Button,

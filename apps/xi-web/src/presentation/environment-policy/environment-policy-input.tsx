@@ -1,6 +1,6 @@
 import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
 import { Button } from 'coding-agent-ui'
-import { environmentPolicyTemplate } from '@/application/environment-policy'
+import { environmentPolicyTemplate } from './policy-template'
 
 export function EnvironmentPolicyInput({
   label,

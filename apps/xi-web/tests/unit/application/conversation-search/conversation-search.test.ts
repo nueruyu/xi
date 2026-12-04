@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { searchMessages } from '@/application/history/conversation-search'
+import { searchMessages } from '@/application/conversation-search/conversation-search'
 
 const message = (text: string) => ({
   text,

@@ -1,4 +1,4 @@
-import { messageBodyBatchSize } from '@/application/read-models'
+import { selectMessageBodyIds } from './message-body-selection'
 import { useState } from 'react'
 import type { MessageRef } from '@/domain/history'
 import { useMessageBodies } from '@/application/queries'
@@ -10,14 +10,7 @@ export function useConversationBodies(
   nearby: ReadonlySet<MessageRef>,
 ) {
   const [requested, setRequested] = useState<MessageRef | null>(null)
-  // Explicit clicks must still load when there are more nearby messages than a page can hold.
-  const priority = requested !== null && deferred.includes(requested) ? [requested] : []
-  const ids = visible
-    ? [...priority, ...deferred.filter((id) => id !== requested && nearby.has(id))].slice(
-        0,
-        messageBodyBatchSize,
-      )
-    : []
+  const ids = selectMessageBodyIds(visible, deferred, nearby, requested)
   const query = useMessageBodies(sessionId, ids)
   return {
     error: query.error?.message,

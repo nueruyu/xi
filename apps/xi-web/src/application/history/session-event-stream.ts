@@ -65,3 +65,41 @@ export function subscribeToSessionHistory(
     disconnect()
   }
 }
+
+interface LiveHistoryCache {
+  resumeCursor(): number
+  receive(event: HistoryRecord): boolean
+  refresh(): Promise<void>
+}
+
+export function startSessionHistorySync(
+  api: SessionHistoryApi,
+  id: string,
+  cache: LiveHistoryCache,
+  handlers: Omit<SessionHistoryHandlers, 'onEvent'>,
+) {
+  let alive = true
+  let syncing = false
+  let dirty = false
+  async function sync() {
+    syncing = true
+    while (dirty && alive) {
+      dirty = false
+      await cache.refresh()
+    }
+    syncing = false
+  }
+  const unsubscribe = subscribeToSessionHistory(api, id, cache.resumeCursor(), {
+    ...handlers,
+    onEvent: (event) => {
+      if (cache.receive(event)) {
+        dirty = true
+        if (!syncing) void sync()
+      }
+    },
+  })
+  return () => {
+    alive = false
+    unsubscribe()
+  }
+}

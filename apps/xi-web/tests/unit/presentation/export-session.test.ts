@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { exportSession } from '@/application/history'
-import { activity, run, session } from '../../../session-fixtures'
+import { exportSession } from '@/presentation/sessions/session-export-markdown'
+import { activity, run, session } from '../../session-fixtures'
 
 it('keeps interleaved tool outcomes and follow-ups in the order recorded', () => {
   const events = [

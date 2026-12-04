@@ -1,5 +1,4 @@
 import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
-import type { SessionExportFile } from '@/application/history'
 import type { FullSessionHistory } from '@/application/read-models'
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
@@ -73,10 +72,7 @@ export function useMessageBodies(id: string, ids: readonly MessageRef[]) {
   return useMessageText(id, ids, 'body')
 }
 
-export function useSessionExportQuery(
-  id: string,
-  render: (snapshot: FullSessionHistory) => SessionExportFile,
-) {
+export function useSessionExportQuery<T>(id: string, render: (snapshot: FullSessionHistory) => T) {
   const history = useXiApi().history
   return useQuery(historyQueries.sessionExport(history, id, render))
 }

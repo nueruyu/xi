@@ -18,7 +18,7 @@ export function SessionConversation({
   controls,
   deleting,
   focusComposer,
-  review,
+  onShowChanges,
 }: {
   sessionId: string
   waitingRun?: string
@@ -30,7 +30,7 @@ export function SessionConversation({
   controls: ReturnType<typeof useRunControls>
   deleting: boolean
   focusComposer: () => void
-  review: (runId: string) => void
+  onShowChanges: (runId: string) => void
 }) {
   return (
     <div
@@ -105,8 +105,8 @@ export function SessionConversation({
                     actions={{
                       deleting,
                       focusComposer,
-                      review: changes && {
-                        open: () => review(run.id),
+                      changes: changes && {
+                        open: () => onShowChanges(run.id),
                         repositories: [...changes.keys()],
                       },
                       cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,

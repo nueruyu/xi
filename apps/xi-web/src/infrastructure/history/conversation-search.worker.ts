@@ -1,11 +1,11 @@
-import { searchMessages, type SearchMessage } from './conversation-search'
+import { searchMessages, type SearchableMessage } from '@/application/conversation-search'
 
-let messages: SearchMessage[] = []
+let messages: SearchableMessage[] = []
 const cache = new Map<string, string>()
 
 self.onmessage = ({
   data,
-}: MessageEvent<SearchMessage[] | { request: number; query: string; limit: number }>) => {
+}: MessageEvent<SearchableMessage[] | { request: number; query: string; limit: number }>) => {
   if (Array.isArray(data)) {
     messages = data
     const retained = new Set(messages.map((message) => message.text))

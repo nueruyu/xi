@@ -4,7 +4,7 @@ import {
   type SessionHistory,
   type ToolHistorySummary,
   buildRunHistories,
-  reviewChanges,
+  collectChanges,
 } from '@/domain/history'
 import type { ConversationPageInfo } from '@/application/read-models'
 import { deferredBodyIds } from './run-range'
@@ -27,7 +27,7 @@ export function useSessionConversation(
     () => new Map(toolHistorySummaries.map((summary) => [summary.runId, summary])),
     [toolHistorySummaries],
   )
-  const changes = useMemo(() => reviewChanges(events), [events])
+  const changes = useMemo(() => collectChanges(events), [events])
   const deferred = useMemo(() => deferredBodyIds(runsInRange, events), [runsInRange, events])
 
   return {

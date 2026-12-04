@@ -5,7 +5,8 @@ import {
   type VirtualItem,
 } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { type Match, type useSessionConversation } from '@/application/history'
+import type { MessageMatch } from '@/application/conversation-search'
+import type { useSessionConversation } from '@/application/history'
 import type { MessageRef } from '@/domain/history'
 import { revealMarkdownMatch } from 'coding-agent-ui'
 import { historyMessageId } from './history-message-id'
@@ -148,7 +149,7 @@ export function useConversationViewport(
     followLatest(false)
     history.showEarlier(focusPrevious)
   }
-  function showMatch(match: Match) {
+  function showMatch(match: MessageMatch) {
     jumpPending.current = false
     followLatest(false)
     history.showMatch(match)

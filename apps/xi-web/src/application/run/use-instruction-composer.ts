@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { instructionLimit, type Run } from '@/domain/run'
-import { exceedsCodePoints } from '@/lib/text-length'
-import { deliveryTarget } from './instruction-draft'
-import { useSessionDraft } from './draft'
-import { useInstructionDelivery } from './use-instruction-delivery'
+import { instructionExceedsLimit, type Run } from '@/domain/run'
+import { useInstructionDeliveryQuery } from '@/application/queries'
+import { useStore } from 'zustand'
+import { resolveDeliveryTarget } from './instruction-draft'
+import { useInstructionDraftStore } from './instruction-draft-context'
 
 export function useInstructionComposer(
   sessionId: string,
@@ -12,24 +12,29 @@ export function useInstructionComposer(
   deleting: boolean,
   onSent: () => void,
 ) {
-  const { draft, setText, rememberDelivery } = useSessionDraft(sessionId)
-  const { send, sending, error } = useInstructionDelivery(sessionId, draft?.submissionId)
+  const draftStore = useInstructionDraftStore()
+  const draft = useStore(draftStore.getSessionStore(sessionId))
+  const { send, sending, error } = useInstructionDeliveryQuery(
+    sessionId,
+    draft?.submissionId,
+    (id, outcome) => draftStore.recordDeliveryOutcome(sessionId, id, outcome),
+  )
   const text = draft?.text ?? ''
-  const overLimit = useMemo(() => exceedsCodePoints(text, instructionLimit), [text])
+  const overLimit = useMemo(() => instructionExceedsLimit(text), [text])
   const retrying = !sending && draft?.attemptedRun !== undefined
   const canSend = Boolean(text.trim()) && !sending && !overLimit && !deleting
   const currentRunId = stopping ? undefined : current?.id
 
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
-    const runId = deliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
-    rememberDelivery(draft.submissionId, runId)
+    const runId = resolveDeliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
+    draftStore.recordDeliveryAttempt(sessionId, draft.submissionId, runId)
     send({ draft, runId }, { onSuccess: onSent })
   }
 
   return {
     text,
-    setText,
+    setText: (text: string) => draftStore.setText(sessionId, text),
     submit,
     canSend,
     sending,

@@ -1,19 +1,19 @@
 import { expect, it } from 'vitest'
-import { afterDelivery, deliveryTarget } from '@/application/run/instruction-draft'
+import { applyDeliveryOutcome, resolveDeliveryTarget } from '@/application/run/instruction-draft'
 
 const draft = { text: 'Continue', submissionId: 'one' }
 
 it('retries the original queue or follow-up even if a different run is current', () => {
-  expect(deliveryTarget(draft, 'next')).toBe('next')
-  expect(deliveryTarget({ ...draft, attemptedRun: null }, 'next')).toBeNull()
-  expect(deliveryTarget({ ...draft, attemptedRun: 'previous' }, 'next')).toBe('previous')
+  expect(resolveDeliveryTarget(draft, 'next')).toBe('next')
+  expect(resolveDeliveryTarget({ ...draft, attemptedRun: null }, 'next')).toBeNull()
+  expect(resolveDeliveryTarget({ ...draft, attemptedRun: 'previous' }, 'next')).toBe('previous')
 })
 
 it('settles only the submitted draft and lets a rejected draft choose a new run', () => {
   const attempted = { ...draft, attemptedRun: 'previous' }
-  expect(afterDelivery(attempted, 'obsolete', 'delivered')).toBe(attempted)
-  expect(afterDelivery(attempted, 'one', 'delivered')).toBeNull()
-  const rejected = afterDelivery(attempted, 'one', 'rejected')
+  expect(applyDeliveryOutcome(attempted, 'obsolete', 'delivered')).toBe(attempted)
+  expect(applyDeliveryOutcome(attempted, 'one', 'delivered')).toBeNull()
+  const rejected = applyDeliveryOutcome(attempted, 'one', 'rejected')
   expect(rejected).toEqual({ ...draft, attemptedRun: undefined })
-  expect(deliveryTarget(rejected!, 'next')).toBe('next')
+  expect(resolveDeliveryTarget(rejected!, 'next')).toBe('next')
 })

@@ -14,6 +14,16 @@ package boundaries.
 - In xi-web, keep TanStack Query imports, options, and cache operations in
   `application/queries`. Feature hooks consume its feature-specific operations.
   The composition root sets up the query provider.
+- In xi-web, use ordinary functions for calculations, decisions, transformations,
+  and application operations that do not need React. Use hooks only for React
+  state, subscriptions, or lifecycle integration; application hooks are allowed.
+  Place domain rules in `domain`, generic utilities in `lib`, UI state and
+  formatting in `presentation`, and browser adapters in `infrastructure`.
+  Domain and lib must not depend on React. Keep lib independent of xi features.
+- Name application operations by their intent and result, not their underlying
+  technology. Distinguish a read plan from a read, a search index from an
+  archive, and a searcher from its Worker implementation. Use domain terms
+  consistently across layers and name predicates as predicates.
 - In Python, prefix implementation modules with `_` when their public symbols
   are exported from the package's `__init__.py`. Leave names unprefixed for
   modules that callers import directly.

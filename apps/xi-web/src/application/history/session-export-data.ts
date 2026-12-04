@@ -2,13 +2,13 @@ import type { FullSessionHistory } from '@/application/read-models'
 import type { FollowUp, Run } from '@/domain/run'
 import { groupHistoryRecordsForDisplay, type HistoryRecord } from '@/domain/history'
 
-export type ToolDetail =
+export type ExportToolDetail =
   | { kind: 'process'; exitCode: number; stdout: string; stderr: string }
   | { kind: 'reply'; arguments: string; response: string }
 
 export type SessionExportEntry =
   | { kind: 'follow-up'; input: FollowUp }
-  | { kind: 'activity'; event: HistoryRecord; toolDetail?: ToolDetail }
+  | { kind: 'activity'; event: HistoryRecord; toolDetail?: ExportToolDetail }
 
 export interface SessionExportRun {
   run: Run
@@ -19,7 +19,7 @@ export interface SessionExportData extends Pick<FullSessionHistory, 'session' | 
   runs: readonly SessionExportRun[]
 }
 
-export function sessionExportData({
+export function buildSessionExportData({
   session,
   sessionUsage,
   runs,
@@ -55,7 +55,7 @@ function runEntries(run: Run, events: readonly HistoryRecord[]): readonly Sessio
   return entries
 }
 
-function decodeToolDetail({ kind, detail }: HistoryRecord): ToolDetail | undefined {
+function decodeToolDetail({ kind, detail }: HistoryRecord): ExportToolDetail | undefined {
   if (detail === null || !['tool_result', 'tool_reply', 'tool_rejected'].includes(kind)) return
   // Legacy, truncated and tool-specific payloads fall back to the original detail.
   let value: unknown

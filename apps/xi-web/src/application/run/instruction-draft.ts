@@ -5,12 +5,12 @@ export interface InstructionDraft {
   attemptedRun?: string | null
 }
 
-export function deliveryTarget(draft: InstructionDraft, requestedRun: string | null) {
+export function resolveDeliveryTarget(draft: InstructionDraft, requestedRun: string | null) {
   // Null is a recorded queue attempt and must survive a change in the current run.
   return draft.attemptedRun === undefined ? requestedRun : draft.attemptedRun
 }
 
-export function afterDelivery(
+export function applyDeliveryOutcome(
   draft: InstructionDraft | null,
   submissionId: string,
   outcome: 'delivered' | 'rejected',
