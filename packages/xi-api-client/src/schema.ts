@@ -946,10 +946,7 @@ export interface components {
             op: "set" | "remove";
             /** Path */
             path: string[];
-            /**
-             * Value
-             * @default null
-             */
+            /** Value */
             value?: string | boolean | string[] | null;
         };
         /** ValidationError */
