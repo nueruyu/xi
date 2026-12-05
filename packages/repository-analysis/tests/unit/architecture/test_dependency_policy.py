@@ -1,4 +1,4 @@
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import pytest
 from repository_analysis._composition import ARCHITECTURE_ADAPTERS
@@ -9,6 +9,7 @@ from repository_analysis.architecture._policy import (
     Policy,
     ResolvedProject,
     resolve_dependencies,
+    resolve_feature_dependencies,
 )
 from repository_analysis.project import Project
 
@@ -116,3 +117,99 @@ def test_project_dependencies_cannot_refer_to_another_project() -> None:
     )
     with pytest.raises(ValueError, match=r"workspace\.dependencies"):
         resolve_dependencies(policy, ARCHITECTURE_ADAPTERS)
+
+
+@pytest.mark.parametrize(
+    ("language", "entry"), [("python", "__init__.py"), ("typescript", "index.ts")]
+)
+def test_feature_dependencies_deny_new_siblings_by_default(
+    tmp_path: Path, language: str, entry: str
+) -> None:
+    core = project("core", "packages/core", language, module="core")
+    layer_path = "src/application"
+    layer = tmp_path / core.root / layer_path
+    for feature in ("run", "session", "shared", "new_feature"):
+        directory = layer / feature
+        directory.mkdir(parents=True)
+        (directory / entry).touch()
+    (layer / "shared.py").touch()
+    (layer / "run" / "nested").mkdir()
+    resolved = ResolvedProject(
+        core,
+        {
+            "layers": {
+                "application": {
+                    "path": layer_path,
+                    "feature_entry": entry,
+                    "feature_dependencies": {
+                        "shared": ["shared"],
+                        "allow": {"session": ["run"]},
+                    },
+                }
+            },
+        },
+    )
+    rules = resolve_feature_dependencies(
+        tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+    )
+    targets = {
+        Path(rule.sources[0].path).name: {
+            Path(target.path).name for target in rule.targets
+        }
+        for rule in rules
+    }
+    assert targets == {
+        "new_feature": {"run", "session"},
+        "run": {"new_feature", "session"},
+        "session": {"new_feature"},
+        "shared": {"new_feature", "run", "session"},
+    }
+    assert all(rule.scope == "direct" and rule.language == language for rule in rules)
+
+
+def test_feature_dependencies_require_known_exceptions(tmp_path: Path) -> None:
+    core = project("core", "packages/core", "python", module="core")
+    folder = tmp_path / core.root / "src/application/run"
+    folder.mkdir(parents=True)
+    (folder / "__init__.py").touch()
+    resolved = ResolvedProject(
+        core,
+        {
+            "layers": {
+                "application": {
+                    "path": "src/application",
+                    "feature_entry": "__init__.py",
+                    "feature_dependencies": {"allow": {"run": ["missing"]}},
+                }
+            },
+        },
+    )
+    with pytest.raises(ValueError, match="unknown feature dependencies: missing"):
+        resolve_feature_dependencies(
+            tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+        )
+
+
+def test_features_are_unrestricted_without_opt_in(tmp_path: Path) -> None:
+    core = project("core", "packages/core", "python", module="core")
+    for feature in ("run", "session"):
+        folder = tmp_path / core.root / "src/application" / feature
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").touch()
+    resolved = ResolvedProject(
+        core,
+        {
+            "layers": {
+                "application": {
+                    "path": "src/application",
+                    "feature_entry": "__init__.py",
+                }
+            },
+        },
+    )
+    assert (
+        resolve_feature_dependencies(
+            tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+        )
+        == []
+    )

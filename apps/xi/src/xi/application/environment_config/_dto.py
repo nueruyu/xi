@@ -68,6 +68,7 @@ class EnvironmentConfigPreviewResponse(BaseModel):
     text: str
     resolution: EffectiveEnvironmentConfigDTO
 
+
 class SaveSessionPolicyRequest(BaseModel):
     session: str
 

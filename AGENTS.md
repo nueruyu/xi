@@ -11,6 +11,9 @@ package boundaries.
 - In the feature layers listed in `.xi/repository.toml`, group code into feature folders
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
   outside that folder. Register additional public entry points in `.xi/repository.toml`.
+- Keep application features independent. The same-layer dependency allowlist in
+  `.xi/repository.toml` records explicit collaborations; prefer the owning feature
+  or shared application contracts over adding new exceptions.
 - In TypeScript, use filenames without leading underscores.
 - In xi-web, keep TanStack Query imports, options, and cache operations in
   `application/queries`. Feature hooks consume its feature-specific operations.

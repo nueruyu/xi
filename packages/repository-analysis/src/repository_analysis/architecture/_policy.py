@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from ..project import Language, Project, ProjectCatalog
+from ._layout import layer_children
 
 if TYPE_CHECKING:
     from ._adapter import ArchitectureAdapter
@@ -13,10 +14,16 @@ if TYPE_CHECKING:
 Scope = Literal["direct", "transitive"]
 
 
+class FeatureDependencies(TypedDict, total=False):
+    shared: list[str]
+    allow: dict[str, list[str]]
+
+
 class Layer(TypedDict):
     path: str
     feature_entry: NotRequired[str]
     allowed_entries: NotRequired[list[str]]
+    feature_dependencies: NotRequired[FeatureDependencies]
 
 
 class Layout(TypedDict):
@@ -203,4 +210,58 @@ def resolve_dependencies(
                     targets,
                 )
             )
+    return rules
+
+
+def resolve_feature_dependencies(
+    root: Path, policy: Policy, adapters: Mapping[Language, ArchitectureAdapter]
+) -> list[DependencyRule]:
+    """Expand each opted-in layer into direct forbidden sibling imports."""
+    rules: list[DependencyRule] = []
+    for project_id, resolved in policy.projects.items():
+        project = resolved.project
+        for layer_id, layer in resolved.policy.get("layers", {}).items():
+            options = layer.get("feature_dependencies")
+            if options is None:
+                continue
+            entry = layer.get("feature_entry")
+            label = f"{project_id}.{layer_id}"
+            if not entry:
+                raise ValueError(f"{label}: feature_dependencies requires feature_entry")
+            adapter = adapters[project.language]
+            if "direct" not in adapter.dependency_scopes:
+                raise ValueError(f"{label}: direct dependency checks are not supported")
+            path = project.root / layer["path"]
+            directory = root / path
+            if not directory.is_dir():
+                continue  # Report the missing layer through the layout check.
+            features = {
+                child.name
+                for child in layer_children(directory, adapter.ignored_entries)
+                if child.is_dir() and (child / entry).is_file()
+            }
+            shared = set(options.get("shared", []))
+            allow = options.get("allow", {})
+            configured = shared | set(allow) | {
+                target for targets in allow.values() for target in targets
+            }
+            if unknown := configured - features:
+                raise ValueError(
+                    f"{label}: unknown feature dependencies: {', '.join(sorted(unknown))}"
+                )
+            for feature in sorted(features):
+                forbidden = features - {feature} - shared - set(allow.get(feature, []))
+                if forbidden:
+                    rules.append(
+                        DependencyRule(
+                            project.language,
+                            f"{label}.{feature} must not import other features",
+                            "direct",
+                            (Endpoint(project_id, str(path / feature)),),
+                            tuple(
+                                Endpoint(project_id, str(path / target))
+                                for target in sorted(forbidden)
+                            ),
+                        )
+                    )
     return rules

@@ -63,7 +63,9 @@ def session_routes(container: AppContainer) -> APIRouter:
         response_model_exclude={"inherited_https_hosts"},
     )
     @router.get("/{session_id}/environment-policy")
-    async def get_session_policy(session_id: str) -> environment_config.SessionPolicyDTO:
+    async def get_session_policy(
+        session_id: str,
+    ) -> environment_config.SessionPolicyDTO:
         return await container.get_session_config.execute(session_id)
 
     @router.put(

@@ -94,6 +94,13 @@ path = "src/xi/application"
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
 
+# Application features are independent unless an existing collaboration is explicit.
+[architecture.projects.xi.layers.application.feature_dependencies.allow]
+run = ["session_job"]
+session = ["history", "run"]
+tool_execution = ["run"]
+workspace = ["run", "tool_execution"]
+
 [architecture.projects.xi.layers.domain]
 path = "src/xi/domain"
 feature_entry = "__init__.py"
