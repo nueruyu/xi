@@ -41,8 +41,9 @@ The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
 `--elevation-inset`, and `--elevation-floating`) define subtle input and overlay
 depth. Buttons use directional border colors without surface shadows or
 movement when pressed. The four `--brand-*` color tokens drive the one-pixel
-workspace header and rotating composer focus spectrum; ordinary controls use
-a solid focus indicator. Motion durations are shared via `--motion-*` tokens.
+workspace header and rotating composer focus spectrum. The composer fades its
+spectrum in and out without changing its geometry; ordinary inputs use a
+single solid focus border. Motion durations are shared via `--motion-*` tokens.
 Spectrum motion is continuous while visible or focused and is independent of
 the OS reduced-motion preference. Forced-color mode retains a system-color
 focus indicator.

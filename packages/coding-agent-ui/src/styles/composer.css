@@ -2,7 +2,16 @@
 [data-slot="run-controls"] { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 [data-slot="run-flag"] { margin-right: auto; }
 .composer-wrap { flex: none; position: relative; background: var(--canvas); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
-.composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; transition: box-shadow var(--motion-fast); }
+.composer {
+  position: relative;
+  border: 1px solid var(--border);
+  border-top-color: color-mix(in srgb, var(--border), white var(--edge-highlight-strength));
+  border-bottom-color: color-mix(in srgb, var(--border), black var(--edge-shadow-strength));
+  background: var(--background);
+  border-radius: 16px;
+  padding: 10px 12px;
+  transition: border-color var(--motion-normal) ease-out;
+}
 .composer textarea { resize: none; }
 [data-slot="composer-actions"] { margin-left: auto; }
 .composer-hint { text-align: center; font-size: .75rem; color: var(--muted-foreground); margin-top: 6px; }
@@ -21,20 +30,28 @@
 .session-context summary { padding: 4px 6px; border-radius: 6px; }
 .session-context summary:hover { background: var(--accent); }
 .session-context > div { position: absolute; z-index: 10; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: min(330px, 80vw); max-height: 33dvh; overflow: auto; overflow-wrap: anywhere; background: var(--popover); border: 1px solid var(--border); padding: 10px 14px; border-radius: 8px; box-shadow: var(--elevation-floating); display: grid; gap: 3px; }
-.composer:focus-within { border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
+.composer:has(textarea:focus) { border-color: var(--focus-border); }
+.composer:has(textarea[aria-invalid="true"]) { border-color: var(--destructive); }
 @media (forced-colors: none) {
-  .composer:has(textarea:focus:not([aria-invalid="true"])) {
-    border-color: transparent;
-    background-image: linear-gradient(var(--background), var(--background)),
-      conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops));
-    background-origin: padding-box, border-box;
-    background-clip: padding-box, border-box;
-    box-shadow: none;
-    animation: agent-spectrum-rotate var(--motion-focus) linear infinite;
-  }
-  .composer:has(textarea[aria-invalid="true"]) { border-color: var(--destructive); }
-  .composer:has(textarea[aria-invalid="true"]:focus) {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--destructive) 20%, transparent);
+  @supports (mask-composite: exclude) {
+    .composer::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops));
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity var(--motion-normal) ease-out;
+      animation: agent-spectrum-rotate var(--motion-focus) linear infinite paused;
+    }
+    .composer:has(textarea:focus:not([aria-invalid="true"]))::after {
+      opacity: 1;
+      animation-play-state: running;
+    }
   }
 }
 .composer textarea { display: block; field-sizing: content; min-height: 3rem; max-height: 30dvh; }
