@@ -319,6 +319,15 @@ Keep the CLI thin and put future coding behavior in `xi.application`. Follow
 and actual use cases over speculative interfaces. Write code, docs, commits,
 and PR text in English. Update documentation when behavior changes.
 
+## CI execution
+
+The Python checks, Web checks and Web E2E jobs run independently. The Web E2E
+job uses Vite's development servers and workspace source exports, so it does
+not wait for the production build. CI runs Playwright with two workers and
+installs only Chromium's headless shell and required system dependencies.
+New commits on the same pull request cancel obsolete CI runs; main-branch
+runs have independent concurrency groups.
+
 ## CI action versions
 
 External actions are pinned by full commit SHA verified against upstream release
