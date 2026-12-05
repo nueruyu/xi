@@ -1,0 +1,10 @@
+[data-slot="settings-page"] { width: min(100%, 1080px); margin: 0 auto; padding: 40px clamp(16px, 5vw, 45px); }
+[data-slot="settings-page"] h1 { margin: 8px 0; }
+.environment-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 20px; }
+[data-slot="environment-list"] > button { display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: start; background: var(--background); border: 1px solid var(--border); border-radius: 8px; }
+[data-slot="environment-list"] > button:hover { background: var(--muted); }
+[data-slot="environment-list"] > button:active { background: var(--secondary); }
+[data-slot="environment-list"] > button:focus-visible { outline: none; border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
+[data-slot="environment-list"] span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+[data-slot="environment-list"] small, [data-slot="environment-list"] code { color: var(--muted-foreground); }
+[data-slot="environment-list"] code { margin-left: auto; font-size: .8rem; overflow-wrap: anywhere; }

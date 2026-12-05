@@ -1,3 +1,4 @@
+import { Textarea } from './form.js'
 import { Check, Copy } from 'lucide-react'
 import {
   createContext,
@@ -32,18 +33,14 @@ export function CopyProvider({ children }: { children: ReactNode }) {
             if (!next) setSource(null)
           }}
         >
-          <DialogContent
-            className="copy-fallback-dialog"
-            initialFocus={field}
-            finalFocus={returnTo}
-          >
+          <DialogContent initialFocus={field} finalFocus={returnTo}>
             <DialogTitle>Copy manually</DialogTitle>
             <DialogDescription>
               The browser could not write to the clipboard. Copy the selected text using your
               device’s copy command.
             </DialogDescription>
-            <textarea
-              className="copy-source"
+            <Textarea
+              data-slot="copy-source"
               aria-label="Text to copy"
               ref={field}
               readOnly
@@ -60,12 +57,10 @@ export function CopyProvider({ children }: { children: ReactNode }) {
 export function CopyButton({
   label,
   text,
-  className = '',
   showLabel = false,
 }: {
   label: string
   text: string
-  className?: string
   showLabel?: boolean
 }) {
   const manual = useContext(ManualCopy)
@@ -80,7 +75,7 @@ export function CopyButton({
             type="button"
             size={showLabel ? 'default' : 'icon-xs'}
             variant={showLabel ? 'outline' : 'ghost'}
-            className={'copy-action ' + className}
+            data-slot="copy-action"
             aria-label={label}
             onClick={async (event) => {
               const trigger = event.currentTarget

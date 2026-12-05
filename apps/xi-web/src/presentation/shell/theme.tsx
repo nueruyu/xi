@@ -3,6 +3,7 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 
 import {
   Button,
+  Row,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -57,7 +58,7 @@ export function ThemeSelect() {
   }, [theme])
   const { icon: Icon, label } = choices[theme]
   return (
-    <div className="theme-select">
+    <Row gap="xs">
       <TooltipProvider delay={300}>
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <Tooltip disabled={menuOpen}>
@@ -96,6 +97,6 @@ export function ThemeSelect() {
           </DropdownMenuContent>
         </DropdownMenu>
       </TooltipProvider>
-    </div>
+    </Row>
   )
 }

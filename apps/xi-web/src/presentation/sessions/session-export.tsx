@@ -8,6 +8,7 @@ import {
   DialogFooter,
   DialogTitle,
   RetryNotice,
+  Notice,
 } from 'coding-agent-ui'
 
 function downloadMarkdown(filename: string, markdown: string) {
@@ -29,7 +30,7 @@ function ExportActions({ sessionId }: { sessionId: string }) {
         retry={() => void query.refetch()}
       />
     )
-  if (query.isFetching || !query.data) return <p role="status">Preparing Markdown…</p>
+  if (query.isFetching || !query.data) return <Notice>Preparing Markdown…</Notice>
   const { filename, markdown } = query.data
   return (
     <DialogFooter>

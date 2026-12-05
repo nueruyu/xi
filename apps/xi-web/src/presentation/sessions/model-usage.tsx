@@ -1,3 +1,4 @@
+import { UsageDisclosure, UsagePanel, UsageMetrics } from 'coding-agent-ui'
 import type { ModelUsage } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 
@@ -23,24 +24,21 @@ export function UsageDetails({
     scope === 'Session',
   )
   return (
-    <details className="model-usage" {...foldout}>
-      <summary>
-        {scope} cost · {formatCost(usage?.costUsd)}
-      </summary>
+    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage?.costUsd)}`}>
       <UsageBreakdown usage={usage} missing={missing} estimateLabel />
-    </details>
+    </UsageDisclosure>
   )
 }
 
 export function SessionUsage({ usage, missing }: { usage?: ModelUsage; missing?: number }) {
   return (
-    <section className="session-usage" aria-label="Session usage">
-      <div className="session-cost">
-        <h2>Estimated model cost (USD)</h2>
-        <strong>{formatCost(usage?.costUsd)}</strong>
-      </div>
+    <UsagePanel
+      label="Session usage"
+      costTitle="Estimated model cost (USD)"
+      cost={formatCost(usage?.costUsd)}
+    >
       <UsageBreakdown usage={usage} missing={missing} />
-    </section>
+    </UsagePanel>
   )
 }
 
@@ -87,18 +85,13 @@ function UsageBreakdown({
         : [['Peak context window', peakContextWindowPercent] as const]),
     ] as const)
   return (
-    <div>
-      {estimateLabel && <strong>Estimated model cost (USD)</strong>}
-      {rows && (
-        <dl>
-          {rows.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{typeof value === 'number' ? count.format(value) : value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+    <UsageMetrics
+      title={estimateLabel ? 'Estimated model cost (USD)' : undefined}
+      rows={rows?.map(([label, value]) => [
+        label,
+        typeof value === 'number' ? count.format(value) : value,
+      ])}
+    >
       {!usage && <p>No model usage recorded.</p>}
       {usage && usage.unmeasuredRequests > 0 && (
         <p>
@@ -124,6 +117,6 @@ function UsageBreakdown({
           Usage missing for {missing} {missing === 1 ? 'run' : 'runs'}.
         </p>
       )}
-    </div>
+    </UsageMetrics>
   )
 }

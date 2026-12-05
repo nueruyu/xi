@@ -1,44 +1,11 @@
-import { elapsedLabel, failurePreview, millisecondsPerSecond } from './format'
-import { ChevronRight, Terminal } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { failurePreview } from './format'
+import { useMemo } from 'react'
 import { useSessionEvent } from '@/application/queries'
 import { formatToolDetail, processResult, toolActivity } from './tool-activity'
-import { CopyButton, RetryNotice } from 'coding-agent-ui'
+import { RetryNotice, OutputBlock, ToolActivity, Text, Notice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
 import type { HistoryRecord, RunHistoryRecord } from '@/domain/history'
 import { useHistoryFoldout } from './history-foldouts'
-
-function Elapsed({
-  start,
-  end,
-  running,
-}: {
-  start?: string | null
-  end?: string | null
-  running: boolean
-}) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!running || !start) return
-    const timer = window.setInterval(() => setNow(Date.now()), millisecondsPerSecond)
-    return () => window.clearInterval(timer)
-  }, [running, start])
-  if (!start || (!running && !end)) return null
-  const label = elapsedLabel(start, end ? Date.parse(end) : now)
-  return label && <span className="tool-time">{label}</span>
-}
-
-function Output({ label, text }: { label: string; text: string }) {
-  return (
-    <div className="tool-output copy-group">
-      <div className="output-heading">
-        <span>{label}</span>
-        <CopyButton label={'Copy ' + label} text={text} />
-      </div>
-      <pre tabIndex={0}>{text}</pre>
-    </div>
-  )
-}
 
 function ResultOutput({
   result,
@@ -47,17 +14,15 @@ function ResultOutput({
   result: HistoryRecord
   output: ReturnType<typeof processResult>
 }) {
-  if (!output)
-    return (
-      result.detail && (
-        <Output label={result.kind === 'tool_error' ? 'Error' : 'Result'} text={result.detail} />
-      )
-    )
+  if (!output) {
+    const label = result.kind === 'tool_error' ? 'Error' : 'Result'
+    return result.detail && <OutputBlock label={label} text={result.detail} />
+  }
   return (
     <>
-      {output.stdout && <Output label="stdout" text={output.stdout} />}
-      {output.stderr && <Output label="stderr" text={output.stderr} />}
-      {!output.stdout && !output.stderr && <span className="quiet">No output.</span>}
+      {output.stdout && <OutputBlock label="stdout" text={output.stdout} />}
+      {output.stderr && <OutputBlock label="stderr" text={output.stderr} />}
+      {!output.stdout && !output.stderr && <Text tone="muted">No output.</Text>}
     </>
   )
 }
@@ -80,11 +45,11 @@ export function DeferredToolDetail({
         retry={() => void query.refetch()}
       />
     )
-  if (!query.data) return <p role="status">Loading {input ? 'arguments' : 'output'}…</p>
-  if (input)
-    return (
-      query.data.detail && <Output label="Arguments" text={formatToolDetail(query.data.detail)} />
-    )
+  if (!query.data) return <Notice>Loading {input ? 'arguments' : 'output'}…</Notice>
+  if (input) {
+    const detail = query.data.detail
+    return detail && <OutputBlock label="Arguments" text={formatToolDetail(detail)} />
+  }
   return <ResultOutput result={query.data} output={processResult(query.data)} />
 }
 
@@ -99,7 +64,6 @@ export function ToolStep({
 }) {
   const { result, started } = call
   const foldout = useHistoryFoldout(`event-${call.id}`)
-  const { open } = foldout
   const {
     command,
     description,
@@ -113,49 +77,39 @@ export function ToolStep({
     latestStderr,
     progressText,
   } = useMemo(() => toolActivity(call, runStatus), [call, runStatus])
+  const subject = typeof description === 'string' ? description : null
   return (
-    <div className="tool-activity">
-      <details className="tool-step" {...foldout}>
-        <summary>
-          <ChevronRight size={14} className="tool-chevron" />
-          <Terminal size={14} />
-          <span className="tool-name">{call.text}</span>
-          {typeof description === 'string' && <span className="tool-subject">{description}</span>}
-          <span className="tool-state" data-failed={failed || undefined}>
-            {state}
-          </span>
-          <Elapsed start={started?.observedAt} end={result?.observedAt} running={running} />
-        </summary>
-        {open && (
-          <div className="tool-details">
-            {command && repository && <code className="tool-repository">{repository}</code>}
-            {call.detailDeferred ? (
-              <DeferredToolDetail sessionId={sessionId} eventId={call.id} input />
-            ) : (
-              call.detail && (
-                <Output
-                  label={command ? 'Command' : 'Arguments'}
-                  text={command ?? formatToolDetail(call.detail)}
-                />
-              )
-            )}
-            {latestStdout && <Output label="Latest stdout" text={latestStdout} />}
-            {latestStderr && <Output label="Latest stderr" text={latestStderr} />}
-            {progressText && <Output label="Progress" text={progressText} />}
-            {result &&
-              (result.detailDeferred ? (
-                <DeferredToolDetail sessionId={sessionId} eventId={result.id} />
-              ) : (
-                <ResultOutput result={result} output={processOutput} />
-              ))}
-          </div>
-        )}
-      </details>
-      {!open && failure && (
-        <p className="tool-failure run-error" role="status">
-          {failurePreview(failure)}
-        </p>
+    <ToolActivity
+      {...foldout}
+      title={call.text}
+      subject={subject}
+      state={state}
+      failed={failed}
+      start={started?.observedAt}
+      end={result?.observedAt}
+      running={running}
+      repository={command ? repository : undefined}
+      failure={failure ? failurePreview(failure) : undefined}
+    >
+      {call.detailDeferred ? (
+        <DeferredToolDetail sessionId={sessionId} eventId={call.id} input />
+      ) : (
+        call.detail && (
+          <OutputBlock
+            label={command ? 'Command' : 'Arguments'}
+            text={command ?? formatToolDetail(call.detail)}
+          />
+        )
       )}
-    </div>
+      {latestStdout && <OutputBlock label="Latest stdout" text={latestStdout} />}
+      {latestStderr && <OutputBlock label="Latest stderr" text={latestStderr} />}
+      {progressText && <OutputBlock label="Progress" text={progressText} />}
+      {result &&
+        (result.detailDeferred ? (
+          <DeferredToolDetail sessionId={sessionId} eventId={result.id} />
+        ) : (
+          <ResultOutput result={result} output={processOutput} />
+        ))}
+    </ToolActivity>
   )
 }

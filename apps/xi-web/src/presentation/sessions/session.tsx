@@ -1,6 +1,6 @@
-import { sessionWorkState, type SessionWorkState } from '@/domain/session'
-import { Layers2, PanelRight, Square } from 'lucide-react'
-import { useRef, type CSSProperties } from 'react'
+import { sessionWorkState } from '@/domain/session'
+import { PanelRight } from 'lucide-react'
+import { useRef } from 'react'
 import {
   useConversationBodies,
   useLiveHistory,
@@ -9,10 +9,20 @@ import {
 import { usePublicationApprovals } from '@/application/publication'
 import { useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
-import { WorkspaceToolbar } from '@/presentation/shell'
 import { SessionActions } from './session-actions'
+import { SessionHeader } from './session-header'
+import { SessionNotices } from './session-notices'
+import { RunControls } from './run-controls'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
-import { Button, RetryNotice } from 'coding-agent-ui'
+import {
+  Button,
+  PageStatus,
+  ConversationPage,
+  ResizeHandle,
+  SplitPane,
+  ComposerArea,
+  ComposerContext,
+} from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'
@@ -25,12 +35,6 @@ import { useChangeSelection } from './use-change-selection'
 import { useSessionPane } from './use-session-pane'
 import { useConversationViewport } from './use-conversation-viewport'
 
-const workStateLabels: Record<SessionWorkState, string> = {
-  stopping: 'Stopping…',
-  approval: 'Waiting for approval',
-  running: 'Working',
-  queued: 'Queued',
-}
 const noRuns: readonly Run[] = []
 const noEvents: readonly HistoryRecord[] = []
 const noToolHistorySummaries: readonly ToolHistorySummary[] = []
@@ -68,16 +72,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     changeSelection.select(runId)
     pane.show('changes')
   }
-  if (query.isLoading)
-    return (
-      <p className="center-status" role="status">
-        Loading session…
-      </p>
-    )
+  if (query.isLoading) return <PageStatus state="loading" message="Loading session…" />
   if (!query.data)
     return (
-      <RetryNotice
-        className="center-status"
+      <PageStatus
+        state="error"
         message={query.error?.message ?? 'Session not found.'}
         label="Retry"
         disabled={query.isFetching}
@@ -86,73 +85,37 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     )
 
   const { session } = query.data
-  const { current, active, stopping, queuedCount } = controls
+  const { current, active, stopping } = controls
   const workState = sessionWorkState(controls, approvals.pending.length > 0, stopping)
   return (
-    <section className="session-page">
-      <WorkspaceToolbar>
-        <header className="session-header">
-          <h1 title={session.title}>{session.title}</h1>
-          <div className="session-header-actions">
-            <FindMessage
-              sessionId={sessionId}
-              runs={runs}
-              events={query.data.events}
-              hasUnloadedRuns={history.runCount > runs.length}
-              paged={history.paged}
-              onChoose={(match) => {
-                viewport.showMatch(match)
-                pane.hide(false)
-              }}
-            />
-            <Button
-              ref={pane.trigger}
-              variant={pane.open ? 'secondary' : 'outline'}
-              size="sm"
-              aria-label="Session details"
-              aria-expanded={pane.open}
-              aria-controls="session-details"
-              onClick={() => (pane.open ? pane.hide() : pane.show())}
-            >
-              <PanelRight />
-              <span>Details</span>
-            </Button>
-            <SessionActions sessionId={sessionId} />
-          </div>
-        </header>
-      </WorkspaceToolbar>
-      <div className="session-notices">
-        {history.historyFailure && (
-          <RetryNotice
-            className="session-notice"
-            message={history.historyFailure.message}
-            label="Retry history"
-            retry={history.historyFailure.retry}
-          />
-        )}
-        {bodies.error && (
-          <RetryNotice
-            className="session-notice"
-            message={bodies.error}
-            label="Retry messages"
-            retry={() => void bodies.retry()}
-          />
-        )}
-        {query.connection === 'disconnected' && (
-          <p role="status">Live updates disconnected. Checking for updates…</p>
-        )}
-        {query.error && (
-          <RetryNotice
-            className="session-notice"
-            message="Could not refresh the session. Showing the last known state."
-            label="Retry refresh"
-            size="xs"
-            disabled={query.isFetching}
-            retry={() => void query.refetch()}
-          />
-        )}
-        {controls.error && <p role="alert">{controls.error}</p>}
-      </div>
+    <ConversationPage>
+      <SessionHeader title={session.title}>
+        <FindMessage
+          sessionId={sessionId}
+          runs={runs}
+          events={query.data.events}
+          hasUnloadedRuns={history.runCount > runs.length}
+          paged={history.paged}
+          onChoose={(match) => {
+            viewport.showMatch(match)
+            pane.hide(false)
+          }}
+        />
+        <Button
+          ref={pane.trigger}
+          variant={pane.open ? 'secondary' : 'outline'}
+          size="sm"
+          aria-label="Session details"
+          aria-expanded={pane.open}
+          aria-controls="session-details"
+          onClick={() => (pane.open ? pane.hide() : pane.show())}
+        >
+          <PanelRight />
+          <span>Details</span>
+        </Button>
+        <SessionActions sessionId={sessionId} />
+      </SessionHeader>
+      <SessionNotices history={history} bodies={bodies} query={query} controls={controls} />
       <PublicationApprovals
         sessionId={sessionId}
         pending={approvals.pending}
@@ -167,131 +130,84 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         onDecide={(approvalId, decision) => approvals.decide({ approvalId, decision })}
         onRevoke={(scope) => approvals.revoke(scope)}
       />
-      <div
-        className="session-body"
+      <SplitPane
         ref={pane.measure}
-        data-details={pane.open ? (pane.coversConversation ? 'full' : 'split') : undefined}
-        style={{ '--details-width': pane.width + 'px' } as CSSProperties}
-      >
-        <div className="conversation-column" inert={pane.coversConversation}>
-          <SessionConversation
-            sessionId={sessionId}
-            history={history}
-            preview={query.preview}
-            openingRun={query.openingRun}
-            waitingRun={
-              workState === 'running' && query.connection === 'live' ? current?.id : undefined
-            }
-            viewport={viewport}
-            bodies={bodies}
-            controls={controls}
-            deleting={session.deleting}
-            focusComposer={() => input.current?.focus()}
-            onShowChanges={openChanges}
-          />
-          <div className="composer-wrap">
-            {viewport.awayFromLatest && (
-              <Button
-                className="jump-latest"
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={viewport.jumpToLatest}
-              >
-                Jump to latest
-              </Button>
-            )}
-            {workState && (
-              <div className="run-controls">
-                {current && queuedCount > 0 && (
-                  <span className="queued-count">{queuedCount} queued</span>
-                )}
-                <span className="run-flag" role="status">
-                  <span /> {workStateLabels[workState]}
-                </span>
-                {current && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={stopping}
-                    onClick={() => controls.stop(current.id)}
-                  >
-                    <Square size={13} /> Stop run
-                  </Button>
-                )}
-              </div>
-            )}
-            <SessionComposer
-              context={
-                <details className="session-context">
-                  <summary>
-                    <Layers2 size={14} />{' '}
-                    <span className="context-name">{session.environmentName}</span>
-                    <span className="context-count">
-                      {session.repositories.length}{' '}
-                      {session.repositories.length === 1 ? 'repo' : 'repos'}
-                    </span>
-                  </summary>
-                  <div>
-                    <strong>{session.environmentName}</strong>
-                    {session.repositories.map((repo) => (
-                      <code key={repo}>{repo}</code>
-                    ))}
-                  </div>
-                </details>
-              }
-              sessionId={sessionId}
-              currentRunId={current?.id}
-              stopping={stopping}
-              deleting={session.deleting}
-              onSent={() => {
-                viewport.jumpToLatest()
-                if (pane.coversConversation) pane.hide(false)
-              }}
-              input={input}
-              active={active}
-              waiting={approvals.pending.length > 0}
-            />
-          </div>
-        </div>
-        {pane.open && !pane.coversConversation && (
-          <div
-            className="session-details-splitter"
-            role="separator"
-            tabIndex={0}
+        mode={pane.open ? (pane.coversConversation ? 'full' : 'split') : 'closed'}
+        secondaryWidth={pane.width}
+        handle={
+          <ResizeHandle
             aria-label="Resize session details"
             aria-controls="session-details"
-            aria-orientation="vertical"
             {...pane.splitter}
           />
-        )}
-        <SessionPane
-          pane={pane}
-          changes={
-            <SessionChanges
-              sessionId={sessionId}
-              selection={changeSelection}
-              activeRun={Boolean(current)}
-            />
+        }
+        secondary={
+          <SessionPane
+            pane={pane}
+            changes={
+              <SessionChanges
+                sessionId={sessionId}
+                selection={changeSelection}
+                activeRun={Boolean(current)}
+              />
+            }
+            usage={
+              <SessionUsage
+                usage={query.data.sessionUsage?.recorded}
+                missing={query.data.sessionUsage?.missingRuns}
+              />
+            }
+            settings={
+              <SessionPolicyEditor
+                key={sessionId}
+                sessionId={sessionId}
+                active={pane.open && pane.tab === 'settings'}
+                environment={session.environmentName}
+                repositories={session.repositories}
+              />
+            }
+          />
+        }
+      >
+        <SessionConversation
+          sessionId={sessionId}
+          history={history}
+          preview={query.preview}
+          openingRun={query.openingRun}
+          waitingRun={
+            workState === 'running' && query.connection === 'live' ? current?.id : undefined
           }
-          usage={
-            <SessionUsage
-              usage={query.data.sessionUsage?.recorded}
-              missing={query.data.sessionUsage?.missingRuns}
-            />
-          }
-          settings={
-            <SessionPolicyEditor
-              key={sessionId}
-              sessionId={sessionId}
-              active={pane.open && pane.tab === 'settings'}
-              environment={session.environmentName}
-              repositories={session.repositories}
-            />
-          }
+          viewport={viewport}
+          bodies={bodies}
+          controls={controls}
+          deleting={session.deleting}
+          focusComposer={() => input.current?.focus()}
+          onShowChanges={openChanges}
         />
-      </div>
-    </section>
+        <ComposerArea jumpToLatest={viewport.awayFromLatest ? viewport.jumpToLatest : undefined}>
+          {workState && <RunControls workState={workState} controls={controls} />}
+          <SessionComposer
+            context={
+              <ComposerContext
+                title={session.environmentName}
+                items={session.repositories}
+                itemLabel={session.repositories.length === 1 ? 'repo' : 'repos'}
+              />
+            }
+            sessionId={sessionId}
+            currentRunId={current?.id}
+            stopping={stopping}
+            deleting={session.deleting}
+            onSent={() => {
+              viewport.jumpToLatest()
+              if (pane.coversConversation) pane.hide(false)
+            }}
+            input={input}
+            active={active}
+            waiting={approvals.pending.length > 0}
+          />
+        </ComposerArea>
+      </SplitPane>
+    </ConversationPage>
   )
 }

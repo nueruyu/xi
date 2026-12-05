@@ -1,6 +1,16 @@
 import { useSessionPolicyEditor } from './use-session-policy-editor'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
-import { Button, RetryNotice } from 'coding-agent-ui'
+import {
+  Button,
+  RetryNotice,
+  Textarea,
+  Field,
+  Form,
+  Notice,
+  Stack,
+  SettingsSection,
+  Row,
+} from 'coding-agent-ui'
 
 export function SessionPolicyEditor({
   sessionId,
@@ -19,9 +29,8 @@ export function SessionPolicyEditor({
   )
 
   return (
-    <div className="session-settings">
-      <section className="session-environment">
-        <h2>Environment</h2>
+    <Stack>
+      <SettingsSection title="Environment">
         <p>{environment}</p>
         {repositories.length > 0 && (
           <ul aria-label="Session repositories">
@@ -32,11 +41,10 @@ export function SessionPolicyEditor({
             ))}
           </ul>
         )}
-      </section>
-      <section className="session-environment">
-        <h2>Environment policy</h2>
-        <p className="quiet">Policy changes take effect on the next run.</p>
-        {query.isPending && <p role="status">Loading settings…</p>}
+      </SettingsSection>
+      <SettingsSection title="Environment policy">
+        <Notice tone="muted">Policy changes take effect on the next run.</Notice>
+        {query.isPending && <Notice>Loading settings…</Notice>}
         {query.error && (
           <RetryNotice
             message={query.error.message}
@@ -45,22 +53,21 @@ export function SessionPolicyEditor({
           />
         )}
         {query.data && (
-          <form
-            className="dialog-form"
+          <Form
             onSubmit={(event) => {
               event.preventDefault()
               submit()
             }}
           >
-            <label>
+            <Field>
               Environment at session creation
-              <textarea
+              <Textarea
                 rows={4}
                 readOnly
                 value={query.data.environment}
                 placeholder="Using xi defaults"
               />
-            </label>
+            </Field>
             <EnvironmentPolicyInput
               label="Session overrides (TOML)"
               repositories={repositories}
@@ -70,16 +77,16 @@ export function SessionPolicyEditor({
               disabled={saving}
               onChange={setDraft}
             />
-            {error && <p role="alert">{error}</p>}
-            <div className="session-settings-actions">
+            {error && <Notice tone="error">{error}</Notice>}
+            <Row>
               <Button type="submit" size="sm" disabled={!canSave}>
                 Save changes
               </Button>
-              {saved && <p role="status">Settings saved.</p>}
-            </div>
-          </form>
+              {saved && <Notice>Settings saved.</Notice>}
+            </Row>
+          </Form>
         )}
-      </section>
-    </div>
+      </SettingsSection>
+    </Stack>
   )
 }

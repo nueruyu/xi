@@ -1,4 +1,5 @@
-import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useState, useSyncExternalStore } from 'react'
+import { ResizeHandle, WorkspaceSidebar } from 'coding-agent-ui'
 
 const defaultWidth = 252
 const minWidth = 200
@@ -27,7 +28,6 @@ function availableWidth() {
 export function SessionsSidebar({ mobile, children }: { mobile: boolean; children: ReactNode }) {
   const [preferred, setPreferred] = useState(readWidth)
   const [dragWidth, setDragWidth] = useState<number | null>(null)
-  const offset = useRef(0)
   const limit = useSyncExternalStore(subscribeResize, availableWidth)
   const width = Math.min(dragWidth ?? preferred, limit)
   const bounded = (value: number) => Math.max(minWidth, Math.min(limit, Math.round(value)))
@@ -44,64 +44,26 @@ export function SessionsSidebar({ mobile, children }: { mobile: boolean; childre
   }
 
   return (
-    <aside
-      className="sidebar"
+    <WorkspaceSidebar
+      mobile={mobile}
+      width={width}
       id="sessions-sidebar"
       aria-label="Sessions sidebar"
-      style={{ width: mobile ? undefined : width }}
-    >
-      {children}
-      {!mobile && (
-        <div
-          className="sidebar-resizer"
-          role="separator"
-          tabIndex={0}
+      resize={
+        <ResizeHandle
           aria-label="Resize sessions sidebar"
           aria-controls="sessions-sidebar"
-          aria-orientation="vertical"
-          aria-valuemin={minWidth}
-          aria-valuemax={limit}
-          aria-valuenow={width}
-          aria-valuetext={width + ' pixels'}
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0) return
-            offset.current = event.clientX - width
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerMove={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId))
-              setDragWidth(bounded(event.clientX - offset.current))
-          }}
-          onPointerUp={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-              commit(event.clientX - offset.current)
-              event.currentTarget.releasePointerCapture(event.pointerId)
-            }
-          }}
-          onLostPointerCapture={() => setDragWidth(null)}
-          onKeyDown={(event) => {
-            let next: number
-            switch (event.key) {
-              case 'ArrowLeft':
-                next = width - 16
-                break
-              case 'ArrowRight':
-                next = width + 16
-                break
-              case 'Home':
-                next = minWidth
-                break
-              case 'End':
-                next = limit
-                break
-              default:
-                return
-            }
-            event.preventDefault()
-            commit(next)
-          }}
+          side="start"
+          value={width}
+          min={minWidth}
+          max={limit}
+          onResize={setDragWidth}
+          onCommit={commit}
+          onCancel={() => setDragWidth(null)}
         />
-      )}
-    </aside>
+      }
+    >
+      {children}
+    </WorkspaceSidebar>
   )
 }

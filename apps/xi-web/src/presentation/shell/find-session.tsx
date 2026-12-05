@@ -13,6 +13,10 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  Input,
+  SearchResultList,
+  SearchResultItem,
+  Notice,
 } from 'coding-agent-ui'
 
 export function FindSession({
@@ -100,9 +104,10 @@ export function FindSession({
           <TooltipContent>Find session (Ctrl/Cmd+K)</TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <DialogContent className="workbench-dialog find-session" initialFocus={input}>
+      <DialogContent size="wide" initialFocus={input}>
         <DialogTitle>Find session</DialogTitle>
-        <input
+        <Input
+          type="text"
           ref={input}
           role="combobox"
           aria-label="Search sessions"
@@ -131,20 +136,19 @@ export function FindSession({
             }
           }}
         />
-        {sessions.isLoading && <p role="status">Loading sessions…</p>}
-        {sessions.isError && <p role="alert">{sessions.error.message}</p>}
+        {sessions.isLoading && <Notice>Loading sessions…</Notice>}
+        {sessions.isError && <Notice tone="error">{sessions.error.message}</Notice>}
         {sessions.isSuccess && !results.length && (
-          <p role="status">{query.trim() ? 'No matching sessions.' : 'No sessions yet.'}</p>
+          <Notice>{query.trim() ? 'No matching sessions.' : 'No sessions yet.'}</Notice>
         )}
-        <div
+        <SearchResultList
           id={listId}
           ref={resultList}
           role="listbox"
           aria-label="Matching sessions"
-          className="session-matches"
         >
           {results.map((session, i) => (
-            <button
+            <SearchResultItem
               type="button"
               role="option"
               aria-selected={i === index}
@@ -158,9 +162,9 @@ export function FindSession({
               <small>
                 {session.environmentName} · {session.repositories.join(', ')}
               </small>
-            </button>
+            </SearchResultItem>
           ))}
-        </div>
+        </SearchResultList>
       </DialogContent>
     </Dialog>
   )

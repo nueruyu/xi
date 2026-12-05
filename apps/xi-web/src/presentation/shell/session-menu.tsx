@@ -22,6 +22,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Form,
+  Notice,
 } from 'coding-agent-ui'
 
 export function SessionMenu({
@@ -47,11 +49,11 @@ export function SessionMenu({
         <DropdownMenuTrigger
           ref={trigger}
           aria-label={`Options for ${session.title}`}
-          render={<Button variant="ghost" size="icon-sm" className="mr-1" />}
+          render={<Button variant="ghost" size="icon-sm" />}
         >
           <Ellipsis size={16} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-max">
+        <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={management.startRename}>
             <Pencil /> Rename session
           </DropdownMenuItem>
@@ -61,15 +63,9 @@ export function SessionMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={management.renaming} onOpenChange={management.changeRenaming}>
-        <DialogContent
-          className="workbench-dialog"
-          initialFocus={nameInput}
-          finalFocus={trigger}
-          showCloseButton={false}
-        >
+        <DialogContent initialFocus={nameInput} finalFocus={trigger} showCloseButton={false}>
           <DialogTitle>Rename session</DialogTitle>
-          <form
-            className="dialog-form"
+          <Form
             onSubmit={(event) => {
               event.preventDefault()
               management.submitRename()
@@ -83,7 +79,7 @@ export function SessionMenu({
               onChange={(event) => management.setTitle(event.target.value)}
               disabled={management.renamingPending}
             />
-            {management.renameError && <p role="alert">{management.renameError}</p>}
+            {management.renameError && <Notice tone="error">{management.renameError}</Notice>}
             <DialogFooter>
               <DialogClose
                 render={
@@ -96,25 +92,24 @@ export function SessionMenu({
                 Save name
               </Button>
             </DialogFooter>
-          </form>
+          </Form>
         </DialogContent>
       </Dialog>
       <AlertDialog open={management.confirming} onOpenChange={management.changeConfirming}>
         <AlertDialogContent
-          className="w-[calc(100%-2rem)]"
           initialFocus={cancel}
           finalFocus={() =>
             trigger.current?.isConnected ? trigger.current : fallbackFocus.current
           }
         >
           <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">Delete {session.title}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete {session.title}?</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently removes the session, its conversation history, and its workspace.
               Branches and pull requests already pushed to GitHub will stay.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {management.deleteError && <p role="alert">{management.deleteError}</p>}
+          {management.deleteError && <Notice tone="error">{management.deleteError}</Notice>}
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancel} disabled={management.deletingPending}>
               Cancel

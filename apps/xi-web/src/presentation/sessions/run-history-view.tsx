@@ -1,47 +1,27 @@
 import {
   acceptedFollowUp,
   isRunActivity,
-  type MessageRef,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
-import { ChevronRight, GitCompareArrows } from 'lucide-react'
 import { useMemo } from 'react'
-import { Button, CopyButton, MessageMarkdown } from 'coding-agent-ui'
+import {
+  CopyButton,
+  ActivityIndicator,
+  RunView,
+  RunChangesButton,
+  CancelRunButton,
+} from 'coding-agent-ui'
 import type { useConversationBodies } from '@/application/history'
-import { Run, type GenerationPreview, type InstructionText } from '@/domain/run'
+import { Run, type GenerationPreview } from '@/domain/run'
 import { StreamingPreview } from './streaming-preview'
 import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
-import { DeferredMessage } from './deferred-message'
+import { InstructionMessage } from './instruction-message'
 import { ReuseInstruction } from './reuse-instruction'
 import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
-
-function InstructionBody({
-  input,
-  copyLabel,
-  request,
-}: {
-  input: InstructionText
-  copyLabel: string
-  request: (id: MessageRef) => void
-}) {
-  if (!input.promptRef)
-    return (
-      <>
-        <CopyButton label={copyLabel} text={input.prompt} />
-        <MessageMarkdown text={input.prompt} />
-      </>
-    )
-  const ref = input.promptRef
-  return (
-    <>
-      <p className="quiet">{input.prompt}…</p>
-      <DeferredMessage label="Load full instruction" load={() => request(ref)} />
-    </>
-  )
-}
+import { RunStatusIndicator } from './run-status'
 
 export function RunHistoryView({
   sessionId,
@@ -82,119 +62,86 @@ export function RunHistoryView({
   const activityRecords = useMemo(() => records.filter(isRunActivity), [records])
   const activityPreview = preview && preview.kind !== 'text' ? preview : null
   return (
-    <article className="run" data-run-id={run.id} tabIndex={-1} aria-label={`Run ${number}`}>
-      <div
-        id={promptMessageId(run.id)}
-        tabIndex={-1}
-        className="user-message copy-group"
-        data-deferred-instruction={run.promptRef}
-      >
-        <span>You</span>
-        <InstructionBody input={run} copyLabel="Copy instruction" request={bodies.request} />
-      </div>
-      <div className="agent-message">
-        {(toolSummary || activityRecords.length > 0 || activityPreview) && (
-          <RunActivity
-            sessionId={sessionId}
-            runId={run.id}
-            status={run.status}
-            records={activityRecords}
-            summary={toolSummary}
-            preview={activityPreview}
-          />
-        )}
-        {records.map((event) => {
-          if (isRunActivity(event)) return null
-          if (event.kind !== 'follow_up_accepted')
-            return (
-              <HistoryRecordRow
-                key={event.id}
-                event={event}
-                loading={bodies.isLoading(event.id)}
-                requestMessage={bodies.request}
-              />
-            )
-          const instruction = acceptedFollowUp(run, event)
-          if (!instruction) return null
-          return (
-            <div
-              key={event.id}
-              id={eventMessageId(event.id)}
-              tabIndex={-1}
-              className="user-message follow-up copy-group"
-              data-deferred-instruction={instruction.promptRef}
-            >
-              <span>
-                You ·{' '}
-                {instruction.delivered
-                  ? 'Delivered'
-                  : active
-                    ? 'Awaiting delivery'
-                    : 'Not delivered'}
-              </span>
-              <InstructionBody
-                input={instruction}
-                copyLabel="Copy follow-up"
-                request={bodies.request}
-              />
-              {!instruction.delivered && !active && !instruction.promptRef && (
-                <ReuseInstruction
-                  sessionId={sessionId}
-                  prompt={instruction.prompt}
-                  deleting={actions.deleting}
-                  onReuse={actions.focusComposer}
-                />
-              )}
-            </div>
-          )
-        })}
-        {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
-        <footer className="run-footer copy-group">
+    <RunView
+      id={run.id}
+      number={number}
+      instruction={
+        <InstructionMessage
+          id={promptMessageId(run.id)}
+          input={run}
+          label="You"
+          copyLabel="Copy instruction"
+          request={bodies.request}
+        />
+      }
+      footer={
+        <>
           {openingWorkspace || thinking ? (
-            <span className="thinking-indicator" role="status">
-              <span aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>{' '}
+            <ActivityIndicator>
               {openingWorkspace ? 'Opening the session workspace…' : 'Thinking…'}
-            </span>
+            </ActivityIndicator>
           ) : (
-            <span className={`status status-${run.status}`}>{run.status}</span>
+            <RunStatusIndicator status={run.status} />
           )}
           {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
           {actions.changes && (
-            <Button
-              className="review-run"
-              size="xs"
-              variant="ghost"
+            <RunChangesButton
+              repositories={actions.changes.repositories}
               onClick={actions.changes.open}
-              title={actions.changes.repositories.join(', ')}
-            >
-              <GitCompareArrows size={14} /> View run changes{' '}
-              <span className="review-target">
-                {actions.changes.repositories.length === 1
-                  ? actions.changes.repositories[0]
-                  : actions.changes.repositories.length + ' repos'}
-              </span>
-              <ChevronRight size={12} />
-            </Button>
+            />
           )}
           {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
           {actions.cancel && (
-            <Button
-              type="button"
-              className="cancel-queued"
-              size="xs"
-              variant="outline"
-              disabled={actions.cancelling}
-              onClick={actions.cancel}
-            >
-              Cancel queued run
-            </Button>
+            <CancelRunButton disabled={actions.cancelling} onClick={actions.cancel} />
           )}
-        </footer>
-      </div>
-    </article>
+        </>
+      }
+    >
+      {(toolSummary || activityRecords.length > 0 || activityPreview) && (
+        <RunActivity
+          sessionId={sessionId}
+          runId={run.id}
+          status={run.status}
+          records={activityRecords}
+          summary={toolSummary}
+          preview={activityPreview}
+        />
+      )}
+      {records.map((event) => {
+        if (isRunActivity(event)) return null
+        if (event.kind !== 'follow_up_accepted')
+          return (
+            <HistoryRecordRow
+              key={event.id}
+              event={event}
+              loading={bodies.isLoading(event.id)}
+              requestMessage={bodies.request}
+            />
+          )
+        const instruction = acceptedFollowUp(run, event)
+        if (!instruction) return null
+        return (
+          <InstructionMessage
+            key={event.id}
+            id={eventMessageId(event.id)}
+            input={instruction}
+            followUp
+            label={`You · ${instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`}
+            copyLabel="Copy follow-up"
+            request={bodies.request}
+          >
+            {!instruction.delivered && !active && !instruction.promptRef && (
+              <ReuseInstruction
+                sessionId={sessionId}
+                prompt={instruction.prompt}
+                deleting={actions.deleting}
+                onReuse={actions.focusComposer}
+              />
+            )}
+          </InstructionMessage>
+        )
+      })}
+      {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
+    </RunView>
   )
 }

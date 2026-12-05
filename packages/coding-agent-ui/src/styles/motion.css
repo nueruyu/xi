@@ -1,0 +1,4 @@
+@keyframes agent-thinking-dot {
+  0%, 70%, 100% { opacity: .45; }
+  35% { opacity: 1; transform: translateY(-2px); }
+}

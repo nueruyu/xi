@@ -83,6 +83,24 @@ const config = [
     },
     rules: { 'xi-architecture/symbol-names': 'error' },
   },
+  ...projects.flatMap(([, project]) =>
+    (project.jsx_restrictions ?? []).map((rule) => ({
+      files: rule.files.map((path) => posix.join(project.root, path)),
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          ...rule.attributes.map((name) => ({
+            selector: `JSXAttribute[name.name=${JSON.stringify(name)}]`,
+            message: rule.message,
+          })),
+          ...rule.elements.map((name) => ({
+            selector: `JSXOpeningElement[name.type="JSXIdentifier"][name.name=${JSON.stringify(name)}]`,
+            message: rule.message,
+          })),
+        ],
+      },
+    })),
+  ),
   ...projects
     .filter(([, project]) => project.filename_pattern)
     .map(([, project]) => ({
