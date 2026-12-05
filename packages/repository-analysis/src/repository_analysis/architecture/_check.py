@@ -4,12 +4,7 @@ from pathlib import Path
 from ..project import Language, ProjectCatalog
 from ._adapter import ArchitectureAdapter
 from ._layout import project_layout_violations
-from ._policy import (
-    ArchitecturePolicy,
-    resolve_dependencies,
-    resolve_feature_dependencies,
-    resolve_policy,
-)
+from ._policy import ArchitecturePolicy, resolve_dependencies, resolve_policy
 from ._result import CheckResult, Violation
 
 
@@ -23,10 +18,7 @@ def check_architecture(
 ) -> CheckResult:
     root = root.resolve()
     resolved = resolve_policy(catalog, policy)
-    rules = [
-        *resolve_dependencies(resolved, adapters),
-        *resolve_feature_dependencies(root, resolved, adapters),
-    ]
+    rules = resolve_dependencies(root, resolved, adapters)
     violations: list[Violation] = []
     errors: list[str] = []
     if language is not None and language not in adapters:

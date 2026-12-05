@@ -9,7 +9,6 @@ from repository_analysis.architecture._policy import (
     Policy,
     ResolvedProject,
     resolve_dependencies,
-    resolve_feature_dependencies,
 )
 from repository_analysis.project import Project
 
@@ -28,7 +27,7 @@ def project(
     )
 
 
-def test_local_dependencies_resolve_layer_ids_and_paths() -> None:
+def test_local_dependencies_resolve_layer_ids_and_paths(tmp_path: Path) -> None:
     core = project("core", "packages/core", "python", module="core")
     resolved = ResolvedProject(
         core,
@@ -47,7 +46,7 @@ def test_local_dependencies_resolve_layer_ids_and_paths() -> None:
         },
     )
     assert resolve_dependencies(
-        Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+        tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
     ) == [
         DependencyRule(
             "python",
@@ -63,7 +62,7 @@ def test_local_dependencies_resolve_layer_ids_and_paths() -> None:
     )
 
 
-def test_workspace_dependencies_use_each_projects_root() -> None:
+def test_workspace_dependencies_use_each_projects_root(tmp_path: Path) -> None:
     policy = Policy(
         {
             "web": ResolvedProject(project("web", "apps/web", "typescript"), {}),
@@ -83,7 +82,7 @@ def test_workspace_dependencies_use_each_projects_root() -> None:
             }
         },
     )
-    assert resolve_dependencies(policy, ARCHITECTURE_ADAPTERS) == [
+    assert resolve_dependencies(tmp_path, policy, ARCHITECTURE_ADAPTERS) == [
         DependencyRule(
             "typescript",
             "Forbidden dependency",
@@ -94,7 +93,7 @@ def test_workspace_dependencies_use_each_projects_root() -> None:
     ]
 
 
-def test_project_dependencies_cannot_refer_to_another_project() -> None:
+def test_project_dependencies_cannot_refer_to_another_project(tmp_path: Path) -> None:
     policy = Policy(
         {
             "lib": ResolvedProject(project("lib", "packages/lib", "typescript"), {}),
@@ -116,40 +115,47 @@ def test_project_dependencies_cannot_refer_to_another_project() -> None:
         {},
     )
     with pytest.raises(ValueError, match=r"workspace\.dependencies"):
-        resolve_dependencies(policy, ARCHITECTURE_ADAPTERS)
+        resolve_dependencies(tmp_path, policy, ARCHITECTURE_ADAPTERS)
 
 
 @pytest.mark.parametrize(
     ("language", "entry"), [("python", "__init__.py"), ("typescript", "index.ts")]
 )
-def test_feature_dependencies_deny_new_siblings_by_default(
+def test_forbidden_globs_exclude_same_paths_and_exception_pairs(
     tmp_path: Path, language: str, entry: str
 ) -> None:
     core = project("core", "packages/core", language, module="core")
-    layer_path = "src/application"
-    layer = tmp_path / core.root / layer_path
-    for feature in ("run", "session", "shared", "new_feature"):
-        directory = layer / feature
+    folder = tmp_path / core.root / "src/core/application"
+    for name in ("run", "session", "shared", "new_feature"):
+        directory = folder / name
         directory.mkdir(parents=True)
         (directory / entry).touch()
-    (layer / "shared.py").touch()
-    (layer / "run" / "nested").mkdir()
+    (folder / f"common{Path(entry).suffix}").touch()
+    (folder / "run" / "nested").mkdir()
+    pattern = "src/core/application/*/"
     resolved = ResolvedProject(
         core,
         {
-            "layers": {
-                "application": {
-                    "path": layer_path,
-                    "feature_entry": entry,
-                    "feature_dependencies": {
-                        "shared": ["shared"],
-                        "allow": {"session": ["run"]},
-                    },
-                }
-            },
+            "dependencies": {
+                "forbidden": [
+                    {
+                        "from": [{"path": pattern}],
+                        "to": [{"path": pattern}],
+                        "scope": "direct",
+                        "exclude_same": True,
+                        "except": [
+                            {"from": pattern, "to": "src/core/application/shared"},
+                            {
+                                "from": "src/core/application/session",
+                                "to": "src/core/application/run",
+                            },
+                        ],
+                    }
+                ]
+            }
         },
     )
-    rules = resolve_feature_dependencies(
+    rules = resolve_dependencies(
         tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
     )
     targets = {
@@ -167,49 +173,67 @@ def test_feature_dependencies_deny_new_siblings_by_default(
     assert all(rule.scope == "direct" and rule.language == language for rule in rules)
 
 
-def test_feature_dependencies_require_known_exceptions(tmp_path: Path) -> None:
+def test_forbidden_globs_reject_exceptions_outside_matched_paths(tmp_path: Path) -> None:
     core = project("core", "packages/core", "python", module="core")
-    folder = tmp_path / core.root / "src/application/run"
+    folder = tmp_path / core.root / "src/core/run"
     folder.mkdir(parents=True)
     (folder / "__init__.py").touch()
     resolved = ResolvedProject(
         core,
         {
-            "layers": {
-                "application": {
-                    "path": "src/application",
-                    "feature_entry": "__init__.py",
-                    "feature_dependencies": {"allow": {"run": ["missing"]}},
-                }
-            },
+            "dependencies": {
+                "forbidden": [
+                    {
+                        "from": [{"path": "src/core/*/"}],
+                        "to": [{"path": "src/core/*/"}],
+                        "scope": "direct",
+                        "except": [
+                            {"from": "src/core/run", "to": "src/core/missing"}
+                        ],
+                    }
+                ]
+            }
         },
     )
-    with pytest.raises(ValueError, match="unknown feature dependencies: missing"):
-        resolve_feature_dependencies(
+    with pytest.raises(ValueError, match="exception must select endpoints in the rule"):
+        resolve_dependencies(
             tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
         )
 
 
-def test_features_are_unrestricted_without_opt_in(tmp_path: Path) -> None:
+def test_forbidden_globs_match_nested_source_files(tmp_path: Path) -> None:
     core = project("core", "packages/core", "python", module="core")
-    for feature in ("run", "session"):
-        folder = tmp_path / core.root / "src/application" / feature
-        folder.mkdir(parents=True)
-        (folder / "__init__.py").touch()
+    for name in ("nested/reader.py", "nested/ignore.txt", "writer.py"):
+        file = tmp_path / core.root / "src/core" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
     resolved = ResolvedProject(
         core,
         {
-            "layers": {
-                "application": {
-                    "path": "src/application",
-                    "feature_entry": "__init__.py",
-                }
-            },
+            "dependencies": {
+                "forbidden": [
+                    {
+                        "from": [{"path": "src/core/**/reader.*"}],
+                        "to": [{"path": "src/core/writer.py"}],
+                        "scope": "transitive",
+                    },
+                    {
+                        "from": [{"path": "src/core/**/absent.py"}],
+                        "to": [{"path": "src/core/writer.py"}],
+                        "scope": "direct",
+                    },
+                ]
+            }
         },
     )
-    assert (
-        resolve_feature_dependencies(
-            tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+    assert resolve_dependencies(
+        tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+    ) == [
+        DependencyRule(
+            "python",
+            "Forbidden dependency",
+            "transitive",
+            (Endpoint("core", "packages/core/src/core/nested/reader.py"),),
+            (Endpoint("core", "packages/core/src/core/writer.py"),),
         )
-        == []
-    )
+    ]
