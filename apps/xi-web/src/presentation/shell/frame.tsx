@@ -79,6 +79,11 @@ export function Frame() {
     requestAnimationFrame(() => toggle.current?.focus())
   }
 
+  function toggleDesktopSidebar() {
+    sidebar.toggle()
+    requestAnimationFrame(() => (open ? toggle : close).current?.focus())
+  }
+
   return (
     <WorkspaceLayout
       open={open}
@@ -91,17 +96,17 @@ export function Frame() {
             icon={<Orbit size={20} />}
             title="xi"
             action={
-              mobile && (
-                <Button
-                  ref={close}
-                  variant="ghost"
-                  size="icon"
-                  onClick={closeSidebar}
-                  aria-label="Close sessions sidebar"
-                >
-                  <X size={18} />
-                </Button>
-              )
+              <Button
+                ref={close}
+                variant="ghost"
+                size="icon"
+                onClick={mobile ? closeSidebar : toggleDesktopSidebar}
+                aria-controls="sessions-sidebar"
+                aria-expanded={open}
+                aria-label="Close sessions sidebar"
+              >
+                {mobile ? <X size={18} /> : <PanelLeft size={17} />}
+              </Button>
             }
           />
           <NewSession
@@ -157,17 +162,19 @@ export function Frame() {
       }
       toolbar={
         <WorkspaceToolbar contentRef={setToolbar}>
-          <Button
-            ref={toggle}
-            variant="ghost"
-            size="icon-sm"
-            aria-controls="sessions-sidebar"
-            aria-expanded={open}
-            onClick={mobile ? () => setMobileOpen(true) : sidebar.toggle}
-            aria-label="Toggle sessions sidebar"
-          >
-            <PanelLeft size={17} />
-          </Button>
+          {!open && (
+            <Button
+              ref={toggle}
+              variant="ghost"
+              size="icon-sm"
+              aria-controls="sessions-sidebar"
+              aria-expanded={false}
+              onClick={mobile ? () => setMobileOpen(true) : toggleDesktopSidebar}
+              aria-label="Toggle sessions sidebar"
+            >
+              <PanelLeft size={17} />
+            </Button>
+          )}
 
           {!open && waitingForApproval[0] && (
             <NavigationLink

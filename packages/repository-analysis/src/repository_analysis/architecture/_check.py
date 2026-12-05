@@ -18,7 +18,7 @@ def check_architecture(
 ) -> CheckResult:
     root = root.resolve()
     resolved = resolve_policy(catalog, policy)
-    rules = resolve_dependencies(resolved, adapters)
+    rules = resolve_dependencies(root, resolved, adapters)
     violations: list[Violation] = []
     errors: list[str] = []
     if language is not None and language not in adapters:

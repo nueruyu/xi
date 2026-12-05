@@ -7,7 +7,7 @@ from typing import cast
 from pydantic import BaseModel, Field, computed_field
 
 from ....application.environment import EnvironmentDTO, SaveEnvironmentRequest
-from ....domain.environment_policy import (
+from ....domain.environment_config import (
     WebResearchPolicy,
     append_explicit_https_hosts,
     explicit_https_hosts_section,

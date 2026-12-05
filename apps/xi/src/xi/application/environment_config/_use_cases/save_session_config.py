@@ -2,9 +2,10 @@ from ....domain.session import SessionId, SessionRepository
 from ... import TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import SaveSessionPolicyRequest, SessionPolicyDTO
+from .._mapping import session_config_dto
 
 
-class SaveSessionPolicy:
+class SaveSessionConfig:
     def __init__(
         self, sessions: SessionRepository, transaction_scope: TransactionScope
     ) -> None:
@@ -20,8 +21,4 @@ class SaveSessionPolicy:
                 raise NotFoundError("Session not found.")
             session = current.with_policy(request.session)
             await self._sessions.save(session)
-        return SessionPolicyDTO(
-            environment=session.environment.policy,
-            inherited_https_hosts=session.environment.https_hosts,
-            session=session.policy,
-        )
+        return session_config_dto(session)

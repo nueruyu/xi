@@ -84,12 +84,100 @@
 }
 
 /* Shared control and content styles. Hosts supply semantic colors. */
+:is(.ui-button, .ui-interactive-surface, [data-slot="tabs-trigger"]) {
+  transition-property: background-color, color, border-color, box-shadow;
+  transition-duration: var(--motion-fast);
+}
+:is(.ui-button, .ui-interactive-surface):active:not(:disabled) { transition-duration: var(--motion-press); }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"] { border-radius: 0; }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:not(:focus-visible) { border-color: transparent; }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  content: '';
+  position: absolute;
+  background: var(--primary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast);
+}
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][aria-selected="true"]::after { opacity: 1; }
+[data-orientation="horizontal"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 1px;
+}
+[data-orientation="vertical"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 1px;
+}
+.ui-interactive-surface {
+  --ui-surface-fill: var(--background);
+  --ui-surface-edge: var(--border);
+  --ui-surface-edge-highlight: 14%;
+  --ui-surface-edge-shadow: 12%;
+  --ui-surface-edge-top: color-mix(in srgb, var(--ui-surface-edge), white var(--ui-surface-edge-highlight));
+  --ui-surface-edge-bottom: color-mix(in srgb, var(--ui-surface-edge), black var(--ui-surface-edge-shadow));
+  border: 1px solid var(--ui-surface-edge);
+  background-color: var(--ui-surface-fill);
+}
+.ui-button-primary {
+  --ui-surface-fill: var(--primary);
+  --ui-surface-edge: var(--ui-surface-fill);
+  --ui-surface-edge-highlight: 20%;
+  --ui-surface-edge-shadow: 16%;
+}
+.ui-button-outline, [data-slot="select-trigger"] {
+  --ui-surface-fill: light-dark(var(--background), color-mix(in srgb, var(--background), var(--input) 30%));
+}
+.ui-button-secondary { --ui-surface-fill: var(--secondary); }
+.ui-button-primary:hover:not(:disabled, [data-disabled]) {
+  --ui-surface-fill: color-mix(in srgb, var(--primary), var(--background) 12%);
+}
+:is(.ui-button-outline, [data-slot="select-trigger"]):is(:hover, [aria-expanded="true"]):not(:disabled, [data-disabled]) {
+  --ui-surface-fill: var(--muted);
+}
+.ui-button-secondary:hover:not(:disabled, [data-disabled]) {
+  --ui-surface-fill: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+}
+@media (forced-colors: none) {
+  .ui-interactive-surface:not(:disabled, [data-disabled], [aria-invalid="true"]) {
+    border-color: transparent;
+    background-image: linear-gradient(var(--ui-surface-fill), var(--ui-surface-fill)),
+      linear-gradient(180deg, var(--ui-surface-edge-top), var(--ui-surface-edge) 50%, var(--ui-surface-edge-bottom));
+    background-origin: padding-box, border-box;
+    background-clip: padding-box, border-box;
+    background-repeat: no-repeat;
+  }
+  .ui-interactive-surface:active:not(:disabled, [data-disabled], [aria-invalid="true"]) {
+    --ui-surface-edge-top: var(--ui-surface-edge);
+    --ui-surface-edge-bottom: var(--ui-surface-edge);
+  }
+  :is(.ui-button, .ui-interactive-surface:not([data-slot="select-trigger"])):focus-visible {
+    outline: 2px solid var(--ui-focus-border);
+    outline-offset: 2px;
+  }
+  .ui-button[aria-invalid="true"]:focus-visible { outline-color: var(--destructive); }
+  [data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]):not([aria-invalid="true"]) {
+    border-color: var(--ui-focus-border);
+    background-image: none;
+    background-clip: border-box;
+    outline: none;
+    box-shadow: none;
+  }
+  .ui-interactive-surface[aria-invalid="true"] { border-color: var(--destructive); }
+}
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) {
+  box-shadow: var(--elevation-floating);
+  animation-duration: var(--motion-normal);
+}
+@media (forced-colors: active) {
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) { outline: 1px solid CanvasText; }
+}
 :root {
   --ui-control-radius: 8px;
   --ui-content-radius: 6px;
   --ui-control-padding: 8px 10px;
   --ui-focus-border: var(--focus-border, var(--ring, #5260c5));
-  --ui-focus-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-focus-border) 12%, transparent);
 }
 .ui-input {
   min-width: 0;
@@ -102,14 +190,17 @@
   font-weight: 400;
   color: inherit;
   user-select: text;
+  box-shadow: var(--elevation-inset);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 .ui-input:focus {
   outline: none;
   border-color: var(--ui-focus-border);
-  box-shadow: var(--ui-focus-shadow);
+  box-shadow: none;
 }
+.ui-input:not([data-variant="plain"])[aria-invalid="true"] { border-color: var(--destructive); }
 .ui-input:disabled { opacity: .65; }
-.ui-input[data-variant="plain"] { border: 0; background: transparent; }
+.ui-input[data-variant="plain"] { border: 0; background: transparent; box-shadow: none; }
 .ui-input[data-variant="plain"]:focus { outline: none; box-shadow: none; }
 .ui-field { display: grid; min-width: 0; gap: 4px; font-size: .9rem; font-weight: 550; }
 .ui-form { display: grid; min-width: 0; gap: 12px; }
@@ -179,7 +270,10 @@
 .ui-split-pane > [data-slot="resize-handle"] { inset-inline-end: calc(var(--split-pane-size) - 4px); z-index: 2; }
 .ui-preformatted { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ui-preformatted[data-variant="surface"] { background: var(--secondary, #e6edf9); border-radius: var(--ui-content-radius); }
-@media (forced-colors: active) { .ui-input:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; } }
+@media (forced-colors: active) {
+  :is(.ui-input, .ui-button, .ui-interactive-surface):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+  .ui-input[data-variant="plain"]:focus { outline: none; }
+}
 
 [data-slot="dialog-dismiss"] { position: absolute; top: .5rem; right: .5rem; }
 [data-slot="dialog-leading-action"] { margin-inline-end: auto; }

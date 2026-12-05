@@ -1,10 +1,11 @@
 import re
 from dataclasses import dataclass
 
-from ..environment_policy import (
+from ..environment_config import (
     DEFAULT_HTTPS_HOSTS,
-    EnvironmentPolicy,
+    EnvironmentConfig,
     WebResearchPolicy,
+    resolve_web_research,
 )
 
 
@@ -37,21 +38,21 @@ class EnvironmentSpec:
     default_https_hosts: tuple[str, ...] = DEFAULT_HTTPS_HOSTS
 
     @property
-    def parsed_policy(self) -> EnvironmentPolicy:
-        return EnvironmentPolicy.parse(
+    def config(self) -> EnvironmentConfig:
+        return EnvironmentConfig.parse(
             self.policy, [repo.slug for repo in self.repositories]
         )
 
     @property
     def https_hosts(self) -> tuple[str, ...]:
-        return self.parsed_policy.allowed_hosts(self.default_https_hosts)
+        return self.config.network.allowed_hosts(self.default_https_hosts)
 
     @property
     def web_research(self) -> WebResearchPolicy:
-        return self.parsed_policy.web_research or WebResearchPolicy("public")
+        return resolve_web_research(self.config).effective
 
     def __post_init__(self) -> None:
-        self.parsed_policy.allowed_hosts(self.default_https_hosts)
+        self.config.network.allowed_hosts(self.default_https_hosts)
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
         if not self.repositories:

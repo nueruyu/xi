@@ -549,6 +549,19 @@ test('resizes the sessions sidebar by pointer or keyboard and restores the deskt
   await expect(sidebar).toHaveCSS('width', '316px')
   await page.reload()
   await expect(sidebar).toHaveCSS('width', '316px')
+
+  const close = sidebar.getByRole('button', { name: 'Close sessions sidebar' })
+  const toggle = page
+    .locator('[data-slot="topbar"]')
+    .getByRole('button', { name: 'Toggle sessions sidebar' })
+  await expect(toggle).toHaveCount(0)
+  await close.press('Enter')
+  await expect(sidebar).toBeHidden()
+  await expect(toggle).toBeFocused()
+  await toggle.press('Enter')
+  await expect(sidebar).toBeVisible()
+  await expect(close).toBeFocused()
+
   await page.setViewportSize({ width: 700, height: 800 })
   await expect(handle).toHaveAttribute('aria-valuenow', '280')
   await page.setViewportSize({ width: 390, height: 844 })

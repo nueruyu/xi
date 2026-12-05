@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import aiohttp
 import pytest
 from ddgs.results import TextResult
-from xi.domain.environment_policy import WebResearchPolicy
+from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import RunId
 from xi.infrastructure.web_research import search_public_pages
 from xi.infrastructure.web_research.exceptions import SearchUnavailable

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
-from ....application import session
+from ....application import environment_config, session
 from ....composition import AppContainer
 
 
@@ -63,8 +63,10 @@ def session_routes(container: AppContainer) -> APIRouter:
         response_model_exclude={"inherited_https_hosts"},
     )
     @router.get("/{session_id}/environment-policy")
-    async def get_session_policy(session_id: str) -> session.SessionPolicyDTO:
-        return await container.get_session_policy.execute(session_id)
+    async def get_session_policy(
+        session_id: str,
+    ) -> environment_config.SessionPolicyDTO:
+        return await container.get_session_config.execute(session_id)
 
     @router.put(
         "/{session_id}/repository-policy",
@@ -73,9 +75,15 @@ def session_routes(container: AppContainer) -> APIRouter:
     )
     @router.put("/{session_id}/environment-policy")
     async def save_session_policy(
-        session_id: str, request: session.SaveSessionPolicyRequest
-    ) -> session.SessionPolicyDTO:
-        return await container.save_session_policy.execute(session_id, request)
+        session_id: str, request: environment_config.SaveSessionPolicyRequest
+    ) -> environment_config.SessionPolicyDTO:
+        return await container.save_session_config.execute(session_id, request)
+
+    @router.post("/{session_id}/environment-config/preview")
+    async def preview_session_config(
+        session_id: str, request: environment_config.PreviewSessionConfigRequest
+    ) -> environment_config.EnvironmentConfigPreviewResponse:
+        return await container.preview_session_config.execute(session_id, request)
 
     @router.patch("/{session_id}")
     async def rename_session(
