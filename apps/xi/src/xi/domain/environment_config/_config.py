@@ -70,9 +70,12 @@ def _table(value: object, keys: set[str], path: str) -> Mapping[str, object]:
     return table
 
 
+WebResearchMode = Literal["public", "allowlist", "disabled"]
+
+
 @dataclass(frozen=True, slots=True)
 class WebResearchPolicy:
-    mode: Literal["public", "allowlist", "disabled"]
+    mode: WebResearchMode
     allowed_hosts: tuple[str, ...] = ()
 
     def to_toml(self) -> str:

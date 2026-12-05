@@ -15,6 +15,7 @@ from ._use_cases.get_run_history import GetRunHistory
 from ._use_cases.get_session import GetSession
 from ._use_cases.get_session_policy import GetSessionPolicy
 from ._use_cases.list_sessions import ListSessions
+from ._use_cases.preview_session_config import PreviewSessionConfig
 from ._use_cases.rename_session import RenameSession
 from ._use_cases.save_session_policy import SaveSessionPolicy
 from ._view import (
@@ -45,6 +46,7 @@ __all__ = [
     "GetSessionResponse",
     "ListSessions",
     "ListSessionsResponse",
+    "PreviewSessionConfig",
     "RenameSession",
     "RenameSessionRequest",
     "SessionDTO",

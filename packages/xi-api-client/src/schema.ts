@@ -34,6 +34,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/environments/config/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Environment Config */
+        post: operations["preview_environment_config_api_environments_config_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -83,6 +100,23 @@ export interface paths {
         /** Save Session Policy */
         put: operations["save_session_policy_api_sessions__session_id__environment_policy_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/environment-config/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Session Config */
+        post: operations["preview_session_config_api_sessions__session_id__environment_config_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -467,6 +501,19 @@ export interface components {
              */
             decision: "once" | "session" | "deny";
         };
+        /** EffectiveEnvironmentConfigDTO */
+        EffectiveEnvironmentConfigDTO: {
+            network: components["schemas"]["NetworkResolutionDTO"];
+            web_research: components["schemas"]["WebResearchResolutionDTO"];
+            /** Repositories */
+            repositories: components["schemas"]["RepositoryRuleResolutionDTO"][];
+        };
+        /** EnvironmentConfigPreviewResponse */
+        EnvironmentConfigPreviewResponse: {
+            /** Text */
+            text: string;
+            resolution: components["schemas"]["EffectiveEnvironmentConfigDTO"];
+        };
         /** EnvironmentList */
         EnvironmentList: {
             /** Environments */
@@ -607,6 +654,40 @@ export interface components {
             /** History Tokens Estimate */
             history_tokens_estimate?: number | null;
         };
+        /** NetworkPolicyDTO */
+        NetworkPolicyDTO: {
+            /** Inherit */
+            inherit: boolean;
+            /** Add */
+            add: string[];
+            /** Remove */
+            remove: string[];
+        };
+        /** NetworkResolutionDTO */
+        NetworkResolutionDTO: {
+            /** Default Hosts */
+            default_hosts: string[];
+            environment: components["schemas"]["NetworkPolicyDTO"];
+            session: components["schemas"]["NetworkPolicyDTO"] | null;
+            /** Environment Hosts */
+            environment_hosts: string[];
+            /** Effective Hosts */
+            effective_hosts: string[];
+            /** Hosts */
+            hosts: components["schemas"]["ResolvedHttpsHostDTO"][];
+        };
+        /** PreviewEnvironmentConfigRequest */
+        PreviewEnvironmentConfigRequest: {
+            /** Text */
+            text: string;
+            /** Repositories */
+            repositories: string[];
+        };
+        /** PreviewSessionConfigRequest */
+        PreviewSessionConfigRequest: {
+            /** Text */
+            text: string;
+        };
         /** PublicationApprovalsDTO */
         PublicationApprovalsDTO: {
             /** Pending */
@@ -668,6 +749,49 @@ export interface components {
         RenameSessionRequest: {
             /** Title */
             title: string;
+        };
+        /** RepositoryRuleResolutionDTO */
+        RepositoryRuleResolutionDTO: {
+            /** Repository */
+            repository: string;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "read" | "push.session_branch" | "push.other_branches" | "create_pull_request";
+            /**
+             * Default
+             * @enum {string}
+             */
+            default: "allow" | "ask" | "deny";
+            /** Environment */
+            environment: ("allow" | "ask" | "deny") | null;
+            /** Session */
+            session: ("allow" | "ask" | "deny") | null;
+            /**
+             * Effective
+             * @enum {string}
+             */
+            effective: "allow" | "ask" | "deny";
+            /** Can Grant */
+            can_grant: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "session";
+        };
+        /** ResolvedHttpsHostDTO */
+        ResolvedHttpsHostDTO: {
+            /** Host */
+            host: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "session";
+            /** Allowed */
+            allowed: boolean;
         };
         /** RunDTO */
         RunDTO: {
@@ -822,6 +946,28 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WebResearchPolicyDTO */
+        WebResearchPolicyDTO: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "public" | "allowlist" | "disabled";
+            /** Allowed Hosts */
+            allowed_hosts: string[];
+        };
+        /** WebResearchResolutionDTO */
+        WebResearchResolutionDTO: {
+            default: components["schemas"]["WebResearchPolicyDTO"];
+            environment: components["schemas"]["WebResearchPolicyDTO"] | null;
+            session: components["schemas"]["WebResearchPolicyDTO"] | null;
+            effective: components["schemas"]["WebResearchPolicyDTO"];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "session";
+        };
         /** GenerationPreview */
         GenerationPreview: {
             /** Run Id */
@@ -924,6 +1070,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_environment_config_api_environments_config_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewEnvironmentConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentConfigPreviewResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1152,6 +1331,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionPolicyDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_session_config_api_sessions__session_id__environment_config_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSessionConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentConfigPreviewResponse"];
                 };
             };
             /** @description Validation Error */

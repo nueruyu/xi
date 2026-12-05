@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
-from ....application import session
+from ....application import environment_config, session
 from ....composition import AppContainer
 
 
@@ -76,6 +76,12 @@ def session_routes(container: AppContainer) -> APIRouter:
         session_id: str, request: session.SaveSessionPolicyRequest
     ) -> session.SessionPolicyDTO:
         return await container.save_session_policy.execute(session_id, request)
+
+    @router.post("/{session_id}/environment-config/preview")
+    async def preview_session_config(
+        session_id: str, request: environment_config.PreviewSessionConfigRequest
+    ) -> environment_config.EnvironmentConfigPreviewResponse:
+        return await container.preview_session_config.execute(session_id, request)
 
     @router.patch("/{session_id}")
     async def rename_session(

@@ -354,6 +354,16 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
+    def preview_environment_config(self) -> environment.PreviewEnvironmentConfig:
+        return environment.PreviewEnvironmentConfig(
+            lambda value: RepositorySource(parse_repository(value))
+        )
+
+    @cached_property
+    def preview_session_config(self) -> session.PreviewSessionConfig:
+        return session.PreviewSessionConfig(self.session_repository)
+
+    @cached_property
     def get_session_policy(self) -> session.GetSessionPolicy:
         return session.GetSessionPolicy(self.session_repository)
 
