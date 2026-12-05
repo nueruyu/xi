@@ -6,7 +6,9 @@ const defaults = await readFile(source, 'utf8')
 
 if (process.argv.includes('--check')) {
   if ((await readFile(target, 'utf8')) !== defaults) {
-    throw new Error('Environment defaults are out of sync. Run npm run sync-defaults -w @xi/shared.')
+    throw new Error(
+      'Environment defaults are out of sync. Run npm run sync-defaults -w @xi/shared.',
+    )
   }
 } else {
   await writeFile(target, defaults)

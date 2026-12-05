@@ -11,9 +11,7 @@ from toml_policy import Policy
 from .repository_access import repository_schema
 
 _defaults = json.loads(
-    files("xi.domain")
-    .joinpath("environment-defaults.json")
-    .read_text(encoding="utf-8")
+    files("xi.domain").joinpath("environment-defaults.json").read_text(encoding="utf-8")
 )
 DEFAULT_HTTPS_HOSTS: tuple[str, ...] = tuple(_defaults["httpsHosts"])
 DEFAULT_IMAGE: str = _defaults["image"]
