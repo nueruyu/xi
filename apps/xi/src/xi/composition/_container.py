@@ -20,7 +20,7 @@ from ..application import (
     workspace,
 )
 from ..domain.environment import RepositorySource
-from ..domain.environment_policy import WebResearchPolicy
+from ..domain.environment_config import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
 from ..domain.session_job import RunExecution, SessionJob

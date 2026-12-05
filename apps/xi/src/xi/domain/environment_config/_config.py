@@ -8,7 +8,7 @@ from typing import Literal, cast
 
 from xi_config import Policy
 
-from .repository_access import repository_schema
+from ..repository_access import repository_schema
 
 _defaults = json.loads(
     files("xi.domain").joinpath("environment-defaults.json").read_text(encoding="utf-8")
@@ -99,16 +99,32 @@ class WebResearchPolicy:
         return cls("public" if mode == "public" else "disabled")
 
 
-@dataclass(frozen=True)
-class EnvironmentPolicy:
-    repositories: Policy
+@dataclass(frozen=True, slots=True)
+class NetworkPolicy:
     inherit: bool
     add: tuple[str, ...]
     remove: tuple[str, ...]
+
+    def allowed_hosts(self, parent: tuple[str, ...]) -> tuple[str, ...]:
+        inherited = parent if self.inherit else ()
+        hosts = tuple(
+            dict.fromkeys(
+                host for host in (*inherited, *self.add) if host not in self.remove
+            )
+        )
+        if len(hosts) > 64:
+            raise ValueError("At most 64 effective HTTPS hosts are supported.")
+        return hosts
+
+
+@dataclass(frozen=True, slots=True)
+class EnvironmentConfig:
+    repositories: Policy
+    network: NetworkPolicy
     web_research: WebResearchPolicy | None
 
     @classmethod
-    def parse(cls, text: str, repositories: Collection[str]) -> "EnvironmentPolicy":
+    def parse(cls, text: str, repositories: Collection[str]) -> "EnvironmentConfig":
         root = _table(
             tomllib.loads(text), {"repositories", "network", "web_research"}, "policy"
         )
@@ -129,21 +145,8 @@ class EnvironmentPolicy:
             raise ValueError("A host cannot appear in both add and remove.")
         return cls(
             repository_schema.from_document(root, scopes=repositories),
-            inherit,
-            add,
-            remove,
+            NetworkPolicy(inherit, add, remove),
             WebResearchPolicy.parse(root["web_research"])
             if "web_research" in root
             else None,
         )
-
-    def allowed_hosts(self, parent: tuple[str, ...]) -> tuple[str, ...]:
-        inherited = parent if self.inherit else ()
-        hosts = tuple(
-            dict.fromkeys(
-                host for host in (*inherited, *self.add) if host not in self.remove
-            )
-        )
-        if len(hosts) > 64:
-            raise ValueError("At most 64 effective HTTPS hosts are supported.")
-        return hosts

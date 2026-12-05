@@ -4,7 +4,7 @@ from typing import cast
 from aiosqlite import Connection, Row
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
-from ...domain.environment_policy import DEFAULT_HTTPS_HOSTS
+from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
 from ...domain.run import (
     Instruction,
     InstructionId,

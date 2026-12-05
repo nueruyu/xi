@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from ...domain.environment_policy import DEFAULT_IMAGE
+from ...domain.environment_config import DEFAULT_IMAGE
 
 
 class SaveEnvironmentRequest(BaseModel):

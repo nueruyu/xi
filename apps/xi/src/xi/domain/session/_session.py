@@ -2,7 +2,11 @@ from dataclasses import dataclass, replace
 
 from .._ids import RunId, SessionId
 from ..environment import EnvironmentId, EnvironmentSpec
-from ..environment_policy import EnvironmentPolicy, WebResearchPolicy
+from ..environment_config import (
+    EnvironmentConfig,
+    WebResearchPolicy,
+    resolve_web_research,
+)
 from ..exceptions import ConflictError
 from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
 
@@ -24,23 +28,23 @@ class Session:
     policy: str = ""
 
     @property
-    def parsed_policy(self) -> EnvironmentPolicy:
-        return EnvironmentPolicy.parse(
+    def config(self) -> EnvironmentConfig:
+        return EnvironmentConfig.parse(
             self.policy, [repo.slug for repo in self.environment.repositories]
         )
 
     @property
     def https_hosts(self) -> tuple[str, ...]:
-        return self.parsed_policy.allowed_hosts(self.environment.https_hosts)
+        return self.config.network.allowed_hosts(self.environment.https_hosts)
 
     @property
     def web_research(self) -> WebResearchPolicy:
-        return self.parsed_policy.web_research or self.environment.web_research
+        return resolve_web_research(self.environment.config, self.config).effective
 
     def with_policy(self, text: str) -> "Session":
         self.require_open()
         updated = replace(self, policy=text)
-        updated.parsed_policy.allowed_hosts(self.environment.https_hosts)
+        updated.config.network.allowed_hosts(self.environment.https_hosts)
         return updated
 
     def repository_decision(
@@ -52,8 +56,8 @@ class Session:
             session_branch=branch == session_branch_name(self.id.value),
             repositories=[repo.slug for repo in self.environment.repositories],
             policies=(
-                self.parsed_policy.repositories,
-                self.environment.parsed_policy.repositories,
+                self.config.repositories,
+                self.environment.config.repositories,
             ),
         )
 

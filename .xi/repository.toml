@@ -97,7 +97,7 @@ allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "
 [architecture.projects.xi.layers.domain]
 path = "src/xi/domain"
 feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
+allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "exceptions.py", "repository_access.py"]
 
 [architecture.projects.xi.layers.infrastructure]
 path = "src/xi/infrastructure"
