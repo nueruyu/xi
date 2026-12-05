@@ -606,11 +606,11 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     import json
 
     import httpx
-    from xi.application.publication import PublicationAuthorizationService
     from xi.application.environment_config import (
         SaveSessionConfig,
         SaveSessionPolicyRequest,
     )
+    from xi.application.publication import PublicationAuthorizationService
     from xi.domain.environment import Environment as SavedEnvironment
     from xi.domain.run import RunId
     from xi.infrastructure.runtime import InMemoryPublicationConfirmationInbox

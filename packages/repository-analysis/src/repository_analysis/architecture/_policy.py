@@ -227,7 +227,9 @@ def resolve_feature_dependencies(
             entry = layer.get("feature_entry")
             label = f"{project_id}.{layer_id}"
             if not entry:
-                raise ValueError(f"{label}: feature_dependencies requires feature_entry")
+                raise ValueError(
+                    f"{label}: feature_dependencies requires feature_entry"
+                )
             adapter = adapters[project.language]
             if "direct" not in adapter.dependency_scopes:
                 raise ValueError(f"{label}: direct dependency checks are not supported")
