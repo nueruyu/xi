@@ -8,9 +8,9 @@ package boundaries.
   `xi.composition`. The CLI uses HTTP and must not depend on the API runtime.
 - `xi-git` and `xi-sandbox` do not depend on another xi package.
   `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi.infrastructure`.
-- In the feature layers listed in `.xi/architecture.toml`, group code into feature folders
+- In the feature layers listed in `.xi/repository.toml`, group code into feature folders
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
-  outside that folder. Register additional public entry points in `.xi/architecture.toml`.
+  outside that folder. Register additional public entry points in `.xi/repository.toml`.
 - In TypeScript, use filenames without leading underscores.
 - In xi-web, keep TanStack Query imports, options, and cache operations in
   `application/queries`. Feature hooks consume its feature-specific operations.
