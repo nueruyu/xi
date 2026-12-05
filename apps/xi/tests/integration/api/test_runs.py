@@ -202,6 +202,39 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
             await worker
 
 
+
+def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
+    settings = Settings(tmp_path)
+    original = make_container(settings, agent=RecordingAgent())
+    with TestClient(
+        create_app(original, start_worker=False), base_url="http://localhost"
+    ) as client:
+        session = create_session(client, create_environment(client))
+        path = f"/api/sessions/{session}"
+        run_ids = [
+            client.post(f"{path}/messages", json={"prompt": prompt}).json()["run"]["id"]
+            for prompt in ("First", "Cancel", "Last")
+        ]
+        assert client.post(f"{path}/runs/{run_ids[1]}/cancel").status_code == 204
+
+    agent = RecordingAgent()
+    restarted = make_container(settings, agent=agent)
+    assert not restarted.session_jobs.list()
+    with TestClient(create_app(restarted), base_url="http://localhost") as client:
+        wait_completed(client, session)
+        detail = client.get(path).json()
+        assert [run["status"] for run in detail["runs"]] == [
+            "completed",
+            "cancelled",
+            "completed",
+        ]
+        assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
+        assert [job.operation.run_id.value for job in restarted.session_jobs.list()] == [
+            run_ids[0],
+            run_ids[2],
+        ]
+
+
 def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> None:
     import asyncio
     from threading import Event

@@ -142,3 +142,44 @@ async def test_session_job_queue_preserves_transaction_order(tmp_path: Path) -> 
         release.set()
         await first_task
     assert [job.operation for job in jobs.list(session)] == [first, second]
+
+
+async def test_committed_job_registration_survives_request_cancellation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    import aiosqlite
+
+    db = SqliteDatabase(tmp_path / "state.sqlite3")
+    await db.initialize()
+    jobs = SessionJobService(InMemorySessionJobRepository())
+    queue = InMemorySessionJobQueue(jobs, db.after_commit)
+    session = SessionId("session")
+    operation = RunExecution(RunId("run"))
+    committed, release = asyncio.Event(), asyncio.Event()
+    original_commit = aiosqlite.Connection.commit
+
+    async def delayed_commit(connection: aiosqlite.Connection) -> None:
+        await original_commit(connection)
+        committed.set()
+        await release.wait()
+
+    monkeypatch.setattr(aiosqlite.Connection, "commit", delayed_commit)
+
+    async def submit() -> None:
+        async with db.transaction_scope():
+            await queue.enqueue(session, operation)
+
+    task = asyncio.create_task(submit())
+    try:
+        await asyncio.wait_for(committed.wait(), timeout=5)
+        task.cancel()
+        assert not jobs.list()
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert [job.operation for job in jobs.list()] == [operation]
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
