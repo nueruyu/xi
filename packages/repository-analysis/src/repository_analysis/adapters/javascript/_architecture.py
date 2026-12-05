@@ -5,7 +5,12 @@ from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
-from ...architecture import ArchitectureAdapter, CheckResult, DependencyRule, ResolvedProject
+from ...architecture import (
+    ArchitectureAdapter,
+    CheckResult,
+    DependencyRule,
+    ResolvedProject,
+)
 from ...project import Project
 from .._process import run_check
 
@@ -31,15 +36,27 @@ def _check(
 ) -> CheckResult:
     node = shutil.which("node")
     if node is None:
-        raise FileNotFoundError("Install Node.js and the architecture check's npm dependencies.")
+        raise FileNotFoundError(
+            "Install Node.js and the architecture check's npm dependencies."
+        )
     with TemporaryDirectory(prefix="repository-analysis-") as directory:
         path = Path(directory) / "policy.json"
-        path.write_text(json.dumps({
-            "projects": {key: _project_payload(project) for key, project in projects.items()},
-            "dependency_rules": [asdict(rule) for rule in rules],
-        }), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "projects": {
+                        key: _project_payload(project)
+                        for key, project in projects.items()
+                    },
+                    "dependency_rules": [asdict(rule) for rule in rules],
+                }
+            ),
+            encoding="utf-8",
+        )
         script = Path(__file__).with_name("_node") / "check.mjs"
-        return run_check(root, [node, str(script), str(path)], "typescript-architecture")
+        return run_check(
+            root, [node, str(script), str(path)], "typescript-architecture"
+        )
 
 
 architecture = ArchitectureAdapter(

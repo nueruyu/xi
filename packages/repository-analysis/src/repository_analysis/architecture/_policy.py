@@ -107,8 +107,10 @@ def resolve_policy(catalog: ProjectCatalog, policy: ArchitecturePolicy) -> Polic
     for project_id in configured:
         catalog.get(project_id)
     return Policy(
-        {project.id: ResolvedProject(project, configured.get(project.id, {}))
-         for project in catalog.projects},
+        {
+            project.id: ResolvedProject(project, configured.get(project.id, {}))
+            for project in catalog.projects
+        },
         policy.get("workspace", {}),
     )
 
@@ -121,9 +123,13 @@ def _endpoint(
 ) -> Endpoint:
     project_id = selector.get("project", owner)
     if project_id is None or project_id not in projects:
-        raise ValueError(f"Unknown or missing project in dependency selector: {selector}")
+        raise ValueError(
+            f"Unknown or missing project in dependency selector: {selector}"
+        )
     if owner is not None and project_id != owner:
-        raise ValueError("Put dependencies between projects under workspace.dependencies")
+        raise ValueError(
+            "Put dependencies between projects under workspace.dependencies"
+        )
     resolved = projects[project_id]
     project = resolved.project
     if "layer" in selector and "path" in selector:
@@ -132,9 +138,15 @@ def _endpoint(
     if "layer" in selector:
         layers = resolved.policy.get("layers", {})
         if selector["layer"] not in layers:
-            raise ValueError(f"Unknown layer {selector['layer']} in project {project_id}")
+            raise ValueError(
+                f"Unknown layer {selector['layer']} in project {project_id}"
+            )
         relative = layers[selector["layer"]]["path"]
-    path = PurePosixPath(relative) if relative is not None else adapters[project.language].source_root(project)
+    path = (
+        PurePosixPath(relative)
+        if relative is not None
+        else adapters[project.language].source_root(project)
+    )
     if path.is_absolute() or ".." in path.parts:
         raise ValueError(f"Expected a project-relative dependency path: {path}")
     return Endpoint(project_id, str(project.root / path))
@@ -144,23 +156,51 @@ def resolve_dependencies(
     policy: Policy, adapters: Mapping[Language, ArchitectureAdapter]
 ) -> list[DependencyRule]:
     projects = policy.projects
-    groups = [(key, resolved.policy.get("dependencies", {}))
-              for key, resolved in projects.items()]
+    groups = [
+        (key, resolved.policy.get("dependencies", {}))
+        for key, resolved in projects.items()
+    ]
     rules: list[DependencyRule] = []
     for owner, options in [*groups, (None, policy.workspace.get("dependencies", {}))]:
         for rule in options.get("forbidden", []):
-            sources = tuple(_endpoint(projects, adapters, selector, owner) for selector in rule["from"])
-            targets = tuple(_endpoint(projects, adapters, selector, owner) for selector in rule["to"])
+            sources = tuple(
+                _endpoint(projects, adapters, selector, owner)
+                for selector in rule["from"]
+            )
+            targets = tuple(
+                _endpoint(projects, adapters, selector, owner)
+                for selector in rule["to"]
+            )
             if not sources or not targets:
-                raise ValueError("A dependency rule needs at least one source and target")
-            if owner is None and len({point.project for point in (*sources, *targets)}) < 2:
-                raise ValueError("Workspace dependency rules must refer to multiple projects")
-            languages = {projects[point.project].project.language for point in (*sources, *targets)}
+                raise ValueError(
+                    "A dependency rule needs at least one source and target"
+                )
+            if (
+                owner is None
+                and len({point.project for point in (*sources, *targets)}) < 2
+            ):
+                raise ValueError(
+                    "Workspace dependency rules must refer to multiple projects"
+                )
+            languages = {
+                projects[point.project].project.language
+                for point in (*sources, *targets)
+            }
             if len(languages) != 1:
                 raise ValueError("Dependency rules between languages are not supported")
             language = languages.pop()
             scope = rule["scope"]
             if scope not in adapters[language].dependency_scopes:
-                raise ValueError(f"{language} dependency rules do not support {scope!r} scope")
-            rules.append(DependencyRule(language, rule.get("name", "Forbidden dependency"), scope, sources, targets))
+                raise ValueError(
+                    f"{language} dependency rules do not support {scope!r} scope"
+                )
+            rules.append(
+                DependencyRule(
+                    language,
+                    rule.get("name", "Forbidden dependency"),
+                    scope,
+                    sources,
+                    targets,
+                )
+            )
     return rules

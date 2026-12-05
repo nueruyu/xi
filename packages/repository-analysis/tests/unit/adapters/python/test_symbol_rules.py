@@ -1,8 +1,8 @@
 from pathlib import Path
 
+from repository_analysis.adapters.python._rules import _naming_violations
 from repository_analysis.architecture._layout import placement_violations
 from repository_analysis.architecture._policy import NamingRule, PlacementRule
-from repository_analysis.adapters.python._rules import _naming_violations
 
 
 def test_naming_rule_selects_files_and_declaration_kind(tmp_path: Path) -> None:

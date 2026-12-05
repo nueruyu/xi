@@ -7,11 +7,21 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ._policy import Layout, PlacementRule, ProjectPolicy
 
-def layer_children(layer: Path, ignored_entries: frozenset[str] = frozenset()) -> list[Path]:
-    return sorted(child for child in layer.iterdir() if child.name not in ignored_entries)
+
+def layer_children(
+    layer: Path, ignored_entries: frozenset[str] = frozenset()
+) -> list[Path]:
+    return sorted(
+        child for child in layer.iterdir() if child.name not in ignored_entries
+    )
 
 
-def layout_violations(root: Path, layout: Layout, suffixes: set[str], ignored_entries: frozenset[str] = frozenset()) -> list[str]:
+def layout_violations(
+    root: Path,
+    layout: Layout,
+    suffixes: set[str],
+    ignored_entries: frozenset[str] = frozenset(),
+) -> list[str]:
     violations: list[str] = []
     units: set[Path] = set()
     for definition in layout.get("layers", {}).values():
@@ -66,7 +76,12 @@ def placement_violations(root: Path, rule: PlacementRule) -> list[str]:
     ]
 
 
-def project_layout_violations(root: Path, policy: ProjectPolicy, suffixes: set[str], ignored_entries: frozenset[str]) -> list[str]:
+def project_layout_violations(
+    root: Path,
+    policy: ProjectPolicy,
+    suffixes: set[str],
+    ignored_entries: frozenset[str],
+) -> list[str]:
     return [
         *layout_violations(root, policy, suffixes, ignored_entries),
         *(

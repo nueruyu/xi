@@ -22,10 +22,17 @@ def _workspace_roots(root: Path) -> set[PurePosixPath]:
 
 
 def _resolve_options(
-    root: Path, project_id: ProjectId, manifest: Manifest | None, options: dict[str, object]
+    root: Path,
+    project_id: ProjectId,
+    manifest: Manifest | None,
+    options: dict[str, object],
 ) -> dict[str, object]:
-    module = options.get("module", (manifest.name if manifest else project_id).replace("-", "_"))
-    if not isinstance(module, str) or not all(part.isidentifier() for part in module.split(".")):
+    module = options.get(
+        "module", (manifest.name if manifest else project_id).replace("-", "_")
+    )
+    if not isinstance(module, str) or not all(
+        part.isidentifier() for part in module.split(".")
+    ):
         raise ValueError(f"{root}: expected a Python module name")
     return {**options, "module": module}
 

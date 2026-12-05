@@ -58,8 +58,15 @@ def discover_projects(
             manifest
             for adapter in adapters
             if (root / directory / adapter.manifest_name).is_file()
-            and (root / directory / adapter.manifest_name).resolve().is_relative_to(root)
-            if (manifest := adapter.read_manifest(root, directory / adapter.manifest_name)) is not None
+            and (root / directory / adapter.manifest_name)
+            .resolve()
+            .is_relative_to(root)
+            if (
+                manifest := adapter.read_manifest(
+                    root, directory / adapter.manifest_name
+                )
+            )
+            is not None
         ]
         entry = configured.get(directory)
         if not manifests and entry is None:
@@ -68,9 +75,13 @@ def discover_projects(
         if not (root / directory).is_dir():
             diagnostics.append(f"{directory}: missing project directory")
         inferred = manifests[0] if manifests else None
-        project_id, definition = entry if entry else (
-            inferred.name if inferred else str(directory),
-            cast(ProjectDefinition, {"root": str(directory)}),
+        project_id, definition = (
+            entry
+            if entry
+            else (
+                inferred.name if inferred else str(directory),
+                cast(ProjectDefinition, {"root": str(directory)}),
+            )
         )
         language = definition.get("language")
         if language is None:
@@ -84,18 +95,29 @@ def discover_projects(
         if not ecosystems:
             ecosystems = frozenset((adapter.ecosystem,))
         source = relative_path(
-            definition.get("source", "src" if (root / directory / "src").is_dir() else ".")
+            definition.get(
+                "source", "src" if (root / directory / "src").is_dir() else "."
+            )
         )
         primary = next(
-            (manifest for manifest in manifests if manifest.ecosystem == adapter.ecosystem),
+            (
+                manifest
+                for manifest in manifests
+                if manifest.ecosystem == adapter.ecosystem
+            ),
             None,
         )
         options = adapter.resolve_options(
             root / directory, project_id, primary, definition.get("options", {})
         )
         project = Project(
-            project_id, directory, language, source, ecosystems,
-            tuple(manifest.path for manifest in manifests), options,
+            project_id,
+            directory,
+            language,
+            source,
+            ecosystems,
+            tuple(manifest.path for manifest in manifests),
+            options,
         )
         projects.append(project)
         manifests_by_id[project_id] = manifests
@@ -115,22 +137,31 @@ def discover_projects(
                 if reference.path is not None:
                     resolved = (root / project.root / reference.path).resolve()
                     target = (
-                        by_root.get(PurePosixPath(resolved.relative_to(root).as_posix()))
+                        by_root.get(
+                            PurePosixPath(resolved.relative_to(root).as_posix())
+                        )
                         if resolved.is_relative_to(root)
                         else None
                     )
                 if target is not None and target != project.id:
                     dependencies.add(Dependency(project.id, target, str(manifest.path)))
                 elif target is None and reference.local:
-                    diagnostics.append(f"{manifest.path}: unresolved local dependency {reference.name}")
+                    diagnostics.append(
+                        f"{manifest.path}: unresolved local dependency {reference.name}"
+                    )
         entry = configured.get(project.root)
         if entry:
             for target in entry[1].get("dependencies", []):
                 catalog.get(target)
                 if target != project.id:
-                    dependencies.add(Dependency(project.id, target, "configured dependency"))
+                    dependencies.add(
+                        Dependency(project.id, target, "configured dependency")
+                    )
     filenames = frozenset(
-        name for adapter in adapters
+        name
+        for adapter in adapters
         for name in (adapter.manifest_name, *adapter.additional_definition_filenames)
     )
-    return ProjectGraph(catalog, tuple(sorted(dependencies)), tuple(sorted(set(diagnostics))), filenames)
+    return ProjectGraph(
+        catalog, tuple(sorted(dependencies)), tuple(sorted(set(diagnostics))), filenames
+    )

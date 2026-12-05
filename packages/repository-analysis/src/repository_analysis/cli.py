@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import cast
 
 from ._changes import changed_paths
-from ._policy import load_policy
 from ._composition import ARCHITECTURE_ADAPTERS, check_architecture, discover_projects
+from ._policy import load_policy
 from .impact import ImpactResult, analyze_impact
 from .project import Language, Project
 

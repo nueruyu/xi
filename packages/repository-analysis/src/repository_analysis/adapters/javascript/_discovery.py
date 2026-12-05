@@ -2,7 +2,13 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import cast
 
-from ...project import DiscoveryAdapter, Manifest, ProjectId, relative_path, workspace_members
+from ...project import (
+    DiscoveryAdapter,
+    Manifest,
+    ProjectId,
+    relative_path,
+    workspace_members,
+)
 from ._manifest import read_npm
 
 _MANIFEST = "package.json"
@@ -25,7 +31,10 @@ def _workspace_roots(root: Path) -> set[PurePosixPath]:
 
 
 def _resolve_options(
-    root: Path, _project_id: ProjectId, _manifest: Manifest | None, options: dict[str, object]
+    root: Path,
+    _project_id: ProjectId,
+    _manifest: Manifest | None,
+    options: dict[str, object],
 ) -> dict[str, object]:
     tsconfig = options.get("tsconfig")
     if tsconfig is None and (root / "tsconfig.json").is_file():

@@ -23,7 +23,7 @@ class Project:
     source: PurePosixPath
     ecosystems: frozenset[Ecosystem]
     manifests: tuple[PurePosixPath, ...]
-    options: dict[str, object] = field(default_factory=dict)
+    options: dict[str, object] = field(default_factory=lambda: dict[str, object]())
 
 
 @dataclass(frozen=True, order=True)

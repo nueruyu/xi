@@ -31,7 +31,8 @@ def check_architecture(
         if language is not None and key != language:
             continue
         projects = {
-            project_id: project for project_id, project in resolved.projects.items()
+            project_id: project
+            for project_id, project in resolved.projects.items()
             if project.project.language == key
         }
         if not projects:
@@ -41,10 +42,15 @@ def check_architecture(
                 violations.extend(
                     Violation("layout", message, project_id)
                     for message in project_layout_violations(
-                        root / project.project.root, project.policy, set(adapter.suffixes), adapter.ignored_entries
+                        root / project.project.root,
+                        project.policy,
+                        set(adapter.suffixes),
+                        adapter.ignored_entries,
                     )
                 )
-            result = adapter.check(root, projects, [rule for rule in rules if rule.language == key])
+            result = adapter.check(
+                root, projects, [rule for rule in rules if rule.language == key]
+            )
             violations.extend(result.violations)
             errors.extend(result.errors)
         except (OSError, ValueError, SyntaxError) as error:

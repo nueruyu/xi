@@ -15,5 +15,7 @@ class ArchitectureAdapter:
     suffixes: frozenset[str]
     dependency_scopes: frozenset[Scope]
     source_root: Callable[[Project], PurePosixPath]
-    check: Callable[[Path, Mapping[str, ResolvedProject], Sequence[DependencyRule]], CheckResult]
+    check: Callable[
+        [Path, Mapping[str, ResolvedProject], Sequence[DependencyRule]], CheckResult
+    ]
     ignored_entries: frozenset[str] = frozenset()

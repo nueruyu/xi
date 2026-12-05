@@ -5,6 +5,7 @@ from typing import Iterable
 from ..project import ProjectGraph, ProjectId
 from ._models import AffectedProject, ImpactPolicy, ImpactResult
 
+
 def analyze_impact(
     graph: ProjectGraph,
     changes: Iterable[PurePosixPath],

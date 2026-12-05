@@ -5,7 +5,6 @@ from pathlib import Path, PurePosixPath
 from ...architecture import NamingRule, ResolvedProject, layer_children, matching_files
 from ._module import python_module, python_root_module
 
-
 IGNORED_ENTRIES = frozenset({"__pycache__"})
 
 

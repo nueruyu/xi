@@ -3,12 +3,19 @@ from pathlib import Path
 from .adapters import javascript, python
 from .architecture import ArchitecturePolicy, CheckResult
 from .architecture import check_architecture as _check_architecture
-from .project import Language, ProjectCatalog, ProjectDefinition, ProjectGraph, ProjectId
+from .project import (
+    Language,
+    ProjectCatalog,
+    ProjectDefinition,
+    ProjectGraph,
+    ProjectId,
+)
 from .project import discover_projects as _discover_projects
 
 DISCOVERY_ADAPTERS = (python.discovery, javascript.discovery)
 ARCHITECTURE_ADAPTERS = {
-    adapter.language: adapter for adapter in (python.architecture, javascript.architecture)
+    adapter.language: adapter
+    for adapter in (python.architecture, javascript.architecture)
 }
 
 

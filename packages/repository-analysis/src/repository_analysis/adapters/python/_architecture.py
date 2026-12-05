@@ -7,10 +7,22 @@ from configparser import ConfigParser
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
-from ...architecture import ArchitectureAdapter, CheckResult, DependencyRule, Endpoint, ResolvedProject, Violation
+from ...architecture import (
+    ArchitectureAdapter,
+    CheckResult,
+    DependencyRule,
+    Endpoint,
+    ResolvedProject,
+    Violation,
+)
 from .._process import run_check
 from ._module import python_module, python_root_module, source_root
-from ._rules import IGNORED_ENTRIES, feature_import_violations, naming_violations, package_export_violations
+from ._rules import (
+    IGNORED_ENTRIES,
+    feature_import_violations,
+    naming_violations,
+    package_export_violations,
+)
 
 
 def _endpoint_module(projects: Mapping[str, ResolvedProject], point: Endpoint) -> str:
@@ -23,7 +35,9 @@ def _write_import_contracts(
 ) -> None:
     config = ConfigParser(interpolation=None)
     config["importlinter"] = {
-        "root_packages": "\n".join(python_root_module(resolved.project) for resolved in projects.values())
+        "root_packages": "\n".join(
+            python_root_module(resolved.project) for resolved in projects.values()
+        )
     }
     for resolved in projects.values():
         project = resolved.project
@@ -43,7 +57,9 @@ def _write_import_contracts(
         config[f"importlinter:contract:{index}"] = {
             "name": rule.name,
             "type": "forbidden",
-            "source_modules": "\n".join(_endpoint_module(projects, point) for point in rule.sources),
+            "source_modules": "\n".join(
+                _endpoint_module(projects, point) for point in rule.sources
+            ),
             "forbidden_modules": "\n".join(
                 _endpoint_module(projects, point) for point in rule.targets
             ),
@@ -91,11 +107,29 @@ def _check(
     with TemporaryDirectory(prefix="repository-analysis-") as directory:
         contracts = Path(directory) / "import-linter.ini"
         _write_import_contracts(contracts, projects, rules)
-        collect(run_check(root, [
-            sys.executable, "-m", "ruff", "check", "--select", "N999", "--",
-            *(str(resolved.project.root) for resolved in projects.values()),
-        ], "python-module-names"))
-        collect(run_check(root, [lint_imports, "--no-cache", str(contracts)], "python-dependencies"))
+        collect(
+            run_check(
+                root,
+                [
+                    sys.executable,
+                    "-m",
+                    "ruff",
+                    "check",
+                    "--select",
+                    "N999",
+                    "--",
+                    *(str(resolved.project.root) for resolved in projects.values()),
+                ],
+                "python-module-names",
+            )
+        )
+        collect(
+            run_check(
+                root,
+                [lint_imports, "--no-cache", str(contracts)],
+                "python-dependencies",
+            )
+        )
         violations.extend(
             Violation("feature-entry-points", message)
             for message in feature_import_violations(root, list(projects.values()))
