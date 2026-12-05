@@ -1,0 +1,133 @@
+from dataclasses import dataclass
+
+from aiosqlite import Row
+
+from ...application.history import HistoryEntry
+from ._raw_history_cursor import HistoryCursor
+
+# Instructions are independent sources, including legacy runs without a queued
+# event. Follow-ups are positioned at acceptance, not at later delivery.
+HISTORY_RECORDS = """
+WITH selected_runs AS (
+    SELECT r.rowid AS run_order, r.id, r.initial_instruction_id
+    FROM runs r
+    WHERE r.session_id = :session AND r.rowid BETWEEN :start_run AND :through_run
+      AND (:run IS NULL OR r.id = :run)
+), records AS (
+    SELECT r.run_order, r.id AS run_id, -1 AS position,
+        'i:' || i.id AS reference, 'instruction' AS kind, i.prompt AS text,
+        NULL AS detail, NULL AS tool, NULL AS execution_id, NULL AS repository,
+        NULL AS delivered, 0 AS saved_output
+    FROM selected_runs r JOIN instructions i ON i.id = r.initial_instruction_id
+    UNION ALL
+    SELECT r.run_order, r.id, coalesce((
+        SELECT min(e.id) FROM run_events e
+        WHERE e.run_id = r.id AND e.kind = 'follow_up_accepted'
+          AND e.detail = i.id
+    ), 0) AS position,
+        'i:' || i.id, 'follow_up', i.prompt, NULL, NULL, NULL, NULL, f.delivered, 0
+    FROM selected_runs r JOIN run_follow_ups f ON f.run_id = r.id
+    JOIN instructions i ON i.id = f.instruction_id
+    UNION ALL
+    SELECT r.run_order, r.id, e.id, 'e:' || e.id, e.kind, e.text, e.detail,
+        CASE WHEN e.kind IN (
+            'tool_call', 'tool_started', 'tool_result', 'tool_error',
+            'tool_cancelled', 'tool_interrupted', 'tool_reply', 'tool_rejected'
+        ) THEN e.text END,
+        coalesce(e.tool_execution_id, launch.tool_execution_id), e.repository, NULL,
+        CASE WHEN e.text = 'shell' AND launch.tool_execution_id IS NOT NULL
+            AND e.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
+        THEN 1 ELSE 0 END
+    FROM selected_runs r JOIN run_events e ON e.run_id = r.id
+    LEFT JOIN run_events launch ON launch.run_id = e.run_id
+        AND launch.tool_call_id = e.tool_call_id AND launch.text = e.text
+        AND launch.tool_execution_id IS NOT NULL
+        AND e.kind IN ('tool_call','tool_started','tool_result','tool_error',
+                       'tool_cancelled','tool_interrupted')
+    WHERE e.id <= :through_event AND e.kind NOT IN ('tool_progress','usage_updated')
+)
+SELECT * FROM records
+WHERE position <= :through_event
+  AND (run_order, position, reference) >= (:start_run, :position, :reference)
+  AND (:tool IS NULL OR tool = :tool)
+  AND (:kind IS NULL OR kind = :kind)
+ORDER BY run_order, position, reference
+LIMIT :record_limit
+"""
+
+_FIELDS = ("text", "detail", "stdout", "stderr")
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryRecord:
+    run_order: int
+    run_id: str
+    position: int
+    reference: str
+    kind: str
+    text: str
+    detail: str | None
+    tool: str | None
+    execution_id: str | None
+    repository: str | None
+    delivered: bool | None
+    saved_output: bool
+
+    @classmethod
+    def from_row(cls, row: Row) -> "HistoryRecord":
+        return cls(
+            row["run_order"],
+            row["run_id"],
+            row["position"],
+            row["reference"],
+            row["kind"],
+            row["text"],
+            row["detail"],
+            row["tool"],
+            row["execution_id"],
+            row["repository"],
+            bool(row["delivered"]) if row["delivered"] is not None else None,
+            bool(row["saved_output"]),
+        )
+
+    def start(self, cursor: HistoryCursor) -> tuple[int, int]:
+        if (self.run_order, self.position, self.reference) == (
+            cursor.run_order,
+            cursor.position,
+            cursor.reference,
+        ):
+            return cursor.field, cursor.offset
+        return 0, 0
+
+    def cursor(self, snapshot: HistoryCursor, field: int, offset: int) -> HistoryCursor:
+        return snapshot.at(self.run_order, self.position, self.reference, field, offset)
+
+    def entry(
+        self,
+        snapshot: HistoryCursor,
+        field: int,
+        offset: int,
+        total: int,
+        text: str,
+        *,
+        snippet_offset: int | None = None,
+    ) -> HistoryEntry:
+        return HistoryEntry(
+            self.run_id,
+            self.reference,
+            self.kind,
+            _FIELDS[field],
+            offset,
+            total,
+            text,
+            self.cursor(snapshot, field, offset).encode(),
+            self.tool,
+            self.execution_id,
+            self.repository,
+            self.delivered,
+            snippet_offset,
+        )
+
+    def content(self, field: int) -> bytes | None:
+        value = self.text if field == 0 else self.detail
+        return value.encode("utf-8") if value is not None else None
