@@ -7,10 +7,10 @@ from typing import cast
 
 import httpx2
 import pytest
-from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from pydantic_ai import FunctionToolset
-from pydantic_ai.exceptions import ModelRequestRejectedError
+from persistent_storage import StorageLimits
+from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
 from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
@@ -30,6 +30,7 @@ from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai_harness.step_persistence import SqliteStepStore
+from xi.application.exceptions import CommandTimeoutError
 from xi.application.publication import (
     PublicationAuthorizationService,
     PublishChanges,
@@ -56,8 +57,10 @@ from xi.application.run import (
 )
 from xi.application.tool_execution import (
     ListToolExecutions,
+    ReadToolOutput,
     ReportToolProgress,
     RunToolCleanup,
+    SearchToolOutput,
     SubmitToolExecution,
     ToolExecutionRecorder,
     ToolTaskService,
@@ -65,13 +68,14 @@ from xi.application.tool_execution import (
 )
 from xi.application.workspace import (
     ApplyWorkspacePatch,
-    CommandOutput,
+    CommandResult,
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
     ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
+    ReceiveCommandOutput,
     ReportCommandOutput,
     SearchWorkspaceFiles,
     WorkspaceCommit,
@@ -93,7 +97,7 @@ from xi.domain.run import (
     RunId,
 )
 from xi.domain.session import Session, SessionId
-from xi.domain.tool_execution import ProcessOutput, ToolConcurrency
+from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
 from xi.infrastructure.pydantic_agent import (
     DEFAULT_CODING_MODEL,
     CodingTools,
@@ -118,6 +122,7 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     GitHubPublicationGateway,
     GitWorkspace,
@@ -154,6 +159,9 @@ class _Workbench:
             path / "vms",
             WorkbenchSetup(author_name="xi", author_email="xi@example.test").open,
             https_environment=package_trust_environment,
+        )
+        self.outputs = FileToolOutputStore(
+            path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
         )
         self.history = PydanticStepHistory(path / "history", self.runs)
         self.events: list[RunObservation] = []
@@ -218,6 +226,8 @@ class _Workbench:
             ReadProjectInstructions(resolve),
             CommitChanges(resolve, self.observations.record),
             publication,
+            read_output=ReadToolOutput(self.outputs, self.runs),
+            search_output=SearchToolOutput(self.outputs, self.runs),
         )
 
     def agent(
@@ -232,7 +242,9 @@ class _Workbench:
             self.history,
             model,
             CodingTools(
-                ExecuteWorkspaceCommand(self.workspace.attached),
+                ExecuteWorkspaceCommand(
+                    self.workspace.attached, self.runs, self.outputs
+                ),
                 self.report_progress,
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
@@ -831,13 +843,15 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         command: str,
         repository: str | None,
         *,
+        receive_output: ReceiveCommandOutput,
         report_output: ReportCommandOutput | None = None,
-    ) -> CommandOutput:
+    ) -> int:
         assert self is active
         calls.append((command, repository))
         assert report_output is not None
         await report_output("in progress", "")
-        return CommandOutput(0, "ok", "")
+        await receive_output("stdout", b"ok")
+        return 0
 
     async def commit(
         self: GitWorkspace, repository: str, message: str
@@ -847,7 +861,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         return WorkspaceCommit(repository, "a" * 40)
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
-    monkeypatch.setattr(GitWorkspace, "execute_command", execute)
+    monkeypatch.setattr(GitWorkspace, "stream_command", execute)
     monkeypatch.setattr(GitWorkspace, "commit_changes", commit)
     model = AgentTestModel(call_tools=["shell"], custom_output_text="Done")
     agent = workbench.agent(model)
@@ -879,11 +893,29 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
         in observed
     )
     assert isinstance(json.loads(call.arguments), dict)
-    assert json.loads(output.detail) == {"exit_code": 0, "stdout": "ok", "stderr": ""}
+    detail = json.loads(output.detail)
+    assert detail == {
+        "exit_code": 0,
+        "stdout": "ok",
+        "stderr": "",
+        "execution_id": call.execution_id.value,
+        "execution_status": "exited",
+        "error": None,
+        "stdout_bytes": 2,
+        "stderr_bytes": 0,
+        "stdout_saved_bytes": 2,
+        "stderr_saved_bytes": 0,
+        "output_status": "complete",
+        "output_error": None,
+    }
+    page = await workbench.outputs.read(
+        request.session_id, call.execution_id, "stdout", 0, 2
+    )
+    assert page.data == b"ok"
     with pytest.raises(RuntimeError, match="no active workspace"):
-        await ExecuteWorkspaceCommand(workbench.workspace.attached).execute(
-            request.run_id, "git status"
-        )
+        await ExecuteWorkspaceCommand(
+            workbench.workspace.attached, workbench.runs, workbench.outputs
+        ).execute(request.run_id, call.execution_id, "git status")
 
 
 async def test_shell_timeout_is_recorded_before_workspace_cleanup(
@@ -910,12 +942,14 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         command: str,
         repository: str | None,
         *,
+        receive_output: ReceiveCommandOutput,
         report_output: ReportCommandOutput | None = None,
-    ) -> CommandOutput:
-        raise ExecTimeoutError("guest command exceeded 120 seconds")
+    ) -> int:
+        await receive_output("stderr", b"last diagnostic")
+        raise CommandTimeoutError("guest command exceeded 120 seconds")
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
-    monkeypatch.setattr(GitWorkspace, "execute_command", timeout)
+    monkeypatch.setattr(GitWorkspace, "stream_command", timeout)
     agent = workbench.agent(AgentTestModel(call_tools=["shell"]))
 
     async def run() -> None:
@@ -929,13 +963,14 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         failure = next(
             event.observed
             for event in reversed(workbench.events)
-            if not isinstance(event.observed, ModelUsage)
+            if isinstance(event.observed, ToolFinished)
+            and event.observed.name == "shell"
         )
         assert isinstance(failure, ToolFinished) and failure.outcome == "failed"
-        assert (failure.name, failure.detail) == (
-            "shell",
-            "guest command exceeded 120 seconds",
-        )
+        detail = json.loads(failure.detail)
+        assert detail["execution_status"] == "timed_out"
+        assert detail["stderr"] == "last diagnostic"
+        assert detail["stderr_saved_bytes"] == 15
         assert any(
             isinstance(event.observed, ToolCall)
             and event.observed.call_id == failure.call_id
@@ -944,7 +979,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     finally:
         release.set()
         await asyncio.gather(task, return_exceptions=True)
-    assert isinstance(task.exception(), ExecTimeoutError)
+    assert task.exception() is None or isinstance(task.exception(), ToolFailed)
 
 
 async def test_continues_after_failure_before_the_first_model_checkpoint(
@@ -1391,18 +1426,19 @@ async def test_stop_cancels_both_running_shell_invocations(
         asyncio.Event(),
         asyncio.Event(),
     )
-    started: list[str] = []
+    started: dict[str, ToolExecutionId] = {}
 
     async def command(
         _: ExecuteWorkspaceCommand,
         run_id: RunId,
+        execution_id: ToolExecutionId,
         command: str,
         repository: str | None,
         *,
+        receive_output: ReceiveCommandOutput | None = None,
         report_output: ReportCommandOutput | None = None,
-        call_id: str | None = None,
-    ) -> CommandOutput:
-        started.append(command)
+    ) -> CommandResult:
+        started[command] = execution_id
         assert report_output is not None
         await report_output("collecting tests", "")
         preview_ready.set()
@@ -1436,6 +1472,7 @@ async def test_stop_cancels_both_running_shell_invocations(
         elif "check" not in receipts:
             await preview_ready.wait()
             ids = [_execution_id(receipts[name]) for name in ("first", "second")]
+            assert ids == [started[name].value for name in ("first", "second")]
             yield {
                 0: DeltaToolCall(
                     name="wait_tools",

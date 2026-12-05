@@ -7,17 +7,15 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from microsandbox import ExecTimeoutError
 from persistent_storage import StorageLimits
-from xi.application.run import RecordedToolCall, RunQueryService
 from xi.application.tool_execution import (
-    CaptureToolOutput,
     ReadToolOutput,
     SearchToolOutput,
 )
-from xi.application.workspace import ExecuteWorkspaceCommand
+from xi.application.workspace import CommandResult, ExecuteWorkspaceCommand
 from xi.domain.run import Instruction, InstructionId, Run, RunId, RunRepository
 from xi.domain.session import SessionId
 from xi.domain.tool_execution import ToolExecutionId
-from xi.infrastructure.pydantic_agent._tools import _command_result
+from xi.infrastructure.pydantic_agent._command_output import CommandOutputExcerpt
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import GitWorkspace
 from xi_sandbox import AsyncOutputChunk, Environment
@@ -25,11 +23,10 @@ from xi_sandbox import AsyncOutputChunk, Environment
 _RUN = RunId("run")
 _SESSION = SessionId("session")
 _EXECUTION = ToolExecutionId("execution")
-_CALL = "call"
 _LIMITS = StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 20)
 
 
-def _runs_and_queries() -> tuple[RunRepository, RunQueryService]:
+def _runs() -> RunRepository:
     runs = MagicMock(spec=RunRepository)
     run = Run.queue(
         _RUN, _SESSION, Instruction(InstructionId("instruction"), "build", "now")
@@ -44,18 +41,14 @@ def _runs_and_queries() -> tuple[RunRepository, RunQueryService]:
         return run if run_id == _RUN else other
 
     runs.get = AsyncMock(side_effect=find_run)
-    queries = MagicMock(spec=RunQueryService)
-    queries.tool_calls = AsyncMock(
-        return_value=[RecordedToolCall(_CALL, "shell", _EXECUTION)]
-    )
-    return runs, queries
+    return runs
 
 
 async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
     tmp_path: Path,
 ) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
-    runs, queries = _runs_and_queries()
+    runs = _runs()
     environment = MagicMock(spec=Environment)
     payload = b"start\n" + b"x" * (2 << 20) + b"\nneedle\n" + b"y" * 8192 + b"end"
 
@@ -73,18 +66,20 @@ async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
 
     environment.execute_stream = AsyncMock(side_effect=stream)
     workspace = GitWorkspace(environment, {})
-    command = ExecuteWorkspaceCommand(
-        lambda _: workspace, CaptureToolOutput(store, runs, queries)
+    command = ExecuteWorkspaceCommand(lambda _: workspace, runs, store)
+    excerpt = CommandOutputExcerpt()
+    result = await command.execute(
+        _RUN, _EXECUTION, "build", receive_output=excerpt.receive
     )
-    result = await command.execute(_RUN, "build", call_id=_CALL)
+    detail = excerpt.render(result)
     assert result.exit_code == 0
-    assert result.captured is not None
     assert result.captured.status == "complete"
     assert result.captured.stdout_bytes == len(payload)
     assert result.captured.stdout_saved_bytes == len(payload)
-    assert result.stdout.startswith("start") and result.stdout.endswith("end")
-    assert "needle" not in result.stdout
-    assert len(json.dumps(_command_result(result))) < 9000
+    assert str(detail["stdout"]).startswith("start")
+    assert str(detail["stdout"]).endswith("end")
+    assert "needle" not in str(detail["stdout"])
+    assert len(json.dumps(detail)) < 9000
     environment.execute.assert_not_called()
 
     reopened = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
@@ -112,7 +107,6 @@ async def test_quota_does_not_stop_capture_or_drop_diagnostics(tmp_path: Path) -
     assert summary.status == "truncated"
     assert summary.stdout_saved_bytes == 4
     assert summary.stdout_bytes == 13
-    assert summary.stdout.endswith("discarded")
     assert summary.stderr_saved_bytes == 3
     assert (await store.read(_SESSION, _EXECUTION, "stdout", 0, 4)).data == b"1234"
 
@@ -141,19 +135,23 @@ async def test_storage_failure_still_preserves_bounded_excerpt(tmp_path: Path) -
     root = tmp_path / "outputs"
     root.write_text("not a directory")
     store = FileToolOutputStore(root, _LIMITS)
+    excerpt = CommandOutputExcerpt()
+    data = b"\x00" * 100_000 + b"end"
     async with store.capture(_SESSION, _EXECUTION) as capture:
-        await capture.receive("stdout", b"\x00" * 100_000 + b"end")
+        await excerpt.receive("stdout", data)
+        await capture.receive("stdout", data)
         summary = capture.summary()
     assert summary.status == "failed"
     assert summary.stdout_saved_bytes == 0
     assert summary.stdout_bytes == 100_003
-    assert summary.stdout.endswith("end")
-    assert len(json.dumps(summary.stdout)) <= 4096
+    detail = excerpt.render(CommandResult(_EXECUTION, 0, summary))
+    assert str(detail["stdout"]).endswith("end")
+    assert len(json.dumps(detail["stdout"])) <= 4096
 
 
 async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
-    runs, queries = _runs_and_queries()
+    runs = _runs()
     environment = MagicMock(spec=Environment)
 
     async def stream(
@@ -168,14 +166,15 @@ async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
 
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(
-        lambda _: GitWorkspace(environment, {}),
-        CaptureToolOutput(store, runs, queries),
+        lambda _: GitWorkspace(environment, {}), runs, store
     )
-    result = await command.execute(_RUN, "build", call_id=_CALL)
+    excerpt = CommandOutputExcerpt()
+    result = await command.execute(
+        _RUN, _EXECUTION, "build", receive_output=excerpt.receive
+    )
     assert result.status == "timed_out"
     assert result.exit_code is None
-    assert result.stderr == "last diagnostic"
-    assert result.captured is not None
+    assert excerpt.render(result)["stderr"] == "last diagnostic"
     assert result.captured.status == "complete"
     page = await store.read(_SESSION, _EXECUTION, "stderr", 0, 100)
     assert page.data == b"last diagnostic"

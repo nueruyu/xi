@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from persistent_storage import StorageLimits
 from xi.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
@@ -16,8 +17,10 @@ from xi.application.run import (
 )
 from xi.application.tool_execution import (
     ListToolExecutions,
+    ReadToolOutput,
     ReportToolProgress,
     RunToolCleanup,
+    SearchToolOutput,
     SubmitToolExecution,
     ToolExecutionRecorder,
     ToolTaskService,
@@ -63,6 +66,7 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     MicrosandboxWorkspaces,
     WorkbenchSetup,
@@ -137,6 +141,10 @@ async def test_llm_creates_and_verifies_calculator(
         use_local_origin,
     )
 
+    outputs = FileToolOutputStore(
+        tmp_path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
+    )
+
     def xic(run_id: RunId, policy: WebResearchPolicy) -> Handler:
         resolve = runtime.attached
         return XicRequestHandler(
@@ -148,6 +156,8 @@ async def test_llm_creates_and_verifies_calculator(
             ListWorkspaceFiles(resolve),
             ReadProjectInstructions(resolve),
             CommitChanges(resolve, observations.record),
+            read_output=ReadToolOutput(outputs, runs),
+            search_output=SearchToolOutput(outputs, runs),
         ).handle
 
     runtime = MicrosandboxWorkspaces(
@@ -188,7 +198,7 @@ async def test_llm_creates_and_verifies_calculator(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached),
+            ExecuteWorkspaceCommand(runtime.attached, runs, outputs),
             report_progress,
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),

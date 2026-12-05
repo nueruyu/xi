@@ -206,7 +206,9 @@ async def test_vm_edit_test_diff_and_isolation(
         assert exit_code == 0
         assert summary.status == "complete"
         assert summary.stdout_saved_bytes == 2 * 1024 * 1024
-        assert summary.stderr == "done"
+        assert summary.stderr_saved_bytes == 4
+        stderr = await store.read(session_id, execution_id, "stderr", 0, 4)
+        assert stderr.data == b"done"
         page = await store.read(session_id, execution_id, "stdout", 1024 * 1024, 16)
         assert page.data == b"x" * 16
         created = await environment.execute(

@@ -33,7 +33,7 @@ from xi.domain.environment import (
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
-from xi.domain.tool_execution import ProcessOutput, ToolConcurrency
+from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
 from xi.infrastructure.runtime import InMemoryToolExecutionRepository
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
@@ -158,9 +158,19 @@ def yield_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_wait_for_any_selected_execution(tools: ToolFixture) -> None:
     slow, fast = asyncio.Event(), asyncio.Event()
+    entered: dict[asyncio.Event, ToolExecutionId] = {}
+
+    async def wait(event: asyncio.Event, execution_id: ToolExecutionId) -> bool:
+        entered[event] = execution_id
+        return await event.wait()
+
     async with asyncio.timeout(5):
-        one = await tools.submit.execute(owner, "one", read_file, "{}", slow.wait)
-        two = await tools.submit.execute(owner, "two", web_search, "{}", fast.wait)
+        one = await tools.submit.execute(
+            owner, "one", read_file, "{}", partial(wait, slow)
+        )
+        two = await tools.submit.execute(
+            owner, "two", web_search, "{}", partial(wait, fast)
+        )
         assert len({one.id.value, two.id.value, "one", "two"}) == 4
         assert [r.id for r in await tools.wait.execute(owner, None, 0)] == [
             one.id,
@@ -174,6 +184,7 @@ async def test_wait_for_any_selected_execution(tools: ToolFixture) -> None:
         timed = await tools.wait.execute(owner, ids, 0.001)
         assert [r.id for r in timed] == [two.id, one.id]
         assert all(r.pending for r in timed)
+        assert entered == {slow: one.id, fast: two.id}
         selected = asyncio.create_task(tools.wait.execute(owner, [one.id.value], None))
         next_completion = asyncio.create_task(tools.wait.execute(owner, ids, None))
         fast.set()
@@ -199,15 +210,15 @@ async def test_stop_is_scoped_to_executions_launched_by_the_run(
     entered, other_entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     queued_started = False
 
-    async def block() -> None:
+    async def block(_: ToolExecutionId) -> None:
         entered.set()
         await asyncio.Event().wait()
 
-    async def queued_action() -> None:
+    async def queued_action(_: ToolExecutionId) -> None:
         nonlocal queued_started
         queued_started = True
 
-    async def other_action() -> str:
+    async def other_action(_: ToolExecutionId) -> str:
         other_entered.set()
         await release.wait()
         return "other run finished"
@@ -256,11 +267,11 @@ async def test_restart_settles_only_unfinished_calls(
 ) -> None:
     started, release = asyncio.Event(), asyncio.Event()
 
-    async def slow_action() -> None:
+    async def slow_action(_: ToolExecutionId) -> None:
         started.set()
         await release.wait()
 
-    async def first_action() -> str:
+    async def first_action(_: ToolExecutionId) -> str:
         return "kept output"
 
     snapshot = tmp_path / "reopened.sqlite3"
@@ -316,7 +327,7 @@ async def test_failed_history_write_leaves_the_call_recoverable(
         ):
             raise RuntimeError("write failed")
 
-    async def action() -> str:
+    async def action(_: ToolExecutionId) -> str:
         return "applied"
 
     tools = ToolFixture(database, broken_projection)
@@ -342,7 +353,7 @@ async def test_finish_settles_calls_before_releasing_workspace(
     entered, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     late_started = asyncio.Event()
 
-    async def work() -> None:
+    async def work(_: ToolExecutionId) -> None:
         try:
             entered.set()
             await asyncio.Event().wait()
@@ -350,7 +361,7 @@ async def test_finish_settles_calls_before_releasing_workspace(
             cleaning.set()
             await release.wait()
 
-    async def late_work() -> None:
+    async def late_work(_: ToolExecutionId) -> None:
         late_started.set()
 
     sessions = SqliteSessions(database)
@@ -400,7 +411,7 @@ async def test_stop_during_outcome_commit_preserves_the_finished_action(
             await release.wait()
         await record_observation(database, event)
 
-    async def action() -> str:
+    async def action(_: ToolExecutionId) -> str:
         if failed:
             raise ValueError("action failed")
         return "action completed"
@@ -430,7 +441,7 @@ async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
     transaction = PauseNextCommit(database)
     transaction.pause = True
 
-    async def action() -> None:
+    async def action(_: ToolExecutionId) -> None:
         invoked.set()
 
     tools = ToolFixture(database, transaction=transaction)
@@ -457,7 +468,7 @@ async def test_history_formatting_failure_preserves_a_successful_action(
     result = object()
     calls = 0
 
-    async def apply() -> object:
+    async def apply(_: ToolExecutionId) -> object:
         nonlocal calls
         calls += 1
         return result
@@ -483,7 +494,7 @@ async def test_cancelling_a_result_waiter_preserves_progress_and_delivery(
 ) -> None:
     started, release = asyncio.Event(), asyncio.Event()
 
-    async def action() -> str:
+    async def action(_: ToolExecutionId) -> str:
         started.set()
         await release.wait()
         return "finished once"
@@ -523,7 +534,7 @@ async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
     started, finish = asyncio.Event(), asyncio.Event()
     transaction = PauseNextCommit(database)
 
-    async def action() -> str:
+    async def action(_: ToolExecutionId) -> str:
         started.set()
         await finish.wait()
         return "done"
