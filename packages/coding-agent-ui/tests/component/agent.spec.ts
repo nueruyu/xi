@@ -31,9 +31,7 @@ test('composer submits only when allowed and handles follow-ups and IME', async 
   await expect(page.getByText('Follow-ups: 2')).toBeVisible()
 })
 
-test('activity reveals details on demand and retains a collapsed failure summary', async ({
-  page,
-}) => {
+test('activity reveals details and retains a collapsed failure summary', async ({ page }) => {
   await page.goto('/tests/component/index.html?case=activity')
   await expect(page.getByText('Shell', { exact: true })).toHaveCount(0)
   await page.getByText('Activity', { exact: true }).click()
@@ -65,9 +63,7 @@ test('streaming preview reaches the latest text and replaces stale output', asyn
   await expect(page.getByText('Start one', { exact: true })).toBeVisible()
 })
 
-test('deferred message requests loading, announces progress and preserves focus', async ({
-  page,
-}) => {
+test('deferred message requests loading and preserves focus', async ({ page }) => {
   await page.goto('/tests/component/index.html?case=message')
   await expect(page.getByText('Full message')).toHaveCount(0)
   await page.getByRole('button', { name: 'Load message' }).click()
@@ -79,7 +75,7 @@ test('deferred message requests loading, announces progress and preserves focus'
   await expect(loading).toHaveCount(0)
 })
 
-test('approval review exposes actions and can close without making a decision', async ({ page }) => {
+test('approval review exposes actions and closes without a decision', async ({ page }) => {
   await page.goto('/tests/component/index.html?case=approval')
   const review = page.getByRole('button', { name: 'Review', exact: true })
   const dialog = page.getByRole('dialog', { name: 'Review publication' })
