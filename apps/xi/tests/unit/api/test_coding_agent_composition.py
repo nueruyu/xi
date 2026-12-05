@@ -103,9 +103,9 @@ def test_explicit_config_path_is_required(
 
 def test_run_summary_uses_low_profile(tmp_path: Path) -> None:
     with patch(
-        "xi.composition._container.PydanticSummaryInference", autospec=True
+        "xi.composition._container.PydanticRunSummarizer", autospec=True
     ) as inference:
         settings = Settings(tmp_path)
-        _ = AppContainer(settings).summarizer
+        _ = AppContainer(settings).run_summarizer
         profile = settings.model_profiles.resolve(ModelProfile.LOW)
         assert inference.call_args.args[0] == profile.model

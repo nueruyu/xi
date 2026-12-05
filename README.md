@@ -67,8 +67,9 @@ identifier, reasoning effort, optional temperature, maximum output tokens, and
 `context_window` (the model context budget). All three profiles must be present.
 The coding agent uses Medium and run summarization uses Low. Provider credentials
 remain in environment variables. Without a context_window override, the context
-builder uses a conservative 32,768-unit budget and estimates tokens using UTF-8
-byte counts. Configure the window for your model if the estimate limits longer sessions.
+builder uses a 32,768-token budget and estimates tokens from UTF-8 bytes divided
+by three. Older run summaries can be reduced to titles or references, or omitted
+from context when necessary; the original history remains retrievable.
 
 If no configuration file is present, `XI_MODEL` and `XI_REASONING_EFFORT`
 continue to configure all three profiles identically. A configuration file takes

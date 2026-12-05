@@ -3,9 +3,14 @@ import json
 from pathlib import Path
 
 import pytest
-from agent_context import Summary
+from agent_context import ContextBudget, ContextBuilder, Summary
 from xi.application.environment import SaveEnvironmentRequest
-from xi.application.run import AgentText, SendMessageRequest
+from xi.application.run import (
+    AgentText,
+    ContextService,
+    RunSummaryView,
+    SendMessageRequest,
+)
 from xi.application.session import CreateSessionRequest
 from xi.application.session_job import JobControl
 from xi.composition import AppContainer, Settings
@@ -147,3 +152,78 @@ async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
+
+
+async def test_context_uses_summary_views_and_prioritizes_recent_detail(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    old = await _queue(container, session, "Old work")
+    recent = await _queue(container, session, "Recent work")
+    for run_id, title, content in (
+        (old, "Old title", "x" * 2000),
+        (recent, "Recent title", "Detailed recent outcome"),
+    ):
+        await _complete(container, run_id)
+        async with container.transaction_scope():
+            run = await container.run_repository.get(run_id)
+            assert run is not None
+            await container.run_repository.save(
+                run.with_summary(RunSummary(title, content))
+            )
+    current_id = await _queue(container, session, "Continue")
+    current = await container.run_repository.get(current_id)
+    assert current is not None
+    sources = await container.run_query_service.previous_context(session, current_id)
+    assert sources[0].summary == RunSummaryView("Old title", "x" * 2000)
+    assert not isinstance(sources[0].summary, RunSummary)
+    budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
+    contexts = ContextService(
+        container.run_query_service,
+        container.run_history_query_service,
+        ContextBuilder(),
+        budget,
+    )
+    context = await contexts.build(current)
+    assert [(entry.reference, entry.level) for entry in context.entries] == [
+        (old.value, 1),
+        (recent.value, 0),
+    ]
+    assert "Old title" in context.text
+    assert "Detailed recent outcome" in context.text
+    assert "x" * 2000 not in context.text
+    assert budget.allows(context.text + current.initial_instruction.prompt)
+
+
+async def test_large_unsummarized_run_falls_back_without_context_overflow(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    old = await _queue(container, session, "Keep this constraint")
+    original = "x" * 30000 + " tail of original"
+    await container.run_observations.record(old, AgentText(original))
+    await _complete(container, old)
+    current_id = await _queue(container, session, "Continue")
+    current = await container.run_repository.get(current_id)
+    assert current is not None
+    budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
+    context = await ContextService(
+        container.run_query_service,
+        container.run_history_query_service,
+        ContextBuilder(),
+        budget,
+    ).build(current)
+    assert [entry.reference for entry in context.entries] == [old.value]
+    assert "summary unavailable" in context.text
+    assert "Keep this constraint" in context.text
+    assert budget.allows(context.text + current.initial_instruction.prompt)
+    recorded = [
+        entry.text
+        async for entry in container.run_history_query_service.records(session, old)
+        if entry.kind == "text" and entry.field == "text"
+    ]
+    assert "".join(recorded) == original

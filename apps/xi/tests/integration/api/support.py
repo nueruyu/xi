@@ -2,12 +2,13 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from time import monotonic, sleep
 
-from agent_context import Summary, SummaryInference
+from agent_context import Summary
 from fastapi.testclient import TestClient
 from xi.application.run import CodingAgent, InferenceRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
+from xi.infrastructure.pydantic_agent import RunSummaryInference
 
 
 class RecordingAgent(CodingAgent):
@@ -27,7 +28,7 @@ def make_container(
     settings: Settings,
     *,
     agent: CodingAgent,
-    summary_inference: SummaryInference = summarize_history,
+    summary_inference: RunSummaryInference = summarize_history,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
     delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[

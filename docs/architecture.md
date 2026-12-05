@@ -113,24 +113,34 @@ The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
 
 A Run owns its optional RunSummary, consisting only of a title and content.
-SummarizeRun reads original history (including references and tool result
-excerpts), generates a summary with the Low profile, and saves it separately
-from the user-facing outcome. Completed, failed, stopped and interrupted
+SummarizeRun passes original history (including references and tool result
+excerpts) to the RunSummarizer application port and saves its result separately
+from the user-facing outcome. The Pydantic adapter owns the prompt, source
+formatting and Low-profile inference. Read-side context uses RunSummaryView,
+not the domain RunSummary. Completed, failed, stopped and interrupted
 executions are eligible; cancelled-before-execution runs are excluded. No VM
 is required. Failed summary generation does not change the run's outcome.
 
 The independent agent-context package takes caller-supplied records, a model
-inference callback and a context budget. It uses bounded incremental batches
-for large inputs; it has no knowledge of xi, SQLite, or SDKs. The application
-builds the next Run's context from prior run summaries, in run order. If a
-summary is absent, it uses the original recorded history instead. Over-budget
-context fails explicitly without dropping records. The model adapter provides
-this historical material separately from the current instruction. The profile's
-optional context_window setting overrides the conservative default of 32,768;
-UTF-8 byte counts are estimates, with reservations for output and prompt/tool
-overhead. This is an initial-context and summary-input safeguard, not exact
-provider token accounting or dynamic compaction of an executing run. Summary
-model calls are not included in coding-run usage counters.
+inference callback over structured batches, and a callback measuring complete
+model inputs. It uses bounded incremental batches for large inputs and has no
+knowledge of prompts, xi, SQLite, or SDKs. The application supplies prior runs
+as context entries with ordered representations (summary body, title, reference)
+and priorities increasing with recency. If a summary is absent, it supplies
+a bounded original-history excerpt, an instruction preview, and a reference.
+Truncated excerpts are marked explicitly. The builder reserves the minimum
+representation of required entries, then chooses the richest representation
+that fits for each candidate in priority order. Selected entries remain in
+run order; optional entries may be omitted, and the model receives notice of
+omissions and instructions for retrieving their original history. Only mandatory
+context (including the current instruction) exceeding the budget is an error.
+Original records remain unchanged. The profile's optional context_window
+setting overrides the default of 32,768; the default token estimate is UTF-8
+bytes divided by three, rounded up, with reservations for output and prompt/tool
+overhead. Callers may supply a different estimator. This is an initial-context
+and summary-input safeguard, not exact provider token accounting or dynamic
+compaction of an executing run. Summary model calls are not included in
+coding-run usage counters.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and
