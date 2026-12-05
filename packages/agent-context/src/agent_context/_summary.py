@@ -11,3 +11,11 @@ class Summary:
             raise ValueError("The summary title is empty.")
         if not self.content.strip():
             raise ValueError("The summary is empty.")
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryBatch:
+    previous_summary: Summary | None
+    records: tuple[str, ...]
+    max_summary_bytes: int
+    max_title_chars: int
