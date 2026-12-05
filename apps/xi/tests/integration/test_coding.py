@@ -55,6 +55,7 @@ from xi.application.run import (
     ToolProgress,
     WorkspaceDiff,
 )
+from xi.application.session_job import SessionJobService
 from xi.application.tool_execution import (
     ListToolExecutions,
     ReadToolOutput,
@@ -108,6 +109,8 @@ from xi.infrastructure.pydantic_agent._tool_execution import register_tool
 from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    InMemorySessionJobQueue,
+    InMemorySessionJobRepository,
     InMemoryToolExecutionRepository,
 )
 from xi.infrastructure.sqlite import (
@@ -634,7 +637,11 @@ async def test_xic_calls_the_publication_use_case(
             )
             if decision == "stop_during_push":
                 await asyncio.wait_for(pushing.wait(), timeout=5)
-                await StopRun(workbench.runs, workbench.transaction).execute(
+                queue = InMemorySessionJobQueue(
+                    SessionJobService(InMemorySessionJobRepository()),
+                    workbench.db.after_commit,
+                )
+                await StopRun(workbench.runs, workbench.transaction, queue).execute(
                     request.session_id.value, request.run_id.value
                 )
                 task.cancel()

@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import aiosqlite
@@ -13,7 +13,7 @@ from ._migrations import initialize_schema
 @dataclass(slots=True)
 class _Transaction:
     connection: aiosqlite.Connection
-    callbacks: list[Callable[[], None]] = field(default_factory=list)
+    callbacks: list[Callable[[], None]]
 
 
 class SqliteDatabase:
@@ -64,7 +64,7 @@ class SqliteDatabase:
         # Publish in-memory effects before the next writer can commit.
         async with self._write_lock, self._open() as connection:
             await connection.execute("BEGIN IMMEDIATE")
-            transaction = _Transaction(connection)
+            transaction = _Transaction(connection, [])
             self._transactions[owner] = transaction
             try:
                 yield

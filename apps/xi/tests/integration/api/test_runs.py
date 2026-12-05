@@ -202,7 +202,6 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
             await worker
 
 
-
 def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
     settings = Settings(tmp_path)
     original = make_container(settings, agent=RecordingAgent())
@@ -229,7 +228,8 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
             "completed",
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
-        assert [job.operation.run_id.value for job in restarted.session_jobs.list()] == [
+        recovered = restarted.session_jobs.list()
+        assert [job.operation.run_id.value for job in recovered] == [
             run_ids[0],
             run_ids[2],
         ]

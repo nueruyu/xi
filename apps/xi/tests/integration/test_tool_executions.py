@@ -1,19 +1,22 @@
 import asyncio
 import sqlite3
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
 import pytest
 from xi.application import TransactionScope
 from xi.application.run import (
-    FinishRun,
+    CodingAgent,
+    ExecuteRun,
+    InferenceRequest,
     RecordObservation,
     RecoverInterruptedRuns,
     RunObservation,
     ToolFinished,
 )
+from xi.application.session_job import JobControl
 from xi.application.tool_execution import (
     ListToolExecutions,
     ReportToolProgress,
@@ -52,8 +55,8 @@ read_file = ToolRegistration("read_file", ToolConcurrency.INDEPENDENT)
 web_search = ToolRegistration("web_search", ToolConcurrency.INDEPENDENT)
 
 
-async def add_running_run(
-    db: SqliteDatabase, run_id: RunId, session_id: SessionId
+async def add_run(
+    db: SqliteDatabase, run_id: RunId, session_id: SessionId, *, running: bool = True
 ) -> None:
     spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("test/repo"),))
     session = Session(session_id, EnvironmentId("env"), spec, "Test", "now")
@@ -61,19 +64,22 @@ async def add_running_run(
         run_id,
         session_id,
         Instruction(InstructionId(f"in-{run_id.value}"), "Test", "now"),
-    ).start()
+    )
+    if running:
+        run = run.start()
     async with db.transaction_scope():
         await SqliteEnvironments(db).save(Environment(session.environment_id, spec))
         await SqliteSessions(db).add(session)
         await SqliteRuns(db).add(run)
-        await SqliteSessions(db).save(session.reserve_workspace(run_id))
+        if running:
+            await SqliteSessions(db).save(session.reserve_workspace(run_id))
 
 
 @pytest.fixture
 async def database(tmp_path: Path) -> SqliteDatabase:
     db = SqliteDatabase(tmp_path / "state.sqlite3")
     await db.initialize()
-    await add_running_run(db, owner, SessionId("session"))
+    await add_run(db, owner, SessionId("session"))
     return db
 
 
@@ -210,7 +216,7 @@ async def test_stop_is_scoped_to_executions_launched_by_the_run(
     database: SqliteDatabase, tools: ToolFixture
 ) -> None:
     other = RunId("other")
-    await add_running_run(database, other, SessionId("other-session"))
+    await add_run(database, other, SessionId("other-session"))
     entered, other_entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     queued_started = False
 
@@ -351,9 +357,12 @@ async def test_failed_history_write_leaves_the_call_recoverable(
     ]
 
 
-async def test_finish_settles_calls_before_releasing_workspace(
-    database: SqliteDatabase, tools: ToolFixture
-) -> None:
+async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -> None:
+    database = SqliteDatabase(tmp_path / "state.sqlite3")
+    await database.initialize()
+    session_id = SessionId("session")
+    await add_run(database, owner, session_id, running=False)
+    tools = ToolFixture(database)
     entered, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     late_started = asyncio.Event()
 
@@ -368,17 +377,30 @@ async def test_finish_settles_calls_before_releasing_workspace(
     async def late_work(_: ToolExecutionId) -> None:
         late_started.set()
 
+    class CompletingAgent(CodingAgent):
+        async def infer(self, request: InferenceRequest) -> str:
+            return "Done"
+
+    @asynccontextmanager
+    async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
+        yield
+        # A tool submitted during workspace teardown still needs to be drained.
+        await tools.submit.execute(run_id, "test", shell, "{}", work)
+        await entered.wait()
+
     sessions = SqliteSessions(database)
-    finish = FinishRun(
+    execute = ExecuteRun(
         sessions,
         SqliteRuns(database),
         SqliteTransactionScope(database),
+        CompletingAgent(),
+        open_workspace,
+        lambda _session, _run: nullcontext(),
+        tools.cleanup.stop,
         tools.cleanup.after_stopping_tools,
     )
     async with asyncio.timeout(5):
-        await tools.submit.execute(owner, "test", shell, "{}", work)
-        await entered.wait()
-        task = asyncio.create_task(finish.execute(owner, "completed", "Done"))
+        task = asyncio.create_task(execute.execute(session_id, owner, JobControl()))
         try:
             await cleaning.wait()
             session = await sessions.get(SessionId("session"))
@@ -389,12 +411,14 @@ async def test_finish_settles_calls_before_releasing_workspace(
             await asyncio.wait({late}, timeout=0.2)
         finally:
             release.set()
-            await task
+            result = await task
+        assert result.outcome == "completed"
         with pytest.raises(ConflictError):
             await late
         assert not late_started.is_set()
-    await finish.execute(owner, "completed", "Done")
-    session = await sessions.get(SessionId("session"))
+    repeated = await execute.execute(session_id, owner, JobControl())
+    assert repeated.outcome == "cancelled"
+    session = await sessions.get(session_id)
     assert session and session.active_run_id is None
     assert await tool_events(database) == [
         ("test", "tool_call", "{}"),
