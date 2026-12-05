@@ -36,7 +36,8 @@
     "test": "vitest run",
     "format": "prettier --ignore-path ../../.gitignore --write \"**/*.{ts,tsx}\"",
     "format:check": "prettier --ignore-path ../../.gitignore --check \"**/*.{ts,tsx}\"",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test:component": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -56,11 +57,16 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "prettier": "3.10.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }
 }

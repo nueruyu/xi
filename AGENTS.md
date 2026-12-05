@@ -21,6 +21,11 @@ package boundaries.
   Place domain rules in `domain`, generic utilities in `lib`, UI state and
   formatting in `presentation`, and browser adapters in `infrastructure`.
   Domain and lib must not depend on React. Keep lib independent of xi features.
+- In coding-agent-ui, separate generic UI and text utilities in `src/ui`
+  from agent-specific views in `src/agent`. The generic UI must not depend on
+  agent views. Import from feature entry points across feature boundaries and
+  keep the root package exports for consumers, not internal dependencies.
+  Test the library's own interaction behavior independently of xi-web.
 - Name application operations by their intent and result, not their underlying
   technology. Distinguish a read plan from a read, a search index from an
   archive, and a searcher from its Worker implementation. Use domain terms

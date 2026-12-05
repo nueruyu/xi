@@ -1,3 +1,1 @@
-export { isComposing } from './keyboard.js'
-export { literalPattern, matchingLines } from './literal-pattern.js'
-export { findTextRange } from './text-range.js'
+export { isComposing, literalPattern, matchingLines, findTextRange } from './ui/text/index.js'

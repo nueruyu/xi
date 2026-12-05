@@ -165,6 +165,28 @@ source = "src"
 tsconfig = "tsconfig.json"
 filename_pattern = "!(_*)"
 
+[projects.coding-agent-ui.layers.ui]
+path = "src/ui"
+feature_entry = "index.ts"
+allowed_entries = ["*/"]
+
+[projects.coding-agent-ui.layers.agent]
+path = "src/agent"
+feature_entry = "index.ts"
+allowed_entries = ["*/"]
+
+[[projects.coding-agent-ui.dependencies.forbidden]]
+name = "Generic UI does not depend on coding-agent views"
+from = [ { layer = "ui" } ]
+to = [ { layer = "agent" } ]
+scope = "direct"
+
+[[projects.coding-agent-ui.dependencies.forbidden]]
+name = "Internal UI modules do not import the package facade"
+from = [ { layer = "ui" }, { layer = "agent" } ]
+to = [ { path = "src/index.ts" } ]
+scope = "direct"
+
 [projects."@xi/shared"]
 root = "packages/xi-shared"
 language = "typescript"

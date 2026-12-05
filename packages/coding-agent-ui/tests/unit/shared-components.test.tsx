@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { Disclosure } from '../../src/disclosure'
-import { Field, Form, Input, Textarea } from '../../src/form'
-import { Notice } from '../../src/notice'
-import { SplitPane } from '../../src/split-pane'
-import { StatusIndicator } from '../../src/status-indicator'
+import { Disclosure } from '../../src/ui/content/disclosure'
+import { Field, Form, Input, Textarea } from '../../src/ui/controls/form'
+import { Notice } from '../../src/ui/content/notice'
+import { SplitPane } from '../../src/ui/layout/split-pane'
+import { StatusIndicator } from '../../src/ui/content/status-indicator'
 
 it('retains native form labels and controls', () => {
   const html = renderToStaticMarkup(

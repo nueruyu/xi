@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { MessageMarkdown } from '../../src/message-markdown'
-import { CodeTokens } from '../../src/syntax'
+import { MessageMarkdown } from '../../src/ui/content/message-markdown'
+import { CodeTokens } from '../../src/ui/content/syntax'
 
 it('renders report headings, lists, inline code and literal HTML from Markdown', () => {
   const text =

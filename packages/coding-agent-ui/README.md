@@ -47,4 +47,19 @@ From the repository root, `npm run build -w coding-agent-ui` emits JavaScript
 and declarations. `npm pack -w coding-agent-ui` builds a tarball for local
 consumption. The package is not published to a registry.
 
+## Internal boundaries and tests
+
+- `src/ui` contains generic controls, layout, content rendering, workspace
+  views and supporting utilities. It does not depend on coding-agent views.
+- `src/agent` contains conversation, composer, activity, approval, changes
+  and usage views. Each feature imports other features through their public
+  index. The package's existing root, text and Markdown text entry points
+  remain the consumer interface.
+
+Run `npm run test -w coding-agent-ui` for unit tests and
+`npm run test:component -w coding-agent-ui` for independent Chromium component
+tests (install Chromium using `npm exec -w coding-agent-ui -- playwright install chromium`).
+The browser tests mount the library directly, without xi-web or its APIs.
+The root `npm run web:e2e` runs both the component tests and xi-web E2E tests.
+
 The adapted shadcn controls retain their [original notice](LICENSE-shadcn.md).
