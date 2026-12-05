@@ -68,6 +68,7 @@ include = [
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
     "packages/toml-policy/tests",
+    "packages/persistent-storage/tests",
     "evals",
 ]
 exclude = [".venv", "**/__pycache__"]

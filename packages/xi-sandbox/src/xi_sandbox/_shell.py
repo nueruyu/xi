@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
-from ._environment import Environment, OutputChunk
+from ._environment import AsyncOutputChunk, Environment, OutputChunk
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,4 +37,12 @@ class Shell:
             result.exit_code,
             result.stdout.decode("utf-8", errors="replace"),
             result.stderr.decode("utf-8", errors="replace"),
+        )
+
+    async def execute_stream(self, command: str, on_output: AsyncOutputChunk) -> int:
+        return await self._environment.execute_stream(
+            ["sh", "-c", command],
+            cwd=self._cwd,
+            timeout=self._timeout,
+            on_output=on_output,
         )

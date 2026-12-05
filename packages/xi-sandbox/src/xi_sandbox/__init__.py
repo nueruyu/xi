@@ -1,4 +1,5 @@
 from ._environment import (
+    AsyncOutputChunk,
     CommandResult,
     Environment,
     GuestProcess,
@@ -9,6 +10,7 @@ from ._persistent_sandbox import PersistentSandbox
 from ._shell import Shell, ShellResult
 
 __all__ = [
+    "AsyncOutputChunk",
     "CommandResult",
     "Environment",
     "GuestProcess",

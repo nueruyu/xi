@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from ._models import FileKey, StorageLimits
-from .exceptions import StorageLimitExceeded
+from .exceptions import LimitKind, StorageLimitExceeded
 
 
 class Quota:
@@ -34,13 +34,13 @@ class Quota:
         self._check_free(1)
 
     def check_write(self, key: FileKey, length: int) -> None:
-        for kind, size, limit in (
+        checks: tuple[tuple[LimitKind, int, int], ...] = (
             ("file_bytes", self.sizes[key], self._limits.max_file_bytes),
             ("group_bytes", self.usage(key.group_id), self._limits.max_group_bytes),
             ("total_bytes", self._total, self._limits.max_total_bytes),
-        ):
+        )
+        for kind, size, limit in checks:
             if size + length > limit:
-                # The tuple's keys are the supported quota categories.
                 raise StorageLimitExceeded(kind)
         self._check_free(length)
 
