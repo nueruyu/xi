@@ -18,7 +18,7 @@
 .session-pane-heading { flex: none; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--border); }
 .session-pane-heading [role="tablist"] { min-width: 0; }
 .session-pane-heading [role="tab"] { padding-inline: 6px; }
-.session-pane-heading [role="tab"][aria-selected="true"] { color: var(--primary); border-block-end-color: var(--primary); }
+.session-pane-heading [role="tab"][aria-selected="true"] { color: var(--primary); }
 [data-slot="session-detail-content"] { min-height: 0; font-size: inherit; overflow: auto; overscroll-behavior: contain; padding: 14px; }
 [data-slot="session-detail-content"] .diff { min-width: 0; padding: 0; border: 0; }
 [data-slot="session-detail-content"] .diff h2 { font-size: .9rem; overflow-wrap: anywhere; }

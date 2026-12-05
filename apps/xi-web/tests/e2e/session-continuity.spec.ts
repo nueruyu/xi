@@ -528,6 +528,48 @@ test('releases distant history and can return to the latest run on a narrow scre
   await expect(composer).toHaveValue('A draft while reading history')
 })
 
+test('places the sidebar toggle with the sidebar and separates session rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(
+    (items) => localStorage.setItem('xi.mock.sessions', JSON.stringify(items)),
+    history(),
+  )
+  await page.goto('/sessions/long')
+  const sidebar = page.getByRole('complementary', { name: 'Sessions sidebar' })
+  const header = page.locator('[data-slot="topbar"]')
+  const close = sidebar.getByRole('button', { name: 'Close sessions sidebar' })
+  const toggle = header.getByRole('button', { name: 'Toggle sessions sidebar' })
+  await expect(close).toBeVisible()
+  await expect(close).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle).toHaveCount(0)
+  const rows = sidebar.locator('.session-group [data-slot="session-row"]')
+  await expect(rows.nth(1)).toBeVisible()
+  const first = (await rows.nth(0).boundingBox())!
+  const second = (await rows.nth(1).boundingBox())!
+  expect(second.y - first.y - first.height).toBe(4)
+
+  await close.press('Enter')
+  await expect(sidebar).toBeHidden()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toBeFocused()
+  await toggle.press('Enter')
+  await expect(sidebar).toBeVisible()
+  await expect(close).toBeFocused()
+  await expect(toggle).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Session details', exact: true }).click()
+  const tab = page.getByRole('tab', { name: 'Changes', exact: true })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)')
+  await expect(tab).toHaveCSS('border-bottom-left-radius', '0px')
+  await expect
+    .poll(() => tab.evaluate((element) => getComputedStyle(element, '::after').height))
+    .toBe('1px')
+  await expect
+    .poll(() => tab.evaluate((element) => getComputedStyle(element, '::after').opacity))
+    .toBe('1')
+})
+
 test('resizes the sessions sidebar by pointer or keyboard and restores the desktop preference', async ({
   page,
 }) => {

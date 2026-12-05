@@ -89,6 +89,27 @@
   transition-duration: var(--motion-fast);
 }
 :is(.ui-button, .ui-interactive-surface):active:not(:disabled) { transition-duration: var(--motion-press); }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"] { border-radius: 0; }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:not(:focus-visible) { border-color: transparent; }
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  content: '';
+  position: absolute;
+  background: var(--primary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast);
+}
+[data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][aria-selected="true"]::after { opacity: 1; }
+[data-slot="tabs"][data-orientation="horizontal"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 1px;
+}
+[data-slot="tabs"][data-orientation="vertical"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 1px;
+}
 .ui-interactive-surface {
   --ui-surface-fill: var(--background);
   --ui-surface-edge: var(--border);

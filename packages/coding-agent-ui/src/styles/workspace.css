@@ -8,6 +8,7 @@
 .sidebar { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 12px 12px; background: var(--sidebar); border-right: 1px solid var(--border); }
 .sidebar > [data-slot="resize-handle"] { right: -5px; z-index: 3; }
 .brand { display: flex; gap: 9px; align-items: center; margin: 0 6px 5px; }
+.brand > button { margin-inline-start: auto; }
 .brand-mark, .welcome-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--cyan); border: 1px solid var(--border); background: linear-gradient(145deg, var(--background), var(--accent)); }
 .brand strong { display: block; line-height: 1; font-size: 1.4rem; letter-spacing: -.055em; }
 .brand div span, [data-slot="sidebar-section"], .eyebrow { font: 700 .67rem/1.3 ui-monospace, monospace; letter-spacing: .12em; color: var(--muted-foreground); }
@@ -53,7 +54,6 @@
 @media (max-width: 680px) {
   .frame { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: absolute; z-index: 20; inset: 0 auto 0 0; width: min(300px, calc(100% - 44px)); }
-  .brand > button { margin-left: auto; }
   .sidebar-backdrop { position: absolute; z-index: 19; inset: 0; background: #070d2177; }
 }
 @media (max-height: 450px) {
@@ -69,7 +69,7 @@
   [data-slot="topbar"] button { min-width: 32px; min-height: 32px; }
   .approval-shortcut { padding: 3px; }
 }
-.session-group { min-width: 0; }
+.session-group { min-width: 0; display: grid; gap: 4px; }
 .session-group h2 { display: flex; align-items: center; gap: 7px; padding: 7px 8px; color: var(--muted-foreground); font-size: .86rem; overflow-wrap: anywhere; }
 .session-group h2 svg { flex: none; }
 .session-group [data-slot="session-row"] { margin-inline-start: 9px; }
