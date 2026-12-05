@@ -86,6 +86,14 @@ source = "src"
 [projects.repository-analysis.options]
 module = "repository_analysis"
 
+[projects.agent-context]
+root = "packages/agent-context"
+language = "python"
+source = "src"
+
+[projects.agent-context.options]
+module = "agent_context"
+
 [architecture.projects.xi]
 additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 
@@ -299,6 +307,12 @@ scope = "transitive"
 name = "Adapters do not depend on the composition entry points"
 from = [{ path = "src/repository_analysis/adapters" }]
 to = [{ path = "src/repository_analysis/_composition.py" }, { path = "src/repository_analysis/cli.py" }]
+scope = "transitive"
+
+[[architecture.workspace.dependencies.forbidden]]
+name = "Agent context is independent of xi runtime packages"
+from = [{ project = "agent-context" }]
+to = [{ project = "xi" }, { project = "xi-config" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "persistent-storage" }, { project = "repository-analysis" }]
 scope = "transitive"
 
 [impact]

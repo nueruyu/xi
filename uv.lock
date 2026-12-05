@@ -11,6 +11,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "agent-context",
     "persistent-storage",
     "repository-analysis",
     "xi",
@@ -30,6 +31,11 @@ dev = [
     { name = "ruff", specifier = ">=0.15.16" },
     { name = "sefios", extras = ["litellm"], specifier = ">=0.6.0,<0.7.0" },
 ]
+
+[[package]]
+name = "agent-context"
+version = "0.1.0"
+source = { editable = "packages/agent-context" }
 
 [[package]]
 name = "aiohappyeyeballs"
@@ -3317,6 +3323,7 @@ name = "xi"
 version = "0.1.0"
 source = { editable = "apps/xi" }
 dependencies = [
+    { name = "agent-context" },
     { name = "aiohttp" },
     { name = "aiosqlite" },
     { name = "beautifulsoup4" },
@@ -3338,6 +3345,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agent-context", editable = "packages/agent-context" },
     { name = "aiohttp", specifier = ">=3.12,<4" },
     { name = "aiosqlite", specifier = ">=0.22,<1" },
     { name = "beautifulsoup4", specifier = ">=4.13,<5" },

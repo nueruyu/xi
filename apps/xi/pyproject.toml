@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "The xi coding agent application."
 requires-python = ">=3.11"
 dependencies = [
+    "agent-context==0.1.0",
     "persistent-storage==0.1.0",
     "xi-config>=0.1.0,<0.2.0",
     "xi-git==0.1.0",
