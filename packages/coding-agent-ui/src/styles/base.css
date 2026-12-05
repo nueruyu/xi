@@ -30,7 +30,11 @@
     var(--brand-blue) 0%, var(--brand-cyan) 12.5%, var(--brand-violet) 25%,
     var(--brand-rose) 37.5%, var(--brand-blue) 50%);
   --brand-gradient-size: 200% 100%;
-  --brand-gradient-stops: var(--brand-blue), var(--brand-cyan), var(--brand-violet), var(--brand-rose), var(--brand-blue);
+  --composer-blue: color-mix(in oklch, var(--brand-blue) 70%, var(--muted-foreground));
+  --composer-cyan: color-mix(in oklch, var(--brand-cyan) 70%, var(--muted-foreground));
+  --composer-violet: color-mix(in oklch, var(--brand-violet) 70%, var(--muted-foreground));
+  --composer-rose: color-mix(in oklch, var(--brand-rose) 70%, var(--muted-foreground));
+  --composer-gradient-stops: var(--composer-blue), var(--composer-cyan), var(--composer-violet), var(--composer-rose), var(--composer-blue);
 
   --edge-highlight-strength: 12%;
   --edge-shadow-strength: 10%;
@@ -42,7 +46,7 @@
   --motion-press: 80ms;
   --motion-fast: 120ms;
   --motion-normal: 160ms;
-  --motion-focus: 6s;
+  --motion-focus: 12s;
   --motion-ambient: 10s;
 }
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) {

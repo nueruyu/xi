@@ -40,7 +40,7 @@
       inset: -1px;
       border-radius: inherit;
       padding: 1px;
-      background: conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops));
+      background: conic-gradient(from var(--composer-focus-angle), var(--composer-gradient-stops));
       mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       mask-composite: exclude;
       pointer-events: none;

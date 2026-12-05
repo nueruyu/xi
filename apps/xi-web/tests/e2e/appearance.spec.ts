@@ -14,6 +14,7 @@ test('keeps the spectrum moving while preserving forced-color focus', async ({ p
   await expect.poll(() => headerStyle('animation-name')).toBe('agent-spectrum-flow')
   await expect.poll(() => headerStyle('height')).toBe('1px')
   await expect.poll(() => headerStyle('animation-iteration-count')).toBe('infinite')
+  await expect.poll(() => headerStyle('animation-duration')).toBe('10s')
   const headerPosition = await headerStyle('background-position')
   await expect.poll(() => headerStyle('background-position')).not.toBe(headerPosition)
 
@@ -49,6 +50,7 @@ test('keeps the spectrum moving while preserving forced-color focus', async ({ p
   await expect.poll(() => composerStyle('animation-name')).toBe('agent-spectrum-rotate')
   await expect.poll(() => composerStyle('animation-play-state')).toBe('running')
   await expect.poll(() => composerStyle('animation-iteration-count')).toBe('infinite')
+  await expect.poll(() => composerStyle('animation-duration')).toBe('12s')
   await expect.poll(() => composerStyle('transition-duration')).toBe('0.16s')
   await expect.poll(() => composerStyle('opacity')).toBe('1')
   await expect(composer).toHaveCSS('border-top-width', '1px')

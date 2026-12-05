@@ -33,6 +33,10 @@
   --brand-cyan: light-dark(#147b92, #60d5dc);
   --brand-violet: light-dark(#8050b7, #b29af1);
   --brand-rose: light-dark(#a54b85, #e09ac8);
+  --composer-blue: light-dark(#566a99, #8198c6);
+  --composer-cyan: light-dark(#437683, #79afb9);
+  --composer-violet: light-dark(#78668f, #a195c8);
+  --composer-rose: light-dark(#865d7d, #bc95b6);
   color: var(--foreground);
   background: var(--canvas);
 }
