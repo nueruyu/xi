@@ -2,7 +2,13 @@ import { useState } from 'react'
 import { Button, Field, Input, Notice, Row, SettingsSection, Stack, Text } from 'coding-agent-ui'
 import type { ConfigEdit } from '@/application/environment-config'
 import { ConfigChoice } from './config-choice'
-import { hostList, removeConfig, setConfig, sourceLabels, type ConfigSettingsProps } from './config-fields'
+import {
+  hostList,
+  removeConfig,
+  setConfig,
+  sourceLabels,
+  type ConfigSettingsProps,
+} from './config-fields'
 
 const path = ['network', 'allowed_https_hosts']
 const inheritOptions = [

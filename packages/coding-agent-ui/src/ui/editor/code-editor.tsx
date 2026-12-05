@@ -101,7 +101,9 @@ export function CodeEditor({
   }, [settings])
 
   useEffect(() => {
-    view.current?.dispatch({ effects: settings.reconfigure(configuration(language, label, readOnly)) })
+    view.current?.dispatch({
+      effects: settings.reconfigure(configuration(language, label, readOnly)),
+    })
   }, [settings, language, label, readOnly])
 
   useEffect(() => {

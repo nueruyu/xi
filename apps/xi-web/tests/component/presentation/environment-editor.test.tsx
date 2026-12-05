@@ -21,7 +21,9 @@ function editorTest() {
   const mock = createMockXiApi()
   const api = testApi(async (url, init) => {
     if (url.pathname.endsWith('/config/preview')) {
-      return Response.json(await mock.environmentConfig.previewEnvironmentConfig(JSON.parse(String(init?.body))))
+      return Response.json(
+        await mock.environmentConfig.previewEnvironmentConfig(JSON.parse(String(init?.body))),
+      )
     }
     if (init?.method === 'PUT') return save(JSON.parse(String(init.body)))
     if (url.pathname.endsWith('/environments')) {

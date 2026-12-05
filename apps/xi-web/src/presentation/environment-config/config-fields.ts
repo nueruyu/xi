@@ -29,7 +29,14 @@ export function removeConfig(path: string[]): ConfigEdit {
 }
 
 export function hostList(value: string) {
-  return [...new Set(value.toLowerCase().split(/[\s,]+/).filter(Boolean))]
+  return [
+    ...new Set(
+      value
+        .toLowerCase()
+        .split(/[\s,]+/)
+        .filter(Boolean),
+    ),
+  ]
 }
 
 export function decisionLabel(value: 'allow' | 'deny' | 'ask', canGrant = false) {

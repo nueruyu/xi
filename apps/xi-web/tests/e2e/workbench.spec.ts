@@ -68,10 +68,14 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(page.getByRole('button', { name: 'Allow pypi.org' })).toBeEnabled()
   await configTabs.getByRole('tab', { name: 'Effective Config' }).click()
   await page.getByRole('button', { name: 'Changes only' }).click()
-  await expect(page.getByRole('table', { name: 'Effective configuration' })).toContainText('pypi.org')
+  await expect(page.getByRole('table', { name: 'Effective configuration' })).toContainText(
+    'pypi.org',
+  )
   await configTabs.getByRole('tab', { name: 'TOML' }).click()
   await page.getByText('Environment at session creation', { exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Environment at session creation' })).toContainText('# inherited')
+  await expect(
+    page.getByRole('textbox', { name: 'Environment at session creation' }),
+  ).toContainText('# inherited')
   const overrides = page.getByRole('textbox', { name: 'Session overrides (TOML)' })
   await expect(overrides).toContainText('pypi.org')
   await overrides.fill('')

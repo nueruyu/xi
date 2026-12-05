@@ -113,9 +113,12 @@ export function EnvironmentConfigEditor({
             {resolution && (
               <>
                 <Notice tone="muted">
-                  VM HTTPS hosts: {resolution.network.effective_hosts.join(', ') || 'None (offline)'}
+                  VM HTTPS hosts:{' '}
+                  {resolution.network.effective_hosts.join(', ') || 'None (offline)'}
                 </Notice>
-                <Notice tone="muted">Web research: {researchLabel(resolution.web_research.effective)}</Notice>
+                <Notice tone="muted">
+                  Web research: {researchLabel(resolution.web_research.effective)}
+                </Notice>
               </>
             )}
             <Row wrap>
@@ -138,9 +141,15 @@ export function EnvironmentConfigEditor({
         </TabsContent>
         <TabsContent value="effective">
           {resolution ? (
-            <EffectiveConfig scope={scope} resolution={resolution} saved={editor.saved?.resolution} />
+            <EffectiveConfig
+              scope={scope}
+              resolution={resolution}
+              saved={editor.saved?.resolution}
+            />
           ) : (
-            <Notice tone="muted">A valid configuration is needed to show effective settings.</Notice>
+            <Notice tone="muted">
+              A valid configuration is needed to show effective settings.
+            </Notice>
           )}
         </TabsContent>
       </Tabs>

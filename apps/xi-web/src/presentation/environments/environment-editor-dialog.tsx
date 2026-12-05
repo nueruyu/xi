@@ -31,7 +31,10 @@ export function EnvironmentEditorDialog({
   const config = useConfigEditor({
     identity: key ?? '',
     target: { scope: 'environment', repositories: editor.repositories },
-    savedTarget: { scope: 'environment', repositories: editor.savedRepositories ?? editor.repositories },
+    savedTarget: {
+      scope: 'environment',
+      repositories: editor.savedRepositories ?? editor.repositories,
+    },
     text: editor.policy,
     savedText: editor.savedConfig,
     active: open,
@@ -39,8 +42,18 @@ export function EnvironmentEditorDialog({
   })
   const busy = saving || config.editing
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) editor.changeOpen(next) }}>
-      <DialogContent size="workspace" initialFocus={name} finalFocus={opener} showCloseButton={false}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) editor.changeOpen(next)
+      }}
+    >
+      <DialogContent
+        size="workspace"
+        initialFocus={name}
+        finalFocus={opener}
+        showCloseButton={false}
+      >
         <DialogHeader>
           <DialogTitle>{key === 'new' ? 'New environment' : 'Edit environment'}</DialogTitle>
           <DialogDescription>Changes apply to new sessions.</DialogDescription>
@@ -105,12 +118,7 @@ export function EnvironmentEditorDialog({
             leading={
               key &&
               drafts[key] && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={editor.discardEdits}
-                >
+                <Button type="button" variant="ghost" disabled={busy} onClick={editor.discardEdits}>
                   Discard edits
                 </Button>
               )

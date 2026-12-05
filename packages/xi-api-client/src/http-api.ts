@@ -52,7 +52,13 @@ export interface HttpXiApiOptions {
 }
 
 class HttpXiApi
-  implements EnvironmentApi, EnvironmentConfigApi, SessionApi, SessionHistoryApi, RunApi, PublicationApi
+  implements
+    EnvironmentApi,
+    EnvironmentConfigApi,
+    SessionApi,
+    SessionHistoryApi,
+    RunApi,
+    PublicationApi
 {
   private readonly baseUrl: string
   private readonly fetcher: typeof fetch

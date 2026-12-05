@@ -27,7 +27,10 @@ export class MockEnvironmentConfigApi implements EnvironmentConfigApi {
     const repositories = body.repositories.map(repositorySlug)
     if (repositories.includes(null) || new Set(repositories).size !== repositories.length)
       throw new HttpError(422, 'Enter unique GitHub repositories.')
-    return configPreview(body, repositories.filter((repo) => repo !== null))
+    return configPreview(
+      body,
+      repositories.filter((repo) => repo !== null),
+    )
   }
 
   async previewSessionConfig(id: string, body: ApiSchemas['PreviewSessionConfigRequest']) {

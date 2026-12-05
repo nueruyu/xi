@@ -82,7 +82,12 @@ export function WebResearchSettings({ scope, resolution, disabled, apply }: Conf
                 Apply allowlist
               </Button>
               {draft !== undefined && (
-                <Button type="button" variant="ghost" disabled={disabled} onClick={() => setDraft(undefined)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={disabled}
+                  onClick={() => setDraft(undefined)}
+                >
                   Cancel edit
                 </Button>
               )}

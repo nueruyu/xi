@@ -15,7 +15,7 @@ class TomlEditDTO(BaseModel):
 
 class PreviewSessionConfigRequest(BaseModel):
     text: str
-    edits: list[TomlEditDTO] = Field(default_factory=list)
+    edits: list[TomlEditDTO] = Field(default_factory=list[TomlEditDTO])
 
     def edited_text(self) -> str:
         return edit_toml(

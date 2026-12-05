@@ -128,13 +128,7 @@ jobs:
       - name: TypeScript architecture lint
         run: npm run web:lint:architecture
       - name: Prettier format
-        run: |
-          if ! npm run web:format:check; then
-            npm run web:format
-            git diff -- apps packages
-            npm run web:build
-            exit 1
-          fi
+        run: npm run web:format:check
       - run: npm run web:build
       - name: Test affected web packages
         env:

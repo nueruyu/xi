@@ -68,7 +68,8 @@ function compare(resolution: ConfigResolution, saved?: ConfigResolution) {
   }
   return draft.map((row) => {
     const previous = before.get(row.key)
-    const oldValue = previous?.effective ?? (row.key.startsWith('host:') ? 'Denied' : 'Not registered')
+    const oldValue =
+      previous?.effective ?? (row.key.startsWith('host:') ? 'Denied' : 'Not registered')
     return {
       ...row,
       previous: saved ? oldValue : '—',

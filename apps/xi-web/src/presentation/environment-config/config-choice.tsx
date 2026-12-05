@@ -1,4 +1,13 @@
-import { Row, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Stack, Text } from 'coding-agent-ui'
+import {
+  Row,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Stack,
+  Text,
+} from 'coding-agent-ui'
 
 export function ConfigChoice<T extends string>({
   label,

@@ -34,8 +34,15 @@ export function useEditConfig() {
   const api = useXiApi().environmentConfig
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ target, text, edits }: { target: ConfigTarget; text: string; edits: ConfigEdit[] }) =>
-      preview(api, target, text, edits),
+    mutationFn: ({
+      target,
+      text,
+      edits,
+    }: {
+      target: ConfigTarget
+      text: string
+      edits: ConfigEdit[]
+    }) => preview(api, target, text, edits),
     onSuccess: (result, { target }) =>
       client.setQueryData(queryKeys.configPreview(target, result.text), result),
   })

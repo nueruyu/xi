@@ -14,14 +14,24 @@ export function DataTable({
       <table aria-label={label}>
         <thead>
           <tr>
-            {columns.map((column) => <th key={column} scope="col">{column}</th>)}
+            {columns.map((column) => (
+              <th key={column} scope="col">
+                {column}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.key}>
               {row.cells.map((cell, index) =>
-                index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>,
+                index === 0 ? (
+                  <th key={index} scope="row">
+                    {cell}
+                  </th>
+                ) : (
+                  <td key={index}>{cell}</td>
+                ),
               )}
             </tr>
           ))}
