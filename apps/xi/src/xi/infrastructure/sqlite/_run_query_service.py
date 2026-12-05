@@ -9,6 +9,7 @@ from ...application.run import (
     RecordedToolCall,
     RunContextSource,
     RunQueryService,
+    RunSummaryView,
     RunView,
     SessionRunPage,
     SessionUsage,
@@ -19,7 +20,6 @@ from ...domain.run import (
     InstructionId,
     RunId,
     RunStatus,
-    RunSummary,
 )
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolExecutionId
@@ -241,7 +241,7 @@ class SqliteRunQueryService(RunQueryService):
                 RunContextSource(
                     RunId(row["id"]),
                     cast(RunStatus, row["status"]),
-                    RunSummary(row["summary_title"], row["summary"])
+                    RunSummaryView(row["summary_title"], row["summary"])
                     if row["summary_title"] is not None and row["summary"] is not None
                     else None,
                 )

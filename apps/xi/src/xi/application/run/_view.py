@@ -5,7 +5,6 @@ from ...domain.run import (
     Run,
     RunId,
     RunStatus,
-    RunSummary,
 )
 from ._usage import ModelUsage, SessionUsage
 
@@ -51,7 +50,13 @@ class SessionRunPage:
 
 
 @dataclass(frozen=True, slots=True)
+class RunSummaryView:
+    title: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
 class RunContextSource:
     run_id: RunId
     status: RunStatus
-    summary: RunSummary | None
+    summary: RunSummaryView | None

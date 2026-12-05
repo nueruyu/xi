@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
-from agent_context import ContextBudget, ContextBuilder, Summarizer, SummaryInference
+from agent_context import ContextBudget, ContextBuilder
 from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
@@ -33,8 +33,9 @@ from ..domain.session_job import RunExecution, RunSummarization, SessionJob
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
+    PydanticRunSummarizer,
     PydanticStepHistory,
-    PydanticSummaryInference,
+    RunSummaryInference,
     coding_model_settings,
 )
 from ..infrastructure.python_tools import package_trust_environment
@@ -123,7 +124,7 @@ class AppContainer:
         *,
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
-        summary_inference: SummaryInference | None = None,
+        summary_inference: RunSummaryInference | None = None,
         delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
@@ -333,20 +334,19 @@ class AppContainer:
         ).handle
 
     @cached_property
-    def summarizer(self) -> Summarizer:
+    def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        inference = self._summary_inference
-        if inference is None:
-            inference = PydanticSummaryInference(
+        return PydanticRunSummarizer(
+            profile.model,
+            coding_model_settings(
                 profile.model,
-                coding_model_settings(
-                    profile.model,
-                    profile.reasoning_effort,
-                    temperature=profile.temperature,
-                    max_tokens=profile.max_tokens,
-                ),
-            ).infer
-        return Summarizer(inference, _context_budget(profile))
+                profile.reasoning_effort,
+                temperature=profile.temperature,
+                max_tokens=profile.max_tokens,
+            ),
+            _context_budget(profile),
+            infer=self._summary_inference,
+        )
 
     @cached_property
     def context_service(self) -> run.ContextService:
@@ -363,7 +363,7 @@ class AppContainer:
         return run.SummarizeRun(
             self.run_repository,
             self.run_history_query_service,
-            self.summarizer,
+            self.run_summarizer,
             self.transaction_scope,
         )
 
