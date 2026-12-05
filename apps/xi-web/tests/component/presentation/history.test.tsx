@@ -233,7 +233,11 @@ it('keeps shell command, status and both output streams in the same disclosure',
 })
 
 it('restores an expanded tool disclosure when its run is unmounted and rendered again', () => {
-  const event = toHistoryRecord({ ...wireEvent(1, 'tool_call'), text: 'shell', detail: 'Saved output' })
+  const event = toHistoryRecord({
+    ...wireEvent(1, 'tool_call'),
+    text: 'shell',
+    detail: 'Saved output',
+  })
   const records = buildRunHistories([event]).get('r')!
   const { Wrapper } = queryTest(
     testApi(() => {

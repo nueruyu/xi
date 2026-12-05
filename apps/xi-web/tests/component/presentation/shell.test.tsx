@@ -120,7 +120,10 @@ it('uses the session name limit in the actual form input', () => {
 
 it('tracks the system theme and persists explicit themes across remounts', async () => {
   const media = Object.assign(new EventTarget(), { matches: true })
-  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => media),
+  )
   const { ThemeSelect } = await import('@/presentation/shell/theme')
   const root = document.documentElement
   const view = render(<ThemeSelect />)

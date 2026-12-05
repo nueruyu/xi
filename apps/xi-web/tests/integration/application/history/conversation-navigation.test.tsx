@@ -137,7 +137,9 @@ it('retries missing archived text and keeps it when navigating to the matching r
   const match = result.current.search.matches[0]
   expect(match.target).toEqual({ kind: 'event', runId: 'r0', eventId: 1 })
   act(() => result.current.navigation.showMatch(match))
-  await waitFor(() => expect(result.current.navigation.searchFocusTarget?.target).toEqual(match.target))
+  await waitFor(() =>
+    expect(result.current.navigation.searchFocusTarget?.target).toEqual(match.target),
+  )
   expect(activityReads).toEqual([runs.slice(0, 10).map((run) => run.id)])
   expect(result.current.events.find((event) => event.id === 1)?.text).toBe(
     'Archived **migration** decision',
@@ -169,8 +171,12 @@ it('ignores a late archive response after jumping to the latest runs', async () 
   release(Response.json({ events: [], next_cursor: null }))
   await waitFor(() => {
     expect(
-      client.getQueryState(queryKeys.archivedRunHistory('s', runs.slice(0, 10).map((r) => r.id)))
-        ?.status,
+      client.getQueryState(
+        queryKeys.archivedRunHistory(
+          's',
+          runs.slice(0, 10).map((r) => r.id),
+        ),
+      )?.status,
     ).toBe('success')
   })
   expect(result.current.navigation.earlierCount).toBe(10)
@@ -293,7 +299,9 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
   const match = result.current.search.matches[0]
   expect(match.target).toEqual({ kind: 'event', runId: 'r0', eventId: 7 })
   act(() => result.current.navigation.showMatch(match))
-  await waitFor(() => expect(result.current.navigation.searchFocusTarget?.target).toEqual(match.target))
+  await waitFor(() =>
+    expect(result.current.navigation.searchFocusTarget?.target).toEqual(match.target),
+  )
   await act(async () => {
     await result.current.query.refetch()
   })

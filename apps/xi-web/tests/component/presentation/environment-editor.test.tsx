@@ -54,7 +54,9 @@ it('keeps separate environment edits, saves only the selected draft and restores
   expect(result.current.policy).toBe(policy)
   act(() => result.current.submit())
   await waitFor(() => expect(result.current.notice).toBe('Saved Unsaved name.'))
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Unsaved name', environment_policy: policy }))
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Unsaved name', environment_policy: policy }),
+  )
   expect(result.current.open).toBe(false)
   expect(store.getState().drafts.e).toBeUndefined()
   expect(store.getState().drafts.new.name).toBe('Separate draft')
@@ -99,7 +101,9 @@ it('validates environment names by Unicode code points and renders the policy pr
     const opener = useRef<HTMLButtonElement>(null)
     return (
       <>
-        <button ref={opener} onClick={() => editor.show('new')}>New environment</button>
+        <button ref={opener} onClick={() => editor.show('new')}>
+          New environment
+        </button>
         <EnvironmentEditorDialog editor={editor} opener={opener} />
       </>
     )

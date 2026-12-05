@@ -84,7 +84,7 @@ it('keeps a rejected follow-up editable for a new queued instruction', async () 
   const { Providers, useComposer } = composerTest(api)
   const { result, rerender } = renderHook(({ id }: { id?: string }) => useComposer(id), {
     wrapper: Providers,
-    initialProps: { id: 'a' },
+    initialProps: { id: 'a' as string | undefined },
   })
   act(() => result.current.setText('Keep this useful instruction'))
   act(() => result.current.submit(true))

@@ -25,7 +25,14 @@ afterEach(() => {
 
 function patchFor(file: string) {
   return (
-    'diff --git a/' + file + ' b/' + file + '\n--- a/' + file + '\n+++ b/' + file +
+    'diff --git a/' +
+    file +
+    ' b/' +
+    file +
+    '\n--- a/' +
+    file +
+    '\n+++ b/' +
+    file +
     '\n@@ -1 +1 @@\n-return 1\n+return 2\n'
   )
 }
@@ -192,7 +199,7 @@ it('copies original instructions, Markdown, code and the full patch rather than 
     ['Copy answer as Markdown', answer],
     ['Copy patch for code.py', patch],
   ]) {
-    fireEvent.click(screen.getByRole('button', { name, exact: true }))
+    fireEvent.click(screen.getByRole('button', { name }))
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(text))
   }
 })
