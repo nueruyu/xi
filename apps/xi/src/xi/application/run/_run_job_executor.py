@@ -155,7 +155,7 @@ class RunJobExecutor:
                 _logger.exception("Could not settle run %s", run_id.value)
                 if control.shutting_down:
                     raise
-                await asyncio.sleep(_SETTLEMENT_RETRY_INTERVAL)
+                await asyncio.sleep(_RUN_RETRY_INTERVAL)
             else:
                 break
 

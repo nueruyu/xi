@@ -22,9 +22,7 @@ class BeginRun:
         self._runs = runs
         self._transaction_scope = transaction_scope
 
-    async def execute(
-        self, session_id: SessionId, run_id: RunId
-    ) -> StartedRun | None:
+    async def execute(self, session_id: SessionId, run_id: RunId) -> StartedRun | None:
         async with self._transaction_scope():
             queued = await self._runs.get_in_session(session_id, run_id)
             if queued is None or queued.status != "queued":

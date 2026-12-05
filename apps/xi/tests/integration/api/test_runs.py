@@ -139,12 +139,10 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         reserved = await container.session_repository.get(SessionId(session_id))
         assert reserved is not None
         assert reserved.active_run_id == RunId(first.run.id)
-        assert (
-            await container.begin_run.execute(
-                SessionId(session_id), RunId(second.run.id)
-            )
-            is None
+        blocked = await container.begin_run.execute(
+            SessionId(session_id), RunId(second.run.id)
         )
+        assert blocked is None
     finally:
         release.set()
         output = await executing
@@ -170,7 +168,6 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     ) == first_start.run.finish("completed", output)
     idle = await container.session_repository.get(SessionId(session_id))
     assert idle is not None and idle.active_run_id is None
-
 
 
 async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
@@ -223,9 +220,8 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
         async with container.database.connection() as connection:
             await connection.execute("DROP TRIGGER reject_workspace_reservation")
         for job in jobs:
-            assert (await container.session_jobs.wait(job.id, timeout=5)).status == (
-                "completed"
-            )
+            result = await container.session_jobs.wait(job.id, timeout=5)
+            assert result.status == "completed"
         assert [request.run_id.value for request in agent.runs] == [
             first.run.id,
             second.run.id,
