@@ -12,7 +12,12 @@ from xi.application.run import (
     ToolFinished,
 )
 from xi.application.tool_execution import ReadToolOutput
-from xi.domain.environment import Environment, EnvironmentId, EnvironmentSpec
+from xi.domain.environment import (
+    Environment,
+    EnvironmentId,
+    EnvironmentSpec,
+    RepositorySource,
+)
 from xi.domain.environment_policy import WebResearchPolicy
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
@@ -65,7 +70,7 @@ class HistoryFixture:
 
     async def initialize(self) -> None:
         await self.db.initialize()
-        spec = EnvironmentSpec("Test", "python:3.11", ())
+        spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("test/repo"),))
         environment = Environment(EnvironmentId("env"), spec)
         async with self.db.transaction_scope():
             await SqliteEnvironments(self.db).save(environment)
