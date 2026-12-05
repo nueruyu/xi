@@ -92,8 +92,8 @@
 .ui-interactive-surface {
   --ui-surface-fill: var(--background);
   --ui-surface-edge: var(--border);
-  --ui-surface-edge-highlight: 26%;
-  --ui-surface-edge-shadow: 24%;
+  --ui-surface-edge-highlight: 14%;
+  --ui-surface-edge-shadow: 12%;
   --ui-surface-edge-top: color-mix(in srgb, var(--ui-surface-edge), white var(--ui-surface-edge-highlight));
   --ui-surface-edge-bottom: color-mix(in srgb, var(--ui-surface-edge), black var(--ui-surface-edge-shadow));
   border: 1px solid var(--ui-surface-edge);
@@ -102,8 +102,8 @@
 .ui-button-primary {
   --ui-surface-fill: var(--primary);
   --ui-surface-edge: var(--ui-surface-fill);
-  --ui-surface-edge-highlight: 38%;
-  --ui-surface-edge-shadow: 32%;
+  --ui-surface-edge-highlight: 20%;
+  --ui-surface-edge-shadow: 16%;
 }
 .ui-button-outline, [data-slot="select-trigger"] {
   --ui-surface-fill: light-dark(var(--background), color-mix(in srgb, var(--background), var(--input) 30%));
