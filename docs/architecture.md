@@ -134,8 +134,9 @@ to the original model calls and exposes shell, wait, list and status as model to
 model argument. It reads or acknowledges follow-up instructions and records
 stream observations through the run observation service. Repository operations
 accept the trusted Run ID and resolve the attached workspace only in workbench
-adapters. The command and commit ports also describe operations, not a workspace
-instance. The workbench change observer brackets attachment with snapshots and
+adapters. `CommandExecutor`, `RepositoryCommitter`, and `RepositoryFiles`
+are ABC ports with explicit workbench implementations. Output and observation
+callbacks remain callable values; the ports do not expose a workspace instance. The workbench change observer brackets attachment with snapshots and
 compares revisions; it reports run and cumulative changes to the application’s
 run observation service, which owns the recording transaction. The publication use case owns the
 approval check, external write, and recording of successful effects. The

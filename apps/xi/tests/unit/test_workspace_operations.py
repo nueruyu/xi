@@ -8,6 +8,7 @@ from xi.application.workspace import (
     ListWorkspaceFiles,
     ReadProjectInstructions,
     ReadWorkspaceFile,
+    RepositoryCommitter,
     SearchWorkspaceFiles,
     WorkspaceCommit,
 )
@@ -81,7 +82,7 @@ async def test_commit_records_result_not_workspace_state() -> None:
     files = WorkspaceRepositoryOperations(resolve)
     record = AsyncMock()
     assert (
-        await CommitChanges(files.commit_changes, record).execute(
+        await CommitChanges(files, record).execute(
             run_id, "Owner/Repo", "message"
         )
         == "a" * 40
@@ -95,7 +96,11 @@ async def test_commit_records_result_not_workspace_state() -> None:
     workspace.commit_changes.side_effect = RuntimeError("commit failed")
     record.reset_mock()
     with pytest.raises(RuntimeError, match="commit failed"):
-        await CommitChanges(files.commit_changes, record).execute(
+        await CommitChanges(files, record).execute(
             run_id, "owner/repo", "message"
         )
     record.assert_not_awaited()
+
+
+def test_repository_adapter_implements_the_commit_port() -> None:
+    assert issubclass(WorkspaceRepositoryOperations, RepositoryCommitter)

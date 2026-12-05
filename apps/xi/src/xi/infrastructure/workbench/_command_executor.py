@@ -5,6 +5,7 @@ from microsandbox import ExecTimeoutError
 
 from ...application.tool_execution import OutputStream
 from ...application.workspace import (
+    CommandExecutor,
     CommandResult,
     CommandStatus,
     ReceiveCommandOutput,
@@ -17,7 +18,7 @@ from ..tool_output import FileToolOutputStore
 from ._workspace import GitWorkspace
 
 
-class WorkspaceCommandExecutor:
+class WorkspaceCommandExecutor(CommandExecutor):
     def __init__(
         self, workspace: Callable[[RunId], GitWorkspace], outputs: FileToolOutputStore
     ) -> None:
@@ -31,8 +32,9 @@ class WorkspaceCommandExecutor:
         execution_id: ToolExecutionId,
         command: str,
         repository: str | None,
-        receive_output: ReceiveCommandOutput | None,
-        report_output: ReportCommandOutput | None,
+        *,
+        receive_output: ReceiveCommandOutput | None = None,
+        report_output: ReportCommandOutput | None = None,
     ) -> CommandResult:
         workspace = self._workspace(run_id)
         async with self._outputs.capture(session_id, execution_id) as capture:

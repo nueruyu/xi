@@ -226,7 +226,7 @@ class _Workbench:
             ApplyWorkspacePatch(files),
             ListWorkspaceFiles(files),
             ReadProjectInstructions(files),
-            CommitChanges(files.commit_changes, self.observations.record),
+            CommitChanges(files, self.observations.record),
             publication,
             read_output=ReadToolOutput(self.outputs, self.runs),
             search_output=SearchToolOutput(self.outputs, self.runs),
@@ -246,9 +246,7 @@ class _Workbench:
             CodingTools(
                 ExecuteWorkspaceCommand(
                     self.runs,
-                    WorkspaceCommandExecutor(
-                        self.workspace.attached, self.outputs
-                    ).execute,
+                    WorkspaceCommandExecutor(self.workspace.attached, self.outputs),
                 ),
                 self.report_progress,
             ).for_run,
@@ -920,9 +918,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     with pytest.raises(RuntimeError, match="no active workspace"):
         await ExecuteWorkspaceCommand(
             workbench.runs,
-            WorkspaceCommandExecutor(
-                workbench.workspace.attached, workbench.outputs
-            ).execute,
+            WorkspaceCommandExecutor(workbench.workspace.attached, workbench.outputs),
         ).execute(request.run_id, call.execution_id, "git status")
 
 

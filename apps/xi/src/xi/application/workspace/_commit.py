@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ...domain.run import RunId
@@ -10,4 +10,8 @@ class WorkspaceCommit:
     sha: str
 
 
-CommitWorkspaceChanges = Callable[[RunId, str, str], Awaitable[WorkspaceCommit]]
+class RepositoryCommitter(ABC):
+    @abstractmethod
+    async def commit_changes(
+        self, run_id: RunId, repository: str, message: str
+    ) -> WorkspaceCommit: ...

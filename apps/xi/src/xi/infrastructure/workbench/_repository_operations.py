@@ -1,11 +1,15 @@
 from collections.abc import Callable
 
-from ...application.workspace import RepositoryFiles, WorkspaceCommit
+from ...application.workspace import (
+    RepositoryCommitter,
+    RepositoryFiles,
+    WorkspaceCommit,
+)
 from ...domain.run import RunId
 from ._workspace import GitWorkspace
 
 
-class WorkspaceRepositoryOperations(RepositoryFiles):
+class WorkspaceRepositoryOperations(RepositoryFiles, RepositoryCommitter):
     def __init__(self, workspace: Callable[[RunId], GitWorkspace]) -> None:
         self._workspace = workspace
 

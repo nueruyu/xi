@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -21,15 +22,16 @@ class CommandResult:
     error: str | None = None
 
 
-ExecuteCommand = Callable[
-    [
-        RunId,
-        SessionId,
-        ToolExecutionId,
-        str,
-        str | None,
-        ReceiveCommandOutput | None,
-        ReportCommandOutput | None,
-    ],
-    Awaitable[CommandResult],
-]
+class CommandExecutor(ABC):
+    @abstractmethod
+    async def execute(
+        self,
+        run_id: RunId,
+        session_id: SessionId,
+        execution_id: ToolExecutionId,
+        command: str,
+        repository: str | None,
+        *,
+        receive_output: ReceiveCommandOutput | None = None,
+        report_output: ReportCommandOutput | None = None,
+    ) -> CommandResult: ...

@@ -244,9 +244,7 @@ class AppContainer:
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
         return workspace.ExecuteWorkspaceCommand(
             self.run_repository,
-            WorkspaceCommandExecutor(
-                self.workspaces.attached, self.tool_output
-            ).execute,
+            WorkspaceCommandExecutor(self.workspaces.attached, self.tool_output),
         )
 
     @cached_property
@@ -256,7 +254,7 @@ class AppContainer:
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
         return workspace.CommitChanges(
-            self.repository_operations.commit_changes, self.run_observations.record
+            self.repository_operations, self.run_observations.record
         )
 
     @cached_property

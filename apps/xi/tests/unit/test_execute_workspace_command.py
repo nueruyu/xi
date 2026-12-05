@@ -2,7 +2,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from xi.application.tool_execution import OutputStorageResult
-from xi.application.workspace import CommandResult, ExecuteWorkspaceCommand
+from xi.application.workspace import (
+    CommandExecutor,
+    CommandResult,
+    ExecuteWorkspaceCommand,
+)
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import Instruction, InstructionId, Run, RunId, RunRepository
 from xi.domain.session import SessionId
@@ -21,7 +25,8 @@ async def test_command_use_case_passes_trusted_identity_to_executor() -> None:
     result = CommandResult(
         execution_id, 0, OutputStorageResult(4, 0, 4, 0, "complete", None)
     )
-    executor = AsyncMock(return_value=result)
+    executor = MagicMock(spec=CommandExecutor)
+    executor.execute.return_value = result
     receive = AsyncMock()
     report = AsyncMock()
     command = ExecuteWorkspaceCommand(runs, executor)
@@ -36,16 +41,22 @@ async def test_command_use_case_passes_trusted_identity_to_executor() -> None:
         )
         == result
     )
-    executor.assert_awaited_once_with(
-        run_id, session_id, execution_id, "build", "owner/repo", receive, report
+    executor.execute.assert_awaited_once_with(
+        run_id,
+        session_id,
+        execution_id,
+        "build",
+        "owner/repo",
+        receive_output=receive,
+        report_output=report,
     )
 
 
 async def test_command_does_not_execute_without_a_run() -> None:
     runs = MagicMock(spec=RunRepository)
     runs.get = AsyncMock(return_value=None)
-    executor = AsyncMock()
+    executor = MagicMock(spec=CommandExecutor)
     command = ExecuteWorkspaceCommand(runs, executor)
     with pytest.raises(ConflictError, match="Run not found"):
         await command.execute(RunId("missing"), ToolExecutionId("execution"), "build")
-    executor.assert_not_awaited()
+    executor.execute.assert_not_awaited()

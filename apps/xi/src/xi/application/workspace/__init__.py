@@ -1,10 +1,11 @@
 from ._command import (
+    CommandExecutor,
     CommandResult,
     CommandStatus,
     ReceiveCommandOutput,
     ReportCommandOutput,
 )
-from ._commit import WorkspaceCommit
+from ._commit import RepositoryCommitter, WorkspaceCommit
 from ._repository_files import RepositoryFiles
 from ._use_cases.apply_workspace_patch import ApplyWorkspacePatch
 from ._use_cases.commit_changes import CommitChanges
@@ -16,6 +17,7 @@ from ._use_cases.search_workspace_files import SearchWorkspaceFiles
 
 __all__ = [
     "ApplyWorkspacePatch",
+    "CommandExecutor",
     "CommandResult",
     "CommandStatus",
     "CommitChanges",
@@ -25,6 +27,7 @@ __all__ = [
     "ReadProjectInstructions",
     "ReadWorkspaceFile",
     "ReportCommandOutput",
+    "RepositoryCommitter",
     "RepositoryFiles",
     "SearchWorkspaceFiles",
     "WorkspaceCommit",

@@ -157,7 +157,7 @@ async def test_llm_creates_and_verifies_calculator(
             ApplyWorkspacePatch(files),
             ListWorkspaceFiles(files),
             ReadProjectInstructions(files),
-            CommitChanges(files.commit_changes, observations.record),
+            CommitChanges(files, observations.record),
             read_output=ReadToolOutput(outputs, runs),
             search_output=SearchToolOutput(outputs, runs),
         ).handle
@@ -201,7 +201,7 @@ async def test_llm_creates_and_verifies_calculator(
         model,
         CodingTools(
             ExecuteWorkspaceCommand(
-                runs, WorkspaceCommandExecutor(runtime.attached, outputs).execute
+                runs, WorkspaceCommandExecutor(runtime.attached, outputs)
             ),
             report_progress,
         ).for_run,
