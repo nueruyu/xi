@@ -1,17 +1,29 @@
 import asyncio
+from dataclasses import dataclass
+from typing import Literal
 
 from ....domain.exceptions import ConflictError
 from ....domain.run import RunId, RunRepository
 from ....domain.tool_execution import ToolExecutionId
 from ...exceptions import CommandTimeoutError
-from ...tool_execution import OutputStream, ToolOutputStore
+from ...tool_execution import CapturedOutput, OutputStream, ToolOutputStore
 from .._open_workspace import (
-    CommandResult,
-    CommandStatus,
     ReceiveCommandOutput,
     ReportCommandOutput,
     ResolveWorkspace,
 )
+
+
+CommandStatus = Literal["exited", "timed_out", "failed"]
+
+
+@dataclass(frozen=True, slots=True)
+class CommandResult:
+    execution_id: ToolExecutionId
+    exit_code: int | None
+    captured: CapturedOutput
+    status: CommandStatus = "exited"
+    error: str | None = None
 
 
 class ExecuteWorkspaceCommand:

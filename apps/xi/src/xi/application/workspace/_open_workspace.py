@@ -1,25 +1,13 @@
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
 
 from ...domain.run import RunId
-from ...domain.tool_execution import ToolExecutionId
 from ...workspace import DiffStat
-from ..tool_execution import CapturedOutput, OutputStream
+from ..tool_execution import OutputStream
 
 ReportCommandOutput = Callable[[str, str], Awaitable[None]]
 ReceiveCommandOutput = Callable[[OutputStream, bytes], Awaitable[None]]
-CommandStatus = Literal["exited", "timed_out", "failed"]
-
-
-@dataclass(frozen=True, slots=True)
-class CommandResult:
-    execution_id: ToolExecutionId
-    exit_code: int | None
-    captured: CapturedOutput
-    status: CommandStatus = "exited"
-    error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

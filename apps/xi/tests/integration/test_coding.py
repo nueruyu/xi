@@ -8,8 +8,8 @@ from typing import cast
 import httpx2
 import pytest
 from openai import AsyncOpenAI
-from pydantic_ai import FunctionToolset
 from persistent_storage import StorageLimits
+from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
 from pydantic_ai.messages import (
     ModelMessage,

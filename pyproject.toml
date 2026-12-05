@@ -7,7 +7,7 @@ members = [
     "packages/xi-git",
     "packages/xi-github",
     "packages/xi-sandbox",
-    "packages/toml-policy",
+    "packages/xi-config",
     "packages/persistent-storage",
 ]
 
@@ -15,7 +15,7 @@ members = [
 xi-git = { workspace = true }
 xi-github = { workspace = true }
 xi-sandbox = { workspace = true }
-toml-policy = { workspace = true }
+xi-config = { workspace = true }
 persistent-storage = { workspace = true }
 
 [dependency-groups]
@@ -36,7 +36,7 @@ testpaths = [
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
-    "packages/toml-policy/tests",
+    "packages/xi-config/tests",
     "packages/persistent-storage/tests",
     "evals",
 ]
@@ -62,12 +62,12 @@ include = [
     "packages/xi-git/src",
     "packages/xi-github/src",
     "packages/xi-sandbox/src",
-    "packages/toml-policy/src",
+    "packages/xi-config/src",
     "packages/persistent-storage/src",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
-    "packages/toml-policy/tests",
+    "packages/xi-config/tests",
     "packages/persistent-storage/tests",
     "evals",
 ]
@@ -87,7 +87,7 @@ executionEnvironments = [
 
 [tool.coverage.run]
 branch = true
-source = ["xi", "xi_git", "xi_github", "xi_sandbox", "toml_policy", "persistent_storage"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage"]
 
 [tool.coverage.report]
 show_missing = true

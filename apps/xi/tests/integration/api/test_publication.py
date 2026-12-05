@@ -154,10 +154,17 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 404
         )
         assert pending_id(client, approval_path) == approval_id
-        assert any(
-            item["kind"] == "approval_requested"
-            for item in client.get(path).json()["events"]
-        )
+        # The inbox exposes pending approvals before the history write commits.
+        deadline = monotonic() + 5
+        while monotonic() < deadline:
+            if any(
+                item["kind"] == "approval_requested"
+                for item in client.get(path).json()["events"]
+            ):
+                break
+            sleep(0.025)
+        else:
+            pytest.fail("The approval request was not recorded in session history.")
         assert not any(
             item["kind"] == "pull_request" for item in client.get(path).json()["events"]
         )

@@ -7,10 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from microsandbox import ExecTimeoutError
 from persistent_storage import StorageLimits
-from xi.application.tool_execution import (
-    ReadToolOutput,
-    SearchToolOutput,
-)
+from xi.application.tool_execution import ReadToolOutput, SearchToolOutput
 from xi.application.workspace import CommandResult, ExecuteWorkspaceCommand
 from xi.domain.run import Instruction, InstructionId, Run, RunId, RunRepository
 from xi.domain.session import SessionId

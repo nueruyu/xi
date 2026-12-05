@@ -1,8 +1,8 @@
 from collections.abc import Collection
 from typing import Literal
 
-from toml_policy import Decision as Decision
-from toml_policy import Policy, PolicySchema, resolve
+from xi_config import Decision as Decision
+from xi_config import Policy, PolicySchema, resolve
 
 RepositoryOperation = Literal["read", "push", "pull_request"]
 
