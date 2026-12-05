@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from repository_analysis.architecture._python import _non_private_reexports
+from repository_analysis.adapters.python._rules import _non_private_reexports
 
 
 @pytest.mark.parametrize(

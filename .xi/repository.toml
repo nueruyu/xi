@@ -2,66 +2,88 @@
 root = "apps/xi"
 language = "python"
 source = "src"
+
+[projects.xi.options]
 module = "xi"
 
 [projects.xi-git]
 root = "packages/xi-git"
 language = "python"
 source = "src"
+
+[projects.xi-git.options]
 module = "xi_git"
 
 [projects.xi-github]
 root = "packages/xi-github"
 language = "python"
 source = "src"
+
+[projects.xi-github.options]
 module = "xi_github"
 
 [projects.xi-sandbox]
 root = "packages/xi-sandbox"
 language = "python"
 source = "src"
+
+[projects.xi-sandbox.options]
 module = "xi_sandbox"
 
 [projects.persistent-storage]
 root = "packages/persistent-storage"
 language = "python"
 source = "src"
+
+[projects.persistent-storage.options]
 module = "persistent_storage"
 
 [projects.xi-config]
 root = "packages/xi-config"
 language = "python"
 source = "src"
+
+[projects.xi-config.options]
 module = "xi_config"
 
 [projects.xi-web]
 root = "apps/xi-web"
 language = "typescript"
 source = "src"
+
+[projects.xi-web.options]
 tsconfig = "tsconfig.json"
 
 [projects.coding-agent-ui]
 root = "packages/coding-agent-ui"
 language = "typescript"
 source = "src"
+
+[projects.coding-agent-ui.options]
 tsconfig = "tsconfig.json"
 
 [projects."@xi/shared"]
 root = "packages/xi-shared"
 language = "typescript"
 source = "src"
+
+[projects."@xi/shared".options]
 tsconfig = "tsconfig.json"
 
 [projects."@xi/api-client"]
 root = "packages/xi-api-client"
 language = "typescript"
 source = "src"
+
+[projects."@xi/api-client".options]
 tsconfig = "tsconfig.json"
 
 [projects.repository-analysis]
 root = "packages/repository-analysis"
 language = "python"
 source = "src"
+
+[projects.repository-analysis.options]
 module = "repository_analysis"
 
 [architecture.projects.xi]
@@ -127,7 +149,7 @@ id = "application-dto-placement"
 files = ["src/xi/application/**/_dto.py"]
 allowed_paths = ["src/xi/application/*/_dto.py"]
 
-[architecture.projects.xi-web]
+[architecture.projects.xi-web.options]
 filename_pattern = "!(_*)"
 
 [architecture.projects.xi-web.layers.domain]
@@ -181,18 +203,18 @@ from = [ { layer = "presentation" } ]
 to = [ { layer = "infrastructure" }, { layer = "composition" } ]
 scope = "direct"
 
-[architecture.projects.xi-web.restricted_imports]
+[architecture.projects.xi-web.options.restricted_imports]
 message = "Keep TanStack Query operations in application/queries."
 packages = ["@tanstack/react-query", "@tanstack/query-core"]
 allowed_from = ["src/application/queries/**", "src/composition/app.tsx"]
 
-[[architecture.projects.xi-web.jsx_restrictions]]
+[[architecture.projects.xi-web.options.jsx_restrictions]]
 files = ["src/**/*.tsx"]
 attributes = ["className", "style", "primaryClassName"]
 elements = ["div", "button", "input", "textarea", "details", "summary", "pre"]
 message = "Compose semantic UI components from coding-agent-ui; keep appearance in the library."
 
-[architecture.projects.coding-agent-ui]
+[architecture.projects.coding-agent-ui.options]
 filename_pattern = "!(_*)"
 
 [architecture.projects.coding-agent-ui.layers.ui]
@@ -217,10 +239,10 @@ from = [ { layer = "ui" }, { layer = "agent" } ]
 to = [ { path = "src/index.ts" } ]
 scope = "direct"
 
-[architecture.projects."@xi/shared"]
+[architecture.projects."@xi/shared".options]
 filename_pattern = "!(_*)"
 
-[architecture.projects."@xi/api-client"]
+[architecture.projects."@xi/api-client".options]
 filename_pattern = "!(_*)"
 
 # Rules that connect different projects.
@@ -267,7 +289,20 @@ from = [{ project = "repository-analysis" }]
 to = [{ project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "xi-config" }, { project = "persistent-storage" }]
 scope = "transitive"
 
+[[architecture.projects.repository-analysis.dependencies.forbidden]]
+name = "Analysis core does not depend on concrete adapters or composition"
+from = [{ path = "src/repository_analysis/project" }, { path = "src/repository_analysis/impact" }, { path = "src/repository_analysis/architecture" }]
+to = [{ path = "src/repository_analysis/adapters" }, { path = "src/repository_analysis/_composition.py" }, { path = "src/repository_analysis/cli.py" }]
+scope = "transitive"
+
+[[architecture.projects.repository-analysis.dependencies.forbidden]]
+name = "Adapters do not depend on the composition entry points"
+from = [{ path = "src/repository_analysis/adapters" }]
+to = [{ path = "src/repository_analysis/_composition.py" }, { path = "src/repository_analysis/cli.py" }]
+scope = "transitive"
+
 [impact]
+full_on = ["Cargo.toml", "**/Cargo.toml", "go.mod", "**/go.mod"]
 ignore = ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md"]
 
 [[impact.rules]]

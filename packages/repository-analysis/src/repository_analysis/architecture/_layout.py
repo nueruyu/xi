@@ -5,16 +5,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ._policy import Layout, PlacementRule, ResolvedProject
+    from ._policy import Layout, PlacementRule, ProjectPolicy
 
-_SUFFIXES = {"python": {".py"}, "typescript": {".ts", ".tsx"}}
-
-
-def layer_children(layer: Path) -> list[Path]:
-    return sorted(child for child in layer.iterdir() if child.name != "__pycache__")
+def layer_children(layer: Path, ignored_entries: frozenset[str] = frozenset()) -> list[Path]:
+    return sorted(child for child in layer.iterdir() if child.name not in ignored_entries)
 
 
-def layout_violations(root: Path, layout: Layout, suffixes: set[str]) -> list[str]:
+def layout_violations(root: Path, layout: Layout, suffixes: set[str], ignored_entries: frozenset[str] = frozenset()) -> list[str]:
     violations: list[str] = []
     units: set[Path] = set()
     for definition in layout.get("layers", {}).values():
@@ -25,7 +22,7 @@ def layout_violations(root: Path, layout: Layout, suffixes: set[str]) -> list[st
             continue
         allowed = definition.get("allowed_entries")
         feature_entry = definition.get("feature_entry")
-        for child in layer_children(layer):
+        for child in layer_children(layer, ignored_entries):
             display = child.relative_to(root)
             directory = child.is_dir()
             if allowed is not None and not any(
@@ -69,12 +66,12 @@ def placement_violations(root: Path, rule: PlacementRule) -> list[str]:
     ]
 
 
-def project_layout_violations(root: Path, project: ResolvedProject) -> list[str]:
+def project_layout_violations(root: Path, policy: ProjectPolicy, suffixes: set[str], ignored_entries: frozenset[str]) -> list[str]:
     return [
-        *layout_violations(root, project, _SUFFIXES[project["language"]]),
+        *layout_violations(root, policy, suffixes, ignored_entries),
         *(
             finding
-            for rule in project.get("placement", [])
+            for rule in policy.get("placement", [])
             for finding in placement_violations(root, rule)
         ),
     ]

@@ -1,3 +1,4 @@
+from ._composition import check_architecture, discover_projects
 from ._policy import RepositoryPolicy, load_policy
 from .impact import AffectedProject, ImpactPolicy, ImpactResult, analyze_impact
 from .project import (
@@ -6,7 +7,6 @@ from .project import (
     ProjectCatalog,
     ProjectGraph,
     ProjectId,
-    discover_projects,
 )
 
 __all__ = [
@@ -20,6 +20,7 @@ __all__ = [
     "ProjectId",
     "RepositoryPolicy",
     "analyze_impact",
+    "check_architecture",
     "discover_projects",
     "load_policy",
 ]

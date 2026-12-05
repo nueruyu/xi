@@ -12,6 +12,7 @@ class ImpactRule(TypedDict):
 
 class ImpactPolicy(TypedDict, total=False):
     ignore: list[str]
+    full_on: list[str]
     rules: list[ImpactRule]
 
 

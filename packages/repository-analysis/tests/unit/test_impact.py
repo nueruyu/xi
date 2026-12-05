@@ -34,6 +34,7 @@ def graph() -> ProjectGraph:
             Dependency("api", "core", "manifest"),
             Dependency("app", "api", "manifest"),
         ),
+        definition_filenames=frozenset({"package.json", "pyproject.toml"}),
     )
 
 

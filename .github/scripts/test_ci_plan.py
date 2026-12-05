@@ -6,7 +6,12 @@ from ci_plan import select
 def project(
     id: str, ecosystem: str, root: str, module: str | None = None
 ) -> dict[str, object]:
-    return {"id": id, "ecosystems": [ecosystem], "root": root, "module": module}
+    return {
+        "id": id,
+        "ecosystems": [ecosystem],
+        "root": root,
+        "options": {"module": module},
+    }
 
 
 class PlanTest(unittest.TestCase):

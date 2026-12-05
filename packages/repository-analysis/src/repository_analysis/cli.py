@@ -8,9 +8,9 @@ from typing import cast
 
 from ._changes import changed_paths
 from ._policy import load_policy
-from .architecture import check_architecture
+from ._composition import ARCHITECTURE_ADAPTERS, check_architecture, discover_projects
 from .impact import ImpactResult, analyze_impact
-from .project import Language, Project, discover_projects
+from .project import Language, Project
 
 
 def _project_data(project: Project) -> dict[str, object]:
@@ -21,8 +21,7 @@ def _project_data(project: Project) -> dict[str, object]:
         "source": project.source.as_posix(),
         "ecosystems": sorted(project.ecosystems),
         "manifests": [path.as_posix() for path in project.manifests],
-        "module": project.module,
-        "tsconfig": project.tsconfig,
+        "options": project.options,
     }
 
 
@@ -52,7 +51,7 @@ def main() -> int:
     affected.add_argument("--head", default="HEAD")
     affected.add_argument("--all", action="store_true")
     check = commands.add_parser("check", parents=[common])
-    check.add_argument("--language", choices=("python", "typescript"))
+    check.add_argument("--language", choices=tuple(ARCHITECTURE_ADAPTERS))
     args = parser.parse_args()
 
     root = cast(Path, args.root).resolve()

@@ -25,6 +25,23 @@ checks, which use ESLint. Python checks run in an environment with the target
 Python projects importable. Architecture configuration is separate from the
 project catalog within the same policy file.
 
+## Architecture
+
+`project`, `impact`, and `architecture` own language-independent models,
+graph traversal, impact selection, and rule orchestration. Concrete workspace
+and manifest discovery, language-specific settings, endpoint interpretation,
+and checker execution live in `adapters/python` and `adapters/javascript`.
+Register an implementation in `_composition.py`; do not add language branches
+to the analysis core. Discovery and architecture adapters are separate
+capabilities so an ecosystem can support either independently.
+
+Project configuration stores language-specific settings under
+`[projects.<id>.options]` (for example `module` or `tsconfig`). Checker-specific
+settings are under `[architecture.projects.<id>.options]`. A project graph
+also records the definition filenames recognized by its discovery adapters.
+Additional paths that require full verification can be declared via
+`impact.full_on`.
+
 Project discovery supports explicit project roots, PEP 621 and npm manifests,
 and uv/npm workspace patterns. Other build systems, dynamic dependencies,
 unresolved workspace references and unknown inputs must not be assumed safe:

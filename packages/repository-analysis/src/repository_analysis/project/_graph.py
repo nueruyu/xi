@@ -33,6 +33,7 @@ class ProjectGraph:
     catalog: ProjectCatalog
     dependencies: tuple[Dependency, ...]
     diagnostics: tuple[str, ...] = ()
+    definition_filenames: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         for dependency in self.dependencies:

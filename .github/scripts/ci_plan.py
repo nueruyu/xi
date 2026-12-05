@@ -19,7 +19,7 @@ def select(impact: dict[str, Any]) -> dict[str, object]:
             *(project["root"] + "/tests" for project in python),
             # The independent evaluations are inexpensive and share the Python environment.
             "evals",
-            *("--cov=" + project["module"] for project in python),
+            *("--cov=" + project["options"]["module"] for project in python),
         ]
     )
     return {

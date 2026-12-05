@@ -79,7 +79,9 @@ import boundary. It still uses project `tsconfig.json` files for import resoluti
 `.xi/repository.toml` lists the projects in the repository by ID in `[projects]`. Each project
 sets its language, repository-relative root, and source directory. Other paths
 and file globs within the project are relative to that root. Python projects
-also specify their importable module. Layer keys are IDs used by dependency
+also specify their importable module in `[projects.<id>.options]`; TypeScript
+projects can set `tsconfig` in the same section. Checker-specific settings
+such as JSX restrictions are under `[architecture.projects.<id>.options]`. Layer keys are IDs used by dependency
 rules, independent of their directory names. `allowed_entries` matches direct
 children of a layer. Patterns with a trailing slash match directories, while
 patterns without it match files. Omit the key to allow all entries, or set it

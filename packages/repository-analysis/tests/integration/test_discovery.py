@@ -64,6 +64,8 @@ def test_discovers_mixed_workspace_and_resolves_transitive_and_configured_edges(
         "web",
     }
     assert graph.catalog.get("shared").ecosystems == {"python", "npm"}
+    assert graph.catalog.get("core").options == {"module": "core_lib"}
+    assert graph.definition_filenames >= {"pyproject.toml", "package.json"}
     assert graph.dependents_of("core", transitive=True) == {"server", "shared", "web"}
     assert {
         item.project.id

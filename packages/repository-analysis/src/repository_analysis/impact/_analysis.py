@@ -5,15 +5,6 @@ from typing import Iterable
 from ..project import ProjectGraph, ProjectId
 from ._models import AffectedProject, ImpactPolicy, ImpactResult
 
-_MANIFEST_NAMES = {
-    "pyproject.toml",
-    "package.json",
-    "Cargo.toml",
-    "go.mod",
-    "pnpm-workspace.yaml",
-}
-
-
 def analyze_impact(
     graph: ProjectGraph,
     changes: Iterable[PurePosixPath],
@@ -30,7 +21,9 @@ def analyze_impact(
         value = path.as_posix()
         if path.is_absolute() or ".." in path.parts:
             raise ValueError(f"Expected a repository-relative change: {path}")
-        if path.name in _MANIFEST_NAMES:
+        if path.name in graph.definition_filenames or any(
+            fnmatchcase(value, pattern) for pattern in policy.get("full_on", [])
+        ):
             # The old graph may contain a removed edge or project.
             fallback.add(f"Manifest changed: {value}")
             continue

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import test from 'node:test'
 import babel from '@babel/eslint-parser'
 import { Linter } from 'eslint'
-import { namingPlugin } from '../../src/repository_analysis/architecture/_node/naming.mjs'
+import { namingPlugin } from '../../../../src/repository_analysis/adapters/javascript/_node/naming.mjs'
 
 test('TypeScript naming rules select declarations by kind and repository-relative path', () => {
   const root = process.cwd()

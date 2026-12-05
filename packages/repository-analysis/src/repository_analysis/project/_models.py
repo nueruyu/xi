@@ -1,18 +1,17 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Literal, NotRequired, TypedDict
+from typing import NotRequired, TypedDict
 
 ProjectId = str
-Language = Literal["python", "typescript"]
-Ecosystem = Literal["python", "npm"]
+Language = str
+Ecosystem = str
 
 
 class ProjectDefinition(TypedDict):
     root: str
     language: NotRequired[Language]
     source: NotRequired[str]
-    module: NotRequired[str]
-    tsconfig: NotRequired[str]
+    options: NotRequired[dict[str, object]]
     dependencies: NotRequired[list[ProjectId]]
 
 
@@ -24,8 +23,7 @@ class Project:
     source: PurePosixPath
     ecosystems: frozenset[Ecosystem]
     manifests: tuple[PurePosixPath, ...]
-    module: str | None = None
-    tsconfig: str | None = None
+    options: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, order=True)

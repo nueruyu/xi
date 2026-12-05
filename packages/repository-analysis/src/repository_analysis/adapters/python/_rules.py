@@ -2,13 +2,11 @@ import ast
 import re
 from pathlib import Path, PurePosixPath
 
-from ._layout import layer_children, matching_files
-from ._policy import (
-    NamingRule,
-    ResolvedProject,
-    python_module,
-    python_root_module,
-)
+from ...architecture import NamingRule, ResolvedProject, layer_children, matching_files
+from ._module import python_module, python_root_module
+
+
+IGNORED_ENTRIES = frozenset({"__pycache__"})
 
 
 def _literal_exports(statements: list[ast.stmt]) -> set[str] | None:
@@ -124,26 +122,26 @@ def feature_import_violations(root: Path, projects: list[ResolvedProject]) -> li
     units: set[str] = set()
     public_modules: set[str] = set()
     for project in projects:
-        project_root = root / project["root"]
-        for layer in project.get("layers", {}).values():
+        project_root = root / project.project.root
+        for layer in project.policy.get("layers", {}).values():
             path = project_root / layer["path"]
             if layer.get("feature_entry") and path.is_dir():
-                for unit in layer_children(path):
+                for unit in layer_children(path, IGNORED_ENTRIES):
                     if unit.is_dir():
                         units.add(
                             python_module(
-                                project,
+                                project.project,
                                 PurePosixPath(
                                     unit.relative_to(project_root).as_posix()
                                 ),
                             )
                         )
         public_modules.update(
-            python_module(project, PurePosixPath(path))
-            for path in project.get("additional_entry_points", [])
+            python_module(project.project, PurePosixPath(path))
+            for path in project.policy.get("additional_entry_points", [])
         )
     graph = build_graph(
-        *(python_root_module(project) for project in projects), cache_dir=None
+        *(python_root_module(project.project) for project in projects), cache_dir=None
     )
     violations: list[str] = []
     for importer in sorted(graph.modules):
@@ -159,7 +157,7 @@ def feature_import_violations(root: Path, projects: list[ResolvedProject]) -> li
 
 
 def package_export_violations(root: Path, project: ResolvedProject) -> list[str]:
-    source_root = root / project["root"] / project["source"]
+    source_root = root / project.project.root / project.project.source
     return [
         finding
         for init in sorted(source_root.rglob("__init__.py"))
@@ -170,6 +168,6 @@ def package_export_violations(root: Path, project: ResolvedProject) -> list[str]
 def naming_violations(root: Path, project: ResolvedProject) -> list[str]:
     return [
         finding
-        for rule in project.get("naming", [])
-        for finding in _naming_violations(root / project["root"], rule)
+        for rule in project.policy.get("naming", [])
+        for finding in _naming_violations(root / project.project.root, rule)
     ]

@@ -3,7 +3,7 @@ import tomllib
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from ._manifest import Manifest, ManifestDependency
+from ...project import Manifest, ManifestDependency
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 

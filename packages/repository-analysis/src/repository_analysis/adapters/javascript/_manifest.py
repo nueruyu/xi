@@ -1,7 +1,7 @@
 import json
 from pathlib import Path, PurePosixPath
 
-from ._manifest import Manifest, ManifestDependency
+from ...project import Manifest, ManifestDependency
 
 
 def read_npm(root: Path, path: PurePosixPath) -> Manifest | None:

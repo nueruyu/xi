@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-const checker = fileURLToPath(new URL('../../src/repository_analysis/architecture/_node/check.mjs', import.meta.url))
+const checker = fileURLToPath(new URL('../../../../src/repository_analysis/adapters/javascript/_node/check.mjs', import.meta.url))
 
 test('the TypeScript checker applies the xi policy without loading a repository ESLint config', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'xi-typescript-architecture-'))
