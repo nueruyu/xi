@@ -90,11 +90,9 @@
 }
 .ui-button:active:not(:disabled) { transition-duration: var(--motion-press); }
 :is(.ui-button-raised, [data-slot="select-trigger"]):not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
-  background-image: linear-gradient(180deg, var(--surface-sheen), transparent);
   box-shadow: var(--elevation-raised);
 }
 :is(.ui-button-raised, [data-slot="select-trigger"]):active:not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
-  background-image: none;
   box-shadow: var(--elevation-inset);
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) {

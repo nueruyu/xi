@@ -33,15 +33,15 @@
 [data-slot="topbar"]::after {
   content: '';
   position: absolute;
-  height: 1px;
+  height: 2px;
   inset: auto 0 -1px;
+  z-index: 1;
   background-image: var(--brand-gradient);
-  background-size: 150% 100%;
-  opacity: .7;
+  background-size: var(--brand-gradient-size);
+  background-repeat: no-repeat;
+  opacity: .9;
   pointer-events: none;
-}
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  [data-slot="topbar"]::after { animation: agent-header-spectrum var(--motion-ambient) ease-in-out infinite alternate; }
+  animation: agent-spectrum-flow var(--motion-ambient) linear infinite;
 }
 @media (forced-colors: active) {
   [data-slot="topbar"]::after { display: none; }

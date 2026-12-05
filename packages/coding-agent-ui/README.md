@@ -42,8 +42,9 @@ The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
 a consistent light direction. The four `--brand-*` color tokens drive the
 workspace header and composer focus spectrum; ordinary controls use a solid
 focus indicator. Motion durations are shared via `--motion-*` tokens.
-Decorative motion respects the reduced-motion preference, and forced-color
-mode retains a system-color focus indicator.
+Spectrum motion is continuous while visible or focused and is independent of
+the OS reduced-motion preference. Forced-color mode retains a system-color
+focus indicator.
 
 The package also exposes text helpers at `coding-agent-ui/text` and Markdown
 text extraction at `coding-agent-ui/markdown-text`.

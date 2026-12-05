@@ -2,7 +2,7 @@
 [data-slot="run-controls"] { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 [data-slot="run-flag"] { margin-right: auto; }
 .composer-wrap { flex: none; position: relative; background: var(--canvas); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
-.composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; box-shadow: var(--elevation-raised); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+.composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; transition: box-shadow var(--motion-fast); }
 .composer textarea { resize: none; }
 [data-slot="composer-actions"] { margin-left: auto; }
 .composer-hint { text-align: center; font-size: .75rem; color: var(--muted-foreground); margin-top: 6px; }
@@ -24,20 +24,19 @@
 .composer:focus-within { border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
 @media (forced-colors: none) {
   .composer:has(textarea:focus:not([aria-invalid="true"])) {
-    --composer-focus-angle: 105deg;
-    border-color: transparent;
-    background: linear-gradient(var(--background), var(--background)) padding-box,
-      conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops)) border-box;
-    box-shadow: var(--focus-shadow), var(--elevation-raised);
+    border: 2px solid transparent;
+    padding: 9px 11px;
+    background-image: linear-gradient(var(--background), var(--background)), var(--brand-gradient);
+    background-origin: padding-box, border-box;
+    background-clip: padding-box, border-box;
+    background-size: 100% 100%, var(--brand-gradient-size);
+    background-repeat: no-repeat;
+    box-shadow: none;
+    animation: agent-spectrum-flow var(--motion-focus) linear infinite;
   }
   .composer:has(textarea[aria-invalid="true"]) { border-color: var(--destructive); }
   .composer:has(textarea[aria-invalid="true"]:focus) {
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--destructive) 20%, transparent);
-  }
-}
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .composer:has(textarea:focus:not([aria-invalid="true"])) {
-    animation: agent-composer-focus var(--motion-focus) ease-out both;
   }
 }
 .composer textarea { display: block; field-sizing: content; min-height: 3rem; max-height: 30dvh; }

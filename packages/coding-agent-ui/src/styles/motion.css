@@ -1,33 +1,9 @@
-@property --composer-focus-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 105deg;
-}
-
-@keyframes agent-header-spectrum {
+@keyframes agent-spectrum-flow {
   from { background-position: 0% 50%; }
   to { background-position: 100% 50%; }
-}
-
-@keyframes agent-composer-focus {
-  from { --composer-focus-angle: -15deg; }
-  to { --composer-focus-angle: 105deg; }
 }
 
 @keyframes agent-thinking-dot {
   0%, 70%, 100% { opacity: .45; }
   35% { opacity: 1; transform: translateY(-2px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-press: 0ms;
-    --motion-fast: 0ms;
-    --motion-normal: 0ms;
-    --motion-focus: 0ms;
-    --motion-ambient: 0ms;
-  }
-  .ui-activity-indicator i,
-  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) { animation: none; }
-  .ui-button:active { translate: none; }
 }

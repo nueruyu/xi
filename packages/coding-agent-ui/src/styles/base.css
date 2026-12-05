@@ -26,21 +26,22 @@
   --brand-cyan: var(--cyan);
   --brand-violet: var(--violet);
   --brand-rose: light-dark(#955b96, #b697c1);
-  --brand-gradient-stops: var(--brand-blue), var(--brand-cyan), var(--brand-violet), var(--brand-rose), var(--brand-blue);
-  --brand-gradient: linear-gradient(90deg, var(--brand-gradient-stops));
+  --brand-gradient: repeating-linear-gradient(90deg,
+    var(--brand-blue) 0%, var(--brand-cyan) 12.5%, var(--brand-violet) 25%,
+    var(--brand-rose) 37.5%, var(--brand-blue) 50%);
+  --brand-gradient-size: 200% 100%;
 
-  --edge-highlight: light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 9%));
-  --edge-shadow: light-dark(rgb(15 23 42 / 9%), rgb(0 0 0 / 30%));
-  --surface-sheen: light-dark(rgb(255 255 255 / 13%), rgb(255 255 255 / 4%));
-  --elevation-raised: inset 0 1px 0 var(--edge-highlight), inset 0 -1px 0 var(--edge-shadow), 0 1px 2px var(--edge-shadow);
-  --elevation-inset: inset 0 1px 2px var(--edge-shadow), inset 0 -1px 0 var(--edge-highlight);
-  --elevation-floating: 0 0 0 1px var(--border), inset 0 1px 0 var(--edge-highlight), 0 4px 12px var(--edge-shadow), 0 12px 32px var(--edge-shadow);
+  --edge-highlight: light-dark(rgb(255 255 255 / 35%), rgb(255 255 255 / 4%));
+  --edge-shadow: light-dark(rgb(15 23 42 / 5%), rgb(0 0 0 / 12%));
+  --elevation-raised: inset 0 1px 0 var(--edge-highlight), inset 0 -1px 0 var(--edge-shadow);
+  --elevation-inset: inset 0 1px 0 var(--edge-shadow), inset 0 -1px 0 var(--edge-highlight);
+  --elevation-floating: 0 0 0 1px var(--border), 0 4px 16px var(--edge-shadow);
 
   --motion-press: 80ms;
   --motion-fast: 120ms;
   --motion-normal: 160ms;
-  --motion-focus: 800ms;
-  --motion-ambient: 16s;
+  --motion-focus: 6s;
+  --motion-ambient: 10s;
 }
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
   @supports selector(::-webkit-scrollbar) {
