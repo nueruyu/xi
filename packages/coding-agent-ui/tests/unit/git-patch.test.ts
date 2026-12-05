@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseGitPatch } from '../../src/git-patch.js'
+import { parseGitPatch } from '../../src/ui/content/git-patch.js'
 
 test('keeps rename-only and modified files in one patch without losing source', () => {
   const rename = [

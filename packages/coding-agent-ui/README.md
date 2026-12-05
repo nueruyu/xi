@@ -47,4 +47,20 @@ From the repository root, `npm run build -w coding-agent-ui` emits JavaScript
 and declarations. `npm pack -w coding-agent-ui` builds a tarball for local
 consumption. The package is not published to a registry.
 
+## Internal boundaries and tests
+
+- `src/ui` contains generic controls, layout, content rendering, workspace
+  views and supporting utilities. It does not depend on coding-agent views.
+- `src/agent` contains conversation, composer, activity, approval, changes
+  and usage views. Each feature imports other features through their public
+  index. The package's existing root, text and Markdown text entry points
+  remain the consumer interface.
+
+Run `npm run test -w coding-agent-ui` for unit and component tests.
+Pure tests use Vitest's Node environment; interactive components use React
+Testing Library and jsdom. Real layout, pointer capture, scrolling and
+cross-feature behavior are covered by the existing xi-web Playwright suite.
+Prefer the cheapest test that can establish the required behavior and avoid
+duplicating component scenarios in browser tests.
+
 The adapted shadcn controls retain their [original notice](LICENSE-shadcn.md).
