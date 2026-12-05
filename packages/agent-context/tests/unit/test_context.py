@@ -1,10 +1,10 @@
 import pytest
 from agent_context import (
     ContextBudget,
-    ContextBudgetError,
     ContextBuilder,
     ContextEntry,
 )
+from agent_context.exceptions import ContextBudgetError
 
 
 def test_context_preserves_order_and_references() -> None:

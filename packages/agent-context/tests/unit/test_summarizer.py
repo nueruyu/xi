@@ -3,7 +3,8 @@ from collections.abc import AsyncIterator
 from typing import cast
 
 import pytest
-from agent_context import ContextBudget, ContextBudgetError, Summarizer, Summary
+from agent_context import ContextBudget, Summarizer, Summary
+from agent_context.exceptions import ContextBudgetError
 
 
 async def test_long_source_is_processed_in_bounded_batches() -> None:
