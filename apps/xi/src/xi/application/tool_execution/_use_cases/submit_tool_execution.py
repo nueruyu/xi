@@ -96,7 +96,10 @@ class SubmitToolExecution:
         except asyncio.CancelledError as error:
             await complete_before_cancellation(
                 self._recorder.finish(
-                    run_id, call, "cancelled", str(error) or "Tool execution was cancelled."
+                    run_id,
+                    call,
+                    "cancelled",
+                    str(error) or "Tool execution was cancelled.",
                 )
             )
             raise

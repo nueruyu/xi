@@ -149,9 +149,9 @@ class FileToolOutputStore(ToolOutputStore):
             store = await self._store()
             key = _key(session_id, execution_id, stream)
             matches: list[int] = []
-            position, carry = offset, b""
+            position, carry = min(offset, await store.size(key)), b""
             overlap = len(query) - 1
-            async with store.open_reader(key, offset=offset) as chunks:
+            async with store.open_reader(key, offset=position) as chunks:
                 async for chunk in chunks:
                     data = carry + chunk
                     start = 0

@@ -111,9 +111,7 @@ class PersistentStorage:
                             count = os.write(fd, remaining)
                             if count <= 0:
                                 raise StorageIOError("Storage write made no progress.")
-                            self._quota.set_size(
-                                key, self._quota.sizes[key] + count
-                            )
+                            self._quota.set_size(key, self._quota.sizes[key] + count)
                             remaining = remaining[count:]
                     finally:
                         os.close(fd)
@@ -162,7 +160,9 @@ class PersistentStorage:
         async def chunks() -> AsyncIterator[bytes]:
             position, remaining = offset, length
             while remaining is None or remaining > 0:
-                count = _CHUNK_BYTES if remaining is None else min(_CHUNK_BYTES, remaining)
+                count = (
+                    _CHUNK_BYTES if remaining is None else min(_CHUNK_BYTES, remaining)
+                )
 
                 def read() -> bytes:
                     with self._lock:
