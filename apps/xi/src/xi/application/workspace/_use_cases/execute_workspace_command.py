@@ -13,7 +13,6 @@ from .._open_workspace import (
     ResolveWorkspace,
 )
 
-
 CommandStatus = Literal["exited", "timed_out", "failed"]
 
 
