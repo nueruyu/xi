@@ -1,0 +1,17 @@
+# Copy to xi.toml. All three profiles are required.
+# Provider credentials stay in the environment.
+
+[models.low]
+model = "openai:gpt-5.4"
+reasoning_effort = "low"
+
+[models.medium]
+model = "openai:gpt-5.4"
+reasoning_effort = "medium"
+
+[models.high]
+model = "openai:gpt-5.4"
+reasoning_effort = "high"
+# Optional provider-dependent settings:
+# temperature = 0.2
+# max_tokens = 8192

@@ -83,11 +83,11 @@ language = "python"
 source = "src"
 module = "xi_sandbox"
 
-[projects.toml-policy]
-root = "packages/toml-policy"
+[projects.xi-config]
+root = "packages/xi-config"
 language = "python"
 source = "src"
-module = "toml_policy"
+module = "xi_config"
 
 [projects.xi-web]
 root = "apps/xi-web"
@@ -183,19 +183,19 @@ filename_pattern = "!(_*)"
 [[workspace.dependencies.forbidden]]
 name = "xi-git does not depend on other xi packages"
 from = [ { project = "xi-git" } ]
-to = [ { project = "xi" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
+to = [ { project = "xi" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "xi-config" } ]
 scope = "transitive"
 
 [[workspace.dependencies.forbidden]]
 name = "xi-sandbox does not depend on other xi packages"
 from = [ { project = "xi-sandbox" } ]
-to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" } ]
+to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-config" } ]
 scope = "transitive"
 
 [[workspace.dependencies.forbidden]]
 name = "xi-github may only depend on xi-git among xi packages"
 from = [ { project = "xi-github" } ]
-to = [ { project = "xi" }, { project = "xi-sandbox" } ]
+to = [ { project = "xi" }, { project = "xi-sandbox" }, { project = "xi-config" } ]
 scope = "transitive"
 
 [[workspace.dependencies.forbidden]]
@@ -203,3 +203,9 @@ name = "coding-agent-ui is independent of xi application code"
 from = [ { project = "coding-agent-ui" } ]
 to = [ { project = "xi-web" }, { project = "@xi/shared" }, { project = "@xi/api-client" } ]
 scope = "direct"
+
+[[workspace.dependencies.forbidden]]
+name = "xi-config is independent of runtime packages"
+from = [ { project = "xi-config" } ]
+to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
+scope = "transitive"

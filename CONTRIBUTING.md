@@ -21,7 +21,7 @@ uv build --package xi
 uv build --package xi-git
 uv build --package xi-github
 uv build --package xi-sandbox
-uv build --package toml-policy
+uv build --package xi-config
 ```
 
 For dependency changes, update the appropriate manifest, run `uv lock`, sync,

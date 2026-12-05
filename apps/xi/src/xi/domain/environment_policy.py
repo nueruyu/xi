@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from typing import Literal, cast
 
-from toml_policy import Policy
+from xi_config import Policy
 
 from .repository_access import repository_schema
 

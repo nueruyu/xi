@@ -14,7 +14,7 @@ Microsandbox VM and keeps its edited files between turns.
 - `packages/xi-sandbox` — Microsandbox lifecycle, guest operations, and guest bridge.
 - `packages/xi-shared` — shared web policy helpers and generated environment defaults.
 - `packages/coding-agent-ui` — independent React controls and coding-agent content views.
-- `packages/toml-policy` — independent scoped TOML policy validation and precedence.
+- `packages/xi-config` — server configuration, model profiles, and scoped TOML policies.
 
 ## Setup
 
@@ -59,10 +59,20 @@ uv run --locked --env-file .env uvicorn xi.presentation.api.main:app --host 127.
 npm run web
 ```
 
-To change the coding agent's reasoning effort, set `XI_REASONING_EFFORT` in
-`.env` and restart the API server. Use `none` to request reasoning off.
-When unset, the built-in GPT-5.4 configuration uses `low` and other models
-use their provider defaults. The model and provider determine supported levels.
+Copy `xi.example.toml` to `xi.toml` in the server working directory to
+configure the Low, Medium, and High model profiles, then restart the API server.
+Set `XI_CONFIG_FILE` to use a different file. Each profile can specify a model
+identifier, reasoning effort, and optional temperature and maximum output tokens.
+All three profiles must be present. The coding agent uses Medium until automatic
+profile routing is introduced. Provider credentials remain in environment variables.
+
+If no configuration file is present, `XI_MODEL` and `XI_REASONING_EFFORT`
+continue to configure all three profiles identically. A configuration file takes
+precedence over these legacy variables. Use `none` to request reasoning off.
+When effort is omitted, the built-in GPT-5.4 model uses `low`; other models
+use their provider defaults. Available models and supported settings depend on
+the installed Pydantic AI providers. Invalid provider-specific combinations
+are reported by the SDK when the model is invoked.
 
 Open [http://localhost:5173](http://localhost:5173). The VS Code launch
 configurations offer the same two modes. The service is for one user on

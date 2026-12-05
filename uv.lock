@@ -11,8 +11,8 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "toml-policy",
     "xi",
+    "xi-config",
     "xi-git",
     "xi-github",
     "xi-sandbox",
@@ -3223,11 +3223,6 @@ wheels = [
 ]
 
 [[package]]
-name = "toml-policy"
-version = "0.1.0"
-source = { editable = "packages/toml-policy" }
-
-[[package]]
 name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3306,8 +3301,8 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
-    { name = "toml-policy" },
     { name = "uvicorn" },
+    { name = "xi-config" },
     { name = "xi-git" },
     { name = "xi-github" },
     { name = "xi-sandbox" },
@@ -3326,13 +3321,18 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "pydantic-ai-harness", specifier = ">=0.77,<0.78" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77,<3" },
-    { name = "toml-policy", editable = "packages/toml-policy" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
+    { name = "xi-config", editable = "packages/xi-config" },
     { name = "xi-git", editable = "packages/xi-git" },
     { name = "xi-github", editable = "packages/xi-github" },
     { name = "xi-sandbox", editable = "packages/xi-sandbox" },
     { name = "yarl", specifier = ">=1.17,<2" },
 ]
+
+[[package]]
+name = "xi-config"
+version = "0.1.0"
+source = { editable = "packages/xi-config" }
 
 [[package]]
 name = "xi-git"

@@ -7,14 +7,14 @@ members = [
     "packages/xi-git",
     "packages/xi-github",
     "packages/xi-sandbox",
-    "packages/toml-policy",
+    "packages/xi-config",
 ]
 
 [tool.uv.sources]
 xi-git = { workspace = true }
 xi-github = { workspace = true }
 xi-sandbox = { workspace = true }
-toml-policy = { workspace = true }
+xi-config = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -34,7 +34,7 @@ testpaths = [
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
-    "packages/toml-policy/tests",
+    "packages/xi-config/tests",
     "evals",
 ]
 addopts = ["--import-mode=importlib", "-m", "not e2e and not sandbox_e2e and not coding_e2e"]
@@ -59,11 +59,11 @@ include = [
     "packages/xi-git/src",
     "packages/xi-github/src",
     "packages/xi-sandbox/src",
-    "packages/toml-policy/src",
+    "packages/xi-config/src",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
-    "packages/toml-policy/tests",
+    "packages/xi-config/tests",
     "evals",
 ]
 exclude = [".venv", "**/__pycache__"]
@@ -82,7 +82,7 @@ executionEnvironments = [
 
 [tool.coverage.run]
 branch = true
-source = ["xi", "xi_git", "xi_github", "xi_sandbox", "toml_policy"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config"]
 
 [tool.coverage.report]
 show_missing = true
