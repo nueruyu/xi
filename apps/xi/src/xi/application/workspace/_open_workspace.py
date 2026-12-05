@@ -1,18 +1,27 @@
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from ...domain.run import RunId
+from ...domain.tool_execution import ToolExecutionId
 from ...workspace import DiffStat
+from ..tool_execution import CapturedOutput, OutputStream
 
 ReportCommandOutput = Callable[[str, str], Awaitable[None]]
+ReceiveCommandOutput = Callable[[OutputStream, bytes], Awaitable[None]]
+CommandStatus = Literal["exited", "timed_out", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
 class CommandOutput:
-    exit_code: int
+    exit_code: int | None
     stdout: str
     stderr: str
+    execution_id: ToolExecutionId | None = None
+    captured: CapturedOutput | None = None
+    status: CommandStatus = "exited"
+    error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +39,16 @@ class OpenWorkspace(ABC):
         *,
         report_output: ReportCommandOutput | None = None,
     ) -> CommandOutput: ...
+
+    @abstractmethod
+    async def stream_command(
+        self,
+        command: str,
+        repository: str | None,
+        *,
+        receive_output: ReceiveCommandOutput,
+        report_output: ReportCommandOutput | None = None,
+    ) -> int: ...
 
     @abstractmethod
     async def list_files(

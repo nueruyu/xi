@@ -8,16 +8,20 @@ from contextlib import (
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
 from uuid import uuid4
 
+from microsandbox import ExecTimeoutError
 from xi_git import DiffStat as GitDiffStat
 from xi_git import GitRepository, compare_trees, snapshot_worktree
 from xi_sandbox import Environment, Shell
 
+from ...application.exceptions import CommandTimeoutError
 from ...application.workspace import (
     CommandOutput,
     CommittingWorkspace,
     OpenWorkspace,
+    ReceiveCommandOutput,
     ReportCommandOutput,
     WorkspaceChanges,
     WorkspaceCommit,
@@ -115,6 +119,36 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
             )
             result = await shell.execute(prepared)
         return CommandOutput(result.exit_code, result.stdout, result.stderr)
+
+    async def stream_command(
+        self,
+        command: str,
+        repository: str | None,
+        *,
+        receive_output: ReceiveCommandOutput,
+        report_output: ReportCommandOutput | None = None,
+    ) -> int:
+        path = (
+            WORKSPACE_ROOT
+            if repository is None
+            else (await self.repository(repository)).guest_path
+        )
+        slug = repository.lower() if repository else None
+        async with (
+            self.shell_command(slug, command) as prepared,
+            command_preview(report_output) as preview,
+        ):
+
+            async def receive(name: Literal["stdout", "stderr"], data: bytes) -> None:
+                if preview is not None:
+                    preview(name, data)
+                await receive_output(name, data)
+
+            shell = Shell(self.environment, path, timeout=_SHELL_TIMEOUT_SECONDS)
+            try:
+                return await shell.execute_stream(prepared, receive)
+            except ExecTimeoutError as error:
+                raise CommandTimeoutError("Command timed out.") from error
 
     async def list_files(
         self, repository: str, pattern: str, offset: int, limit: int
