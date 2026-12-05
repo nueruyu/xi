@@ -33,6 +33,7 @@ from ..infrastructure.pydantic_agent import (
 from ..infrastructure.python_tools import package_trust_environment
 from ..infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    InMemorySessionJobQueue,
     InMemorySessionJobRepository,
     InMemoryToolExecutionRepository,
 )
@@ -421,13 +422,16 @@ class AppContainer:
 
     @cached_property
     def cancel_queued_run(self) -> run.CancelQueuedRun:
-        return run.CancelQueuedRun(self.run_repository, self.transaction_scope)
+        return run.CancelQueuedRun(
+            self.run_repository, self.transaction_scope, self.session_job_queue
+        )
 
     @cached_property
     def stop_run(self) -> run.StopRun:
         return run.StopRun(
             self.run_repository,
             self.transaction_scope,
+            self.session_job_queue,
         )
 
     @cached_property
@@ -437,6 +441,7 @@ class AppContainer:
             self.run_repository,
             self.instruction_submissions,
             self.transaction_scope,
+            self.session_job_queue,
         )
 
     @cached_property
@@ -476,6 +481,16 @@ class AppContainer:
         return session_job.SessionJobService(self.session_job_repository)
 
     @cached_property
+    def session_job_queue(self) -> session_job.SessionJobQueue:
+        return InMemorySessionJobQueue(self.session_jobs, self.database.after_commit)
+
+    @cached_property
+    def recover_session_jobs(self) -> session_job.RecoverSessionJobs:
+        return session_job.RecoverSessionJobs(
+            self.run_repository, self.session_job_queue, self.transaction_scope
+        )
+
+    @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
         executor = run.RunJobExecutor(
             self.run_repository,
@@ -487,13 +502,8 @@ class AppContainer:
             self.stop_run.execute,
             self.cancel_queued_run.execute,
         )
-        reconciler = run.RunJobReconciler(
-            self.run_repository, self.session_jobs, self.cancel_queued_run.execute
-        )
         return session_job.SessionJobWorker(
-            self.session_jobs,
-            {RunExecution: executor.execute},
-            reconciler.synchronize,
+            self.session_jobs, {RunExecution: executor.execute}
         )
 
     @cached_property

@@ -40,6 +40,7 @@ def create_app(
         try:
             await components.database.initialize()
             await components.recover_interrupted_runs.execute()
+            await components.recover_session_jobs.execute()
             worker = (
                 asyncio.create_task(components.session_job_worker.run())
                 if start_worker

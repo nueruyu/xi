@@ -150,10 +150,3 @@ class SqliteRuns(RunRepository):
                 "SELECT id FROM runs WHERE status IN ('running', 'stopping')"
             )
             return [RunId(row["id"]) for row in rows]
-
-    async def stop_requested(self) -> list[RunId]:
-        async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                "SELECT id FROM runs WHERE status = 'stopping'"
-            )
-            return [RunId(row["id"]) for row in rows]

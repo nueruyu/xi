@@ -1,12 +1,19 @@
 import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import aiosqlite
 
-from ...application import TransactionScope
+from ...application import TransactionScope, complete_before_cancellation
 from ._migrations import initialize_schema
+
+
+@dataclass(slots=True)
+class _Transaction:
+    connection: aiosqlite.Connection
+    callbacks: list[Callable[[], None]] = field(default_factory=list)
 
 
 class SqliteDatabase:
@@ -15,11 +22,13 @@ class SqliteDatabase:
     ) -> None:
         self._on_commit = on_commit
         self._path = path
-        self._transactions: dict[asyncio.Task[object], aiosqlite.Connection] = {}
+        self._transactions: dict[asyncio.Task[object], _Transaction] = {}
+        self._write_lock = asyncio.Lock()
 
     def _active_connection(self) -> aiosqlite.Connection | None:
         owner = asyncio.current_task()
-        return self._transactions.get(owner) if owner is not None else None
+        transaction = self._transactions.get(owner) if owner is not None else None
+        return transaction.connection if transaction is not None else None
 
     @asynccontextmanager
     async def _open(self) -> AsyncGenerator[aiosqlite.Connection]:
@@ -52,20 +61,34 @@ class SqliteDatabase:
             raise RuntimeError("A transaction must run in an asyncio task.")
         if owner in self._transactions:
             raise RuntimeError("Transaction scopes must not overlap in the same task.")
-        async with self._open() as connection:
+        # Publish in-memory effects before the next writer can commit.
+        async with self._write_lock, self._open() as connection:
             await connection.execute("BEGIN IMMEDIATE")
-            self._transactions[owner] = connection
+            transaction = _Transaction(connection)
+            self._transactions[owner] = transaction
             try:
                 yield
             except BaseException:
                 await connection.rollback()
                 raise
             else:
-                await connection.commit()
-                if self._on_commit is not None and connection.total_changes:
-                    self._on_commit()
+                await complete_before_cancellation(self._commit(transaction))
             finally:
                 del self._transactions[owner]
+
+    def after_commit(self, callback: Callable[[], None]) -> None:
+        owner = asyncio.current_task()
+        transaction = self._transactions.get(owner) if owner is not None else None
+        if transaction is None:
+            raise RuntimeError("Commit callbacks require a transaction scope.")
+        transaction.callbacks.append(callback)
+
+    async def _commit(self, transaction: _Transaction) -> None:
+        await transaction.connection.commit()
+        for callback in transaction.callbacks:
+            callback()
+        if self._on_commit is not None and transaction.connection.total_changes:
+            self._on_commit()
 
     @asynccontextmanager
     async def write_connection(self) -> AsyncGenerator[aiosqlite.Connection]:

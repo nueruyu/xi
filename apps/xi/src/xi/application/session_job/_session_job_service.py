@@ -21,6 +21,9 @@ class SessionJobService:
         self._changed = asyncio.Event()
 
     def enqueue(self, session_id: SessionId, operation: JobOperation) -> SessionJobId:
+        for job in self.list(session_id):
+            if job.operation == operation and not job.terminal:
+                return job.id
         job = SessionJob(
             SessionJobId(uuid4().hex),
             session_id,

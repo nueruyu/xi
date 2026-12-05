@@ -40,13 +40,11 @@ class SessionJobWorker:
         self,
         jobs: SessionJobService,
         handlers: Mapping[type[JobOperation], JobHandler],
-        synchronize: Callable[[], Awaitable[None]],
         *,
         poll_interval: float = _POLL_INTERVAL,
     ) -> None:
         self._jobs = jobs
         self._handlers = handlers
-        self._synchronize = synchronize
         self._poll_interval = poll_interval
 
     async def run(self) -> None:
@@ -54,16 +52,11 @@ class SessionJobWorker:
         try:
             while True:
                 self._settle(active)
-                try:
-                    await self._synchronize()
-                except Exception:
-                    _logger.exception("Could not synchronize session jobs")
-                else:
-                    for job in self._jobs.claim_ready():
-                        control = JobControl()
-                        active[job.id] = _RunningJob(
-                            asyncio.create_task(self._execute(job, control)), control
-                        )
+                for job in self._jobs.claim_ready():
+                    control = JobControl()
+                    active[job.id] = _RunningJob(
+                        asyncio.create_task(self._execute(job, control)), control
+                    )
                 for job_id, running in active.items():
                     if self._jobs.get(job_id).status == "cancelling":
                         running.control.cancel()

@@ -10,8 +10,10 @@ from ....domain.run import (
     RunRepository,
 )
 from ....domain.session import SessionId, SessionRepository
+from ....domain.session_job import RunExecution
 from ... import TransactionScope
 from ...exceptions import NotFoundError
+from ...session_job import SessionJobQueue
 from .._dto import SendMessageRequest, SendMessageResponse, run_dto
 from .._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from .._view import run_view
@@ -24,11 +26,13 @@ class SendMessage:
         runs: RunRepository,
         submissions: InstructionSubmissions,
         transaction_scope: TransactionScope,
+        queue: SessionJobQueue,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
         self._submissions = submissions
         self._transaction_scope = transaction_scope
+        self._queue = queue
 
     async def execute(
         self, session_id: str, request: SendMessageRequest
@@ -54,6 +58,10 @@ class SendMessage:
                         raise ConflictError(
                             "This submission was already used for a different instruction."
                         )
+                    if prior_run.status == "queued":
+                        await self._queue.enqueue(
+                            session.id, RunExecution(prior_run.id)
+                        )
                     return SendMessageResponse(run=run_dto(run_view(prior_run)))
             session.require_open()
             run = Run.queue(RunId(uuid4().hex), session.id, instruction)
@@ -64,4 +72,5 @@ class SendMessage:
                     request.submission_id,
                     SubmittedInstruction(run.id, instruction.id),
                 )
+            await self._queue.enqueue(session.id, RunExecution(run.id))
         return SendMessageResponse(run=run_dto(run_view(run)))
