@@ -2,7 +2,6 @@ import asyncio
 from datetime import UTC, datetime
 
 import pytest
-
 from xi.application.session_job import (
     JobControl,
     JobResult,
