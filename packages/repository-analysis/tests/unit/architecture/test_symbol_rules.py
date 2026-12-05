@@ -4,6 +4,7 @@ from repository_analysis.architecture._layout import placement_violations
 from repository_analysis.architecture._policy import NamingRule, PlacementRule
 from repository_analysis.architecture._python import _naming_violations
 
+
 def test_naming_rule_selects_files_and_declaration_kind(tmp_path: Path) -> None:
     (tmp_path / "api.py").write_text(
         "class AccountResponse: pass\ndef helper(): pass\nclass Incorrect: pass\n",

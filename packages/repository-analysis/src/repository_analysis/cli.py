@@ -38,7 +38,9 @@ def _impact_data(result: ImpactResult) -> dict[str, object]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Analyze a repository's project structure.")
+    parser = argparse.ArgumentParser(
+        description="Analyze a repository's project structure."
+    )
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", type=Path, default=Path.cwd())
     common.add_argument("--policy", type=Path)
@@ -59,11 +61,20 @@ def main() -> int:
         policy = load_policy(root / path if path is not None else None)
         graph = discover_projects(root, policy.get("projects"))
         if args.command == "graph":
-            print(json.dumps({
-                "projects": [_project_data(project) for project in graph.catalog.projects],
-                "dependencies": [asdict(dependency) for dependency in graph.dependencies],
-                "diagnostics": graph.diagnostics,
-            }, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "projects": [
+                            _project_data(project) for project in graph.catalog.projects
+                        ],
+                        "dependencies": [
+                            asdict(dependency) for dependency in graph.dependencies
+                        ],
+                        "diagnostics": graph.diagnostics,
+                    },
+                    indent=2,
+                )
+            )
             return 0
         if args.command == "affected":
             if not args.all and not args.base:
@@ -72,9 +83,14 @@ def main() -> int:
             changes = ()
             if not full:
                 try:
-                    changes = changed_paths(root, cast(str, args.base), cast(str, args.head))
+                    changes = changed_paths(
+                        root, cast(str, args.base), cast(str, args.head)
+                    )
                 except (OSError, subprocess.SubprocessError, UnicodeError) as error:
-                    print(f"Cannot resolve changes; running all checks: {error}", file=sys.stderr)
+                    print(
+                        f"Cannot resolve changes; running all checks: {error}",
+                        file=sys.stderr,
+                    )
                     full = True
             result = analyze_impact(graph, changes, policy.get("impact"), full=full)
             if args.format == "text":
@@ -84,7 +100,9 @@ def main() -> int:
                 print(json.dumps(_impact_data(result), indent=2))
             return 0
         result = check_architecture(
-            root, graph.catalog, policy.get("architecture", {}),
+            root,
+            graph.catalog,
+            policy.get("architecture", {}),
             language=cast(Language | None, args.language),
         )
         if args.format == "json":

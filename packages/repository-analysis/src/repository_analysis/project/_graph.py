@@ -59,7 +59,9 @@ class ProjectGraph:
             current = pending.pop()
             for edge in self.dependencies:
                 source, target = (
-                    (edge.target, edge.source) if reverse else (edge.source, edge.target)
+                    (edge.target, edge.source)
+                    if reverse
+                    else (edge.source, edge.target)
                 )
                 if source == current and target not in visited:
                     visited.add(target)

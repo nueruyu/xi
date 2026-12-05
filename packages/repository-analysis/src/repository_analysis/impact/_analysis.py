@@ -5,7 +5,13 @@ from typing import Iterable
 from ..project import ProjectGraph, ProjectId
 from ._models import AffectedProject, ImpactPolicy, ImpactResult
 
-_MANIFEST_NAMES = {"pyproject.toml", "package.json", "Cargo.toml", "go.mod", "pnpm-workspace.yaml"}
+_MANIFEST_NAMES = {
+    "pyproject.toml",
+    "package.json",
+    "Cargo.toml",
+    "go.mod",
+    "pnpm-workspace.yaml",
+}
 
 
 def analyze_impact(
@@ -42,7 +48,9 @@ def analyze_impact(
                 selected.add(project_id)
             ecosystems = set(rule.get("ecosystems", []))
             selected.update(
-                project.id for project in graph.catalog.projects if project.ecosystems & ecosystems
+                project.id
+                for project in graph.catalog.projects
+                if project.ecosystems & ecosystems
             )
         if not selected and not matched:
             fallback.add(f"Unclassified change: {value}")
@@ -51,7 +59,9 @@ def analyze_impact(
     if fallback:
         messages = tuple(sorted(fallback))
         return ImpactResult(
-            tuple(AffectedProject(project, messages) for project in graph.catalog.projects),
+            tuple(
+                AffectedProject(project, messages) for project in graph.catalog.projects
+            ),
             True,
             messages,
         )

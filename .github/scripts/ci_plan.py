@@ -12,12 +12,16 @@ def select(impact: dict[str, Any]) -> dict[str, object]:
     python = [project for project in projects if "python" in project["ecosystems"]]
     npm = [project["id"] for project in projects if "npm" in project["ecosystems"]]
     ids = {project["id"] for project in projects}
-    pytest_args = ["--cov"] if full else [
-        *(project["root"] + "/tests" for project in python),
-        # The independent evaluations are inexpensive and share the Python environment.
-        "evals",
-        *("--cov=" + project["module"] for project in python),
-    ]
+    pytest_args = (
+        ["--cov"]
+        if full
+        else [
+            *(project["root"] + "/tests" for project in python),
+            # The independent evaluations are inexpensive and share the Python environment.
+            "evals",
+            *("--cov=" + project["module"] for project in python),
+        ]
+    )
     return {
         "full": full,
         "python": bool(python) or full,

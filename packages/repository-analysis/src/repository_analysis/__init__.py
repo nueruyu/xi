@@ -1,3 +1,5 @@
+from ._policy import RepositoryPolicy, load_policy
+from .impact import AffectedProject, ImpactPolicy, ImpactResult, analyze_impact
 from .project import (
     Dependency,
     Project,
@@ -6,8 +8,6 @@ from .project import (
     ProjectId,
     discover_projects,
 )
-from .impact import AffectedProject, ImpactPolicy, ImpactResult, analyze_impact
-from ._policy import RepositoryPolicy, load_policy
 
 __all__ = [
     "AffectedProject",

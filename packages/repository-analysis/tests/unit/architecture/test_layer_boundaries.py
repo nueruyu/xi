@@ -1,10 +1,10 @@
 from pathlib import Path
 
 import pytest
-
 from repository_analysis.architecture._layout import layout_violations
 from repository_analysis.architecture._policy import Layout
 from repository_analysis.architecture._python import _is_private_import
+
 
 @pytest.mark.parametrize(
     ("importer", "target", "private"),

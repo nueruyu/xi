@@ -1,18 +1,35 @@
 from pathlib import PurePosixPath
 
-from repository_analysis import Dependency, Project, ProjectCatalog, ProjectGraph, analyze_impact
+from repository_analysis import (
+    Dependency,
+    Project,
+    ProjectCatalog,
+    ProjectGraph,
+    analyze_impact,
+)
 
 
 def project(id: str, directory: str) -> Project:
     return Project(
-        id, PurePosixPath(directory), "python", PurePosixPath("src"),
-        frozenset({"python"}), (),
+        id,
+        PurePosixPath(directory),
+        "python",
+        PurePosixPath("src"),
+        frozenset({"python"}),
+        (),
     )
 
 
 def graph() -> ProjectGraph:
     return ProjectGraph(
-        ProjectCatalog((project("core", "packages/core"), project("api", "packages/api"), project("app", "apps/app"), project("other", "packages/other"))),
+        ProjectCatalog(
+            (
+                project("core", "packages/core"),
+                project("api", "packages/api"),
+                project("app", "apps/app"),
+                project("other", "packages/other"),
+            )
+        ),
         (
             Dependency("api", "core", "manifest"),
             Dependency("app", "api", "manifest"),
@@ -37,15 +54,21 @@ def test_nested_project_owns_its_own_files() -> None:
 
 def test_cycles_terminate_and_do_not_return_the_starting_project() -> None:
     base = graph()
-    cyclic = ProjectGraph(base.catalog, (*base.dependencies, Dependency("core", "app", "configured")))
+    cyclic = ProjectGraph(
+        base.catalog, (*base.dependencies, Dependency("core", "app", "configured"))
+    )
     assert cyclic.dependents_of("core", transitive=True) == {"app", "api"}
-    assert len(analyze_impact(cyclic, [PurePosixPath("packages/core/a.py")]).projects) == 3
+    assert (
+        len(analyze_impact(cyclic, [PurePosixPath("packages/core/a.py")]).projects) == 3
+    )
 
 
 def test_special_inputs_and_documentation() -> None:
-    result = analyze_impact(graph(), [PurePosixPath("generated.json")], {
-        "rules": [{"paths": ["generated.json"], "projects": ["api"]}]
-    })
+    result = analyze_impact(
+        graph(),
+        [PurePosixPath("generated.json")],
+        {"rules": [{"paths": ["generated.json"], "projects": ["api"]}]},
+    )
     assert [item.project.id for item in result.projects] == ["api", "app"]
     assert not analyze_impact(
         graph(), [PurePosixPath("docs/guide.md")], {"ignore": ["docs/**"]}
@@ -58,17 +81,32 @@ def test_unknown_and_removed_manifests_require_full_verification() -> None:
         assert result.full
         assert len(result.projects) == 4
     result = analyze_impact(
-        ProjectGraph(graph().catalog, graph().dependencies, ("unresolved local dependency",)), []
+        ProjectGraph(
+            graph().catalog, graph().dependencies, ("unresolved local dependency",)
+        ),
+        [],
     )
     assert result.full
 
 
 def test_lockfile_can_select_an_ecosystem() -> None:
     base = graph()
-    web = Project("web", PurePosixPath("web"), "typescript", PurePosixPath("src"), frozenset({"npm"}), ())
+    web = Project(
+        "web",
+        PurePosixPath("web"),
+        "typescript",
+        PurePosixPath("src"),
+        frozenset({"npm"}),
+        (),
+    )
     result = analyze_impact(
         ProjectGraph(ProjectCatalog((*base.catalog.projects, web)), base.dependencies),
         [PurePosixPath("uv.lock")],
         {"rules": [{"paths": ["uv.lock"], "ecosystems": ["python"]}]},
     )
-    assert {item.project.id for item in result.projects} == {"core", "api", "app", "other"}
+    assert {item.project.id for item in result.projects} == {
+        "core",
+        "api",
+        "app",
+        "other",
+    }

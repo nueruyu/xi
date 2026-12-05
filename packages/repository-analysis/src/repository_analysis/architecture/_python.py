@@ -10,6 +10,7 @@ from ._policy import (
     python_root_module,
 )
 
+
 def _literal_exports(statements: list[ast.stmt]) -> set[str] | None:
     for statement in reversed(statements):
         if not isinstance(statement, ast.Assign):
@@ -119,6 +120,7 @@ def _is_private_import(
 
 def feature_import_violations(root: Path, projects: list[ResolvedProject]) -> list[str]:
     from grimp import build_graph
+
     units: set[str] = set()
     public_modules: set[str] = set()
     for project in projects:
@@ -131,7 +133,9 @@ def feature_import_violations(root: Path, projects: list[ResolvedProject]) -> li
                         units.add(
                             python_module(
                                 project,
-                                PurePosixPath(unit.relative_to(project_root).as_posix()),
+                                PurePosixPath(
+                                    unit.relative_to(project_root).as_posix()
+                                ),
                             )
                         )
         public_modules.update(

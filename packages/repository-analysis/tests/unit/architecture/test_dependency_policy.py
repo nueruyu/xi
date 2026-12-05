@@ -1,5 +1,4 @@
 import pytest
-
 from repository_analysis.architecture._policy import (
     DependencyRule,
     Endpoint,

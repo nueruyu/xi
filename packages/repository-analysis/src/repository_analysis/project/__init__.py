@@ -1,6 +1,13 @@
 from ._discovery import discover_projects
 from ._graph import ProjectCatalog, ProjectGraph
-from ._models import Dependency, Ecosystem, Language, Project, ProjectDefinition, ProjectId
+from ._models import (
+    Dependency,
+    Ecosystem,
+    Language,
+    Project,
+    ProjectDefinition,
+    ProjectId,
+)
 
 __all__ = [
     "Dependency",

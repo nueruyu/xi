@@ -41,9 +41,12 @@ def read_python(root: Path, path: PurePosixPath) -> Manifest | None:
                 continue
             key = normalize_name(match.group())
             raw_source = sources.get(key, {})
-            variants = raw_source if isinstance(raw_source, list) else [raw_source]
+            variants = (
+                cast(list[dict[str, Any]], raw_source)
+                if isinstance(raw_source, list)
+                else [cast(dict[str, Any], raw_source)]
+            )
             for source in variants:
-                source = cast(dict[str, Any], source)
                 local_path = source.get("path")
                 dependencies.append(
                     ManifestDependency(

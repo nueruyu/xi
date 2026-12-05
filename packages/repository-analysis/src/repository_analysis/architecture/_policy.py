@@ -120,12 +120,15 @@ def resolve_policy(catalog: ProjectCatalog, policy: ArchitecturePolicy) -> Polic
     projects: dict[str, ResolvedProject] = {}
     for project in catalog.projects:
         options = configured.get(project.id, {})
-        resolved = cast(ResolvedProject, {
-            **options,
-            "root": project.root.as_posix(),
-            "language": project.language,
-            "source": project.source.as_posix(),
-        })
+        resolved = cast(
+            ResolvedProject,
+            {
+                **options,
+                "root": project.root.as_posix(),
+                "language": project.language,
+                "source": project.source.as_posix(),
+            },
+        )
         if project.module is not None:
             resolved["module"] = project.module
         if project.tsconfig is not None:

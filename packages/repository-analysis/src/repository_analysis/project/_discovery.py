@@ -5,7 +5,14 @@ from typing import cast
 
 from ._graph import ProjectCatalog, ProjectGraph
 from ._manifest import Manifest
-from ._models import Dependency, Ecosystem, Language, Project, ProjectDefinition, ProjectId
+from ._models import (
+    Dependency,
+    Ecosystem,
+    Language,
+    Project,
+    ProjectDefinition,
+    ProjectId,
+)
 from ._npm import read_npm
 from ._python import read_python
 
@@ -33,17 +40,21 @@ def _workspace_roots(root: Path) -> set[PurePosixPath]:
     if (root / "pyproject.toml").is_file():
         data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         workspace = data.get("tool", {}).get("uv", {}).get("workspace", {})
-        roots.update(_members(root, workspace.get("members", [])) - _members(root, workspace.get("exclude", [])))
+        roots.update(
+            _members(root, workspace.get("members", []))
+            - _members(root, workspace.get("exclude", []))
+        )
         if data.get("project", {}).get("name"):
             roots.add(PurePosixPath("."))
     if (root / "package.json").is_file():
         data = json.loads((root / "package.json").read_text(encoding="utf-8"))
         workspace = data.get("workspaces")
         if isinstance(workspace, dict):
-            workspace = workspace.get("packages", [])
+            workspace = cast(dict[str, object], workspace).get("packages", [])
         if isinstance(workspace, list):
-            positive = [item for item in workspace if not item.startswith("!")]
-            negative = [item[1:] for item in workspace if item.startswith("!")]
+            patterns = cast(list[str], workspace)
+            positive = [item for item in patterns if not item.startswith("!")]
+            negative = [item[1:] for item in patterns if item.startswith("!")]
             roots.update(_members(root, positive) - _members(root, negative))
         elif data.get("name"):
             roots.add(PurePosixPath("."))
@@ -72,7 +83,8 @@ def discover_projects(
         manifests = [
             manifest
             for name, read in _MANIFESTS.items()
-            if (root / directory / name).is_file() and (root / directory / name).resolve().is_relative_to(root)
+            if (root / directory / name).is_file()
+            and (root / directory / name).resolve().is_relative_to(root)
             if (manifest := read(root, directory / name)) is not None
         ]
         entry = configured.get(directory)
@@ -82,17 +94,27 @@ def discover_projects(
         if not (root / directory).is_dir():
             diagnostics.append(f"{directory}: missing project directory")
         inferred = manifests[0] if manifests else None
-        project_id, options = entry if entry else (
-            inferred.name if inferred else str(directory),
-            cast(ProjectDefinition, {"root": str(directory)}),
+        project_id, options = (
+            entry
+            if entry
+            else (
+                inferred.name if inferred else str(directory),
+                cast(ProjectDefinition, {"root": str(directory)}),
+            )
         )
-        ecosystems = frozenset(manifest.ecosystem for manifest in manifests)
-        language: Language = options.get("language", "python" if "python" in ecosystems else "typescript")
+        ecosystems: frozenset[Ecosystem] = frozenset(
+            manifest.ecosystem for manifest in manifests
+        )
+        language: Language = options.get(
+            "language", "python" if "python" in ecosystems else "typescript"
+        )
         if language not in ("python", "typescript"):
             raise ValueError(f"Unsupported language: {language}")
         if not ecosystems:
             ecosystems = frozenset(("python" if language == "python" else "npm",))
-        source = _relative(options.get("source", "src" if (root / directory / "src").is_dir() else "."))
+        source = _relative(
+            options.get("source", "src" if (root / directory / "src").is_dir() else ".")
+        )
         module = options.get("module")
         if module is None and language == "python":
             module = (inferred.name if inferred else project_id).replace("-", "_")
@@ -100,8 +122,14 @@ def discover_projects(
         if tsconfig is None and (root / directory / "tsconfig.json").is_file():
             tsconfig = "tsconfig.json"
         project = Project(
-            project_id, directory, language, source, ecosystems,
-            tuple(manifest.path for manifest in manifests), module, tsconfig,
+            project_id,
+            directory,
+            language,
+            source,
+            ecosystems,
+            tuple(manifest.path for manifest in manifests),
+            module,
+            tsconfig,
         )
         projects.append(project)
         manifests_by_id[project_id] = manifests
@@ -121,18 +149,26 @@ def discover_projects(
                 if reference.path is not None:
                     resolved = (root / project.root / reference.path).resolve()
                     target = (
-                        by_root.get(PurePosixPath(resolved.relative_to(root).as_posix()))
+                        by_root.get(
+                            PurePosixPath(resolved.relative_to(root).as_posix())
+                        )
                         if resolved.is_relative_to(root)
                         else None
                     )
                 if target is not None and target != project.id:
                     dependencies.add(Dependency(project.id, target, str(manifest.path)))
                 elif target is None and reference.local:
-                    diagnostics.append(f"{manifest.path}: unresolved local dependency {reference.name}")
+                    diagnostics.append(
+                        f"{manifest.path}: unresolved local dependency {reference.name}"
+                    )
         entry = configured.get(project.root)
         if entry:
             for target in entry[1].get("dependencies", []):
                 catalog.get(target)
                 if target != project.id:
-                    dependencies.add(Dependency(project.id, target, "configured dependency"))
-    return ProjectGraph(catalog, tuple(sorted(dependencies)), tuple(sorted(set(diagnostics))))
+                    dependencies.add(
+                        Dependency(project.id, target, "configured dependency")
+                    )
+    return ProjectGraph(
+        catalog, tuple(sorted(dependencies)), tuple(sorted(set(diagnostics)))
+    )

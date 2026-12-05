@@ -1,7 +1,8 @@
-import pytest
 from pathlib import Path
 
+import pytest
 from repository_analysis.architecture._python import _non_private_reexports
+
 
 @pytest.mark.parametrize(
     ("module", "source", "violations"),

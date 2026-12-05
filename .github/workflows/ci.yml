@@ -63,11 +63,6 @@ jobs:
       - name: Sync
         run: uv sync --all-packages --dev --locked --python 3.11
 
-      - name: Format package (temporary)
-        run: |
-          uv run --locked ruff check --fix packages/repository-analysis .github/scripts
-          uv run --locked ruff format packages/repository-analysis .github/scripts
-          git diff -- packages/repository-analysis .github/scripts
       - name: Ruff lint
         if: fromJSON(needs.plan.outputs.selection).python
         run: uv run --locked ruff check .
