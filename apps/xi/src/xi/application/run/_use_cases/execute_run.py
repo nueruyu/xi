@@ -65,7 +65,9 @@ class ExecuteRun:
         )
         cancelled = asyncio.create_task(control.cancelled.wait())
         try:
-            await asyncio.wait((execution, cancelled), return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(
+                (execution, cancelled), return_when=asyncio.FIRST_COMPLETED
+            )
             if (
                 cancelled.done()
                 and not execution.done()
