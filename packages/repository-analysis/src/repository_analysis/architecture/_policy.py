@@ -160,7 +160,7 @@ def python_module(project: ResolvedProject, path: PurePosixPath) -> str:
 
 
 def _endpoint(
-    projects: dict[str, Project], selector: Selector, owner: str | None
+    projects: dict[str, ResolvedProject], selector: Selector, owner: str | None
 ) -> Endpoint:
     project_id = selector.get("project", owner)
     if project_id is None or project_id not in projects:

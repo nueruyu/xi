@@ -60,10 +60,6 @@ jobs:
       - name: Install Python
         run: uv python install 3.11
 
-      - name: Resolve lockfile (temporary)
-        run: |
-          uv lock
-          git diff -- uv.lock
       - name: Sync
         run: uv sync --all-packages --dev --locked --python 3.11
 

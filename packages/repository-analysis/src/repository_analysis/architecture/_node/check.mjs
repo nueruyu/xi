@@ -81,7 +81,7 @@ const config = [
       'check-file': checkFile,
       'repository-architecture': namingPlugin(root, naming),
     },
-    rules: { 'xi-architecture/symbol-names': 'error' },
+    rules: { 'repository-architecture/symbol-names': 'error' },
   },
   ...projects.flatMap(([, project]) =>
     (project.jsx_restrictions ?? []).map((rule) => ({
