@@ -9,10 +9,13 @@ from uuid import uuid4
 
 import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
+from persistent_storage import StorageLimits
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi.domain.environment_policy import DEFAULT_IMAGE
 from xi.domain.session import Session, SessionId
+from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.python_tools import package_trust_environment
+from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
@@ -184,6 +187,28 @@ async def test_vm_edit_test_diff_and_isolation(
                 ["python3", "-c", "print('still alive')"], cwd=workspace
             )
         ).stdout.strip() == b"still alive"
+        session_id = SessionId("test")
+        execution_id = ToolExecutionId("large-output")
+        store = FileToolOutputStore(
+            repo.parent / "outputs", StorageLimits(4 << 20, 8 << 20, 8 << 20, 0, 10)
+        )
+        async with store.capture(session_id, execution_id) as capture:
+            exit_code = await environment.execute_stream(
+                [
+                    "python3",
+                    "-c",
+                    "import sys; sys.stdout.write('x' * (2 * 1024 * 1024)); sys.stderr.write('done')",
+                ],
+                cwd=workspace,
+                on_output=capture.receive,
+            )
+            summary = capture.summary()
+        assert exit_code == 0
+        assert summary.status == "complete"
+        assert summary.stdout_saved_bytes == 2 * 1024 * 1024
+        assert summary.stderr == "done"
+        page = await store.read(session_id, execution_id, "stdout", 1024 * 1024, 16)
+        assert page.data == b"x" * 16
         created = await environment.execute(
             [
                 "python3",

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from ...domain.exceptions import ConflictError
@@ -19,11 +19,11 @@ class CaptureToolOutput:
     @asynccontextmanager
     async def capture(
         self, run_id: RunId, call_id: str
-    ) -> AsyncIterator[tuple[ToolExecutionId, ToolOutputCapture]]:
+    ) -> AsyncGenerator[tuple[ToolExecutionId, ToolOutputCapture]]:
         run = await self._runs.get(run_id)
         calls = await self._queries.tool_calls(run_id, call_id=call_id)
         if run is None or not calls:
             raise ConflictError("Unknown tool call in this run.")
-        execution_id = calls[0].execution_id
+        execution_id = calls[-1].execution_id
         async with self._store.capture(run.session_id, execution_id) as capture:
             yield execution_id, capture

@@ -144,9 +144,13 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
                     preview(name, data)
                 await receive_output(name, data)
 
-            shell = Shell(self.environment, path, timeout=_SHELL_TIMEOUT_SECONDS)
             try:
-                return await shell.execute_stream(prepared, receive)
+                return await self.environment.execute_stream(
+                    ["sh", "-c", prepared],
+                    cwd=path,
+                    timeout=_SHELL_TIMEOUT_SECONDS,
+                    on_output=receive,
+                )
             except ExecTimeoutError as error:
                 raise CommandTimeoutError("Command timed out.") from error
 

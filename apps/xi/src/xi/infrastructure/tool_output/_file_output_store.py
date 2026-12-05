@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
@@ -98,7 +98,7 @@ class FileToolOutputStore(ToolOutputStore):
     @asynccontextmanager
     async def capture(
         self, session_id: SessionId, execution_id: ToolExecutionId
-    ) -> AsyncIterator[ToolOutputCapture]:
+    ) -> AsyncGenerator[ToolOutputCapture]:
         capture = _Capture()
         async with AsyncExitStack() as stack:
             try:

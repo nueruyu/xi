@@ -1,6 +1,6 @@
 import asyncio
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from threading import Lock
@@ -73,7 +73,7 @@ class PersistentStorage:
         return self._open_writer(key)
 
     @asynccontextmanager
-    async def _open_writer(self, key: FileKey) -> AsyncIterator[FileWriter]:
+    async def _open_writer(self, key: FileKey) -> AsyncGenerator[FileWriter]:
         owner = object()
         written = 0
 
@@ -136,7 +136,7 @@ class PersistentStorage:
     @asynccontextmanager
     async def _open_reader(
         self, key: FileKey, offset: int, length: int | None
-    ) -> AsyncIterator[AsyncIterator[bytes]]:
+    ) -> AsyncGenerator[AsyncIterator[bytes]]:
         if offset < 0 or (length is not None and length < 0):
             raise ValueError("Read range must be nonnegative.")
         fd: int | None = None

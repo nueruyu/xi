@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from microsandbox import ExecTimeoutError
 from persistent_storage import StorageLimits
 from xi.application.run import RecordedToolCall, RunQueryService
 from xi.application.tool_execution import (
@@ -38,7 +39,10 @@ def _runs_and_queries() -> tuple[RunRepository, RunQueryService]:
         SessionId("other"),
         Instruction(InstructionId("other"), "build", "now"),
     )
-    runs.get = AsyncMock(side_effect=lambda run_id: run if run_id == _RUN else other)
+    def find_run(run_id: RunId) -> Run:
+        return run if run_id == _RUN else other
+
+    runs.get = AsyncMock(side_effect=find_run)
     queries = MagicMock(spec=RunQueryService)
     queries.tool_calls = AsyncMock(
         return_value=[RecordedToolCall(_CALL, "shell", _EXECUTION)]
@@ -144,3 +148,33 @@ async def test_storage_failure_still_preserves_bounded_excerpt(tmp_path: Path) -
     assert summary.stdout_bytes == 100_003
     assert summary.stdout.endswith("end")
     assert len(json.dumps(summary.stdout)) <= 4096
+
+
+async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
+    store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
+    runs, queries = _runs_and_queries()
+    environment = MagicMock(spec=Environment)
+
+    async def stream(
+        argv: Sequence[str],
+        *,
+        cwd: str,
+        timeout: float,
+        on_output: AsyncOutputChunk,
+    ) -> int:
+        await on_output("stderr", b"last diagnostic")
+        raise ExecTimeoutError("timed out")
+
+    environment.execute_stream = AsyncMock(side_effect=stream)
+    command = ExecuteWorkspaceCommand(
+        lambda _: GitWorkspace(environment, {}),
+        CaptureToolOutput(store, runs, queries),
+    )
+    result = await command.execute(_RUN, "build", call_id=_CALL)
+    assert result.status == "timed_out"
+    assert result.exit_code is None
+    assert result.stderr == "last diagnostic"
+    assert result.captured is not None
+    assert result.captured.status == "complete"
+    page = await store.read(_SESSION, _EXECUTION, "stderr", 0, 100)
+    assert page.data == b"last diagnostic"
