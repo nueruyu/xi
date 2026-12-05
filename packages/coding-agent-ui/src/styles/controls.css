@@ -100,12 +100,12 @@
   transition: opacity var(--motion-fast);
 }
 [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][aria-selected="true"]::after { opacity: 1; }
-[data-slot="tabs"][data-orientation="horizontal"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+[data-orientation="horizontal"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
   inset-inline: 0;
   inset-block-end: 0;
   height: 1px;
 }
-[data-slot="tabs"][data-orientation="vertical"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+[data-orientation="vertical"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
   inset-block: 0;
   inset-inline-end: 0;
   width: 1px;
