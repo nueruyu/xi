@@ -13,7 +13,7 @@
 [data-slot="session-header-actions"] { flex: none; }
 .session-notices:not(:empty) { display: grid; gap: 4px; padding: 5px 16px; background: var(--muted); }
 .session-details { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.session-details { background: var(--background); border-inline-start: 1px solid var(--border); }
+.session-details { background: var(--background); border-inline-start: 1px solid color-mix(in srgb, var(--border) 65%, var(--canvas)); }
 [data-slot="session-detail-tabs"] { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 0; }
 .session-pane-heading { flex: none; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--border); }
 .session-pane-heading [role="tablist"] { min-width: 0; }

@@ -37,6 +37,14 @@ individual component appearance.
 
 Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
+The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
+`--elevation-raised`, `--elevation-inset`, and `--elevation-floating`) define
+a consistent light direction. The four `--brand-*` color tokens drive the
+workspace header and composer focus spectrum; ordinary controls use a solid
+focus indicator. Motion durations are shared via `--motion-*` tokens.
+Decorative motion respects the reduced-motion preference, and forced-color
+mode retains a system-color focus indicator.
+
 The package also exposes text helpers at `coding-agent-ui/text` and Markdown
 text extraction at `coding-agent-ui/markdown-text`.
 Use `revealMarkdownMatch(scrollPanel, messageElement, query)` to reveal a match

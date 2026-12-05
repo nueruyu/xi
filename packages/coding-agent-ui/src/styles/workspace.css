@@ -2,10 +2,10 @@
   .session-list { scrollbar-gutter: stable; }
 }
 .frame { user-select: none; }
-.frame { background: radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--violet) 7%, transparent), transparent 42%), var(--canvas); height: 100dvh; overflow: hidden; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.frame { background: radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--violet) 3%, transparent), transparent 42%), var(--canvas); height: 100dvh; overflow: hidden; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); }
 .frame.sidebar-closed { grid-template-columns: minmax(0, 1fr); }
 .sidebar-closed .sidebar { display: none; }
-.sidebar { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 12px 12px; background: linear-gradient(150deg, color-mix(in srgb, var(--violet) 8%, var(--sidebar)), var(--sidebar) 48%); border-right: 1px solid var(--border); }
+.sidebar { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 12px 12px; background: var(--sidebar); border-right: 1px solid var(--border); }
 .sidebar > [data-slot="resize-handle"] { right: -5px; z-index: 3; }
 .brand { display: flex; gap: 9px; align-items: center; margin: 0 6px 5px; }
 .brand-mark, .welcome-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--cyan); border: 1px solid var(--border); background: linear-gradient(145deg, var(--background), var(--accent)); }
@@ -30,7 +30,22 @@
 .settings-link:active { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 .main { min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 [data-slot="topbar"] { position: relative; background: var(--background); flex: none; display: flex; gap: 8px; align-items: center; height: 52px; padding: 0 18px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
-[data-slot="topbar"]::after { content: ''; position: absolute; height: 1px; inset: auto 0 -1px; background: linear-gradient(90deg, var(--cyan), var(--violet) 35%, transparent 80%); opacity: .45; pointer-events: none; }
+[data-slot="topbar"]::after {
+  content: '';
+  position: absolute;
+  height: 1px;
+  inset: auto 0 -1px;
+  background-image: var(--brand-gradient);
+  background-size: 150% 100%;
+  opacity: .7;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-slot="topbar"]::after { animation: agent-header-spectrum var(--motion-ambient) ease-in-out infinite alternate; }
+}
+@media (forced-colors: active) {
+  [data-slot="topbar"]::after { display: none; }
+}
 .mock-badge { padding: 3px 7px; border: 1px solid var(--border); border-radius: 5px; font: 700 .65rem/1.1 ui-monospace, monospace; margin-left: auto; }
 .welcome { flex: 1; text-align: center; display: grid; justify-items: center; align-content: center; min-height: 65vh; gap: 13px; padding: 28px; }
 .welcome-icon { width: 54px; height: 54px; border-radius: 15px; margin-bottom: 7px; }

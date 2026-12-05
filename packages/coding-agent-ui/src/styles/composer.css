@@ -2,7 +2,7 @@
 [data-slot="run-controls"] { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 [data-slot="run-flag"] { margin-right: auto; }
 .composer-wrap { flex: none; position: relative; background: var(--canvas); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
-.composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; box-shadow: 0 3px 12px #0713280a; }
+.composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; box-shadow: var(--elevation-raised); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
 .composer textarea { resize: none; }
 [data-slot="composer-actions"] { margin-left: auto; }
 .composer-hint { text-align: center; font-size: .75rem; color: var(--muted-foreground); margin-top: 6px; }
@@ -20,8 +20,26 @@
 .session-context summary::-webkit-details-marker { display: none; }
 .session-context summary { padding: 4px 6px; border-radius: 6px; }
 .session-context summary:hover { background: var(--accent); }
-.session-context > div { position: absolute; z-index: 10; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: min(330px, 80vw); max-height: 33dvh; overflow: auto; overflow-wrap: anywhere; background: var(--popover); border: 1px solid var(--border); padding: 10px 14px; border-radius: 8px; box-shadow: 0 6px 20px #07132822; display: grid; gap: 3px; }
+.session-context > div { position: absolute; z-index: 10; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: min(330px, 80vw); max-height: 33dvh; overflow: auto; overflow-wrap: anywhere; background: var(--popover); border: 1px solid var(--border); padding: 10px 14px; border-radius: 8px; box-shadow: var(--elevation-floating); display: grid; gap: 3px; }
 .composer:focus-within { border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
+@media (forced-colors: none) {
+  .composer:has(textarea:focus:not([aria-invalid="true"])) {
+    --composer-focus-angle: 105deg;
+    border-color: transparent;
+    background: linear-gradient(var(--background), var(--background)) padding-box,
+      conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops)) border-box;
+    box-shadow: var(--focus-shadow), var(--elevation-raised);
+  }
+  .composer:has(textarea[aria-invalid="true"]) { border-color: var(--destructive); }
+  .composer:has(textarea[aria-invalid="true"]:focus) {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--destructive) 20%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .composer:has(textarea:focus:not([aria-invalid="true"])) {
+    animation: agent-composer-focus var(--motion-focus) ease-out both;
+  }
+}
 .composer textarea { display: block; field-sizing: content; min-height: 3rem; max-height: 30dvh; }
 .send-shortcut { display: inline-flex; gap: 5px; align-items: center; color: var(--muted-foreground); font-size: .76rem; }
 .send-shortcut kbd { border: 1px solid var(--border); background: var(--muted); padding: 0 4px; border-radius: 4px; }
@@ -33,7 +51,7 @@
   .composer textarea, .composer-wrap textarea { min-height: 2em; max-height: 3em; }
 }
 @media (forced-colors: active) {
-  .composer:focus-within { border: 1px solid Highlight; }
+  .composer:focus-within { border-color: Highlight; outline: 2px solid Highlight; outline-offset: 1px; }
 }
 @media (max-width: 680px) {
   .session-context summary { padding-inline: 3px; }
