@@ -116,7 +116,6 @@ def test_new_ecosystem_requires_only_adapter_registration(tmp_path: Path) -> Non
             tmp_path, graph.catalog, invalid_policy, adapters={"example": architecture}
         )
 
-
     library_policy: ArchitecturePolicy = {
         "projects": {
             "example": {
