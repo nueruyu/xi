@@ -32,7 +32,7 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
         monkeypatch.delenv("XI_REASONING_EFFORT", raising=False)
     else:
         monkeypatch.setenv("XI_REASONING_EFFORT", effort)
-    with patch("xi.composition.PydanticCodingAgent", autospec=True) as agent:
+    with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
         _ = AppContainer(Settings.from_environment()).coding_agent
         assert agent.call_args.args[1] == model
         assert agent.call_args.kwargs["model_settings"] == expected
