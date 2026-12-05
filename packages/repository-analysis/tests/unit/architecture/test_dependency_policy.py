@@ -239,7 +239,9 @@ def test_forbidden_globs_match_nested_source_files(tmp_path: Path) -> None:
     ]
 
 
-def test_workspace_forbidden_exceptions_accept_project_selectors(tmp_path: Path) -> None:
+def test_workspace_forbidden_exceptions_accept_project_selectors(
+    tmp_path: Path,
+) -> None:
     policy = Policy(
         {
             "web": ResolvedProject(project("web", "apps/web", "typescript"), {}),

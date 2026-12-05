@@ -222,10 +222,9 @@ def _expand_rule(
             )
             for selector in (exception["from"], exception["to"])
         )
-        if (
-            not set(exception_sources) <= set(sources)
-            or not set(exception_targets) <= set(targets)
-        ):
+        if not set(exception_sources) <= set(sources) or not set(
+            exception_targets
+        ) <= set(targets):
             raise ValueError(f"{name}: exception must select endpoints in the rule")
         excluded.update(
             (source, target)
