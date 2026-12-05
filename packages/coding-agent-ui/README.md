@@ -37,6 +37,19 @@ individual component appearance.
 
 Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
+The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
+`--elevation-inset`, and `--elevation-floating`) define subtle input and overlay
+depth. Bordered buttons, select triggers and resource list items share a
+continuous one-pixel gradient edge with a solid fill, painted in separate
+background layers without an overlapping border. The edge flattens when
+pressed without surface shadows, scaling or translation. The four `--brand-*` color tokens drive the one-pixel
+workspace header and rotating composer focus spectrum. The composer fades its
+spectrum in and out without changing its geometry; ordinary inputs use a
+single solid focus border. Motion durations are shared via `--motion-*` tokens.
+Spectrum motion is continuous while visible or focused and is independent of
+the OS reduced-motion preference. Forced-color mode retains a system-color
+focus indicator.
+
 The package also exposes text helpers at `coding-agent-ui/text` and Markdown
 text extraction at `coding-agent-ui/markdown-text`.
 Use `revealMarkdownMatch(scrollPanel, messageElement, query)` to reveal a match
