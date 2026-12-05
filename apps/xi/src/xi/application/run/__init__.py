@@ -1,4 +1,5 @@
 from ._agent import CodingAgent, GenerationPreview, InferenceRequest
+from ._context import Context, SelectedContextEntry
 from ._context_service import ContextService
 from ._dto import (
     ListSessionRunsResponse,
@@ -53,7 +54,9 @@ from ._view import (
 )
 
 __all__ = [
+    "Context",
     "ContextService",
+    "SelectedContextEntry",
     "RunContextSource",
     "RunSummarizer",
     "RunSummaryResult",

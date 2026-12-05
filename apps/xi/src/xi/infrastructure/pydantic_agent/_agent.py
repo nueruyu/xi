@@ -36,6 +36,7 @@ from ...application.tool_execution import (
 )
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
+from ..agent_context import render_context
 from ._generation_preview import StreamingResponsePreview
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
@@ -174,7 +175,7 @@ class PydanticCodingAgent(CodingAgent):
                         UserPromptPart("Review the recorded history of earlier runs.")
                     ]
                 ),
-                ModelResponse(parts=[TextPart(request.context.text)]),
+                ModelResponse(parts=[TextPart(render_context(request.context))]),
             ]
         toolsets = [
             self._tools(request.run_id),

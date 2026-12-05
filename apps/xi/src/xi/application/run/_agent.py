@@ -2,10 +2,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Literal
 
-from agent_context import Context
-
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ._context import Context
 
 
 @dataclass(frozen=True, slots=True)

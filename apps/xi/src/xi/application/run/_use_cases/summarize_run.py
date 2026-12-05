@@ -4,7 +4,6 @@ import logging
 from ....domain.run import RunId, RunRepository, RunSummary
 from ....domain.session import SessionId
 from ... import TransactionScope
-from ...history import RunHistoryQueryService
 from ...session_job import JobControl, JobResult
 from .._run_summarizer import RunSummarizer
 
@@ -17,12 +16,10 @@ class SummarizeRun:
     def __init__(
         self,
         runs: RunRepository,
-        history: RunHistoryQueryService,
         summarizer: RunSummarizer,
         transaction_scope: TransactionScope,
     ) -> None:
         self._runs = runs
-        self._history = history
         self._summarizer = summarizer
         self._transaction_scope = transaction_scope
 
@@ -55,7 +52,7 @@ class SummarizeRun:
         for attempt in range(_ATTEMPTS):
             try:
                 summary = await self._summarizer.summarize(
-                    run.id, run.status, self._history.records(run.session_id, run.id)
+                    run.session_id, run.id, run.status
                 )
                 break
             except Exception:

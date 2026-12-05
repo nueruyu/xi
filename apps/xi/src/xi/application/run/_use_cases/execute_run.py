@@ -143,7 +143,11 @@ class ExecuteRun:
                     run.session_id,
                     run.initial_instruction.prompt,
                     tuple(repo.slug for repo in session.environment.repositories),
-                    await self._context.build(run),
+                    await self._context.build(
+                        run.session_id,
+                        run.id,
+                        instruction=run.initial_instruction.prompt,
+                    ),
                 )
             )
         finally:

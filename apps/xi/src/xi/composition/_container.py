@@ -5,12 +5,10 @@ from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
-from agent_context import ContextBudget, ContextBuilder
 from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
     ModelProfiles,
-    ModelProfileSettings,
 )
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
@@ -31,6 +29,7 @@ from ..domain.environment_config import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
 from ..domain.session_job import RunExecution, RunSummarization, SessionJob
+from ..infrastructure.agent_context import AgentContextService, context_budget
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -74,16 +73,6 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
-_DEFAULT_CONTEXT_WINDOW = 32_768
-_DEFAULT_OUTPUT_RESERVE = 4_096
-_REQUEST_OVERHEAD = 4_096
-
-
-def _context_budget(profile: ModelProfileSettings) -> ContextBudget:
-    window = profile.context_window or _DEFAULT_CONTEXT_WINDOW
-    output = profile.max_tokens or min(_DEFAULT_OUTPUT_RESERVE, window // 4)
-    overhead = min(_REQUEST_OVERHEAD, window // 4)
-    return ContextBudget(window, output + overhead)
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,25 +334,24 @@ class AppContainer:
                 temperature=profile.temperature,
                 max_tokens=profile.max_tokens,
             ),
-            _context_budget(profile),
+            context_budget(profile),
+            self.run_history_query_service,
             infer=self._summary_inference,
         )
 
     @cached_property
     def context_service(self) -> run.ContextService:
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
-        return run.ContextService(
+        return AgentContextService(
             self.run_query_service,
             self.run_history_query_service,
-            ContextBuilder(),
-            _context_budget(profile),
+            context_budget(profile),
         )
 
     @cached_property
     def summarize_run(self) -> run.SummarizeRun:
         return run.SummarizeRun(
             self.run_repository,
-            self.run_history_query_service,
             self.run_summarizer,
             self.transaction_scope,
         )

@@ -1,5 +1,5 @@
 import json
-from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
 
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
@@ -7,9 +7,10 @@ from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
-from ...application.history import HistoryEntry, history_record_text
+from ...application.history import RunHistoryQueryService, history_record_text
 from ...application.run import RunSummarizer, RunSummaryResult
 from ...domain.run import RunId, RunStatus
+from ...domain.session import SessionId
 
 RunSummaryInference = Callable[[str, str], Awaitable[Summary]]
 
@@ -54,6 +55,7 @@ class PydanticRunSummarizer(RunSummarizer):
         model: str | Model,
         model_settings: ModelSettings,
         budget: ContextBudget,
+        history: RunHistoryQueryService,
         *,
         infer: RunSummaryInference | None = None,
     ) -> None:
@@ -73,24 +75,24 @@ class PydanticRunSummarizer(RunSummarizer):
             infer = generate
         self._infer = infer
         self._budget = budget
+        self._history = history
         self._summarizer = Summarizer(
             self._infer_batch, budget, measure_input=self._measure_input
         )
 
     async def summarize(
-        self, run_id: RunId, status: RunStatus, records: AsyncIterable[HistoryEntry]
+        self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> RunSummaryResult:
         summary = await self._summarizer.summarize(
-            self._records(run_id, status, records)
+            self._records(session_id, run_id, status)
         )
         return RunSummaryResult(summary.title, summary.content)
 
-    @staticmethod
     async def _records(
-        run_id: RunId, status: RunStatus, records: AsyncIterable[HistoryEntry]
+        self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> AsyncIterator[str]:
         yield f"Run ID: {run_id.value}\nFinal status: {status}"
-        async for entry in records:
+        async for entry in self._history.records(session_id, run_id):
             yield history_record_text(entry)
 
     def _measure_input(self, batch: SummaryBatch) -> int:
