@@ -39,6 +39,7 @@ def _runs_and_queries() -> tuple[RunRepository, RunQueryService]:
         SessionId("other"),
         Instruction(InstructionId("other"), "build", "now"),
     )
+
     def find_run(run_id: RunId) -> Run:
         return run if run_id == _RUN else other
 
