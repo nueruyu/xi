@@ -115,7 +115,9 @@ async def test_quota_does_not_stop_capture_or_drop_diagnostics(tmp_path: Path) -
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(
         _runs(),
-        WorkspaceCommandExecutor(lambda _: GitWorkspace(environment, {}), store).execute,
+        WorkspaceCommandExecutor(
+            lambda _: GitWorkspace(environment, {}), store
+        ).execute,
     )
     excerpt = CommandOutputExcerpt()
     result = await command.execute(
@@ -152,7 +154,9 @@ async def test_cancellation_retains_partial_output(tmp_path: Path) -> None:
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(
         _runs(),
-        WorkspaceCommandExecutor(lambda _: GitWorkspace(environment, {}), store).execute,
+        WorkspaceCommandExecutor(
+            lambda _: GitWorkspace(environment, {}), store
+        ).execute,
     )
     task = asyncio.create_task(command.execute(_RUN, _EXECUTION, "build"))
     await received.wait()
@@ -185,7 +189,9 @@ async def test_storage_failure_still_preserves_bounded_excerpt(tmp_path: Path) -
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(
         _runs(),
-        WorkspaceCommandExecutor(lambda _: GitWorkspace(environment, {}), store).execute,
+        WorkspaceCommandExecutor(
+            lambda _: GitWorkspace(environment, {}), store
+        ).execute,
     )
     result = await command.execute(
         _RUN, _EXECUTION, "build", receive_output=excerpt.receive
@@ -218,7 +224,9 @@ async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(
         runs,
-        WorkspaceCommandExecutor(lambda _: GitWorkspace(environment, {}), store).execute,
+        WorkspaceCommandExecutor(
+            lambda _: GitWorkspace(environment, {}), store
+        ).execute,
     )
     excerpt = CommandOutputExcerpt()
     result = await command.execute(

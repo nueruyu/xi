@@ -242,7 +242,9 @@ class AppContainer:
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
         return workspace.ExecuteWorkspaceCommand(
             self.run_repository,
-            WorkspaceCommandExecutor(self.workspaces.attached, self.tool_output).execute,
+            WorkspaceCommandExecutor(
+                self.workspaces.attached, self.tool_output
+            ).execute,
         )
 
     @cached_property
