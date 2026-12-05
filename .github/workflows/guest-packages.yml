@@ -4,8 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/guest-packages.yml
-      - apps/xi-api/**
-      - packages/xi-core/**
+      - apps/xi/**
       - packages/xi-git/**
       - packages/xi-github/**
       - packages/xi-sandbox/**
@@ -39,4 +38,4 @@ jobs:
       - name: Test the real VM boundary
         run: >-
           uv run --locked --no-sync pytest -q -m sandbox_e2e
-          packages/xi-core/tests/e2e
+          apps/xi/tests/e2e

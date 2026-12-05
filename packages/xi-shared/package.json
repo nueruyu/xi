@@ -1,0 +1,32 @@
+{
+  "name": "@xi/shared",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./environment-defaults": "./src/environment-defaults.json",
+    "./network-policy": {
+      "development": "./src/network-policy.ts",
+      "types": "./dist/network-policy.d.ts",
+      "import": "./dist/network-policy.js"
+    },
+    "./repository-slug": {
+      "development": "./src/repository-slug.ts",
+      "types": "./dist/repository-slug.d.ts",
+      "import": "./dist/repository-slug.js"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "build": "node sync-defaults.mjs --check && tsc -p tsconfig.json",
+    "format": "prettier --write \"src/*.ts\" sync-defaults.mjs",
+    "format:check": "prettier --check \"src/*.ts\" sync-defaults.mjs",
+    "sync-defaults": "node sync-defaults.mjs"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1"
+  },
+  "devDependencies": {
+    "prettier": "3.10.1",
+    "typescript": "^7.0.2"
+  }
+}

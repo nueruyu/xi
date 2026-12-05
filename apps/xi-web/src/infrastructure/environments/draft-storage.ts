@@ -1,6 +1,6 @@
 import { createJSONStorage } from 'zustand/middleware'
 import { createEnvironmentDraftStore, type EnvironmentDraft } from '@/application/environment'
-import { legacyPolicy } from '@xi/core/network-policy'
+import { legacyPolicy } from '@xi/shared/network-policy'
 
 function migrateDrafts(state: unknown) {
   const { drafts } = state as {

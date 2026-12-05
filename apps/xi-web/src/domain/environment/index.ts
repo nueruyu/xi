@@ -7,13 +7,13 @@ export interface Environment {
   readonly repositories: readonly string[]
 }
 
-export { repositorySlug } from '@xi/core/repository-slug'
+export { repositorySlug } from '@xi/shared/repository-slug'
 export {
   normalizeHttpsHosts,
   defaultHttpsHosts,
   defaultEnvironmentImage,
   allowedHttpsHosts,
   webResearchPolicy,
-} from '@xi/core/network-policy'
+} from '@xi/shared/network-policy'
 
 export const environmentNameLimit = 100

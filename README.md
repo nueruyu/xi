@@ -8,12 +8,11 @@ Microsandbox VM and keeps its edited files between turns.
 ## Packages
 
 - `apps/xi-web` — React workbench, with HTTP and serverless mock modes.
-- `apps/xi-api` — loopback FastAPI service and local run worker.
-- `packages/xi-core` — application use cases, workbench adapters, and coding agent.
+- `apps/xi` — coding agent, application use cases, workbench adapters, HTTP service, and terminal client.
 - `packages/xi-git` — Git worktrees, bundles, snapshots, diffs, and protocol helpers.
 - `packages/xi-github` — GitHub App authentication, repository proxy, and pull requests.
 - `packages/xi-sandbox` — Microsandbox lifecycle, guest operations, and guest bridge.
-- `apps/xi-cli` — terminal client for the local workbench.
+- `packages/xi-shared` — shared web policy helpers and generated environment defaults.
 - `packages/coding-agent-ui` — independent React controls and coding-agent content views.
 - `packages/toml-policy` — independent scoped TOML policy validation and precedence.
 
@@ -55,7 +54,7 @@ the server that issues installation tokens.
 ```sh
 cp .env.example .env
 # Set both GitHub App settings and OPENAI_API_KEY in .env.
-uv run --locked --env-file .env uvicorn xi_api.main:app --host 127.0.0.1 --port 8000
+uv run --locked --env-file .env uvicorn xi.presentation.api.main:app --host 127.0.0.1 --port 8000
 # In a second terminal:
 npm run web
 ```
@@ -137,7 +136,7 @@ Using `python3 -m uv` also works when the user install directory is outside `PAT
 
 Set repository access in **Environments → Environment policy (TOML)**. Each session
 inherits the environment text at creation. Open **Details → Settings** for the session
-to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/application/environment-policy/). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
+to override individual entries. Both editors can preview the [TOML template](apps/xi-web/src/presentation/environment-policy/). **Insert template** fills an empty editor with the registered repositories. Uncomment an operation to change its permission. Both editors validate
 repository names, keys and decisions on save.
 
 ```toml
@@ -209,7 +208,7 @@ committed local repository, and uses a Shell capability inside that same VM:
 
 ```python
 from pathlib import Path
-from xi_core.infrastructure.workbench import SandboxGitExecution
+from xi.infrastructure.workbench import SandboxGitExecution
 from xi_git import collect_diff, prepare_repository
 from xi_sandbox import Shell, ShellResult, open_environment
 
@@ -268,7 +267,7 @@ from the Sefia-based benchmark and from the browser mock tests.
 ## Conceptual design evaluation (opt-in)
 
 The single `inference_refactoring` benchmark compares fresh Python designs
-with and without the unchanged [Concept Extraction and Integration Skill](packages/xi-core/src/xi_core/skills/concept_selection.md).
+with and without the unchanged [Concept Extraction and Integration Skill](apps/xi/src/xi/skills/concept_selection.md).
 It asks the model to redesign an `@infer` execution loop from scratch
 and show key Python code.
 

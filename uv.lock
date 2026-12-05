@@ -12,9 +12,7 @@ resolution-markers = [
 [manifest]
 members = [
     "toml-policy",
-    "xi-api",
-    "xi-cli",
-    "xi-core",
+    "xi",
     "xi-git",
     "xi-github",
     "xi-sandbox",
@@ -3294,67 +3292,22 @@ wheels = [
 ]
 
 [[package]]
-name = "xi-api"
+name = "xi"
 version = "0.1.0"
-source = { editable = "apps/xi-api" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "filelock" },
-    { name = "pydantic" },
-    { name = "uvicorn" },
-    { name = "xi-core" },
-    { name = "xi-github" },
-    { name = "xi-sandbox" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.135,<1" },
-    { name = "filelock", specifier = ">=3.32,<4" },
-    { name = "pydantic", specifier = ">=2,<3" },
-    { name = "uvicorn", specifier = ">=0.35,<1" },
-    { name = "xi-core", editable = "packages/xi-core" },
-    { name = "xi-github", editable = "packages/xi-github" },
-    { name = "xi-sandbox", editable = "packages/xi-sandbox" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "httpx", specifier = ">=0.28,<1" }]
-
-[[package]]
-name = "xi-cli"
-version = "0.1.0"
-source = { editable = "apps/xi-cli" }
-dependencies = [
-    { name = "httpx" },
-    { name = "xi-core" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "xi-core", editable = "packages/xi-core" },
-]
-
-[[package]]
-name = "xi-core"
-version = "0.1.0"
-source = { editable = "packages/xi-core" }
+source = { editable = "apps/xi" }
 dependencies = [
     { name = "aiohttp" },
     { name = "aiosqlite" },
     { name = "beautifulsoup4" },
     { name = "ddgs" },
+    { name = "fastapi" },
+    { name = "filelock" },
     { name = "httpx" },
     { name = "pydantic" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "toml-policy" },
+    { name = "uvicorn" },
     { name = "xi-git" },
     { name = "xi-github" },
     { name = "xi-sandbox" },
@@ -3367,11 +3320,14 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22,<1" },
     { name = "beautifulsoup4", specifier = ">=4.13,<5" },
     { name = "ddgs", specifier = ">=9,<10" },
+    { name = "fastapi", specifier = ">=0.135,<1" },
+    { name = "filelock", specifier = ">=3.32,<4" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "pydantic-ai-harness", specifier = ">=0.77,<0.78" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77,<3" },
     { name = "toml-policy", editable = "packages/toml-policy" },
+    { name = "uvicorn", specifier = ">=0.35,<1" },
     { name = "xi-git", editable = "packages/xi-git" },
     { name = "xi-github", editable = "packages/xi-github" },
     { name = "xi-sandbox", editable = "packages/xi-sandbox" },

@@ -1,5 +1,5 @@
 from sefios import domain
-from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi.skills.concept_selection import ConceptSelectionSkill
 
 from .contracts import (
     DesignAnswer,
