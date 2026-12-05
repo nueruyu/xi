@@ -13,7 +13,9 @@ class ContextEntry:
 
     def __post_init__(self) -> None:
         if not self.reference or not self.representations:
-            raise ValueError("A context entry requires a reference and representations.")
+            raise ValueError(
+                "A context entry requires a reference and representations."
+            )
 
 
 @dataclass(frozen=True, slots=True)
