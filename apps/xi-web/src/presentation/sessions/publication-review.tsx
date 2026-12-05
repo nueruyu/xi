@@ -2,19 +2,23 @@ import { shortCommit } from './format'
 import {
   Button,
   Dialog,
-  DialogClose,
   DialogDescription,
-  DialogOverlay,
-  DialogPopup,
-  DialogPortal,
-  DialogTitle,
   DialogTrigger,
   FileDiffs,
+  ReviewDialog,
+  DescriptionList,
+  RevisionRange,
+  DescriptionItem,
+  Disclosure,
   RetryNotice,
+  Notice,
 } from 'coding-agent-ui'
 import { useState } from 'react'
 import { usePublicationDiff } from '@/application/queries'
 import type { PublicationProposal } from '@/domain/publication'
+
+const permissionNotice =
+  'Session permission applies to this action, repository and branch until revoked or the server restarts.'
 
 export function PublicationReview({
   sessionId,
@@ -34,76 +38,58 @@ export function PublicationReview({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review request</DialogTrigger>
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogPopup className="review-popup">
-          <header>
-            <DialogTitle>Review request</DialogTitle>
-            <DialogClose render={<Button size="sm" variant="outline" />}>Close</DialogClose>
-          </header>
-          <div className="review-body">
-            <DialogDescription>
-              {action} on <strong>{proposal.repository}</strong>
-            </DialogDescription>
-            <dl className="proposal-fields">
-              {Object.entries({
-                Branch: proposal.branch,
-                'PR base': proposal.baseBranch,
-                Commit: proposal.commit,
-                'PR title': proposal.title,
-              }).map(
-                ([label, value]) =>
-                  value && (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ),
-              )}
-            </dl>
-            {proposal.body && (
-              <details>
-                <summary>Proposed PR description</summary>
-                <p>{proposal.body}</p>
-              </details>
+      <ReviewDialog
+        title="Review request"
+        actions={children}
+        error={error && <Notice tone="error">{error}</Notice>}
+      >
+        <DialogDescription>
+          {action} on <strong>{proposal.repository}</strong>
+        </DialogDescription>
+        <DescriptionList variant="metadata">
+          {Object.entries({
+            Branch: proposal.branch,
+            'PR base': proposal.baseBranch,
+            Commit: proposal.commit,
+            'PR title': proposal.title,
+          }).map(
+            ([label, value]) =>
+              value && (
+                <DescriptionItem key={label} label={label}>
+                  {value}
+                </DescriptionItem>
+              ),
+          )}
+        </DescriptionList>
+        {proposal.body && (
+          <Disclosure summary="Proposed PR description">
+            <p>{proposal.body}</p>
+          </Disclosure>
+        )}
+        {proposal.canGrant !== false && <Notice tone="muted">{permissionNotice}</Notice>}
+        {proposal.commit && <h3>Changes since the prepared baseline</h3>}
+        {diff.isLoading && <Notice>Loading the proposed changes…</Notice>}
+        {diff.error && (
+          <RetryNotice
+            message={diff.error.message}
+            label="Retry preview"
+            retry={() => void diff.refetch()}
+          />
+        )}
+        {diff.data && (
+          <>
+            <RevisionRange
+              before={shortCommit(diff.data.baseCommit)}
+              after={shortCommit(diff.data.commit)}
+            />
+            {diff.data.patch ? (
+              <FileDiffs patch={diff.data.patch} label="Proposed changes" />
+            ) : (
+              <p>No net file changes from the prepared baseline.</p>
             )}
-            {proposal.canGrant !== false && (
-              <p className="quiet">
-                Session permission applies to this action, repository and branch until revoked or
-                the server restarts.
-              </p>
-            )}
-            {proposal.commit && <h3>Changes since the prepared baseline</h3>}
-            {diff.isLoading && <p role="status">Loading the proposed changes…</p>}
-            {diff.error && (
-              <RetryNotice
-                message={diff.error.message}
-                label="Retry preview"
-                retry={() => void diff.refetch()}
-              />
-            )}
-            {diff.data && (
-              <>
-                <p className="review-revision">
-                  <code>{shortCommit(diff.data.baseCommit)}</code> →{' '}
-                  <code>{shortCommit(diff.data.commit)}</code>
-                </p>
-                {diff.data.patch ? (
-                  <div aria-label="Proposed changes">
-                    <FileDiffs patch={diff.data.patch} />
-                  </div>
-                ) : (
-                  <p>No net file changes from the prepared baseline.</p>
-                )}
-              </>
-            )}
-          </div>
-          <footer>
-            {error && <p role="alert">{error}</p>}
-            <div className="publication-actions">{children}</div>
-          </footer>
-        </DialogPopup>
-      </DialogPortal>
+          </>
+        )}
+      </ReviewDialog>
     </Dialog>
   )
 }

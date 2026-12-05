@@ -1,3 +1,4 @@
+import type { ControlProps } from './control-props.js'
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from './cn.js'
@@ -40,16 +41,17 @@ const buttonVariants = cva(
 )
 
 function Button({
-  className,
   variant = 'default',
   size = 'default',
+  stretch = false,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ControlProps<ButtonPrimitive.Props> &
+  VariantProps<typeof buttonVariants> & { stretch?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      className={cn(buttonVariants({ variant, size }), stretch && 'w-full justify-start')}
     />
   )
 }

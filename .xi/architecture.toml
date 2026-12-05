@@ -152,6 +152,12 @@ message = "Keep TanStack Query operations in application/queries."
 packages = ["@tanstack/react-query", "@tanstack/query-core"]
 allowed_from = ["src/application/queries/**", "src/composition/app.tsx"]
 
+[[projects.xi-web.jsx_restrictions]]
+files = ["src/**/*.tsx"]
+attributes = ["className", "style", "primaryClassName"]
+elements = ["div", "button", "input", "textarea", "details", "summary", "pre"]
+message = "Compose semantic UI components from coding-agent-ui; keep appearance in the library."
+
 [projects.coding-agent-ui]
 root = "packages/coding-agent-ui"
 language = "typescript"
@@ -192,3 +198,8 @@ from = [ { project = "xi-github" } ]
 to = [ { project = "xi" }, { project = "xi-sandbox" } ]
 scope = "transitive"
 
+[[workspace.dependencies.forbidden]]
+name = "coding-agent-ui is independent of xi application code"
+from = [ { project = "coding-agent-ui" } ]
+to = [ { project = "xi-web" }, { project = "@xi/shared" }, { project = "@xi/api-client" } ]
+scope = "direct"

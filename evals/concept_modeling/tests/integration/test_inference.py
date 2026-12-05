@@ -4,7 +4,7 @@ from importlib.resources import files
 
 from sefia.inference import Capability
 from sefia.tool_collectors import DefaultToolCollector
-from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling.inference import (
     DesignEvaluationService,
@@ -28,9 +28,7 @@ def test_skill_is_typed_and_unchanged_by_benchmark() -> None:
     assert isinstance(skill, ConceptSelectionSkill)
     assert asdict(skill) == {"guidance": skill.guidance}
     assert skill.guidance == (
-        files("xi_core.skills")
-        .joinpath("concept_selection.md")
-        .read_text(encoding="utf-8")
+        files("xi.skills").joinpath("concept_selection.md").read_text(encoding="utf-8")
     )
     assert skill.guidance.startswith("# Concept Extraction and Integration")
     assert [line for line in skill.guidance.splitlines() if line.startswith("## ")] == [

@@ -206,6 +206,7 @@ test('catches up from the last cursor while streaming is unavailable', async ({ 
 })
 
 test('follows a growing generation preview only while reading the latest run', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const session = sessionResponse('Streaming history')
   const runs = Array.from({ length: 60 }, (_, index) => ({
     id: 'r' + index,
@@ -289,13 +290,13 @@ test('follows a growing generation preview only while reading the latest run', a
   await emitOpening(null)
   await expect(opening).toHaveCount(0)
   await expect(thinking).toBeInViewport()
-  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'agent-thinking-dot')
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1000))
   const patch = 'command: xic apply-patch <<EOF\n+ const writable = true\nEOF'
   const patchPreview = panel.locator('.generation-preview pre')
   await emit(patch, 'shell')
-  const toolActivity = panel.locator('.run-activity > summary')
+  const toolActivity = panel.locator('[data-slot="run-activity"] > summary')
   await expect(toolActivity).toHaveText('Activity · Preparing shell')
   await toolActivity.press('Enter')
   await expect(patchPreview).toHaveText(/.+/)
@@ -315,7 +316,7 @@ test('follows a growing generation preview only while reading the latest run', a
   await emit(null)
   await expect(thinking).toBeVisible()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'thinking-dot')
+  await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'agent-thinking-dot')
   await emit(patch, 'shell')
   await expect(patchPreview).toHaveText(/^c(o)?$/)
   await page.clock.runFor(220)

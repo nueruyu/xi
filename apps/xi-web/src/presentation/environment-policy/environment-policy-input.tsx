@@ -1,5 +1,14 @@
 import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
-import { Button } from 'coding-agent-ui'
+import {
+  Button,
+  Textarea,
+  Field,
+  Notice,
+  Row,
+  PreformattedText,
+  Stack,
+  Disclosure,
+} from 'coding-agent-ui'
 import { environmentPolicyTemplate } from './policy-template'
 
 export function EnvironmentPolicyInput({
@@ -38,26 +47,26 @@ export function EnvironmentPolicyInput({
     previewError = error instanceof Error ? error.message : 'Invalid policy'
   }
   return (
-    <div className="repository-policy-input">
-      <label>
+    <Stack gap="sm">
+      <Field>
         {label}
-        <textarea
+        <Textarea
           rows={6}
           spellCheck={false}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
         />
-      </label>
+      </Field>
       {preview ? (
         <>
-          <p className="quiet">VM HTTPS hosts: {preview.hosts}</p>
-          <p className="quiet">Web research: {preview.research}</p>
+          <Notice tone="muted">VM HTTPS hosts: {preview.hosts}</Notice>
+          <Notice tone="muted">Web research: {preview.research}</Notice>
         </>
       ) : (
-        <p className="quiet">{previewError}</p>
+        <Notice tone="muted">{previewError}</Notice>
       )}
-      <div className="network-setting">
+      <Row wrap>
         {!value.trim() && (
           <Button
             type="button"
@@ -69,11 +78,10 @@ export function EnvironmentPolicyInput({
             Insert template
           </Button>
         )}
-        <details>
-          <summary>View TOML template</summary>
-          <pre>{example.text}</pre>
-        </details>
-      </div>
-    </div>
+        <Disclosure summary="View TOML template">
+          <PreformattedText>{example.text}</PreformattedText>
+        </Disclosure>
+      </Row>
+    </Stack>
   )
 }

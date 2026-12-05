@@ -1,3 +1,4 @@
+import { Input } from './form.js'
 import { isComposing } from './keyboard.js'
 import { ChevronDown, ChevronRight, ChevronUp, FileCode2 } from 'lucide-react'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -91,7 +92,7 @@ function FileDiff({
           <>
             {file.lines.length > pageSize && (
               <div className="diff-search">
-                <input
+                <Input
                   type="search"
                   aria-label={'Find a line in ' + file.path}
                   placeholder="Find a line in this patch"
@@ -177,10 +178,10 @@ function FileDiff({
   )
 }
 
-export function FileDiffs({ patch }: { patch: string }) {
+export function FileDiffs({ patch, label }: { patch: string; label?: string }) {
   const files = useMemo(() => parseGitPatch(patch), [patch])
   return (
-    <div className="file-diffs">
+    <div className="file-diffs" aria-label={label}>
       {files.map((file, index) => (
         <FileDiff key={file.path + ':' + index} file={file} initialOpen={files.length === 1} />
       ))}

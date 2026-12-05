@@ -43,3 +43,43 @@ test('the TypeScript checker applies the xi policy without loading a repository 
   const accepted = run()
   assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout)
 })
+
+test('the JSX policy rejects direct visual overrides and raw layout elements', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'xi-jsx-architecture-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'web', 'src'), { recursive: true })
+  const policyPath = join(root, 'policy.json')
+  writeFileSync(
+    policyPath,
+    JSON.stringify({
+      projects: {
+        web: {
+          root: 'web',
+          language: 'typescript',
+          source: 'src',
+          jsx_restrictions: [
+            {
+              files: ['src/**/*.tsx'],
+              attributes: ['className', 'style'],
+              elements: ['div'],
+              message: 'Use owned appearance.',
+            },
+          ],
+        },
+      },
+      dependency_rules: [],
+    }),
+  )
+
+  const file = join(root, 'web', 'src', 'example.tsx')
+  const run = () =>
+    spawnSync(process.execPath, [checker, policyPath], { cwd: root, encoding: 'utf8' })
+  writeFileSync(file, 'export const View = () => <div className="local" style={{}} />\n')
+  const rejected = run()
+  assert.equal(rejected.status, 1, rejected.stderr)
+  assert.equal((rejected.stdout.match(/Use owned appearance/g) ?? []).length, 3, rejected.stdout || rejected.stderr)
+
+  writeFileSync(file, 'export const View = () => <Stack gap="sm"><p>Content</p></Stack>\n')
+  const accepted = run()
+  assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout)
+})

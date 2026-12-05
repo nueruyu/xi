@@ -31,7 +31,7 @@ export function SessionActions({ sessionId }: { sessionId: string }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={exportOpen} onOpenChange={setExportOpen}>
-        <DialogContent className="workbench-dialog" finalFocus={trigger}>
+        <DialogContent finalFocus={trigger}>
           <SessionExport sessionId={sessionId} />
         </DialogContent>
       </Dialog>

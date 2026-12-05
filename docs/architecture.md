@@ -190,9 +190,16 @@ the query provider.
 Presentation owns rendering, dialogs, form state, output formatting, keyboard
 and focus behavior, and DOM scrolling. Keep calculations in ordinary functions
 and use hooks only when React integration is needed.
-Shared controls, Markdown and Git diff rendering come from `coding-agent-ui`.
-The package does not import xi or own workbench state. Its text utilities are
-available separately from the React components.
+Shared controls, layout primitives, Markdown and Git diff rendering come from
+`coding-agent-ui`. The package owns control appearance, interaction primitives,
+spacing variants and reusable content views. It does not import xi or own
+workbench state. Pages compose xi feature components; the host provides the
+color theme and owns feature-specific layout, persistence and responsive policy.
+The CSS entry imports the library stylesheet and host theme only. The library
+owns workspace navigation, conversation views, virtual item placement, the
+composer, activity and approval presentation, usage and tabbed panes. Public
+controls have semantic props and no arbitrary className or style overrides. Text utilities
+are available separately from the React components.
 
 The core workbench adapters own checkout preparation, session branches, client setup,
 and attachment to a Run. Microsandbox owns boot, networking, and shutdown.

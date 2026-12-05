@@ -1,8 +1,8 @@
 # coding-agent-ui
 
 React controls and content views for coding workbenches. The package renders
-the data it receives. It does not know about sessions, runs, repositories,
-permissions, or API transport.
+the data it receives. It provides reusable coding-agent and workspace views,
+but does not depend on a host's domain models, permissions, or API transport.
 
 ```tsx
 import { CopyProvider, FileDiffs, MessageMarkdown } from 'coding-agent-ui'
@@ -24,6 +24,16 @@ Tailwind CSS 4. Import it from the application's CSS entry after Tailwind.
 @import 'tailwindcss';
 @import 'coding-agent-ui/styles.css';
 ```
+
+Use `Stack`, `Row`, `Grid`, `ScrollArea` and `Container` for layout.
+`Input`, `Textarea`, `Field` and `Form` share field styling. `Disclosure`,
+`OutputBlock`, `Notice`, `StatusIndicator` and the search result components
+provide consistent content views. `SplitPane` and `ResizeHandle` are controlled;
+the host decides pane visibility, width limits, and persistence. Agent views
+include conversation messages, activity, composer, usage and approval views.
+Workspace and settings views accept content and actions; the host does not
+supply CSS classes or inline styles. Override semantic theme tokens rather than
+individual component appearance.
 
 Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.

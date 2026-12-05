@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 from litellm import get_llm_provider
-from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi.skills.concept_selection import ConceptSelectionSkill
 
 from evals.concept_modeling import run as runner
 from evals.concept_modeling.case import CASES, JUDGE_TEMPLATE

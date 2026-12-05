@@ -2,7 +2,13 @@ import type { GenerationPreview } from '@/domain/run'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
-import { Button } from 'coding-agent-ui'
+import {
+  ConversationViewport,
+  Button,
+  EmptyState,
+  VirtualHistory,
+  VirtualHistoryItem,
+} from 'coding-agent-ui'
 import { RunHistoryView } from './run-history-view'
 import { HistoryFoldouts } from './history-foldouts'
 import type { useConversationViewport } from './use-conversation-viewport'
@@ -33,11 +39,7 @@ export function SessionConversation({
   onShowChanges: (runId: string) => void
 }) {
   return (
-    <div
-      role="region"
-      aria-label="Conversation"
-      tabIndex={0}
-      className="feed"
+    <ConversationViewport
       ref={viewport.panel}
       onScroll={viewport.onScroll}
       onFocusCapture={(event) => {
@@ -54,11 +56,9 @@ export function SessionConversation({
     >
       {history.earlierCount > 0 && (
         <Button
-          ref={viewport.earlierButton}
-          type="button"
           variant="ghost"
           size="sm"
-          className="load-history"
+          ref={viewport.earlierButton}
           aria-disabled={history.loadingHistory}
           onClick={() => viewport.showEarlier(true)}
         >
@@ -70,27 +70,22 @@ export function SessionConversation({
         </Button>
       )}
       {history.runCount === 0 && (
-        <div className="empty-run">
-          <CodeXml size={24} />
-          <h2>What do you want to build?</h2>
-          <p className="quiet">
-            The first instruction opens the VM and prepares every repository in this environment.
-          </p>
-        </div>
+        <EmptyState icon={<CodeXml size={24} />} title="What do you want to build?">
+          The first instruction opens the VM and prepares every repository in this environment.
+        </EmptyState>
       )}
       <HistoryFoldouts>
         {history.runCount > 0 && (
-          <div ref={viewport.list} className="history-list" style={{ height: viewport.listHeight }}>
+          <VirtualHistory ref={viewport.list} height={viewport.listHeight}>
             {viewport.virtualRows.map((item) => {
               const run = history.runsInRange[item.index]
               const changes = history.changes.runs.get(run.id)
               return (
-                <div
-                  className="history-run"
+                <VirtualHistoryItem
                   key={run.id}
-                  data-index={item.index}
+                  index={item.index}
                   ref={viewport.measureRun}
-                  style={{ transform: `translateY(${item.start - viewport.scrollMargin}px)` }}
+                  offset={item.start - viewport.scrollMargin}
                 >
                   <RunHistoryView
                     sessionId={sessionId}
@@ -113,24 +108,22 @@ export function SessionConversation({
                       cancelling: controls.cancellingId === run.id,
                     }}
                   />
-                </div>
+                </VirtualHistoryItem>
               )
             })}
-          </div>
+          </VirtualHistory>
         )}
       </HistoryFoldouts>
       {history.laterCount > 0 && (
         <Button
-          type="button"
-          size="sm"
           variant="ghost"
-          className="load-history"
+          size="sm"
           aria-disabled={history.loadingHistory}
           onClick={history.showLater}
         >
           {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
         </Button>
       )}
-    </div>
+    </ConversationViewport>
   )
 }
