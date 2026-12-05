@@ -84,3 +84,40 @@ def test_preview_session_config_uses_snapshot_without_saving(tmp_path: Path) -> 
             ).status_code
             == 404
         )
+
+def test_preview_applies_edits_without_persisting(tmp_path: Path) -> None:
+    container = make_container(
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        delete_workspace=DeletionLog().delete,
+    )
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/environments/config/preview"
+        text = '[repositories."owner/project"]\nread = "allow" # keep this\n'
+        response = client.post(
+            path,
+            json={
+                "text": text,
+                "repositories": ["owner/project"],
+                "edits": [
+                    {
+                        "op": "set",
+                        "path": ["repositories", "owner/project", "read"],
+                        "value": "deny",
+                    },
+                    {
+                        "op": "set",
+                        "path": ["network", "allowed_https_hosts", "add"],
+                        "value": ["docs.example.org"],
+                    },
+                ],
+            },
+        )
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert 'read = "deny" # keep this' in result["text"]
+        assert "docs.example.org" in result["resolution"]["network"]["effective_hosts"]
+        assert result["resolution"]["repositories"][0]["effective"] == "deny"
+        assert client.get("/api/environments").json()["environments"] == []
