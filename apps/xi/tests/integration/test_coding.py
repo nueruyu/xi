@@ -7,7 +7,7 @@ from typing import cast
 
 import httpx2
 import pytest
-from agent_context import ContextBudget, ContextBuilder
+from agent_context import ContextBudget
 from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
@@ -40,7 +40,6 @@ from xi.application.run import (
     AcknowledgeInstructionDelivery,
     AgentReasoning,
     AgentText,
-    ContextService,
     ExecutionObservation,
     GenerationPreview,
     InferenceRequest,
@@ -101,6 +100,7 @@ from xi.domain.run import (
 )
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
+from xi.infrastructure.agent_context import AgentContextService, render_context
 from xi.infrastructure.pydantic_agent import (
     DEFAULT_CODING_MODEL,
     CodingTools,
@@ -173,10 +173,9 @@ class _Workbench:
             path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
         )
         self.history = PydanticStepHistory(path / "history")
-        self.contexts = ContextService(
+        self.contexts = AgentContextService(
             self.queries,
             SqliteRunHistoryQueryService(self.db, self.outputs),
-            ContextBuilder(),
             ContextBudget(32768),
         )
         self.events: list[RunObservation] = []
@@ -220,7 +219,7 @@ class _Workbench:
             self.session.id,
             prompt,
             (self.source.slug,),
-            await self.contexts.build(run),
+            await self.contexts.build(run.session_id, run.id, instruction=prompt),
         )
 
     async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
@@ -1057,9 +1056,9 @@ async def test_continues_after_failure_before_the_first_model_checkpoint(
         if isinstance(p, UserPromptPart)
     ]
     assert prompts[-1] == "Continue from where you stopped"
-    assert "Repair the parser" in second.context.text
-    assert "Run status: failed" in second.context.text
-    assert "Undelivered input" in second.context.text
+    assert "Repair the parser" in render_context(second.context)
+    assert "Run status: failed" in render_context(second.context)
+    assert "Undelivered input" in render_context(second.context)
     assert any("Repair the parser" in repr(message) for message in requests[0])
 
 
@@ -1100,7 +1099,7 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
         await workbench.runs.add(cancelled)
         await workbench.runs.save(cancelled.cancel_queued())
     third = await workbench.start("third", "Continue")
-    messages = third.context.text
+    messages = render_context(third.context)
     assert (
         messages.index("First answer")
         < messages.index("Second task")

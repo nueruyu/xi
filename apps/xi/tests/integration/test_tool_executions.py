@@ -6,11 +6,10 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from agent_context import ContextBudget, ContextBuilder
+from agent_context import ContextBudget
 from xi.application import TransactionScope
 from xi.application.run import (
     CodingAgent,
-    ContextService,
     ExecuteRun,
     InferenceRequest,
     RecordObservation,
@@ -39,6 +38,7 @@ from xi.domain.exceptions import ConflictError
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
+from xi.infrastructure.agent_context import AgentContextService
 from xi.infrastructure.runtime import (
     InMemorySessionJobQueue,
     InMemorySessionJobRepository,
@@ -409,12 +409,11 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         InMemorySessionJobQueue(
             SessionJobService(InMemorySessionJobRepository()), database.after_commit
         ),
-        ContextService(
+        AgentContextService(
             SqliteRunQueryService(database),
             SqliteRunHistoryQueryService(
                 database, FileToolOutputStore(tmp_path / "outputs")
             ),
-            ContextBuilder(),
             ContextBudget(32768),
         ),
     )

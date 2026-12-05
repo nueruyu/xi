@@ -3,11 +3,10 @@ import json
 from pathlib import Path
 
 import pytest
-from agent_context import ContextBudget, ContextBuilder, Summary
+from agent_context import ContextBudget, Summary
 from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     AgentText,
-    ContextService,
     RunSummaryView,
     SendMessageRequest,
 )
@@ -17,6 +16,7 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
+from xi.infrastructure.agent_context import AgentContextService, render_context
 
 from .support import RecordingAgent, make_container
 
@@ -142,8 +142,8 @@ async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
         assert saved is not None and saved.status == "completed"
         assert saved.summary is None
         assert len(agent.runs) == 2
-        assert "Keep this constraint" in agent.runs[1].context.text
-        assert "summary unavailable" in agent.runs[1].context.text
+        assert "Keep this constraint" in render_context(agent.runs[1].context)
+        assert "summary unavailable" in render_context(agent.runs[1].context)
         assert any(
             job.operation == RunSummarization(first) and job.status == "failed"
             for job in container.session_jobs.list(session)
@@ -180,21 +180,22 @@ async def test_context_uses_summary_views_and_prioritizes_recent_detail(
     assert sources[0].summary == RunSummaryView("Old title", "x" * 2000)
     assert not isinstance(sources[0].summary, RunSummary)
     budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
-    contexts = ContextService(
+    contexts = AgentContextService(
         container.run_query_service,
         container.run_history_query_service,
-        ContextBuilder(),
         budget,
     )
-    context = await contexts.build(current)
+    context = await contexts.build(
+        current.session_id, current.id, instruction=current.initial_instruction.prompt
+    )
     assert [(entry.reference, entry.level) for entry in context.entries] == [
         (old.value, 1),
         (recent.value, 0),
     ]
-    assert "Old title" in context.text
-    assert "Detailed recent outcome" in context.text
-    assert "x" * 2000 not in context.text
-    assert budget.allows(context.text + current.initial_instruction.prompt)
+    assert "Old title" in render_context(context)
+    assert "Detailed recent outcome" in render_context(context)
+    assert "x" * 2000 not in render_context(context)
+    assert budget.allows(render_context(context) + current.initial_instruction.prompt)
 
 
 async def test_large_unsummarized_run_falls_back_without_context_overflow(
@@ -211,16 +212,17 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
     current = await container.run_repository.get(current_id)
     assert current is not None
     budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
-    context = await ContextService(
+    context = await AgentContextService(
         container.run_query_service,
         container.run_history_query_service,
-        ContextBuilder(),
         budget,
-    ).build(current)
+    ).build(
+        current.session_id, current.id, instruction=current.initial_instruction.prompt
+    )
     assert [entry.reference for entry in context.entries] == [old.value]
-    assert "summary unavailable" in context.text
-    assert "Keep this constraint" in context.text
-    assert budget.allows(context.text + current.initial_instruction.prompt)
+    assert "summary unavailable" in render_context(context)
+    assert "Keep this constraint" in render_context(context)
+    assert budget.allows(render_context(context) + current.initial_instruction.prompt)
     recorded = [
         entry.text
         async for entry in container.run_history_query_service.records(session, old)

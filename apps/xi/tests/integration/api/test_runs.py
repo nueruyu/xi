@@ -12,6 +12,7 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
+from xi.infrastructure.agent_context import render_context
 from xi.presentation.api.main import create_app
 
 from .support import (
@@ -150,8 +151,8 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         assert saved is not None and saved.summary is not None
         assert saved.summary.title == "Worktree inspection"
         assert saved.summary.content == "Inspected the worktree."
-        assert "Worktree inspection" in agent.runs[1].context.text
-        assert "Inspected the worktree." in agent.runs[1].context.text
+        assert "Worktree inspection" in render_context(agent.runs[1].context)
+        assert "Inspected the worktree." in render_context(agent.runs[1].context)
         detail = await container.get_session.execute(session_id)
         assert all(run.status == "completed" for run in detail.runs)
         idle = await container.session_repository.get(SessionId(session_id))

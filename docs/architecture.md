@@ -113,20 +113,22 @@ The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
 
 A Run owns its optional RunSummary, consisting only of a title and content.
-SummarizeRun passes original history (including references and tool result
-excerpts) to the RunSummarizer application port and saves its result separately
-from the user-facing outcome. The Pydantic adapter owns the prompt, source
-formatting and Low-profile inference. Read-side context uses RunSummaryView,
-not the domain RunSummary. Completed, failed, stopped and interrupted
+SummarizeRun calls the RunSummarizer application port with the run identity
+and status and saves its result separately from the user-facing outcome.
+The Pydantic adapter reads original history (including references and tool
+result excerpts) and owns the prompt, source formatting and Low-profile
+inference. Read-side context uses RunSummaryView, not the domain RunSummary. Completed, failed, stopped and interrupted
 executions are eligible; cancelled-before-execution runs are excluded. No VM
 is required. Failed summary generation does not change the run's outcome.
 
 The independent agent-context package takes caller-supplied records, a model
 inference callback over structured batches, and a callback measuring complete
 model inputs. It uses bounded incremental batches for large inputs and has no
-knowledge of prompts, xi, SQLite, or SDKs. The application supplies prior runs
-as context entries with ordered representations (summary body, title, reference)
-and priorities increasing with recency. If a summary is absent, it supplies
+knowledge of prompts, xi, SQLite, or SDKs. ContextService is an application
+port; its infrastructure implementation reads prior runs and supplies context
+entries with ordered representations (summary body, title, reference) and
+priorities increasing with recency. The application consumes only its own
+selected-context model; it does not import agent-context. If a summary is absent, it supplies
 a bounded original-history excerpt, an instruction preview, and a reference.
 Truncated excerpts are marked explicitly. The builder reserves the minimum
 representation of required entries, then chooses the richest representation
