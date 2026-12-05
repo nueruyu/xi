@@ -85,6 +85,7 @@ def test_preview_session_config_uses_snapshot_without_saving(tmp_path: Path) -> 
             == 404
         )
 
+
 def test_preview_applies_edits_without_persisting(tmp_path: Path) -> None:
     container = make_container(
         Settings(tmp_path),

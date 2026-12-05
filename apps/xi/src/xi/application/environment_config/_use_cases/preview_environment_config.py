@@ -20,6 +20,4 @@ class PreviewEnvironmentConfig:
             raise ValueError("A repository may only appear once.")
         text = request.edited_text()
         config = EnvironmentConfig.parse(text, repositories)
-        return config_preview(
-            text, resolve_environment_config(repositories, config)
-        )
+        return config_preview(text, resolve_environment_config(repositories, config))

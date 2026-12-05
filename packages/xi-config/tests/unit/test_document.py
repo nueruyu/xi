@@ -13,7 +13,9 @@ def test_edit_preserves_comments_and_dotted_keys() -> None:
         original,
         [
             TomlEdit(
-                "set", ("repositories", "owner/project", "push", "session_branch"), "deny"
+                "set",
+                ("repositories", "owner/project", "push", "session_branch"),
+                "deny",
             ),
             TomlEdit("remove", ("repositories", "owner/project", "read")),
         ],
