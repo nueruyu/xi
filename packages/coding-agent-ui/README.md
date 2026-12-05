@@ -40,8 +40,9 @@ as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
 The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
 `--elevation-inset`, and `--elevation-floating`) define subtle input and overlay
 depth. Bordered buttons, select triggers and resource list items share a
-continuous one-pixel gradient edge over a solid background. The edge flattens
-when pressed without surface shadows, scaling or translation. The four `--brand-*` color tokens drive the one-pixel
+continuous one-pixel gradient edge with a solid fill, painted in separate
+background layers without an overlapping border. The edge flattens when
+pressed without surface shadows, scaling or translation. The four `--brand-*` color tokens drive the one-pixel
 workspace header and rotating composer focus spectrum. The composer fades its
 spectrum in and out without changing its geometry; ordinary inputs use a
 single solid focus border. Motion durations are shared via `--motion-*` tokens.

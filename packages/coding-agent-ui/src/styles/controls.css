@@ -90,50 +90,46 @@
 }
 :is(.ui-button, .ui-interactive-surface):active:not(:disabled) { transition-duration: var(--motion-press); }
 .ui-interactive-surface {
-  position: relative;
+  --ui-surface-fill: var(--background);
   --ui-surface-edge: var(--border);
-  --ui-surface-edge-highlight: var(--edge-highlight-strength);
-  --ui-surface-edge-shadow: var(--edge-shadow-strength);
-  background-clip: border-box;
+  --ui-surface-edge-highlight: 26%;
+  --ui-surface-edge-shadow: 24%;
+  --ui-surface-edge-top: color-mix(in srgb, var(--ui-surface-edge), white var(--ui-surface-edge-highlight));
+  --ui-surface-edge-bottom: color-mix(in srgb, var(--ui-surface-edge), black var(--ui-surface-edge-shadow));
+  border: 1px solid var(--ui-surface-edge);
+  background-color: var(--ui-surface-fill);
 }
 .ui-button-primary {
-  --ui-surface-edge: var(--primary);
-  --ui-surface-edge-highlight: 22%;
-  --ui-surface-edge-shadow: 20%;
+  --ui-surface-fill: var(--primary);
+  --ui-surface-edge: var(--ui-surface-fill);
+  --ui-surface-edge-highlight: 38%;
+  --ui-surface-edge-shadow: 32%;
+}
+.ui-button-outline, [data-slot="select-trigger"] {
+  --ui-surface-fill: light-dark(var(--background), color-mix(in srgb, var(--background), var(--input) 30%));
+}
+.ui-button-secondary { --ui-surface-fill: var(--secondary); }
+.ui-button-primary:hover:not(:disabled, [data-disabled]) {
+  --ui-surface-fill: color-mix(in srgb, var(--primary), var(--background) 12%);
+}
+:is(.ui-button-outline, [data-slot="select-trigger"]):is(:hover, [aria-expanded="true"]):not(:disabled, [data-disabled]) {
+  --ui-surface-fill: var(--muted);
+}
+.ui-button-secondary:hover:not(:disabled, [data-disabled]) {
+  --ui-surface-fill: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
 }
 @media (forced-colors: none) {
-  .ui-button-primary:hover:not(:disabled, [data-disabled]) {
-    --ui-surface-edge: color-mix(in srgb, var(--primary), var(--background) 12%);
-    background-color: var(--ui-surface-edge);
-  }
   .ui-interactive-surface:not(:disabled, [data-disabled], [aria-invalid="true"]) {
-    border-color: var(--ui-surface-edge);
+    border-color: transparent;
+    background-image: linear-gradient(var(--ui-surface-fill), var(--ui-surface-fill)),
+      linear-gradient(180deg, var(--ui-surface-edge-top), var(--ui-surface-edge) 50%, var(--ui-surface-edge-bottom));
+    background-origin: padding-box, border-box;
+    background-clip: padding-box, border-box;
+    background-repeat: no-repeat;
   }
-  @supports (mask-composite: exclude) {
-    .ui-interactive-surface:not(:disabled, [data-disabled], [aria-invalid="true"])::before {
-      content: '';
-      position: absolute;
-      inset: -1px;
-      border-radius: inherit;
-      padding: 1px;
-      background: linear-gradient(180deg,
-        color-mix(in srgb, var(--ui-surface-edge), white var(--ui-surface-edge-highlight)),
-        var(--ui-surface-edge) 50%,
-        color-mix(in srgb, var(--ui-surface-edge), black var(--ui-surface-edge-shadow)));
-      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      mask-composite: exclude;
-      pointer-events: none;
-      opacity: 1;
-      transition: opacity var(--motion-fast);
-    }
-    .ui-interactive-surface:active:not(:disabled, [data-disabled], [aria-invalid="true"])::before {
-      opacity: 0;
-      transition-duration: var(--motion-press);
-    }
-    [data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]):not([aria-invalid="true"])::before {
-      opacity: 0;
-      transition: none;
-    }
+  .ui-interactive-surface:active:not(:disabled, [data-disabled], [aria-invalid="true"]) {
+    --ui-surface-edge-top: var(--ui-surface-edge);
+    --ui-surface-edge-bottom: var(--ui-surface-edge);
   }
   :is(.ui-button, .ui-interactive-surface:not([data-slot="select-trigger"])):focus-visible {
     outline: 2px solid var(--ui-focus-border);
@@ -142,10 +138,12 @@
   .ui-button[aria-invalid="true"]:focus-visible { outline-color: var(--destructive); }
   [data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]):not([aria-invalid="true"]) {
     border-color: var(--ui-focus-border);
+    background-image: none;
+    background-clip: border-box;
     outline: none;
     box-shadow: none;
   }
-  [data-slot="select-trigger"][aria-invalid="true"] { border-color: var(--destructive); }
+  .ui-interactive-surface[aria-invalid="true"] { border-color: var(--destructive); }
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) {
   box-shadow: var(--elevation-floating);
