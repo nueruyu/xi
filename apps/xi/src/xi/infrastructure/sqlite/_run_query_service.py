@@ -7,16 +7,19 @@ from aiosqlite import Connection
 from ...application.run import (
     InstructionDeliveryView,
     RecordedToolCall,
+    RunContextSource,
     RunQueryService,
     RunView,
     SessionRunPage,
     SessionUsage,
 )
 from ...domain.run import (
+    SUMMARIZABLE_RUN_STATUSES,
     Instruction,
     InstructionId,
     RunId,
     RunStatus,
+    RunSummary,
 )
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolExecutionId
@@ -216,6 +219,34 @@ class SqliteRunQueryService(RunQueryService):
                 for row in rows
                 if row["instruction_id"] is not None
             ]
+
+    async def previous_context(
+        self, session_id: SessionId, run_id: RunId
+    ) -> tuple[RunContextSource, ...]:
+        placeholders = ", ".join("?" for _ in SUMMARIZABLE_RUN_STATUSES)
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                f"""SELECT id, status, summary_title, summary FROM runs
+                   WHERE session_id = ? AND status IN ({placeholders})
+                     AND rowid < (SELECT rowid FROM runs WHERE id = ? AND session_id = ?)
+                   ORDER BY rowid""",
+                (
+                    session_id.value,
+                    *SUMMARIZABLE_RUN_STATUSES,
+                    run_id.value,
+                    session_id.value,
+                ),
+            )
+            return tuple(
+                RunContextSource(
+                    RunId(row["id"]),
+                    cast(RunStatus, row["status"]),
+                    RunSummary(row["summary_title"], row["summary"])
+                    if row["summary_title"] is not None and row["summary"] is not None
+                    else None,
+                )
+                for row in rows
+            )
 
     async def runs(
         self, session_id: SessionId, after: int | None = None

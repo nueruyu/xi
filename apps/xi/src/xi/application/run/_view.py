@@ -5,6 +5,7 @@ from ...domain.run import (
     Run,
     RunId,
     RunStatus,
+    RunSummary,
 )
 from ._usage import ModelUsage, SessionUsage
 
@@ -47,3 +48,10 @@ def run_view(run: Run) -> RunView:
 class SessionRunPage:
     runs: tuple[RunView, ...]
     session_usage: SessionUsage | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunContextSource:
+    run_id: RunId
+    status: RunStatus
+    summary: RunSummary | None

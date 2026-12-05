@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Literal
 
+from agent_context import Context
+
 from ...domain.run import RunId
 from ...domain.session import SessionId
 
@@ -12,7 +14,7 @@ class InferenceRequest:
     session_id: SessionId
     instruction: str
     repositories: tuple[str, ...]
-    previous_runs: tuple[RunId, ...] = ()
+    context: Context = Context()
 
 
 @dataclass(frozen=True, slots=True)

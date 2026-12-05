@@ -10,6 +10,7 @@ from ._raw_history import (
     DEFAULT_HISTORY_PAGE_ITEMS,
     HistoryEntry,
     HistoryPage,
+    history_record_text,
 )
 from ._run_history_query_service import RunHistoryQueryService
 from ._search_characters import search_characters
@@ -29,6 +30,7 @@ __all__ = [
     "DEFAULT_HISTORY_PAGE_ITEMS",
     "HistoryEntry",
     "HistoryPage",
+    "history_record_text",
     "RunHistoryQueryService",
     "ReadRunHistory",
     "SearchHistory",

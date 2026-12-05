@@ -10,9 +10,11 @@ from typing import Any
 
 from ....domain.run import ExecutionResult, Run, RunId, RunRepository
 from ....domain.session import Session, SessionId, SessionRepository
+from ....domain.session_job import RunSummarization
 from ... import TransactionScope, complete_before_cancellation
-from ...session_job import JobControl, JobResult
+from ...session_job import JobControl, JobResult, SessionJobQueue
 from .._agent import CodingAgent, InferenceRequest
+from .._context_service import ContextService
 
 _logger = logging.getLogger(__name__)
 _RETRY_INTERVAL = 0.25
@@ -32,6 +34,8 @@ class ExecuteRun:
         workspace_opening: WorkspaceOpening,
         stop_tools: Callable[[RunId], Coroutine[Any, Any, None]],
         after_stopping_tools: Callable[[RunId], AbstractAsyncContextManager[None]],
+        queue: SessionJobQueue,
+        context: ContextService,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
@@ -41,6 +45,8 @@ class ExecuteRun:
         self._workspace_opening = workspace_opening
         self._stop_tools = stop_tools
         self._after_stopping_tools = after_stopping_tools
+        self._queue = queue
+        self._context = context
 
     async def execute(
         self, session_id: SessionId, run_id: RunId, control: JobControl
@@ -137,7 +143,7 @@ class ExecuteRun:
                     run.session_id,
                     run.initial_instruction.prompt,
                     tuple(repo.slug for repo in session.environment.repositories),
-                    tuple(await self._runs.previous(run)),
+                    await self._context.build(run),
                 )
             )
         finally:
@@ -172,6 +178,10 @@ class ExecuteRun:
                 "failed",
                 "interrupted",
             }:
+                if run.needs_summary:
+                    await self._queue.enqueue_next(
+                        run.session_id, RunSummarization(run.id)
+                    )
                 return run
             session = await self._sessions.get(run.session_id)
             if session is None:
@@ -179,4 +189,5 @@ class ExecuteRun:
             finished = run.finish(result, text)
             await self._runs.save(finished)
             await self._sessions.save(session.release_workspace(run_id))
+            await self._queue.enqueue_next(run.session_id, RunSummarization(run.id))
             return finished

@@ -1,4 +1,5 @@
 from ._agent import CodingAgent, GenerationPreview, InferenceRequest
+from ._context_service import ContextService
 from ._dto import (
     ListSessionRunsResponse,
     RunDTO,
@@ -41,13 +42,18 @@ from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
+from ._use_cases.summarize_run import SummarizeRun
 from ._view import (
     InstructionDeliveryView,
+    RunContextSource,
     RunView,
     SessionRunPage,
 )
 
 __all__ = [
+    "ContextService",
+    "RunContextSource",
+    "SummarizeRun",
     "RecordedToolCall",
     "ToolFinished",
     "ModelUsage",
