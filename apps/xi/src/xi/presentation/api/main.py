@@ -8,7 +8,7 @@ from filelock import FileLock, Timeout
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ...application.exceptions import NotFoundError
-from ...composition import AppContainer, Settings, run_worker
+from ...composition import AppContainer, Settings
 from ...domain.exceptions import ConflictError
 from .routes.environments import environment_routes
 from .routes.history import history_routes
@@ -40,8 +40,11 @@ def create_app(
         try:
             await components.database.initialize()
             await components.recover_interrupted_runs.execute()
+            await components.recover_session_jobs.execute()
             worker = (
-                asyncio.create_task(run_worker(components)) if start_worker else None
+                asyncio.create_task(components.session_job_worker.run())
+                if start_worker
+                else None
             )
             try:
                 yield

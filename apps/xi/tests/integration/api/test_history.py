@@ -69,7 +69,14 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 run = await container.send_message.execute(
                     identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
                 )
-                await container.begin_next_run.execute()
+                async with container.transaction_scope():
+                    current = await container.run_repository.get(RunId(run.run.id))
+                    workspace = await container.session_repository.get(preview_session)
+                    assert current is not None and workspace is not None
+                    await container.run_repository.save(current.start())
+                    await container.session_repository.save(
+                        workspace.reserve_workspace(current.id)
+                    )
                 reasoning = GenerationPreview(
                     run.run.id, "Reasoning text", kind="reasoning"
                 )

@@ -123,17 +123,16 @@ class SqliteRuns(RunRepository):
             )
             return bool(rows)
 
-    async def next_queued(self) -> Run | None:
+    async def queued(self) -> list[Run]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 run_details
                 + """
                 JOIN sessions AS s ON s.id = r.session_id
-                WHERE r.status = 'queued' AND s.active_run_id IS NULL AND s.deleting = 0
-                ORDER BY r.rowid LIMIT 1""",
+                WHERE r.status = 'queued' AND s.deleting = 0
+                ORDER BY r.rowid""",
             )
-            row = next(iter(rows), None)
-            return None if row is None else run_from_row(row)
+            return [run_from_row(row) for row in rows]
 
     async def previous(self, run: Run) -> list[RunId]:
         async with self._db.connection() as connection:
@@ -149,12 +148,5 @@ class SqliteRuns(RunRepository):
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 "SELECT id FROM runs WHERE status IN ('running', 'stopping')"
-            )
-            return [RunId(row["id"]) for row in rows]
-
-    async def stop_requested(self) -> list[RunId]:
-        async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                "SELECT id FROM runs WHERE status = 'stopping'"
             )
             return [RunId(row["id"]) for row in rows]

@@ -15,6 +15,7 @@ from ..application import (
     publication,
     run,
     session,
+    session_job,
     tool_execution,
     workspace,
 )
@@ -22,6 +23,7 @@ from ..domain.environment import RepositorySource
 from ..domain.environment_policy import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
+from ..domain.session_job import RunExecution, SessionJob
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -31,6 +33,8 @@ from ..infrastructure.pydantic_agent import (
 from ..infrastructure.python_tools import package_trust_environment
 from ..infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    InMemorySessionJobQueue,
+    InMemorySessionJobRepository,
     InMemoryToolExecutionRepository,
 )
 from ..infrastructure.sqlite import (
@@ -418,13 +422,16 @@ class AppContainer:
 
     @cached_property
     def cancel_queued_run(self) -> run.CancelQueuedRun:
-        return run.CancelQueuedRun(self.run_repository, self.transaction_scope)
+        return run.CancelQueuedRun(
+            self.run_repository, self.transaction_scope, self.session_job_queue
+        )
 
     @cached_property
     def stop_run(self) -> run.StopRun:
         return run.StopRun(
             self.run_repository,
             self.transaction_scope,
+            self.session_job_queue,
         )
 
     @cached_property
@@ -434,6 +441,7 @@ class AppContainer:
             self.run_repository,
             self.instruction_submissions,
             self.transaction_scope,
+            self.session_job_queue,
         )
 
     @cached_property
@@ -459,9 +467,34 @@ class AppContainer:
         )
 
     @cached_property
-    def begin_next_run(self) -> run.BeginNextRun:
-        return run.BeginNextRun(
-            self.session_repository, self.run_repository, self.transaction_scope
+    def session_job_repository(self) -> InMemorySessionJobRepository:
+        return InMemorySessionJobRepository()
+
+    @cached_property
+    def session_jobs(self) -> session_job.SessionJobService:
+        return session_job.SessionJobService(self.session_job_repository)
+
+    @cached_property
+    def session_job_queue(self) -> session_job.SessionJobQueue:
+        return InMemorySessionJobQueue(self.session_jobs, self.database.after_commit)
+
+    @cached_property
+    def recover_session_jobs(self) -> session_job.RecoverSessionJobs:
+        return session_job.RecoverSessionJobs(
+            self.run_repository, self.session_job_queue, self.transaction_scope
+        )
+
+    @cached_property
+    def session_job_worker(self) -> session_job.SessionJobWorker:
+        async def execute_run(
+            job: SessionJob, control: session_job.JobControl
+        ) -> session_job.JobResult:
+            return await self.execute_run.execute(
+                job.session_id, job.operation.run_id, control
+            )
+
+        return session_job.SessionJobWorker(
+            self.session_jobs, {RunExecution: execute_run}
         )
 
     @cached_property
@@ -517,18 +550,14 @@ class AppContainer:
         )
 
     @cached_property
-    def perform_run(self) -> run.PerformRun:
-        return run.PerformRun(
-            self.run_repository,
-            self.coding_agent,
-            self.run_tool_cleanup.stop,
-        )
-
-    @cached_property
-    def finish_run(self) -> run.FinishRun:
-        return run.FinishRun(
+    def execute_run(self) -> run.ExecuteRun:
+        return run.ExecuteRun(
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
+            self.coding_agent,
+            self.open_workspace,
+            self.event_feed.workspace_opening,
+            self.run_tool_cleanup.stop,
             self.run_tool_cleanup.after_stopping_tools,
         )
