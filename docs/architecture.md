@@ -132,8 +132,12 @@ Running commands can report a bounded preview to the live execution and timeline
 The Pydantic AI adapter delivers results
 to the original model calls and exposes shell, wait, list and status as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
-stream observations through the run observation service. The workspace port resolves
-only a workspace attached to that run. The publication use case owns the
+stream observations through the run observation service. Repository operations
+accept the trusted Run ID and resolve the attached workspace only in workbench
+adapters. The command and commit ports also describe operations, not a workspace
+instance. The workbench change observer brackets attachment with snapshots and
+compares revisions; it reports run and cumulative changes to the application’s
+run observation service, which owns the recording transaction. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
 Its confirmation inbox only exchanges requests and responses.

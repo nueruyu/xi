@@ -52,7 +52,9 @@ from ..infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceChangeObserver,
     WorkspaceCommandExecutor,
+    WorkspaceRepositoryOperations,
 )
 from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
@@ -214,7 +216,7 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return workspace.ObserveWorkspaceChanges(
+        return WorkspaceChangeObserver(
             self.workspaces.attach, self.run_observations.record
         ).open
 
@@ -248,9 +250,13 @@ class AppContainer:
         )
 
     @cached_property
+    def repository_operations(self) -> WorkspaceRepositoryOperations:
+        return WorkspaceRepositoryOperations(self.workspaces.attached)
+
+    @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
         return workspace.CommitChanges(
-            self.workspaces.attached, self.run_observations.record
+            self.repository_operations.commit_changes, self.run_observations.record
         )
 
     @cached_property
@@ -275,15 +281,15 @@ class AppContainer:
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
-        resolve = self.workspaces.attached
+        files = self.repository_operations
         return XicRequestHandler(
             run_id,
             research,
-            workspace.ReadWorkspaceFile(resolve),
-            workspace.SearchWorkspaceFiles(resolve),
-            workspace.ApplyWorkspacePatch(resolve),
-            workspace.ListWorkspaceFiles(resolve),
-            workspace.ReadProjectInstructions(resolve),
+            workspace.ReadWorkspaceFile(files),
+            workspace.SearchWorkspaceFiles(files),
+            workspace.ApplyWorkspacePatch(files),
+            workspace.ListWorkspaceFiles(files),
+            workspace.ReadProjectInstructions(files),
             self.commit_changes,
             self.publish_changes,
             read_output=tool_execution.ReadToolOutput(

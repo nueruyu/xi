@@ -11,19 +11,14 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 from uuid import uuid4
 
-from xi_git import DiffStat as GitDiffStat
-from xi_git import GitRepository, compare_trees, snapshot_worktree
+from xi_git import DiffStat, GitRepository, compare_trees, snapshot_worktree
 from xi_sandbox import Environment, Shell, ShellResult
 
 from ...application.workspace import (
-    CommittingWorkspace,
-    OpenWorkspace,
     ReceiveCommandOutput,
     ReportCommandOutput,
-    WorkspaceChanges,
     WorkspaceCommit,
 )
-from ...workspace import DiffStat
 from . import _repository_files
 from ._command_preview import command_preview
 from ._git_execution import SandboxGitExecution
@@ -62,7 +57,7 @@ async def run_guest_command(
 
 
 @dataclass(frozen=True, slots=True)
-class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
+class GitWorkspace:
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
@@ -273,10 +268,9 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
 
     async def diff(self, repository: str, before: str, after: str) -> str | DiffStat:
         repo = await self.repository(repository)
-        diff = await compare_trees(
+        return await compare_trees(
             SandboxGitExecution(self.environment),
             GitRepository(repo.guest_path),
             before,
             after,
         )
-        return DiffStat(diff.text) if isinstance(diff, GitDiffStat) else diff
