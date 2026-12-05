@@ -52,3 +52,34 @@ project-level impact analysis, not file-level import inference.
 
 See the repository's policy for an example of cross-language generated
 inputs, lockfile rules and architecture constraints.
+
+### Dependency selectors
+
+A forbidden dependency rule selects project-relative files or directories via
+`path`, or selects a configured `layer` or project. Path selectors support glob
+patterns (`*`, `**`, `?`, and character classes); a trailing `/` in a glob
+selects only directories. Globs expand against the checkout before language
+adapters interpret the concrete paths. A directory denotes its entire subtree.
+Unmatched globs select nothing; exact paths retain their existing meaning.
+
+For example, prohibit direct imports between separate folders:
+
+```toml
+[[architecture.projects.example.dependencies.forbidden]]
+name = "Independent application modules"
+from = [{ path = "src/application/*/" }]
+to = [{ path = "src/application/*/" }]
+scope = "direct"
+exclude_same = true
+except = [
+    { from = "src/application/run", to = "src/application/jobs" },
+    { from = "src/application/*/", to = "src/application/shared" },
+]
+```
+
+`exclude_same` excludes pairs whose matched endpoints are identical, not pairs
+of files within arbitrary overlapping patterns. Each exception excludes pairs
+of endpoints selected by the enclosing rule. Exception endpoints accept the
+same selectors, with a project-relative string as shorthand for a path selector
+in a project-local rule. Exceptions remove endpoint pairs from that rule only. Excluding A to B does not
+exempt A to C through B under a transitive rule.

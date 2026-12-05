@@ -11,6 +11,7 @@ from xi_sandbox.guest_bridge import Handler
 
 from ..application import (
     environment,
+    environment_config,
     history,
     publication,
     run,
@@ -20,7 +21,7 @@ from ..application import (
     workspace,
 )
 from ..domain.environment import RepositorySource
-from ..domain.environment_policy import WebResearchPolicy
+from ..domain.environment_config import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
 from ..domain.session_job import RunExecution, SessionJob
@@ -354,12 +355,22 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
-    def get_session_policy(self) -> session.GetSessionPolicy:
-        return session.GetSessionPolicy(self.session_repository)
+    def preview_environment_config(self) -> environment_config.PreviewEnvironmentConfig:
+        return environment_config.PreviewEnvironmentConfig(
+            lambda value: RepositorySource(parse_repository(value))
+        )
 
     @cached_property
-    def save_session_policy(self) -> session.SaveSessionPolicy:
-        return session.SaveSessionPolicy(
+    def preview_session_config(self) -> environment_config.PreviewSessionConfig:
+        return environment_config.PreviewSessionConfig(self.session_repository)
+
+    @cached_property
+    def get_session_config(self) -> environment_config.GetSessionConfig:
+        return environment_config.GetSessionConfig(self.session_repository)
+
+    @cached_property
+    def save_session_config(self) -> environment_config.SaveSessionConfig:
+        return environment_config.SaveSessionConfig(
             self.session_repository, self.transaction_scope
         )
 

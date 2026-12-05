@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
-from xi.domain.environment_policy import DEFAULT_IMAGE
+from xi.domain.environment_config import DEFAULT_IMAGE
 from xi.infrastructure.workbench._guest_tools import open_guest_tools
 from xi_sandbox import open_environment
 from xi_sandbox.guest_bridge import Reply, Request

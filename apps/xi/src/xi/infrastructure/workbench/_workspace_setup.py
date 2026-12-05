@@ -25,7 +25,7 @@ from xi_sandbox.guest_bridge import Handler
 
 from ...application.publication import PublicationAuthorizationService
 from ...domain.environment import RepositorySource
-from ...domain.environment_policy import WebResearchPolicy
+from ...domain.environment_config import WebResearchPolicy
 from ...domain.publication import (
     PublicationProposal,
     PublicationTarget,

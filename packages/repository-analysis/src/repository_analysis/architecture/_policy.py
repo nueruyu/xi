@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from ..project import Language, Project, ProjectCatalog
@@ -30,6 +30,12 @@ class Selector(TypedDict, total=False):
     path: str
 
 
+DependencyException = TypedDict(
+    "DependencyException",
+    {"from": str | Selector, "to": str | Selector},
+)
+
+
 ForbiddenImport = TypedDict(
     "ForbiddenImport",
     {
@@ -37,6 +43,8 @@ ForbiddenImport = TypedDict(
         "from": list[Selector],
         "to": list[Selector],
         "scope": Scope,
+        "exclude_same": NotRequired[bool],
+        "except": NotRequired[list[DependencyException]],
     },
 )
 
@@ -149,11 +157,99 @@ def _endpoint(
     )
     if path.is_absolute() or ".." in path.parts:
         raise ValueError(f"Expected a project-relative dependency path: {path}")
-    return Endpoint(project_id, str(project.root / path))
+    pattern = str(project.root / path)
+    if relative is not None and relative.endswith("/"):
+        pattern += "/"
+    return Endpoint(project_id, pattern)
+
+
+def _expand_endpoints(
+    root: Path,
+    endpoints: tuple[Endpoint, ...],
+    projects: Mapping[str, ResolvedProject],
+    adapters: Mapping[Language, ArchitectureAdapter],
+) -> tuple[Endpoint, ...]:
+    matches: dict[Endpoint, None] = {}
+    for point in endpoints:
+        project = projects[point.project].project
+        relative = PurePosixPath(point.path).relative_to(project.root)
+        if not any(symbol in relative.as_posix() for symbol in "*?["):
+            matches[Endpoint(point.project, point.path.rstrip("/"))] = None
+            continue
+        adapter = adapters[project.language]
+        project_root = root / project.root
+        for path in sorted(project_root.glob(relative.as_posix())):
+            if adapter.ignored_entries.intersection(
+                path.relative_to(project_root).parts
+            ):
+                continue
+            if not path.is_dir() and (
+                point.path.endswith("/")
+                or not path.is_file()
+                or path.suffix not in adapter.suffixes
+            ):
+                continue
+            matches[Endpoint(point.project, path.relative_to(root).as_posix())] = None
+    return tuple(matches)
+
+
+def _exception_selector(value: str | Selector) -> Selector:
+    return {"path": value} if isinstance(value, str) else value
+
+
+def _expand_rule(
+    root: Path,
+    projects: Mapping[str, ResolvedProject],
+    adapters: Mapping[Language, ArchitectureAdapter],
+    owner: str | None,
+    rule: ForbiddenImport,
+    sources: tuple[Endpoint, ...],
+    targets: tuple[Endpoint, ...],
+    language: Language,
+) -> list[DependencyRule]:
+    sources = _expand_endpoints(root, sources, projects, adapters)
+    targets = _expand_endpoints(root, targets, projects, adapters)
+    name = rule.get("name", "Forbidden dependency")
+    scope = rule["scope"]
+    excluded: set[tuple[Endpoint, Endpoint]] = set()
+    for exception in rule.get("except", []):
+        exception_sources, exception_targets = (
+            _expand_endpoints(
+                root,
+                (_endpoint(projects, adapters, _exception_selector(selector), owner),),
+                projects,
+                adapters,
+            )
+            for selector in (exception["from"], exception["to"])
+        )
+        if not set(exception_sources) <= set(sources) or not set(
+            exception_targets
+        ) <= set(targets):
+            raise ValueError(f"{name}: exception must select endpoints in the rule")
+        excluded.update(
+            (source, target)
+            for source in exception_sources
+            for target in exception_targets
+        )
+    if not sources or not targets:
+        return []
+    if not rule.get("exclude_same", False) and not excluded:
+        return [DependencyRule(language, name, scope, sources, targets)]
+    results: list[DependencyRule] = []
+    for source in sources:
+        forbidden = tuple(
+            target
+            for target in targets
+            if not (rule.get("exclude_same", False) and source == target)
+            and (source, target) not in excluded
+        )
+        if forbidden:
+            results.append(DependencyRule(language, name, scope, (source,), forbidden))
+    return results
 
 
 def resolve_dependencies(
-    policy: Policy, adapters: Mapping[Language, ArchitectureAdapter]
+    root: Path, policy: Policy, adapters: Mapping[Language, ArchitectureAdapter]
 ) -> list[DependencyRule]:
     projects = policy.projects
     groups = [
@@ -194,13 +290,9 @@ def resolve_dependencies(
                 raise ValueError(
                     f"{language} dependency rules do not support {scope!r} scope"
                 )
-            rules.append(
-                DependencyRule(
-                    language,
-                    rule.get("name", "Forbidden dependency"),
-                    scope,
-                    sources,
-                    targets,
+            rules.extend(
+                _expand_rule(
+                    root, projects, adapters, owner, rule, sources, targets, language
                 )
             )
     return rules

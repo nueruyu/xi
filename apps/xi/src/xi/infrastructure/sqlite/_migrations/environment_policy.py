@@ -1,7 +1,7 @@
 from aiosqlite import Connection
 from pydantic import TypeAdapter
 
-from ....domain.environment_policy import (
+from ....domain.environment_config import (
     WebResearchPolicy,
     append_explicit_https_hosts,
 )

@@ -97,7 +97,7 @@ allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "
 [architecture.projects.xi.layers.domain]
 path = "src/xi/domain"
 feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
+allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "exceptions.py", "repository_access.py"]
 
 [architecture.projects.xi.layers.infrastructure]
 path = "src/xi/infrastructure"
@@ -113,6 +113,21 @@ path = "src/xi/composition"
 [architecture.projects.xi.dependencies]
 # Layer IDs, outer to inner.
 layer_order = ["infrastructure", "application", "domain"]
+
+[[architecture.projects.xi.dependencies.forbidden]]
+name = "Application features are independent"
+from = [{ path = "src/xi/application/*/" }]
+to = [{ path = "src/xi/application/*/" }]
+scope = "direct"
+exclude_same = true
+except = [
+    { from = "src/xi/application/run", to = "src/xi/application/session_job" },
+    { from = "src/xi/application/session", to = "src/xi/application/history" },
+    { from = "src/xi/application/session", to = "src/xi/application/run" },
+    { from = "src/xi/application/tool_execution", to = "src/xi/application/run" },
+    { from = "src/xi/application/workspace", to = "src/xi/application/run" },
+    { from = "src/xi/application/workspace", to = "src/xi/application/tool_execution" },
+]
 
 [[architecture.projects.xi.dependencies.forbidden]]
 name = "Inner layers do not depend on entry points"

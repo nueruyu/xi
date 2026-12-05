@@ -20,7 +20,7 @@ from ...application.workspace import (
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
 )
-from ...domain.environment_policy import WebResearchPolicy
+from ...domain.environment_config import WebResearchPolicy
 from ...domain.run import RunId
 from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
 from ..web_research import read_public_page, search_public_pages

@@ -68,12 +68,3 @@ class GetSessionResponse(BaseModel):
     session: SessionDTO
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]
-
-
-class SaveSessionPolicyRequest(BaseModel):
-    session: str
-
-
-class SessionPolicyDTO(SaveSessionPolicyRequest):
-    environment: str
-    inherited_https_hosts: tuple[str, ...]

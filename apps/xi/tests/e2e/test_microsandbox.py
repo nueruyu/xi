@@ -11,7 +11,7 @@ import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from persistent_storage import StorageLimits
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
-from xi.domain.environment_policy import DEFAULT_IMAGE
+from xi.domain.environment_config import DEFAULT_IMAGE
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.python_tools import package_trust_environment
@@ -422,7 +422,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         from unittest.mock import Mock
 
         from xi.application.workspace import ApplyWorkspacePatch, ReadWorkspaceFile
-        from xi.domain.environment_policy import WebResearchPolicy
+        from xi.domain.environment_config import WebResearchPolicy
         from xi.domain.run import RunId
         from xi.infrastructure.xic import XicRequestHandler
 
@@ -606,11 +606,11 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     import json
 
     import httpx
-    from xi.application.publication import PublicationAuthorizationService
-    from xi.application.session import (
-        SaveSessionPolicy,
+    from xi.application.environment_config import (
+        SaveSessionConfig,
         SaveSessionPolicyRequest,
     )
+    from xi.application.publication import PublicationAuthorizationService
     from xi.domain.environment import Environment as SavedEnvironment
     from xi.domain.run import RunId
     from xi.infrastructure.runtime import InMemoryPublicationConfirmationInbox
@@ -645,7 +645,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             SavedEnvironment(session.environment_id, session.environment)
         )
         await sessions.add(session)
-    save = SaveSessionPolicy(sessions, transaction)
+    save = SaveSessionConfig(sessions, transaction)
 
     async def policy(read_line: str, pr: str = "deny") -> None:
         text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'
