@@ -12,6 +12,12 @@ are required in a configuration file. Provider-specific interpretation and task
 routing belong to the application, not this package. See `xi.example.toml` in the
 repository root for an example.
 
+`reasoning_effort` describes a requested level, not a guaranteed capability.
+Validation here checks the configuration vocabulary, not whether a particular
+provider or model supports that level. The inference adapter delegates the
+provider-specific interpretation to its SDK; the effective level may differ.
+In particular, `none` requests disabled reasoning but does not guarantee it.
+
 ## Scoped operation policies
 
 ```python

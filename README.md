@@ -68,11 +68,15 @@ profile routing is introduced. Provider credentials remain in environment variab
 
 If no configuration file is present, `XI_MODEL` and `XI_REASONING_EFFORT`
 continue to configure all three profiles identically. A configuration file takes
-precedence over these legacy variables. Use `none` to request reasoning off.
-When effort is omitted, the built-in GPT-5.4 model uses `low`; other models
-use their provider defaults. Available models and supported settings depend on
-the installed Pydantic AI providers. Invalid provider-specific combinations
-are reported by the SDK when the model is invoked.
+precedence over these legacy variables.
+
+`reasoning_effort` accepts `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
+and `max`. These are requested reasoning levels, not guaranteed model
+capabilities. Supported levels vary by provider and model. Pydantic AI
+translates the request into provider-specific settings; the effective effort
+may differ, and `none` does not guarantee reasoning is disabled. When effort
+is omitted, the built-in GPT-5.4 model uses `low`; other models use their
+provider defaults. Unsupported settings may be rejected at inference time.
 
 Open [http://localhost:5173](http://localhost:5173). The VS Code launch
 configurations offer the same two modes. The service is for one user on
