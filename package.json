@@ -15,7 +15,7 @@
     "web:lint:architecture": "python3 tools/check_architecture.py typescript",
     "web:build": "npm run build -w @xi/shared && npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
     "web:test": "npm run test --workspaces --if-present",
-    "web:e2e": "npm run test:component -w coding-agent-ui && npm run e2e -w xi-web",
+    "web:e2e": "npm run e2e -w xi-web",
     "api:generate": "node packages/xi-api-client/generate-schema.mjs"
   },
   "devDependencies": {

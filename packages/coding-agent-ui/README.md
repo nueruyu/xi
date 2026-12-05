@@ -56,10 +56,11 @@ consumption. The package is not published to a registry.
   index. The package's existing root, text and Markdown text entry points
   remain the consumer interface.
 
-Run `npm run test -w coding-agent-ui` for unit tests and
-`npm run test:component -w coding-agent-ui` for independent Chromium component
-tests (install Chromium using `npm exec -w coding-agent-ui -- playwright install chromium`).
-The browser tests mount the library directly, without xi-web or its APIs.
-The root `npm run web:e2e` runs both the component tests and xi-web E2E tests.
+Run `npm run test -w coding-agent-ui` for unit and component tests.
+Pure tests use Vitest's Node environment; interactive components use React
+Testing Library and jsdom. Real layout, pointer capture, scrolling and
+cross-feature behavior are covered by the existing xi-web Playwright suite.
+Prefer the cheapest test that can establish the required behavior and avoid
+duplicating component scenarios in browser tests.
 
 The adapted shadcn controls retain their [original notice](LICENSE-shadcn.md).

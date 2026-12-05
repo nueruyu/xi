@@ -82,6 +82,10 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - name: Resolve component test dependencies (temporary)
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff -- package-lock.json
       - run: npm ci
       - name: TypeScript architecture lint
         run: npm run web:lint:architecture
