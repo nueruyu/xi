@@ -35,12 +35,10 @@ function ResultOutput({
   result: HistoryRecord
   output: ReturnType<typeof processResult>
 }) {
-  if (!output)
-    return (
-      result.detail && (
-        <OutputBlock label={result.kind === 'tool_error' ? 'Error' : 'Result'} text={result.detail} />
-      )
-    )
+  if (!output) {
+    const label = result.kind === 'tool_error' ? 'Error' : 'Result'
+    return result.detail && <OutputBlock label={label} text={result.detail} />
+  }
   return (
     <>
       {output.stdout && <OutputBlock label="stdout" text={output.stdout} />}
@@ -69,12 +67,10 @@ export function DeferredToolDetail({
       />
     )
   if (!query.data) return <p role="status">Loading {input ? 'arguments' : 'output'}…</p>
-  if (input)
-    return (
-      query.data.detail && (
-        <OutputBlock label="Arguments" text={formatToolDetail(query.data.detail)} />
-      )
-    )
+  if (input) {
+    const detail = query.data.detail
+    return detail && <OutputBlock label="Arguments" text={formatToolDetail(detail)} />
+  }
   return <ResultOutput result={query.data} output={processResult(query.data)} />
 }
 
@@ -103,6 +99,7 @@ export function ToolStep({
     latestStderr,
     progressText,
   } = useMemo(() => toolActivity(call, runStatus), [call, runStatus])
+  const subject = typeof description === 'string' ? description : null
   return (
     <div className="tool-activity">
       <Disclosure
@@ -113,9 +110,7 @@ export function ToolStep({
           <>
             <Terminal size={14} />
             <span className="tool-name">{call.text}</span>
-            {typeof description === 'string' && (
-              <span className="tool-subject">{description}</span>
-            )}
+            {subject !== null && <span className="tool-subject">{subject}</span>}
             <span className="tool-state" data-failed={failed || undefined}>
               {state}
             </span>

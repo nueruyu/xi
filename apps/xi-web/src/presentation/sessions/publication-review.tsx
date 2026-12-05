@@ -19,6 +19,16 @@ import { useState } from 'react'
 import { usePublicationDiff } from '@/application/queries'
 import type { PublicationProposal } from '@/domain/publication'
 
+const reviewDialog = {
+  size: 'large',
+  scroll: 'content',
+  className: 'review-popup',
+  showCloseButton: false,
+} as const
+
+const permissionNotice =
+  'Session permission applies to this action, repository and branch until revoked or the server restarts.'
+
 export function PublicationReview({
   sessionId,
   proposal,
@@ -37,12 +47,7 @@ export function PublicationReview({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review request</DialogTrigger>
-      <DialogContent
-        size="large"
-        scroll="content"
-        className="review-popup"
-        showCloseButton={false}
-      >
+      <DialogContent {...reviewDialog}>
         <header>
           <DialogTitle>Review request</DialogTitle>
           <DialogClose render={<Button size="sm" variant="outline" />}>Close</DialogClose>
@@ -72,10 +77,7 @@ export function PublicationReview({
             </Disclosure>
           )}
           {proposal.canGrant !== false && (
-            <Notice tone="muted">
-              Session permission applies to this action, repository and branch until revoked or
-              the server restarts.
-            </Notice>
+            <Notice tone="muted">{permissionNotice}</Notice>
           )}
           {proposal.commit && <h3>Changes since the prepared baseline</h3>}
           {diff.isLoading && <Notice>Loading the proposed changes…</Notice>}
