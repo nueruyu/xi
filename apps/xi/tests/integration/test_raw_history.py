@@ -18,7 +18,7 @@ from xi.domain.environment import (
     EnvironmentSpec,
     RepositorySource,
 )
-from xi.domain.environment_policy import WebResearchPolicy
+from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ToolExecutionId

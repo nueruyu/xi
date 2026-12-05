@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiohttp import web
-from xi.domain.environment_policy import WebResearchPolicy
+from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import RunId
 from xi.infrastructure.workbench._guest_tools import guest_tools_bridge
 from xi.infrastructure.xic import XicRequestHandler

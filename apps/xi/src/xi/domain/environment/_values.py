@@ -52,7 +52,7 @@ class EnvironmentSpec:
         return resolve_web_research(self.config).effective
 
     def __post_init__(self) -> None:
-        self.config.allowed_hosts(self.default_https_hosts)
+        self.config.network.allowed_hosts(self.default_https_hosts)
         if not self.name.strip() or not self.image.strip():
             raise ValueError("Name and image are required.")
         if not self.repositories:
