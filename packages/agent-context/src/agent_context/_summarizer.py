@@ -70,7 +70,9 @@ class Summarizer:
     def _prompt(previous: Summary | None, records: list[str]) -> str:
         return json.dumps(
             {
-                "previous_summary": asdict(previous) if previous is not None else None,
+                "previous_summary": asdict(previous)
+                if previous is not None
+                else None,
                 "source_records": records,
             },
             ensure_ascii=False,

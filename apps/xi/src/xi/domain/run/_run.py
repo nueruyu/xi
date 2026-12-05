@@ -20,7 +20,10 @@ RunStatus = Literal[
 
 RunClosureReason = ExecutionResult | Literal["process_lost"]
 SUMMARIZABLE_RUN_STATUSES: tuple[RunStatus, ...] = (
-    "completed", "failed", "stopped", "interrupted"
+    "completed",
+    "failed",
+    "stopped",
+    "interrupted",
 )
 _FINAL_STATUS: dict[tuple[RunStatus, RunClosureReason], RunStatus] = {
     ("running", "completed"): "completed",
