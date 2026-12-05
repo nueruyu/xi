@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -14,7 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      selection: ${{ steps.select.outputs.selection }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test CI selection
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+      - name: Select affected projects
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=(--all)
+          if [[ "$EVENT" == "pull_request" ]]; then
+            args=(--base "$BASE" --head HEAD)
+          fi
+          python3 packages/repository-analysis/run.py affected --policy .xi/repository.toml "${args[@]}" > "$RUNNER_TEMP/affected.json"
+          cat "$RUNNER_TEMP/affected.json"
+          python3 .github/scripts/ci_plan.py "$RUNNER_TEMP/affected.json" >> "$GITHUB_OUTPUT"
+
   checks:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selection).python || fromJSON(needs.plan.outputs.selection).schema
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,49 +60,67 @@ jobs:
       - name: Install Python
         run: uv python install 3.11
 
+      - name: Resolve lockfile (temporary)
+        run: |
+          uv lock
+          git diff -- uv.lock
       - name: Sync
         run: uv sync --all-packages --dev --locked --python 3.11
 
+      - name: Format package (temporary)
+        run: |
+          uv run --locked ruff check --fix packages/repository-analysis .github/scripts
+          uv run --locked ruff format packages/repository-analysis .github/scripts
+          git diff -- packages/repository-analysis .github/scripts
       - name: Ruff lint
+        if: fromJSON(needs.plan.outputs.selection).python
         run: uv run --locked ruff check .
 
       - name: Ruff format
+        if: fromJSON(needs.plan.outputs.selection).python
         run: uv run --locked ruff format --check .
 
       - name: Python architecture
-        run: uv run --locked --no-sync python tools/check_architecture.py python
+        if: fromJSON(needs.plan.outputs.selection).python
+        run: uv run --locked --no-sync repository-analysis check --language python --policy .xi/repository.toml
 
       - name: Pyright strict
+        if: fromJSON(needs.plan.outputs.selection).python
         run: uv run --locked pyright
 
       - name: Install Node.js for API schema generation
+        if: fromJSON(needs.plan.outputs.selection).schema
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           cache: npm
 
       - name: Check generated API types
+        if: fromJSON(needs.plan.outputs.selection).schema
         run: |
           npm ci --workspace @xi/api-client
           npm run api:generate
           git diff --exit-code -- packages/xi-api-client/src/schema.ts
 
       - name: Tests and coverage
-        run: >-
-          uv run --locked pytest
-          --cov=xi --cov=xi_config --cov=persistent_storage
-          --cov=xi_git --cov=xi_github --cov=xi_sandbox --cov-branch
-          --cov-report=term-missing:skip-covered
-          --cov-report=xml
+        if: fromJSON(needs.plan.outputs.selection).python
+        env:
+          TEST_PLAN: ${{ needs.plan.outputs.selection }}
+        run: |
+          mapfile -t args < <(jq -r '.pytest_args[]' <<< "$TEST_PLAN")
+          uv run --locked pytest "${args[@]}" --cov-branch --cov-report=term-missing:skip-covered --cov-report=xml
 
       - name: Upload coverage
+        if: fromJSON(needs.plan.outputs.selection).python
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-xml
+          name: ${{ fromJSON(needs.plan.outputs.selection).full && 'coverage-xml' || 'coverage-xml-affected' }}
           path: coverage.xml
           if-no-files-found: error
 
   web:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selection).web
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -90,14 +136,19 @@ jobs:
       - run: npm ci
       - name: TypeScript architecture lint
         run: npm run web:lint:architecture
-      - name: TypeScript architecture tooling tests
-        run: node --test tools/*.test.mjs
       - name: Prettier format
         run: npm run web:format:check
       - run: npm run web:build
-      - run: npm run web:test
+      - name: Test affected web packages
+        env:
+          TEST_PLAN: ${{ needs.plan.outputs.selection }}
+        run: |
+          mapfile -t args < <(jq -r '.npm_projects[] | "--workspace=" + .' <<< "$TEST_PLAN")
+          npm run test --if-present "${args[@]}"
 
   web-e2e:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selection).e2e
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -9,6 +9,7 @@ members = [
     "packages/xi-sandbox",
     "packages/xi-config",
     "packages/persistent-storage",
+    "packages/repository-analysis",
 ]
 
 [tool.uv.sources]
@@ -17,6 +18,7 @@ xi-github = { workspace = true }
 xi-sandbox = { workspace = true }
 xi-config = { workspace = true }
 persistent-storage = { workspace = true }
+repository-analysis = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -26,8 +28,7 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.15.16",
     "pyright>=1.1.410",
-    "import-linter>=2.17,<3",
-    "grimp>=3.20,<4",
+    "repository-analysis[architecture]",
 ]
 
 [tool.pytest.ini_options]
@@ -38,6 +39,7 @@ testpaths = [
     "packages/xi-sandbox/tests",
     "packages/xi-config/tests",
     "packages/persistent-storage/tests",
+    "packages/repository-analysis/tests",
     "evals",
 ]
 addopts = ["--import-mode=importlib", "-m", "not e2e and not sandbox_e2e and not coding_e2e"]
@@ -64,11 +66,13 @@ include = [
     "packages/xi-sandbox/src",
     "packages/xi-config/src",
     "packages/persistent-storage/src",
+    "packages/repository-analysis/src",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
     "packages/xi-config/tests",
     "packages/persistent-storage/tests",
+    "packages/repository-analysis/tests",
     "evals",
 ]
 exclude = [".venv", "**/__pycache__"]
@@ -82,12 +86,13 @@ executionEnvironments = [
     { root = "packages/xi-git/tests", reportPrivateUsage = false },
     { root = "packages/xi-github/tests", reportPrivateUsage = false },
     { root = "packages/xi-sandbox/tests", reportPrivateUsage = false },
+    { root = "packages/repository-analysis/tests", reportPrivateUsage = false },
     { root = "." },
 ]
 
 [tool.coverage.run]
 branch = true
-source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage", "repository_analysis"]
 
 [tool.coverage.report]
 show_missing = true

@@ -1,15 +1,9 @@
-import json
-import os
-import tomllib
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import Literal, NotRequired, TypedDict, cast
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_POLICY = REPOSITORY_ROOT / ".xi" / "architecture.toml"
-RESOLVED_POLICY_ENV = "XI_RESOLVED_ARCHITECTURE_POLICY"
+from ..project import Language, ProjectCatalog
 
-Language = Literal["python", "typescript"]
 Scope = Literal["direct", "transitive"]
 
 
@@ -72,12 +66,7 @@ class JsxRestriction(TypedDict):
     message: str
 
 
-class Project(Layout):
-    root: str
-    language: Language
-    source: str
-    module: NotRequired[str]
-    tsconfig: NotRequired[str]
+class ProjectPolicy(Layout):
     filename_pattern: NotRequired[str]
     dependencies: NotRequired[Dependencies]
     naming: NotRequired[list[NamingRule]]
@@ -86,12 +75,20 @@ class Project(Layout):
     jsx_restrictions: NotRequired[list[JsxRestriction]]
 
 
+class ResolvedProject(ProjectPolicy):
+    root: str
+    language: Language
+    source: str
+    module: NotRequired[str]
+    tsconfig: NotRequired[str]
+
+
 class Workspace(TypedDict, total=False):
     dependencies: Dependencies
 
 
 class Policy(TypedDict):
-    projects: dict[str, Project]
+    projects: dict[str, ResolvedProject]
     workspace: NotRequired[Workspace]
 
 
@@ -111,27 +108,33 @@ class DependencyRule:
     targets: tuple[Endpoint, ...]
 
 
-def load_policy(path: Path) -> Policy:
-    with path.open("rb") as file:
-        policy = cast(Policy, tomllib.load(file))
-    for name, project in policy["projects"].items():
-        if project["language"] not in ("python", "typescript"):
-            raise ValueError(
-                f"Unsupported language in project {name}: {project['language']}"
-            )
-        if project["language"] == "python":
-            python_root_module(project)
-    return policy
+class ArchitecturePolicy(TypedDict, total=False):
+    projects: dict[str, ProjectPolicy]
+    workspace: Workspace
 
 
-def load_resolved_policy() -> Policy:
-    filename = os.environ.get(RESOLVED_POLICY_ENV)
-    if not filename:
-        return load_policy(DEFAULT_POLICY)
-    return cast(Policy, json.loads(Path(filename).read_text(encoding="utf-8")))
+def resolve_policy(catalog: ProjectCatalog, policy: ArchitecturePolicy) -> Policy:
+    configured = policy.get("projects", {})
+    for project_id in configured:
+        catalog.get(project_id)
+    projects: dict[str, ResolvedProject] = {}
+    for project in catalog.projects:
+        options = configured.get(project.id, {})
+        resolved = cast(ResolvedProject, {
+            **options,
+            "root": project.root.as_posix(),
+            "language": project.language,
+            "source": project.source.as_posix(),
+        })
+        if project.module is not None:
+            resolved["module"] = project.module
+        if project.tsconfig is not None:
+            resolved["tsconfig"] = project.tsconfig
+        projects[project.id] = resolved
+    return {"projects": projects, "workspace": policy.get("workspace", {})}
 
 
-def projects_for(policy: Policy, language: Language) -> list[Project]:
+def projects_for(policy: Policy, language: Language) -> list[ResolvedProject]:
     return [
         project
         for project in policy["projects"].values()
@@ -139,13 +142,13 @@ def projects_for(policy: Policy, language: Language) -> list[Project]:
     ]
 
 
-def python_root_module(project: Project) -> str:
+def python_root_module(project: ResolvedProject) -> str:
     if module := project.get("module"):
         return module
     raise ValueError(f"Expected a Python module for {project['root']}")
 
 
-def python_module(project: Project, path: PurePosixPath) -> str:
+def python_module(project: ResolvedProject, path: PurePosixPath) -> str:
     root_module = python_root_module(project)
     source = PurePosixPath(project["source"], *root_module.split("."))
     if not path.is_relative_to(source):

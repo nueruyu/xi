@@ -3,67 +3,6 @@ root = "apps/xi"
 language = "python"
 source = "src"
 module = "xi"
-additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
-
-[projects.xi.layers.application]
-path = "src/xi/application"
-feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
-
-[projects.xi.layers.domain]
-path = "src/xi/domain"
-feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
-
-[projects.xi.layers.infrastructure]
-path = "src/xi/infrastructure"
-feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_workspace_limits.py", "python_tools.py"]
-
-[projects.xi.layers.presentation]
-path = "src/xi/presentation"
-
-[projects.xi.layers.composition]
-path = "src/xi/composition"
-
-[projects.xi.dependencies]
-# Layer IDs, outer to inner.
-layer_order = ["infrastructure", "application", "domain"]
-
-[[projects.xi.dependencies.forbidden]]
-name = "Inner layers do not depend on entry points"
-from = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" } ]
-to = [ { layer = "presentation" }, { layer = "composition" } ]
-scope = "transitive"
-
-[[projects.xi.dependencies.forbidden]]
-name = "Presentation does not import concrete workbench adapters"
-from = [ { layer = "presentation" } ]
-to = [ { layer = "infrastructure" } ]
-scope = "direct"
-
-[[projects.xi.dependencies.forbidden]]
-name = "The CLI does not depend on the server runtime"
-from = [ { path = "src/xi/presentation/cli" } ]
-to = [ { path = "src/xi/presentation/api" }, { layer = "composition" }, { layer = "infrastructure" } ]
-scope = "transitive"
-
-[[projects.xi.dependencies.forbidden]]
-name = "Runtime composition does not depend on presentation"
-from = [ { layer = "composition" } ]
-to = [ { layer = "presentation" } ]
-scope = "transitive"
-
-[[projects.xi.naming]]
-id = "application-dto-names"
-files = ["src/xi/application/**/_dto.py"]
-kinds = ["class"]
-name_pattern = "(Request|Response|DTO)$"
-
-[[projects.xi.placement]]
-id = "application-dto-placement"
-files = ["src/xi/application/**/_dto.py"]
-allowed_paths = ["src/xi/application/*/_dto.py"]
 
 [projects.xi-git]
 root = "packages/xi-git"
@@ -100,146 +39,249 @@ root = "apps/xi-web"
 language = "typescript"
 source = "src"
 tsconfig = "tsconfig.json"
-filename_pattern = "!(_*)"
-
-[projects.xi-web.layers.domain]
-path = "src/domain"
-feature_entry = "index.ts"
-allowed_entries = ["*/", "index.ts"]
-
-[projects.xi-web.layers.application]
-path = "src/application"
-feature_entry = "index.ts"
-allowed_entries = ["*/", "index.ts"]
-
-[projects.xi-web.layers.infrastructure]
-path = "src/infrastructure"
-feature_entry = "index.ts"
-allowed_entries = ["*/", "index.ts"]
-
-[projects.xi-web.layers.presentation]
-path = "src/presentation"
-feature_entry = "index.ts"
-allowed_entries = ["*/", "index.ts"]
-
-[projects.xi-web.layers.composition]
-path = "src/composition"
-
-[projects.xi-web.layers.lib]
-path = "src/lib"
-
-[[projects.xi-web.dependencies.forbidden]]
-from = [ { layer = "lib" } ]
-to = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
-scope = "direct"
-
-[[projects.xi-web.dependencies.forbidden]]
-from = [ { layer = "domain" } ]
-to = [ { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
-scope = "direct"
-
-[[projects.xi-web.dependencies.forbidden]]
-from = [ { layer = "application" } ]
-to = [ { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
-scope = "direct"
-
-[[projects.xi-web.dependencies.forbidden]]
-from = [ { layer = "infrastructure" } ]
-to = [ { layer = "presentation" }, { layer = "composition" } ]
-scope = "direct"
-
-[[projects.xi-web.dependencies.forbidden]]
-from = [ { layer = "presentation" } ]
-to = [ { layer = "infrastructure" }, { layer = "composition" } ]
-scope = "direct"
-
-[projects.xi-web.restricted_imports]
-message = "Keep TanStack Query operations in application/queries."
-packages = ["@tanstack/react-query", "@tanstack/query-core"]
-allowed_from = ["src/application/queries/**", "src/composition/app.tsx"]
-
-[[projects.xi-web.jsx_restrictions]]
-files = ["src/**/*.tsx"]
-attributes = ["className", "style", "primaryClassName"]
-elements = ["div", "button", "input", "textarea", "details", "summary", "pre"]
-message = "Compose semantic UI components from coding-agent-ui; keep appearance in the library."
 
 [projects.coding-agent-ui]
 root = "packages/coding-agent-ui"
 language = "typescript"
 source = "src"
 tsconfig = "tsconfig.json"
-filename_pattern = "!(_*)"
-
-[projects.coding-agent-ui.layers.ui]
-path = "src/ui"
-feature_entry = "index.ts"
-allowed_entries = ["*/"]
-
-[projects.coding-agent-ui.layers.agent]
-path = "src/agent"
-feature_entry = "index.ts"
-allowed_entries = ["*/"]
-
-[[projects.coding-agent-ui.dependencies.forbidden]]
-name = "Generic UI does not depend on coding-agent views"
-from = [ { layer = "ui" } ]
-to = [ { layer = "agent" } ]
-scope = "direct"
-
-[[projects.coding-agent-ui.dependencies.forbidden]]
-name = "Internal UI modules do not import the package facade"
-from = [ { layer = "ui" }, { layer = "agent" } ]
-to = [ { path = "src/index.ts" } ]
-scope = "direct"
 
 [projects."@xi/shared"]
 root = "packages/xi-shared"
 language = "typescript"
 source = "src"
 tsconfig = "tsconfig.json"
-filename_pattern = "!(_*)"
 
 [projects."@xi/api-client"]
 root = "packages/xi-api-client"
 language = "typescript"
 source = "src"
 tsconfig = "tsconfig.json"
+
+[projects.repository-analysis]
+root = "packages/repository-analysis"
+language = "python"
+source = "src"
+module = "repository_analysis"
+
+[architecture.projects.xi]
+additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
+
+[architecture.projects.xi.layers.application]
+path = "src/xi/application"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
+
+[architecture.projects.xi.layers.domain]
+path = "src/xi/domain"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
+
+[architecture.projects.xi.layers.infrastructure]
+path = "src/xi/infrastructure"
+feature_entry = "__init__.py"
+allowed_entries = ["*/", "__init__.py", "_workspace_limits.py", "python_tools.py"]
+
+[architecture.projects.xi.layers.presentation]
+path = "src/xi/presentation"
+
+[architecture.projects.xi.layers.composition]
+path = "src/xi/composition"
+
+[architecture.projects.xi.dependencies]
+# Layer IDs, outer to inner.
+layer_order = ["infrastructure", "application", "domain"]
+
+[[architecture.projects.xi.dependencies.forbidden]]
+name = "Inner layers do not depend on entry points"
+from = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" } ]
+to = [ { layer = "presentation" }, { layer = "composition" } ]
+scope = "transitive"
+
+[[architecture.projects.xi.dependencies.forbidden]]
+name = "Presentation does not import concrete workbench adapters"
+from = [ { layer = "presentation" } ]
+to = [ { layer = "infrastructure" } ]
+scope = "direct"
+
+[[architecture.projects.xi.dependencies.forbidden]]
+name = "The CLI does not depend on the server runtime"
+from = [ { path = "src/xi/presentation/cli" } ]
+to = [ { path = "src/xi/presentation/api" }, { layer = "composition" }, { layer = "infrastructure" } ]
+scope = "transitive"
+
+[[architecture.projects.xi.dependencies.forbidden]]
+name = "Runtime composition does not depend on presentation"
+from = [ { layer = "composition" } ]
+to = [ { layer = "presentation" } ]
+scope = "transitive"
+
+[[architecture.projects.xi.naming]]
+id = "application-dto-names"
+files = ["src/xi/application/**/_dto.py"]
+kinds = ["class"]
+name_pattern = "(Request|Response|DTO)$"
+
+[[architecture.projects.xi.placement]]
+id = "application-dto-placement"
+files = ["src/xi/application/**/_dto.py"]
+allowed_paths = ["src/xi/application/*/_dto.py"]
+
+[architecture.projects.xi-web]
+filename_pattern = "!(_*)"
+
+[architecture.projects.xi-web.layers.domain]
+path = "src/domain"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[architecture.projects.xi-web.layers.application]
+path = "src/application"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[architecture.projects.xi-web.layers.infrastructure]
+path = "src/infrastructure"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[architecture.projects.xi-web.layers.presentation]
+path = "src/presentation"
+feature_entry = "index.ts"
+allowed_entries = ["*/", "index.ts"]
+
+[architecture.projects.xi-web.layers.composition]
+path = "src/composition"
+
+[architecture.projects.xi-web.layers.lib]
+path = "src/lib"
+
+[[architecture.projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "lib" } ]
+to = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[architecture.projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "domain" } ]
+to = [ { layer = "application" }, { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[architecture.projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "application" } ]
+to = [ { layer = "infrastructure" }, { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[architecture.projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "infrastructure" } ]
+to = [ { layer = "presentation" }, { layer = "composition" } ]
+scope = "direct"
+
+[[architecture.projects.xi-web.dependencies.forbidden]]
+from = [ { layer = "presentation" } ]
+to = [ { layer = "infrastructure" }, { layer = "composition" } ]
+scope = "direct"
+
+[architecture.projects.xi-web.restricted_imports]
+message = "Keep TanStack Query operations in application/queries."
+packages = ["@tanstack/react-query", "@tanstack/query-core"]
+allowed_from = ["src/application/queries/**", "src/composition/app.tsx"]
+
+[[architecture.projects.xi-web.jsx_restrictions]]
+files = ["src/**/*.tsx"]
+attributes = ["className", "style", "primaryClassName"]
+elements = ["div", "button", "input", "textarea", "details", "summary", "pre"]
+message = "Compose semantic UI components from coding-agent-ui; keep appearance in the library."
+
+[architecture.projects.coding-agent-ui]
+filename_pattern = "!(_*)"
+
+[architecture.projects.coding-agent-ui.layers.ui]
+path = "src/ui"
+feature_entry = "index.ts"
+allowed_entries = ["*/"]
+
+[architecture.projects.coding-agent-ui.layers.agent]
+path = "src/agent"
+feature_entry = "index.ts"
+allowed_entries = ["*/"]
+
+[[architecture.projects.coding-agent-ui.dependencies.forbidden]]
+name = "Generic UI does not depend on coding-agent views"
+from = [ { layer = "ui" } ]
+to = [ { layer = "agent" } ]
+scope = "direct"
+
+[[architecture.projects.coding-agent-ui.dependencies.forbidden]]
+name = "Internal UI modules do not import the package facade"
+from = [ { layer = "ui" }, { layer = "agent" } ]
+to = [ { path = "src/index.ts" } ]
+scope = "direct"
+
+[architecture.projects."@xi/shared"]
+filename_pattern = "!(_*)"
+
+[architecture.projects."@xi/api-client"]
 filename_pattern = "!(_*)"
 
 # Rules that connect different projects.
-[[workspace.dependencies.forbidden]]
+
+[[architecture.workspace.dependencies.forbidden]]
 name = "Persistent storage is independent of xi and sandbox operations"
 from = [ { project = "persistent-storage" } ]
 to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "xi-config" } ]
 scope = "transitive"
 
-[[workspace.dependencies.forbidden]]
+[[architecture.workspace.dependencies.forbidden]]
 name = "xi-git does not depend on other xi packages"
 from = [ { project = "xi-git" } ]
 to = [ { project = "xi" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "xi-config" } ]
 scope = "transitive"
 
-[[workspace.dependencies.forbidden]]
+[[architecture.workspace.dependencies.forbidden]]
 name = "xi-sandbox does not depend on other xi packages"
 from = [ { project = "xi-sandbox" } ]
 to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-config" } ]
 scope = "transitive"
 
-[[workspace.dependencies.forbidden]]
+[[architecture.workspace.dependencies.forbidden]]
 name = "xi-github may only depend on xi-git among xi packages"
 from = [ { project = "xi-github" } ]
 to = [ { project = "xi" }, { project = "xi-sandbox" }, { project = "xi-config" } ]
 scope = "transitive"
 
-[[workspace.dependencies.forbidden]]
+[[architecture.workspace.dependencies.forbidden]]
 name = "coding-agent-ui is independent of xi application code"
 from = [ { project = "coding-agent-ui" } ]
 to = [ { project = "xi-web" }, { project = "@xi/shared" }, { project = "@xi/api-client" } ]
 scope = "direct"
 
-[[workspace.dependencies.forbidden]]
+[[architecture.workspace.dependencies.forbidden]]
 name = "xi-config is independent of runtime packages"
 from = [ { project = "xi-config" } ]
 to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
 scope = "transitive"
+
+[[architecture.workspace.dependencies.forbidden]]
+name = "Repository analysis is independent of xi runtime packages"
+from = [{ project = "repository-analysis" }]
+to = [{ project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "xi-config" }, { project = "persistent-storage" }]
+scope = "transitive"
+
+[impact]
+ignore = ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md"]
+
+[[impact.rules]]
+paths = ["uv.lock", ".python-version"]
+ecosystems = ["python"]
+
+[[impact.rules]]
+paths = ["package-lock.json", ".prettierrc.json"]
+ecosystems = ["npm"]
+
+[[impact.rules]]
+paths = ["apps/xi/src/xi/domain/environment-defaults.json"]
+projects = ["@xi/shared"]
+
+[[impact.rules]]
+paths = ["packages/repository-analysis/**"]
+ecosystems = ["python", "npm"]

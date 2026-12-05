@@ -1,16 +1,16 @@
 import pytest
 
-from tools.architecture_policy import (
+from repository_analysis.architecture._policy import (
     DependencyRule,
     Endpoint,
     Policy,
-    Project,
+    ResolvedProject,
     resolve_dependencies,
 )
 
 
 def test_local_dependencies_resolve_layer_ids_and_module_files() -> None:
-    project: Project = {
+    project: ResolvedProject = {
         "root": "packages/core",
         "language": "python",
         "source": "src",
@@ -76,12 +76,12 @@ def test_workspace_dependencies_use_each_projects_root() -> None:
 
 
 def test_project_dependencies_cannot_refer_to_another_project() -> None:
-    project: Project = {
+    project: ResolvedProject = {
         "root": "packages/lib",
         "language": "typescript",
         "source": "src",
     }
-    other: Project = {
+    other: ResolvedProject = {
         "root": "apps/web",
         "language": "typescript",
         "source": "src",

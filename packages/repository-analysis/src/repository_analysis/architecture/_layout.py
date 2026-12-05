@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tools.architecture_policy import Layout, PlacementRule, Project
+    from ._policy import Layout, PlacementRule, ResolvedProject
 
 _SUFFIXES = {"python": {".py"}, "typescript": {".ts", ".tsx"}}
 
@@ -69,7 +69,7 @@ def placement_violations(root: Path, rule: PlacementRule) -> list[str]:
     ]
 
 
-def project_layout_violations(root: Path, project: Project) -> list[str]:
+def project_layout_violations(root: Path, project: ResolvedProject) -> list[str]:
     return [
         *layout_violations(root, project, _SUFFIXES[project["language"]]),
         *(

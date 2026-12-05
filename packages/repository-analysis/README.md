@@ -1,0 +1,37 @@
+# repository-analysis
+
+Analyze repositories without a framework-specific task runner. The Python
+library has no mandatory third-party dependencies. It discovers uv and npm
+workspace members, resolves declared local project dependencies, and computes
+reverse-transitive change impact. It does not execute application tests.
+
+```python
+from pathlib import Path, PurePosixPath
+from repository_analysis import discover_projects, analyze_impact
+
+graph = discover_projects(Path.cwd())
+result = analyze_impact(graph, [PurePosixPath("packages/example/src/model.py")])
+```
+
+Use `repository-analysis graph`, `affected --base <ref> --head <ref>`, and
+`check --language python` with optional `--root` and `--policy` arguments.
+`affected --all` forces a full result; JSON reports explain affected projects.
+The source launcher `python3 packages/repository-analysis/run.py` works without
+installing the Python package.
+
+The optional Python `architecture` extra provides Ruff, Grimp and Import Linter.
+Install the package's npm development dependencies for TypeScript architecture
+checks, which use ESLint. Python checks run in an environment with the target
+Python projects importable. Architecture configuration is separate from the
+project catalog within the same policy file.
+
+Project discovery supports explicit project roots, PEP 621 and npm manifests,
+and uv/npm workspace patterns. Other build systems, dynamic dependencies,
+unresolved workspace references and unknown inputs must not be assumed safe:
+unclassified changes and detected incomplete graphs select the full workspace.
+Manifest edits select the full workspace to account for removed edges or projects.
+Declare non-manifest relationships and special inputs explicitly; this is
+project-level impact analysis, not file-level import inference.
+
+See the repository's policy for an example of cross-language generated
+inputs, lockfile rules and architecture constraints.

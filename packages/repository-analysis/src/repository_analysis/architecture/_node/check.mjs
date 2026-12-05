@@ -5,10 +5,10 @@ import { ESLint } from 'eslint'
 import { defaultConditionNames } from 'eslint-import-resolver-typescript'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
-import { namingPlugin } from './architecture-naming.mjs'
+import { namingPlugin } from './naming.mjs'
 
 const policyPath = process.argv[2]
-if (!policyPath) throw new Error('Run npm run web:lint:architecture to load .xi/architecture.toml.')
+if (!policyPath) throw new Error('Pass the resolved architecture policy path.')
 const root = process.cwd()
 const policy = JSON.parse(readFileSync(policyPath, 'utf8'))
 const projects = Object.entries(policy.projects).filter(
@@ -79,7 +79,7 @@ const config = [
     },
     plugins: {
       'check-file': checkFile,
-      'xi-architecture': namingPlugin(root, naming),
+      'repository-architecture': namingPlugin(root, naming),
     },
     rules: { 'xi-architecture/symbol-names': 'error' },
   },

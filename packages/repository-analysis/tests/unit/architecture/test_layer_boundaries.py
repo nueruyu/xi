@@ -1,77 +1,10 @@
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import pytest
-from grimp import build_graph
 
-from tools.architecture_layout import layer_children, layout_violations
-from tools.architecture_policy import (
-    REPOSITORY_ROOT,
-    Layout,
-    load_resolved_policy,
-    projects_for,
-    python_module,
-    python_root_module,
-)
-
-_POLICY = load_resolved_policy()
-
-
-def _owner(module: str, units: set[str]) -> str | None:
-    while module:
-        if module in units:
-            return module
-        module = module.rpartition(".")[0]
-    return None
-
-
-def _is_private_import(
-    importer: str, target: str, units: set[str], public_modules: set[str]
-) -> bool:
-    owner = _owner(target, units)
-    return (
-        owner is not None
-        and target != owner
-        and target not in public_modules
-        and _owner(importer, units) != owner
-    )
-
-
-def test_python_imports_use_public_feature_entry_points() -> None:
-    projects = projects_for(_POLICY, "python")
-    units: set[str] = set()
-    public_modules: set[str] = set()
-    for project in projects:
-        root = REPOSITORY_ROOT / project["root"]
-        for layer in project.get("layers", {}).values():
-            path = root / layer["path"]
-            if layer.get("feature_entry") and path.is_dir():
-                for unit in layer_children(path):
-                    if unit.is_dir():
-                        units.add(
-                            python_module(
-                                project,
-                                PurePosixPath(unit.relative_to(root).as_posix()),
-                            )
-                        )
-        public_modules.update(
-            python_module(project, PurePosixPath(path))
-            for path in project.get("additional_entry_points", [])
-        )
-    graph = build_graph(
-        *(python_root_module(project) for project in projects), cache_dir=None
-    )
-    violations: list[str] = []
-    for importer in sorted(graph.modules):
-        for target in sorted(graph.find_modules_directly_imported_by(importer)):
-            if _is_private_import(importer, target, units, public_modules):
-                for detail in graph.get_import_details(
-                    importer=importer, imported=target
-                ):
-                    violations.append(
-                        f"{importer}:{detail['line_number']}: use a public entry point instead of {target}"
-                    )
-    assert not violations, "\n".join(violations)
-
+from repository_analysis.architecture._layout import layout_violations
+from repository_analysis.architecture._policy import Layout
+from repository_analysis.architecture._python import _is_private_import
 
 @pytest.mark.parametrize(
     ("importer", "target", "private"),
