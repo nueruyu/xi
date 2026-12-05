@@ -31,6 +31,13 @@ export function NetworkSettings({ scope, resolution, disabled, apply }: ConfigSe
     return apply([listEdit('add', add), listEdit('remove', remove)])
   }
 
+  function addHosts() {
+    if (disabled || !hostList(input).length) return
+    void access(hostList(input), true).then((ok) => {
+      if (ok) setInput('')
+    })
+  }
+
   return (
     <SettingsSection title="Sandbox network">
       <Stack>
@@ -89,6 +96,12 @@ export function NetworkSettings({ scope, resolution, disabled, apply }: ConfigSe
             disabled={disabled}
             placeholder="docs.example.org"
             onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                addHosts()
+              }
+            }}
           />
         </Field>
         <Row>
@@ -96,11 +109,7 @@ export function NetworkSettings({ scope, resolution, disabled, apply }: ConfigSe
             type="button"
             variant="outline"
             disabled={disabled || !hostList(input).length}
-            onClick={() => {
-              void access(hostList(input), true).then((ok) => {
-                if (ok) setInput('')
-              })
-            }}
+            onClick={addHosts}
           >
             Add hosts
           </Button>

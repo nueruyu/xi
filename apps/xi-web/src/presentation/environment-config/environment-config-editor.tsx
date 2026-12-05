@@ -52,13 +52,20 @@ export function EnvironmentConfigEditor({
   disabled: boolean
 }) {
   const [tab, setTab] = useState<View>('settings')
+  const [tomlOpened, setTomlOpened] = useState(false)
   const resolution = editor.preview?.resolution
   const example = environmentConfigTemplate(repositories)
   const readOnly = disabled || editor.editing
   const error = editor.error
   return (
     <Stack>
-      <Tabs value={tab} onValueChange={(value) => setTab(value as View)}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          setTab(value as View)
+          if (value === 'toml') setTomlOpened(true)
+        }}
+      >
         <TabsList aria-label="Configuration views" variant="line">
           <TabsTrigger value="settings">Settings</TabsTrigger>
           <TabsTrigger value="toml">TOML</TabsTrigger>
@@ -78,7 +85,7 @@ export function EnvironmentConfigEditor({
             </Notice>
           )}
         </TabsContent>
-        <TabsContent value="toml" keepMounted>
+        <TabsContent value="toml" keepMounted={tomlOpened}>
           <Stack>
             {inheritedText !== undefined && (
               <Disclosure summary="Environment at session creation">

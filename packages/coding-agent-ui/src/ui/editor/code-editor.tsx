@@ -120,9 +120,7 @@ export function CodeEditor({
     editor.dispatch(
       setDiagnostics(
         editor.state,
-        diagnostics.filter(
-          (item) => item.from >= 0 && item.from <= item.to && item.to <= length,
-        ),
+        diagnostics.filter((item) => item.from >= 0 && item.from <= item.to && item.to <= length),
       ),
     )
   }, [diagnostics, value])

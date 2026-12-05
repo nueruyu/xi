@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { createMockXiApi } from '@xi/api-client/mock'
 import { expect, it, vi } from 'vitest'
 import { useRef, type ReactNode } from 'react'
 import { EnvironmentDraftProvider } from '@/application/environment'
@@ -17,7 +18,11 @@ function editorTest() {
     environment = { ...environment, ...body }
     return Response.json({ environment })
   })
-  const api = testApi((url, init) => {
+  const mock = createMockXiApi()
+  const api = testApi(async (url, init) => {
+    if (url.pathname.endsWith('/config/preview')) {
+      return Response.json(await mock.environmentConfig.previewEnvironmentConfig(JSON.parse(String(init?.body))))
+    }
     if (init?.method === 'PUT') return save(JSON.parse(String(init.body)))
     if (url.pathname.endsWith('/environments')) {
       return Response.json({ environments: [environment] })
@@ -94,7 +99,7 @@ it('migrates an older environment draft without losing its explicit host list', 
   expect(allowedHttpsHosts(draft.environmentPolicy!)).toEqual(['mirror.example.org'])
 })
 
-it('validates environment names by Unicode code points and renders the policy preview', async () => {
+it('validates environment names and edits configuration through the GUI', async () => {
   const { Providers } = editorTest()
   function Editor() {
     const editor = useEnvironmentEditor()
@@ -116,8 +121,14 @@ it('validates environment names by Unicode code points and renders the policy pr
   expect(name.validity.patternMismatch).toBe(false)
   fireEvent.change(name, { target: { value: valid + 'a' } })
   expect(name.validity.patternMismatch).toBe(true)
-  fireEvent.change(screen.getByLabelText('Environment policy (TOML)'), {
-    target: { value: '[network.allowed_https_hosts]\nadd = ["docs.example.org"]' },
-  })
-  expect(screen.getByText(/VM HTTPS hosts:/).textContent).toContain('docs.example.org')
+  const dialog = await screen.findByRole('dialog', { name: 'New environment' })
+  const hosts = await within(dialog).findByLabelText('Add HTTPS hosts')
+  fireEvent.change(hosts, { target: { value: 'docs.example.org' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add hosts' }))
+  await waitFor(() =>
+    expect(within(dialog).getByText(/VM HTTPS hosts:/).textContent).toContain('docs.example.org'),
+  )
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Effective Config' }))
+  const table = await within(dialog).findByRole('table', { name: 'Effective configuration' })
+  expect(within(table).getByRole('row', { name: /docs.example.org/ })).toBeTruthy()
 })
