@@ -21,10 +21,10 @@ it('keeps a run queued while a session policy is saved', async () => {
   const {
     session: { id },
   } = await api.sessions.createSession({ environment_id: 'preview', title: 'Concurrent writes' })
-  const policy = api.sessions.saveSessionPolicy(id, { session: '# changed' })
+  const policy = api.environmentConfig.saveSessionConfig(id, { session: '# changed' })
   const { run } = await api.runs.sendMessage(id, { prompt: 'Inspect the repository' })
   await policy
-  expect((await api.sessions.getSessionPolicy(id)).session).toBe('# changed')
+  expect((await api.environmentConfig.getSessionConfig(id)).session).toBe('# changed')
   expect((await api.history.getSession(id)).runs.map((item) => item.id)).toContain(run.id)
 })
 
@@ -113,4 +113,26 @@ it('uses the same session history wire fields for reads and the live stream', as
   const older = await history.listActivity(session.id, { run_ids: [first.run.id] })
   expect(older).toHaveProperty('next_cursor', null)
   expect(older.events.every((event) => event.run_id === first.run.id)).toBe(true)
+})
+
+it('previews inherited session configuration without changing the saved draft', async () => {
+  const api = createMockXiApi()
+  const { session } = await api.sessions.createSession({ environment_id: 'preview' })
+  const result = await api.environmentConfig.previewSessionConfig(session.id, {
+    text: '',
+    edits: [
+      {
+        op: 'set',
+        path: ['network', 'allowed_https_hosts', 'add'],
+        value: ['docs.example.org'],
+      },
+    ],
+  })
+  expect(result.resolution.network.effective_hosts).toContain('docs.example.org')
+  expect(result.resolution.network.hosts).toContainEqual({
+    host: 'docs.example.org',
+    source: 'session',
+    allowed: true,
+  })
+  expect((await api.environmentConfig.getSessionConfig(session.id)).session).toBe('')
 })

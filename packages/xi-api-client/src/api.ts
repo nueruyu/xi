@@ -33,11 +33,21 @@ export interface SessionApi {
     body: ApiSchemas['RenameSessionRequest'],
   ): Promise<ApiSchemas['SessionDTO']>
   deleteSession(id: string): Promise<void>
-  getSessionPolicy(id: string): Promise<ApiSchemas['SessionPolicyDTO']>
-  saveSessionPolicy(
+}
+
+export interface EnvironmentConfigApi {
+  getSessionConfig(id: string): Promise<ApiSchemas['SessionPolicyDTO']>
+  saveSessionConfig(
     id: string,
     body: ApiSchemas['SaveSessionPolicyRequest'],
   ): Promise<ApiSchemas['SessionPolicyDTO']>
+  previewEnvironmentConfig(
+    body: ApiSchemas['PreviewEnvironmentConfigRequest'],
+  ): Promise<ApiSchemas['EnvironmentConfigPreviewResponse']>
+  previewSessionConfig(
+    id: string,
+    body: ApiSchemas['PreviewSessionConfigRequest'],
+  ): Promise<ApiSchemas['EnvironmentConfigPreviewResponse']>
 }
 
 export interface RunApi {
@@ -94,6 +104,7 @@ export interface PublicationApi {
 
 export interface XiApi {
   readonly environments: EnvironmentApi
+  readonly environmentConfig: EnvironmentConfigApi
   readonly sessions: SessionApi
   readonly history: SessionHistoryApi
   readonly runs: RunApi

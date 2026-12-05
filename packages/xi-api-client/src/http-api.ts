@@ -1,6 +1,7 @@
 import type {
   ApiSchemas,
   EnvironmentApi,
+  EnvironmentConfigApi,
   GetRunHistoryQuery,
   GetSessionQuery,
   ListActivityQuery,
@@ -50,7 +51,9 @@ export interface HttpXiApiOptions {
   fetch?: typeof fetch
 }
 
-class HttpXiApi implements EnvironmentApi, SessionApi, SessionHistoryApi, RunApi, PublicationApi {
+class HttpXiApi
+  implements EnvironmentApi, EnvironmentConfigApi, SessionApi, SessionHistoryApi, RunApi, PublicationApi
+{
   private readonly baseUrl: string
   private readonly fetcher: typeof fetch
 
@@ -119,14 +122,25 @@ class HttpXiApi implements EnvironmentApi, SessionApi, SessionHistoryApi, RunApi
     await this.request('delete', '/api/sessions/{session_id}', { path: { session_id: sessionId } })
   }
 
-  getSessionPolicy(sessionId: string) {
+  getSessionConfig(sessionId: string) {
     return this.read('get', '/api/sessions/{session_id}/environment-policy', {
       path: { session_id: sessionId },
     })
   }
 
-  saveSessionPolicy(sessionId: string, body: ApiSchemas['SaveSessionPolicyRequest']) {
+  saveSessionConfig(sessionId: string, body: ApiSchemas['SaveSessionPolicyRequest']) {
     return this.read('put', '/api/sessions/{session_id}/environment-policy', {
+      path: { session_id: sessionId },
+      body,
+    })
+  }
+
+  previewEnvironmentConfig(body: ApiSchemas['PreviewEnvironmentConfigRequest']) {
+    return this.read('post', '/api/environments/config/preview', { body })
+  }
+
+  previewSessionConfig(sessionId: string, body: ApiSchemas['PreviewSessionConfigRequest']) {
+    return this.read('post', '/api/sessions/{session_id}/environment-config/preview', {
       path: { session_id: sessionId },
       body,
     })
@@ -266,5 +280,12 @@ class HttpXiApi implements EnvironmentApi, SessionApi, SessionHistoryApi, RunApi
 
 export function createHttpXiApi(options?: HttpXiApiOptions): XiApi {
   const http = new HttpXiApi(options)
-  return { environments: http, sessions: http, history: http, runs: http, publications: http }
+  return {
+    environments: http,
+    environmentConfig: http,
+    sessions: http,
+    history: http,
+    runs: http,
+    publications: http,
+  }
 }
