@@ -58,7 +58,9 @@ class HistoryCursor:
             parts = cast(list[object], value)
             if len(parts) != 7:
                 raise ValueError
-            order, position, reference, field, offset, through_run, through_event = parts
+            order, position, reference, field, offset, through_run, through_event = (
+                parts
+            )
             if (
                 not isinstance(order, int)
                 or not isinstance(position, int)
