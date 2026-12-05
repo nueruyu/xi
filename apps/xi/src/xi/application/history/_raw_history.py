@@ -31,4 +31,6 @@ class HistoryPage:
 
 def validate_history_limit(limit: int) -> None:
     if not 0 < limit <= MAX_HISTORY_PAGE_ITEMS:
-        raise ValueError(f"History limit must be between 1 and {MAX_HISTORY_PAGE_ITEMS}.")
+        raise ValueError(
+            f"History limit must be between 1 and {MAX_HISTORY_PAGE_ITEMS}."
+        )

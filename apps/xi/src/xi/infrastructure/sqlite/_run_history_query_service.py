@@ -27,11 +27,14 @@ def _read_chunk(data: bytes, offset: int) -> tuple[str, int]:
     if offset < len(data) and data[offset] & 0xC0 == 0x80:
         raise ValueError("History cursor is inside a UTF-8 character.")
     text = data[offset : offset + _READ_CHUNK_BYTES].decode("utf-8", errors="ignore")
-    length = bisect_right(
-        range(len(text) + 1),
-        _READ_ESCAPED_CHARS,
-        key=lambda size: len(json.dumps(text[:size])),
-    ) - 1
+    length = (
+        bisect_right(
+            range(len(text) + 1),
+            _READ_ESCAPED_CHARS,
+            key=lambda size: len(json.dumps(text[:size])),
+        )
+        - 1
+    )
     text = text[:length]
     return text, len(text.encode("utf-8"))
 
@@ -131,7 +134,8 @@ class SqliteRunHistoryQueryService(RunHistoryQueryService):
                         raise ValueError("History offset exceeds the record size.")
                     if len(entries) >= limit:
                         return HistoryPage(
-                            tuple(entries), record.cursor(snapshot, index, start).encode()
+                            tuple(entries),
+                            record.cursor(snapshot, index, start).encode(),
                         )
                     text, size = _read_chunk(data, start)
                     entries.append(

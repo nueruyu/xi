@@ -211,9 +211,7 @@ async def test_search_snapshot_does_not_include_later_records(
     history: HistoryFixture,
 ) -> None:
     await history.observe(_OLD, AgentText("needle needle"))
-    first = await history.search.execute(
-        _CURRENT, "needle", None, None, None, None, 1
-    )
+    first = await history.search.execute(_CURRENT, "needle", None, None, None, None, 1)
     assert first.next_cursor is not None
     await history.observe(_CURRENT, AgentText("new needle"))
     cursor = first.next_cursor
