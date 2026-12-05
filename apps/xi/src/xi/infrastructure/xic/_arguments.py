@@ -1,6 +1,8 @@
 import argparse
 from typing import NoReturn
 
+from ...application.tool_execution import MAX_OUTPUT_READ_BYTES
+
 _DEFAULT_LIST_LIMIT = 80
 _DEFAULT_READ_LINE_COUNT = 80
 _DEFAULT_SEARCH_MATCHES = 40
@@ -63,4 +65,19 @@ def parsers() -> dict[str, _Parser]:
     fetch = command("web-fetch", "Read a permitted HTTPS page.", repository=False)
     fetch.add_argument("url")
     fetch.add_argument("--offset", type=int, default=0)
+    for name, description in (
+        ("output-read", "Read a bounded byte range of saved shell output."),
+        ("output-tail", "Read the last bytes of saved shell output."),
+        ("output-search", "Find literal text in saved shell output."),
+    ):
+        output = command(name, description, repository=False)
+        output.add_argument("execution_id")
+        output.add_argument("--stream", choices=("stdout", "stderr"), default="stdout")
+        if name != "output-tail":
+            output.add_argument("--offset", type=int, default=0)
+        if name == "output-search":
+            output.add_argument("query")
+        else:
+            output.add_argument("--limit", type=int, default=MAX_OUTPUT_READ_BYTES)
+            output.add_argument("--base64", action="store_true")
     return commands

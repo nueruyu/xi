@@ -11,6 +11,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "persistent-storage",
     "xi",
     "xi-config",
     "xi-git",
@@ -2126,6 +2127,11 @@ wheels = [
 ]
 
 [[package]]
+name = "persistent-storage"
+version = "0.1.0"
+source = { editable = "packages/persistent-storage" }
+
+[[package]]
 name = "pluggy"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3298,6 +3304,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "filelock" },
     { name = "httpx" },
+    { name = "persistent-storage" },
     { name = "pydantic" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
@@ -3318,6 +3325,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.135,<1" },
     { name = "filelock", specifier = ">=3.32,<4" },
     { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "persistent-storage", editable = "packages/persistent-storage" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "pydantic-ai-harness", specifier = ">=0.77,<0.78" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77,<3" },

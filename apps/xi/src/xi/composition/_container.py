@@ -46,11 +46,15 @@ from ..infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
+from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
     GitHubPublicationGateway,
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceChangeObserver,
+    WorkspaceCommandExecutor,
+    WorkspaceRepositoryOperations,
 )
 from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
@@ -212,7 +216,7 @@ class AppContainer:
     ) -> Callable[[RunId, Session], AbstractAsyncContextManager[None]]:
         if self._open_workspace is not None:
             return self._open_workspace
-        return workspace.ObserveWorkspaceChanges(
+        return WorkspaceChangeObserver(
             self.workspaces.attach, self.run_observations.record
         ).open
 
@@ -233,13 +237,24 @@ class AppContainer:
         )
 
     @cached_property
+    def tool_output(self) -> FileToolOutputStore:
+        return FileToolOutputStore(self.settings.data / "outputs")
+
+    @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
-        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
+        return workspace.ExecuteWorkspaceCommand(
+            self.run_repository,
+            WorkspaceCommandExecutor(self.workspaces.attached, self.tool_output),
+        )
+
+    @cached_property
+    def repository_operations(self) -> WorkspaceRepositoryOperations:
+        return WorkspaceRepositoryOperations(self.workspaces.attached)
 
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
         return workspace.CommitChanges(
-            self.workspaces.attached, self.run_observations.record
+            self.repository_operations, self.run_observations.record
         )
 
     @cached_property
@@ -264,17 +279,23 @@ class AppContainer:
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
-        resolve = self.workspaces.attached
+        files = self.repository_operations
         return XicRequestHandler(
             run_id,
             research,
-            workspace.ReadWorkspaceFile(resolve),
-            workspace.SearchWorkspaceFiles(resolve),
-            workspace.ApplyWorkspacePatch(resolve),
-            workspace.ListWorkspaceFiles(resolve),
-            workspace.ReadProjectInstructions(resolve),
+            workspace.ReadWorkspaceFile(files),
+            workspace.SearchWorkspaceFiles(files),
+            workspace.ApplyWorkspacePatch(files),
+            workspace.ListWorkspaceFiles(files),
+            workspace.ReadProjectInstructions(files),
             self.commit_changes,
             self.publish_changes,
+            read_output=tool_execution.ReadToolOutput(
+                self.tool_output, self.run_repository
+            ),
+            search_output=tool_execution.SearchToolOutput(
+                self.tool_output, self.run_repository
+            ),
         ).handle
 
     @cached_property
@@ -424,6 +445,7 @@ class AppContainer:
             self._delete_model_history or self.step_history.delete,
             self.publication_authorization.forget_session_grants,
             self.transaction_scope,
+            delete_tool_output=self.tool_output.delete,
         )
 
     @cached_property

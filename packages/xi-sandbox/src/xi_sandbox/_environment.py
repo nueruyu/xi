@@ -28,6 +28,7 @@ from ._defaults import (
 from .exceptions import CommandOutputLimitExceeded, EnvironmentOperationError
 
 OutputChunk = Callable[[Literal["stdout", "stderr"], bytes], None]
+AsyncOutputChunk = Callable[[Literal["stdout", "stderr"], bytes], Awaitable[None]]
 
 _DEFAULT_OUTPUT_BYTES = 1024 * 1024
 _DEFAULT_FILE_READ_BYTES = 1024 * 1024
@@ -68,16 +69,41 @@ class Environment:
         max_output_bytes: int = _DEFAULT_OUTPUT_BYTES,
         on_output: OutputChunk | None = None,
     ) -> CommandResult:
+        if not 0 < max_output_bytes <= _MAX_OUTPUT_MIB * 1024 * 1024:
+            raise ValueError(
+                f"output limit must be between 1 byte and {_MAX_OUTPUT_MIB} MiB"
+            )
+        stdout, stderr = bytearray(), bytearray()
+
+        async def collect(name: Literal["stdout", "stderr"], data: bytes) -> None:
+            if len(stdout) + len(stderr) + len(data) > max_output_bytes:
+                raise CommandOutputLimitExceeded(
+                    f"command output exceeds {max_output_bytes} byte limit"
+                )
+            target = stdout if name == "stdout" else stderr
+            target.extend(data)
+            if on_output is not None and data:
+                on_output(name, data)
+
+        code = await self.execute_stream(
+            argv, cwd=cwd, timeout=timeout, on_output=collect
+        )
+        return CommandResult(code, bytes(stdout), bytes(stderr))
+
+    async def execute_stream(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None = None,
+        timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
+        on_output: AsyncOutputChunk,
+    ) -> int:
+        """Consume both streams without accumulating the command's full output."""
         if not argv or not argv[0]:
             raise ValueError("argv must contain an executable")
         if not 0 < timeout <= _MAX_COMMAND_TIMEOUT_SECONDS:
             raise ValueError(
                 f"timeout must be between 0 and {_MAX_COMMAND_TIMEOUT_SECONDS} seconds"
-            )
-
-        if not 0 < max_output_bytes <= _MAX_OUTPUT_MIB * 1024 * 1024:
-            raise ValueError(
-                f"output limit must be between 1 byte and {_MAX_OUTPUT_MIB} MiB"
             )
 
         self._require_usable()
@@ -98,27 +124,21 @@ class Environment:
                         raise TimeoutError("stream returned after its deadline")
                     if event.event_type in {ExecEventType.STDOUT, ExecEventType.STDERR}:
                         data = event.data or b""
-                        if len(stdout) + len(stderr) + len(data) > max_output_bytes:
-                            raise CommandOutputLimitExceeded(
-                                f"command output exceeds {max_output_bytes} byte limit"
-                            )
-                        target = (
-                            stdout
+                        name: Literal["stdout", "stderr"] = (
+                            "stdout"
                             if event.event_type == ExecEventType.STDOUT
-                            else stderr
+                            else "stderr"
                         )
-                        target.extend(data)
-                        if on_output is not None and data:
-                            on_output("stdout" if target is stdout else "stderr", data)
+                        target = stdout if name == "stdout" else stderr
+                        target.extend(data[-_TIMEOUT_DIAGNOSTIC_BYTES:])
+                        del target[:-_TIMEOUT_DIAGNOSTIC_BYTES]
+                        if data:
+                            await on_output(name, data)
                     elif (
                         event.event_type == ExecEventType.EXITED
                         and event.code is not None
                     ):
-                        return CommandResult(
-                            event.code,
-                            bytes(stdout),
-                            bytes(stderr),
-                        )
+                        return event.code
                     elif event.event_type == ExecEventType.FAILED:
                         raise EnvironmentOperationError("guest command failed to start")
                 raise EnvironmentOperationError(

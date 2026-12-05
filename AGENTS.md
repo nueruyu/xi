@@ -68,8 +68,9 @@ package boundaries.
 - Host GitHub operations must use an explicit publication grant, the session
   repository and branch, and the server's Git authentication. Never mount or
   apply edits to the host checkout. Use Git bundles at the VM boundary.
-- Define Python interface classes as ABCs with explicit implementations. Use
-  callable types directly for single-function values rather than adding a class.
+- Define Python application ports as ABCs with explicit implementations, even
+  for a single operation. Use callable types for callbacks and other function
+  values that are not ports.
 - Group each package's tests by scope, such as `tests/unit`,
   `tests/integration`, and `tests/e2e`. Keep shared fixtures at the common test root.
 - Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E

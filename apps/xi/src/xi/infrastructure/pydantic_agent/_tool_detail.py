@@ -8,6 +8,17 @@ _DETAIL_LIMIT = 120_000
 _STREAM_LIMIT = 58_000
 _TAIL_LENGTH = 4096
 _TRUNCATED = "\n[Output truncated]\n"
+_OUTPUT_FIELDS = (
+    "execution_id",
+    "execution_status",
+    "error",
+    "stdout_bytes",
+    "stderr_bytes",
+    "stdout_saved_bytes",
+    "stderr_saved_bytes",
+    "output_status",
+    "output_error",
+)
 
 
 def _excerpt(text: str, limit: int) -> str:
@@ -48,6 +59,7 @@ def tool_detail(value: object) -> str:
                 "exit_code": streams["exit_code"],
                 "stdout": _process_stream(str(streams["stdout"])),
                 "stderr": _process_stream(str(streams["stderr"])),
+                **{key: streams[key] for key in _OUTPUT_FIELDS if key in streams},
             },
             ensure_ascii=False,
         )

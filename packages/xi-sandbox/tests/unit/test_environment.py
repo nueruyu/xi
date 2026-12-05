@@ -525,3 +525,16 @@ async def test_managed_process_can_read_to_natural_exit() -> None:
         assert b"".join([chunk async for chunk in process.stdout]) == b"response"
 
     assert (await environment.execute(["next"])).stdout == b"next"
+
+
+async def test_streamed_command_has_no_in_memory_output_limit() -> None:
+    stdout = b"x" * (6 * 1024 * 1024)
+    handle = command_handle(stdout, b"diagnostic", code=7)
+    sdk = MagicMock(spec=Sandbox)
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    output = AsyncMock()
+    code = await Environment(sdk).execute_stream(["build"], on_output=output)
+    assert code == 7
+    output.assert_any_await("stdout", stdout)
+    output.assert_any_await("stderr", b"diagnostic")
+    handle.kill.assert_not_awaited()

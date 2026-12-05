@@ -9,10 +9,10 @@ from xi.application.run import (
     RunDiff,
     WorkspaceDiff,
 )
-from xi.application.workspace import ObserveWorkspaceChanges, WorkspaceChanges
 from xi.domain.run import RunId
 from xi.domain.session import Session
-from xi.workspace import DiffStat
+from xi.infrastructure.workbench import GitWorkspace, WorkspaceChangeObserver
+from xi_git import DiffStat
 
 
 def capture(workspace: Mock):
@@ -21,19 +21,17 @@ def capture(workspace: Mock):
     record = AsyncMock()
 
     @asynccontextmanager
-    async def attach(
-        owner: RunId, selected: Session
-    ) -> AsyncGenerator[WorkspaceChanges]:
+    async def attach(owner: RunId, selected: Session) -> AsyncGenerator[GitWorkspace]:
         assert owner == run and selected is session
         yield workspace
 
-    return ObserveWorkspaceChanges(attach, record).open(run, session), record
+    return WorkspaceChangeObserver(attach, record).open(run, session), record
 
 
 @pytest.mark.parametrize("fails", ["start", "end", "session", "run"])
 async def test_failed_comparison_preserves_the_other_scope(fails: str) -> None:
     repo = "example/one"
-    workspace = Mock(spec=WorkspaceChanges, baselines={repo: "base"})
+    workspace = Mock(spec=GitWorkspace, baselines={repo: "base"})
 
     async def snapshot(_: str, *, run_start: bool) -> str:
         revision = "start" if run_start else "end"
@@ -73,7 +71,7 @@ async def test_repository_opened_during_run_reuses_its_baseline(
 ) -> None:
     repo = "example/late"
     baselines: dict[str, str] = {}
-    workspace = Mock(spec=WorkspaceChanges, baselines=baselines)
+    workspace = Mock(spec=GitWorkspace, baselines=baselines)
     workspace.snapshot.return_value = "end"
     workspace.diff.return_value = patch
     scope, record = capture(workspace)

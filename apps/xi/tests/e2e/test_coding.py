@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from persistent_storage import StorageLimits
 from xi.application.run import (
     AcknowledgeInstructionDelivery,
     InferenceRequest,
@@ -16,8 +17,10 @@ from xi.application.run import (
 )
 from xi.application.tool_execution import (
     ListToolExecutions,
+    ReadToolOutput,
     ReportToolProgress,
     RunToolCleanup,
+    SearchToolOutput,
     SubmitToolExecution,
     ToolExecutionRecorder,
     ToolTaskService,
@@ -28,7 +31,6 @@ from xi.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
-    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
@@ -63,9 +65,13 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceChangeObserver,
+    WorkspaceCommandExecutor,
+    WorkspaceRepositoryOperations,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
@@ -137,17 +143,23 @@ async def test_llm_creates_and_verifies_calculator(
         use_local_origin,
     )
 
+    outputs = FileToolOutputStore(
+        tmp_path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
+    )
+
     def xic(run_id: RunId, policy: WebResearchPolicy) -> Handler:
-        resolve = runtime.attached
+        files = WorkspaceRepositoryOperations(runtime.attached)
         return XicRequestHandler(
             run_id,
             policy,
-            ReadWorkspaceFile(resolve),
-            SearchWorkspaceFiles(resolve),
-            ApplyWorkspacePatch(resolve),
-            ListWorkspaceFiles(resolve),
-            ReadProjectInstructions(resolve),
-            CommitChanges(resolve, observations.record),
+            ReadWorkspaceFile(files),
+            SearchWorkspaceFiles(files),
+            ApplyWorkspacePatch(files),
+            ListWorkspaceFiles(files),
+            ReadProjectInstructions(files),
+            CommitChanges(files, observations.record),
+            read_output=ReadToolOutput(outputs, runs),
+            search_output=SearchToolOutput(outputs, runs),
         ).handle
 
     runtime = MicrosandboxWorkspaces(
@@ -174,7 +186,7 @@ async def test_llm_creates_and_verifies_calculator(
         events.append(event)
 
     observations = RunObservationService(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, observations.record)
+    host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     repository = InMemoryToolExecutionRepository()
     tool_tasks = ToolTaskService()
@@ -188,7 +200,9 @@ async def test_llm_creates_and_verifies_calculator(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached),
+            ExecuteWorkspaceCommand(
+                runs, WorkspaceCommandExecutor(runtime.attached, outputs)
+            ),
             report_progress,
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),

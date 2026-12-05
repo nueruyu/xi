@@ -1,10 +1,10 @@
 from ....domain.run import RunId
-from .._open_workspace import ResolveWorkspace
+from .._repository_files import RepositoryFiles
 
 
 class ListWorkspaceFiles:
-    def __init__(self, workspace: ResolveWorkspace) -> None:
-        self._workspace = workspace
+    def __init__(self, files: RepositoryFiles) -> None:
+        self._files = files
 
     async def execute(
         self,
@@ -14,6 +14,4 @@ class ListWorkspaceFiles:
         offset: int = 0,
         limit: int = 80,
     ) -> str:
-        return await self._workspace(run_id).list_files(
-            repository, pattern, offset, limit
-        )
+        return await self._files.list_files(run_id, repository, pattern, offset, limit)

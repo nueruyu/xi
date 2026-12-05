@@ -132,8 +132,13 @@ Running commands can report a bounded preview to the live execution and timeline
 The Pydantic AI adapter delivers results
 to the original model calls and exposes shell, wait, list and status as model tools. It binds them to the trusted run ID, which is never a
 model argument. It reads or acknowledges follow-up instructions and records
-stream observations through the run observation service. The workspace port resolves
-only a workspace attached to that run. The publication use case owns the
+stream observations through the run observation service. Repository operations
+accept the trusted Run ID and resolve the attached workspace only in workbench
+adapters. `CommandExecutor`, `RepositoryCommitter`, and `RepositoryFiles`
+are ABC ports with explicit workbench implementations. Output and observation
+callbacks remain callable values; the ports do not expose a workspace instance. The workbench change observer brackets attachment with snapshots and
+compares revisions; it reports run and cumulative changes to the application’s
+run observation service, which owns the recording transaction. The publication use case owns the
 approval check, external write, and recording of successful effects. The
 authorization service decides whether a grant covers the proposed operation.
 Its confirmation inbox only exchanges requests and responses.
@@ -445,3 +450,31 @@ Ruff, strict Pyright, pytest, and coverage. Tests follow the module boundaries,
 with one shared temporary Git fixture. Ordinary CI excludes paid `e2e` and
 real-VM `sandbox_e2e`; neither credentials nor virtualization are needed for unit
 checks. The web application uses an npm workspace and a committed lockfile.
+
+## Tool output persistence
+
+The model-facing shell streams stdout and stderr from the guest. It retains
+bounded head/tail excerpts and writes the original bytes into a private host
+storage root, grouped by session and keyed by the recorded execution ID.
+The independent `persistent-storage` package handles filesystem access and
+quota enforcement; it knows nothing about sessions, VMs or tools. The
+submission use case passes its allocated execution ID directly to the registered
+action. The Pydantic AI adapter binds it for the duration of the tool invocation.
+`ExecuteWorkspaceCommand` resolves the session and delegates execution with
+the trusted identities. The workbench command executor owns the capture
+lifetime and returns only execution and storage metadata. Capture is a private
+implementation detail of the file output store, not an application port.
+The model adapter collects and formats its own bounded excerpts from the same
+stream; the output store counts and persists raw bytes without knowing the
+model representation.
+Trusted callers that require complete in-memory results (including Git)
+continue to use the bounded `Environment.execute` operation.
+
+The shell reports exit status separately from output storage status. A quota
+or storage failure stops saving the affected stream, not the command.
+Cancellation and timeouts retain the bytes already collected. The agent can
+use `xic output-read`, `xic output-tail` and `xic output-search` to retrieve
+bounded ranges and literal-match offsets from saved streams in its own session.
+Raw host paths are not exposed. Session deletion removes its stored outputs.
+There is no automatic eviction. The limits apply to the output store, not all
+host disk consumers, and do not provide power-loss durability.

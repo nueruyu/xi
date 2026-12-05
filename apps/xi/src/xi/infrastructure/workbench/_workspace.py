@@ -8,21 +8,17 @@ from contextlib import (
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal
 from uuid import uuid4
 
-from xi_git import DiffStat as GitDiffStat
-from xi_git import GitRepository, compare_trees, snapshot_worktree
-from xi_sandbox import Environment, Shell
+from xi_git import DiffStat, GitRepository, compare_trees, snapshot_worktree
+from xi_sandbox import Environment, Shell, ShellResult
 
 from ...application.workspace import (
-    CommandOutput,
-    CommittingWorkspace,
-    OpenWorkspace,
+    ReceiveCommandOutput,
     ReportCommandOutput,
-    WorkspaceChanges,
     WorkspaceCommit,
 )
-from ...workspace import DiffStat
 from . import _repository_files
 from ._command_preview import command_preview
 from ._git_execution import SandboxGitExecution
@@ -61,7 +57,7 @@ async def run_guest_command(
 
 
 @dataclass(frozen=True, slots=True)
-class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
+class GitWorkspace:
     environment: Environment
     repositories: dict[str, PreparedRepository]
 
@@ -96,7 +92,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-    ) -> CommandOutput:
+    ) -> ShellResult:
         path = (
             WORKSPACE_ROOT
             if repository is None
@@ -113,8 +109,38 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
                 timeout=_SHELL_TIMEOUT_SECONDS,
                 on_output=on_output,
             )
-            result = await shell.execute(prepared)
-        return CommandOutput(result.exit_code, result.stdout, result.stderr)
+            return await shell.execute(prepared)
+
+    async def stream_command(
+        self,
+        command: str,
+        repository: str | None,
+        *,
+        receive_output: ReceiveCommandOutput,
+        report_output: ReportCommandOutput | None = None,
+    ) -> int:
+        path = (
+            WORKSPACE_ROOT
+            if repository is None
+            else (await self.repository(repository)).guest_path
+        )
+        slug = repository.lower() if repository else None
+        async with (
+            self.shell_command(slug, command) as prepared,
+            command_preview(report_output) as preview,
+        ):
+
+            async def receive(name: Literal["stdout", "stderr"], data: bytes) -> None:
+                if preview is not None:
+                    preview(name, data)
+                await receive_output(name, data)
+
+            return await self.environment.execute_stream(
+                ["sh", "-c", prepared],
+                cwd=path,
+                timeout=_SHELL_TIMEOUT_SECONDS,
+                on_output=receive,
+            )
 
     async def list_files(
         self, repository: str, pattern: str, offset: int, limit: int
@@ -242,10 +268,9 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
 
     async def diff(self, repository: str, before: str, after: str) -> str | DiffStat:
         repo = await self.repository(repository)
-        diff = await compare_trees(
+        return await compare_trees(
             SandboxGitExecution(self.environment),
             GitRepository(repo.guest_path),
             before,
             after,
         )
-        return DiffStat(diff.text) if isinstance(diff, GitDiffStat) else diff

@@ -1,17 +1,18 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
-from ....domain.run import RunId
-from ....domain.session import Session
-from ....workspace import DiffStat
-from ...run import (
+from xi_git import DiffStat
+
+from ...application.run import (
     DiffSummary,
     DiffUnavailable,
     RunDiff,
     WorkspaceDiff,
     WorkspaceObservation,
 )
-from .._open_workspace import WorkspaceChanges
+from ...domain.run import RunId
+from ...domain.session import Session
+from ._workspace import GitWorkspace
 
 
 def _observed_diff(
@@ -28,12 +29,10 @@ def _observed_diff(
     return WorkspaceDiff(repository, patch)
 
 
-class ObserveWorkspaceChanges:
+class WorkspaceChangeObserver:
     def __init__(
         self,
-        attach: Callable[
-            [RunId, Session], AbstractAsyncContextManager[WorkspaceChanges]
-        ],
+        attach: Callable[[RunId, Session], AbstractAsyncContextManager[GitWorkspace]],
         record: Callable[[RunId, WorkspaceObservation], Awaitable[None]],
     ) -> None:
         self._attach = attach
@@ -63,7 +62,7 @@ class ObserveWorkspaceChanges:
     async def _record_changes(
         self,
         run_id: RunId,
-        workspace: WorkspaceChanges,
+        workspace: GitWorkspace,
         slug: str,
         base: str,
         start: str | None,

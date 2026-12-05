@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -19,10 +20,20 @@ from ...application.tool_execution import (
 )
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
-from ...domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecution
+from ...domain.tool_execution import (
+    ProcessOutput,
+    ToolConcurrency,
+    ToolExecution,
+    ToolExecutionId,
+)
 from ._tool_detail import tool_detail
 
 _preview = TypeAdapter(ProcessOutput)
+_execution_id: ContextVar[ToolExecutionId] = ContextVar("tool_execution_id")
+
+
+def current_execution_id() -> ToolExecutionId:
+    return _execution_id.get()
 
 
 def _receipt(tool: ToolExecution) -> dict[str, object]:
@@ -116,13 +127,20 @@ class TimedToolExecution(BackgroundTools[object]):
         if not isinstance(registration, ToolRegistration):
             raise ToolFailed("The tool has no xi registration.")
 
+        async def execute(execution_id: ToolExecutionId) -> Any:
+            token = _execution_id.set(execution_id)
+            try:
+                return await handler(args)
+            finally:
+                _execution_id.reset(token)
+
         try:
             execution = await self.submit.execute(
                 self.run_id,
                 call.tool_call_id,
                 registration,
                 tool_detail(call.args),
-                lambda: handler(args),
+                execute,
                 describe_result=tool_detail,
             )
         except ConflictError as error:

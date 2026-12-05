@@ -1,10 +1,10 @@
 from ....domain.run import RunId
-from .._open_workspace import ResolveWorkspace
+from .._repository_files import RepositoryFiles
 
 
 class SearchWorkspaceFiles:
-    def __init__(self, workspace: ResolveWorkspace) -> None:
-        self._workspace = workspace
+    def __init__(self, files: RepositoryFiles) -> None:
+        self._files = files
 
     async def execute(
         self,
@@ -15,6 +15,6 @@ class SearchWorkspaceFiles:
         regex: bool,
         max_matches: int,
     ) -> str:
-        return await self._workspace(run_id).search_files(
-            repository, query, path, regex, max_matches
+        return await self._files.search_files(
+            run_id, repository, query, path, regex, max_matches
         )
