@@ -8,11 +8,10 @@ from persistent_storage.exceptions import StorageError, StorageLimitExceeded
 
 from ...application.tool_execution import (
     MAX_OUTPUT_SEARCH_MATCHES,
-    CapturedOutput,
     OutputPage,
     OutputStatus,
+    OutputStorageResult,
     OutputStream,
-    ToolOutputCapture,
     ToolOutputStore,
 )
 from ...domain.session import SessionId
@@ -31,7 +30,7 @@ def _key(
     return FileKey(session.value, f"{execution.value}-{stream}")
 
 
-class _Capture(ToolOutputCapture):
+class _Capture:
     def __init__(self) -> None:
         self.writers: dict[OutputStream, FileWriter] = {}
         self.received_bytes = {stream: 0 for stream in _STREAMS}
@@ -61,13 +60,13 @@ class _Capture(ToolOutputCapture):
         except StorageError as error:
             self.reject(stream, error)
 
-    def summary(self) -> CapturedOutput:
+    def summary(self) -> OutputStorageResult:
         status: OutputStatus = "complete"
         if any(kind == "failed" for kind, _ in self.errors.values()):
             status = "failed"
         elif self.errors:
             status = "truncated"
-        return CapturedOutput(
+        return OutputStorageResult(
             self.received_bytes["stdout"],
             self.received_bytes["stderr"],
             self._saved("stdout"),
@@ -94,7 +93,7 @@ class FileToolOutputStore(ToolOutputStore):
     @asynccontextmanager
     async def capture(
         self, session_id: SessionId, execution_id: ToolExecutionId
-    ) -> AsyncGenerator[ToolOutputCapture]:
+    ) -> AsyncGenerator[_Capture]:
         capture = _Capture()
         async with AsyncExitStack() as stack:
             try:

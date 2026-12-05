@@ -1,5 +1,4 @@
 from abc import ABC, abstractmethod
-from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Literal
 
@@ -15,7 +14,7 @@ MAX_OUTPUT_SEARCH_BYTES = 256
 
 
 @dataclass(frozen=True, slots=True)
-class CapturedOutput:
+class OutputStorageResult:
     stdout_bytes: int
     stderr_bytes: int
     stdout_saved_bytes: int
@@ -31,20 +30,7 @@ class OutputPage:
     total_bytes: int
 
 
-class ToolOutputCapture(ABC):
-    @abstractmethod
-    async def receive(self, stream: OutputStream, data: bytes) -> None: ...
-
-    @abstractmethod
-    def summary(self) -> CapturedOutput: ...
-
-
 class ToolOutputStore(ABC):
-    @abstractmethod
-    def capture(
-        self, session_id: SessionId, execution_id: ToolExecutionId
-    ) -> AbstractAsyncContextManager[ToolOutputCapture]: ...
-
     @abstractmethod
     async def read(
         self,

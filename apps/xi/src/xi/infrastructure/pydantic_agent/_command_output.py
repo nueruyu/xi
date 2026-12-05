@@ -71,7 +71,7 @@ class CommandOutputExcerpt:
         self._streams[stream].receive(data)
 
     def render(self, result: CommandResult) -> dict[str, str | int | None]:
-        summary = result.captured
+        summary = result.storage
         return {
             "exit_code": result.exit_code,
             "stdout": self._streams["stdout"].text(),

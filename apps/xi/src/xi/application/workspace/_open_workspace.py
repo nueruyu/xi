@@ -1,13 +1,9 @@
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ...domain.run import RunId
 from ...workspace import DiffStat
-from ..tool_execution import OutputStream
-
-ReportCommandOutput = Callable[[str, str], Awaitable[None]]
-ReceiveCommandOutput = Callable[[OutputStream, bytes], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,16 +13,6 @@ class WorkspaceCommit:
 
 
 class OpenWorkspace(ABC):
-    @abstractmethod
-    async def stream_command(
-        self,
-        command: str,
-        repository: str | None,
-        *,
-        receive_output: ReceiveCommandOutput,
-        report_output: ReportCommandOutput | None = None,
-    ) -> int: ...
-
     @abstractmethod
     async def list_files(
         self, repository: str, pattern: str, offset: int, limit: int

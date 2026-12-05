@@ -1,11 +1,10 @@
 from ._output_store import (
     MAX_OUTPUT_READ_BYTES,
     MAX_OUTPUT_SEARCH_MATCHES,
-    CapturedOutput,
     OutputPage,
     OutputStatus,
+    OutputStorageResult,
     OutputStream,
-    ToolOutputCapture,
     ToolOutputStore,
 )
 from ._run_tool_cleanup import RunToolCleanup
@@ -21,14 +20,13 @@ from ._use_cases.wait_for_tool_executions import WaitForToolExecutions
 __all__ = [
     "MAX_OUTPUT_READ_BYTES",
     "MAX_OUTPUT_SEARCH_MATCHES",
-    "CapturedOutput",
     "ListToolExecutions",
     "OutputPage",
     "OutputStatus",
+    "OutputStorageResult",
     "OutputStream",
     "ReadToolOutput",
     "SearchToolOutput",
-    "ToolOutputCapture",
     "ToolOutputStore",
     "ReportToolProgress",
     "RunToolCleanup",

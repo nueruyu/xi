@@ -455,10 +455,13 @@ The independent `persistent-storage` package handles filesystem access and
 quota enforcement; it knows nothing about sessions, VMs or tools. The
 submission use case passes its allocated execution ID directly to the registered
 action. The Pydantic AI adapter binds it for the duration of the tool invocation.
-`ExecuteWorkspaceCommand` resolves the session and owns the output capture
-lifetime, returning only execution and storage metadata. The adapter collects
-and formats its own bounded excerpts from the same stream; the output store
-counts and persists raw bytes without knowing the model representation.
+`ExecuteWorkspaceCommand` resolves the session and delegates execution with
+the trusted identities. The workbench command executor owns the capture
+lifetime and returns only execution and storage metadata. Capture is a private
+implementation detail of the file output store, not an application port.
+The model adapter collects and formats its own bounded excerpts from the same
+stream; the output store counts and persists raw bytes without knowing the
+model representation.
 Trusted callers that require complete in-memory results (including Git)
 continue to use the bounded `Environment.execute` operation.
 

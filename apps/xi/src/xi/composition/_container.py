@@ -52,6 +52,7 @@ from ..infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceCommandExecutor,
 )
 from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
@@ -240,9 +241,8 @@ class AppContainer:
     @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
         return workspace.ExecuteWorkspaceCommand(
-            self.workspaces.attached,
             self.run_repository,
-            self.tool_output,
+            WorkspaceCommandExecutor(self.workspaces.attached, self.tool_output).execute,
         )
 
     @cached_property
