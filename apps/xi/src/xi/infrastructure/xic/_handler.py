@@ -2,13 +2,14 @@ import argparse
 import asyncio
 import base64
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 
 import aiohttp
 from xi_git.exceptions import GitCommandError
 from xi_sandbox.guest_bridge import Reply, Request
 
+from ...application.history import HistoryPage, ReadRunHistory, SearchHistory
 from ...application.publication import PublishChanges
 from ...application.tool_execution import ReadToolOutput, SearchToolOutput
 from ...application.workspace import (
@@ -31,6 +32,8 @@ _COMMANDS = parsers()
 _MAX_ARG_COUNT_DIGITS = 6
 _MAX_ARG_LENGTH_HEADER_BYTES = 8
 _WEB_PAGE_CHARS = 16_000
+# Fit within the shell tool's escaped stdout excerpt, including its final newline.
+_HISTORY_RESPONSE_BYTES = 3800
 
 
 def _decode_call(data: bytes) -> tuple[list[str], str]:
@@ -56,6 +59,32 @@ def _decode_call(data: bytes) -> tuple[list[str], str]:
         raise ValueError(f"Invalid xic arguments: {error}") from None
 
 
+def _history_json(page: HistoryPage) -> str:
+    entries: list[dict[str, object]] = [
+        {key: value for key, value in asdict(entry).items() if value is not None}
+        for entry in page.entries
+    ]
+    next_cursor = page.next_cursor
+    while True:
+        result = json.dumps(
+            {
+                "next_cursor": next_cursor,
+                "entries": entries,
+                "unavailable_outputs": page.unavailable_outputs,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        if len(json.dumps(result + "\n")) <= _HISTORY_RESPONSE_BYTES:
+            return result
+        if len(entries) <= 1:
+            raise ValueError("History entry exceeds the response limit.")
+        dropped = entries.pop()
+        cursor = dropped["cursor"]
+        assert isinstance(cursor, str)
+        next_cursor = cursor
+
+
 @dataclass
 class XicRequestHandler:
     run: RunId
@@ -69,6 +98,8 @@ class XicRequestHandler:
     publication: PublishChanges | None = None
     read_output: ReadToolOutput | None = None
     search_output: SearchToolOutput | None = None
+    read_history: ReadRunHistory | None = None
+    search_history: SearchHistory | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     async def handle(
@@ -143,6 +174,8 @@ class XicRequestHandler:
             )
         if name in ("output-read", "output-tail", "output-search"):
             return await self._output(name, options)
+        if name in ("history-read", "history-search"):
+            return await self._history(name, options)
         repo = options.repo or repository
         if not repo:
             raise ValueError("Select a repository with --repo owner/name.")
@@ -176,6 +209,27 @@ class XicRequestHandler:
                 return await self._publish(name, repo, options)
             case _:
                 raise ValueError("Unknown xic command.")
+
+    async def _history(self, name: str, options: argparse.Namespace) -> str:
+        if name == "history-read":
+            if self.read_history is None:
+                raise ValueError("History retrieval is unavailable.")
+            page = await self.read_history.execute(
+                self.run, options.run, options.cursor, options.limit
+            )
+        else:
+            if self.search_history is None:
+                raise ValueError("History search is unavailable.")
+            page = await self.search_history.execute(
+                self.run,
+                options.query,
+                options.run,
+                options.tool,
+                options.kind,
+                options.cursor,
+                options.limit,
+            )
+        return _history_json(page)
 
     async def _output(self, name: str, options: argparse.Namespace) -> str:
         if name == "output-search":

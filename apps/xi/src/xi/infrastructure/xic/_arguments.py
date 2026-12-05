@@ -1,6 +1,7 @@
 import argparse
 from typing import NoReturn
 
+from ...application.history import DEFAULT_HISTORY_PAGE_ITEMS
 from ...application.tool_execution import MAX_OUTPUT_READ_BYTES
 
 _DEFAULT_LIST_LIMIT = 80
@@ -80,4 +81,20 @@ def parsers() -> dict[str, _Parser]:
         else:
             output.add_argument("--limit", type=int, default=MAX_OUTPUT_READ_BYTES)
             output.add_argument("--base64", action="store_true")
+    history_read = command(
+        "history-read", "Read paginated original history for a run.", repository=False
+    )
+    history_read.add_argument("--run", required=True, help="run ID in this session")
+    history_search = command(
+        "history-search",
+        "Find case-sensitive literal text in session history and saved shell output.",
+        repository=False,
+    )
+    history_search.add_argument("query")
+    history_search.add_argument("--run", help="restrict to a run in this session")
+    history_search.add_argument("--tool", help="restrict to a tool name")
+    history_search.add_argument("--kind", help="restrict to a history record kind")
+    for history in (history_read, history_search):
+        history.add_argument("--cursor", help="continue from a returned cursor")
+        history.add_argument("--limit", type=int, default=DEFAULT_HISTORY_PAGE_ITEMS)
     return commands

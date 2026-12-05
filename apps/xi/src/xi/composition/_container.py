@@ -42,6 +42,7 @@ from ..infrastructure.sqlite import (
     SqliteEnvironments,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunHistoryQueryService,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessionQueryService,
@@ -159,6 +160,10 @@ class AppContainer:
     @cached_property
     def history_query_service(self) -> SqliteHistoryQueryService:
         return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
+
+    @cached_property
+    def run_history_query_service(self) -> SqliteRunHistoryQueryService:
+        return SqliteRunHistoryQueryService(self.database, self.tool_output)
 
     @cached_property
     def run_query_service(self) -> SqliteRunQueryService:
@@ -299,6 +304,12 @@ class AppContainer:
             ),
             search_output=tool_execution.SearchToolOutput(
                 self.tool_output, self.run_repository
+            ),
+            read_history=history.ReadRunHistory(
+                self.run_repository, self.run_history_query_service
+            ),
+            search_history=history.SearchHistory(
+                self.run_repository, self.run_history_query_service
             ),
         ).handle
 

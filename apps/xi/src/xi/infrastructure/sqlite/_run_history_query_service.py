@@ -2,6 +2,7 @@ import json
 from bisect import bisect_right
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+
 from aiosqlite import Connection
 
 from ...application.history import HistoryEntry, HistoryPage, RunHistoryQueryService
