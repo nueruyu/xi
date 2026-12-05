@@ -30,14 +30,15 @@ class SqliteRuns(RunRepository):
                 ),
             )
             await connection.execute(
-                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at, summary)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at, summary_title, summary)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     run.id.value,
                     run.session_id.value,
                     initial.id.value,
                     run.status,
                     run.created_at,
+                    run.summary.title if run.summary is not None else None,
                     run.summary.content if run.summary is not None else None,
                 ),
             )
@@ -61,8 +62,12 @@ class SqliteRuns(RunRepository):
             )
         if previous is None or run.summary != previous.summary:
             await connection.execute(
-                "UPDATE runs SET summary = ? WHERE id = ?",
-                (run.summary.content if run.summary is not None else None, run.id.value),
+                "UPDATE runs SET summary_title = ?, summary = ? WHERE id = ?",
+                (
+                    run.summary.title if run.summary is not None else None,
+                    run.summary.content if run.summary is not None else None,
+                    run.id.value,
+                ),
             )
         if not run.live_inputs or (
             previous is not None and previous.live_inputs is run.live_inputs
@@ -146,7 +151,8 @@ class SqliteRuns(RunRepository):
             rows = await connection.execute_fetchall(
                 run_details
                 + f""" JOIN sessions AS s ON s.id = r.session_id
-                WHERE r.status IN ({placeholders}) AND r.summary IS NULL
+                WHERE r.status IN ({placeholders})
+                  AND (r.summary IS NULL OR r.summary_title IS NULL)
                   AND s.deleting = 0 ORDER BY r.rowid""",
                 SUMMARIZABLE_RUN_STATUSES,
             )
