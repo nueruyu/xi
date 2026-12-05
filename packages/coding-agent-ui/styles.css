@@ -1,6 +1,7 @@
 @import "tw-animate-css";
 @import "./src/styles/base.css";
 @import "./src/styles/controls.css";
+@import "./src/styles/motion.css";
 @import "./src/styles/workspace.css";
 @import "./src/styles/conversation-layout.css";
 @import "./src/styles/conversation.css";

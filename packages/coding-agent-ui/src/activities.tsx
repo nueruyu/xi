@@ -65,7 +65,7 @@ export function ToolActivity({
   return (
     <div className="tool-activity">
       <Disclosure
-        className="tool-step"
+        data-slot="tool-step"
         data-activity-kind="tool"
         variant="activity"
         {...foldout}
@@ -101,7 +101,7 @@ export function ReasoningActivity({ text, ...foldout }: Foldout & { text: string
   const excerpt = text.trim().slice(0, reasoningPreviewLength).replace(/\s+/g, ' ')
   return (
     <Disclosure
-      className="reasoning-step"
+      data-slot="reasoning-step"
       data-activity-kind="reasoning"
       variant="activity"
       {...foldout}
@@ -133,9 +133,9 @@ export function ActivityGroup({
   children: ReactNode
 }) {
   return (
-    <Disclosure className="run-activity" {...foldout} summary={<span>{label}</span>}>
+    <Disclosure data-slot="run-activity" {...foldout} summary={<span>{label}</span>}>
       {foldout.open && (
-        <Stack gap="sm" className="run-activity-entries">
+        <Stack gap="sm" data-slot="run-activity-entries">
           {children}
         </Stack>
       )}
@@ -155,7 +155,7 @@ export function ActivityEntry({
   announce?: boolean
 }) {
   return (
-    <div className="activity-row" role={announce ? 'status' : undefined}>
+    <div data-slot="activity-row" role={announce ? 'status' : undefined}>
       {icon}
       <span>{children}</span>
       {detail}
@@ -172,7 +172,7 @@ export function ActivityDisclosure({
   children: ReactNode
 }) {
   return (
-    <Disclosure className="activity-row" {...foldout} summary={summary}>
+    <Disclosure data-slot="activity-row" {...foldout} summary={summary}>
       {children}
     </Disclosure>
   )

@@ -5,11 +5,10 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  ChangeScopeSelect,
+  SelectTrigger,
   SelectValue,
-  ChangesView,
+  Grid,
   RepositoryChanges,
-  ChangeError,
   Text,
   Notice,
   PreformattedText,
@@ -45,7 +44,12 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
         <PreformattedText variant="surface">{event.text}</PreformattedText>
       </>
     )
-  if (event.kind.endsWith('_unavailable')) return <ChangeError>{event.text}</ChangeError>
+  if (event.kind.endsWith('_unavailable'))
+    return (
+      <Notice tone="error" preserveWhitespace>
+        {event.text}
+      </Notice>
+    )
   if (event.detail === 'deferred') return <DeferredPatch sessionId={sessionId} eventId={event.id} />
   if (event.text) return <FileDiffs patch={event.text} />
   return (
@@ -66,7 +70,7 @@ export function SessionChanges({
 }) {
   const { diffs, scopes } = selection
   return (
-    <ChangesView>
+    <Grid>
       {selection.indexError && (
         <RetryNotice
           message={selection.indexError.message}
@@ -76,11 +80,11 @@ export function SessionChanges({
       )}
       {scopes.length > 1 ? (
         <Select items={scopes} value={selection.runId ?? ''} onValueChange={selection.select}>
-          <ChangeScopeSelect aria-label="Change comparison">
+          <SelectTrigger size="sm" aria-label="Change comparison">
             <SelectValue>
               {scopes.find((scope) => scope.value === (selection.runId ?? ''))?.shortLabel}
             </SelectValue>
-          </ChangeScopeSelect>
+          </SelectTrigger>
           <SelectContent align="start">
             {scopes.map((scope) => (
               <SelectItem key={scope.value} value={scope.value}>
@@ -111,6 +115,6 @@ export function SessionChanges({
           <RepositoryPatch key={event.id} sessionId={sessionId} event={event} />
         </RepositoryChanges>
       ))}
-    </ChangesView>
+    </Grid>
   )
 }

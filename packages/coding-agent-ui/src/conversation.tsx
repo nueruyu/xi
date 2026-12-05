@@ -4,7 +4,6 @@ import { Button } from './button.js'
 import { CopyButton } from './copy-button.js'
 import { MessageMarkdown } from './message-markdown.js'
 import { DeferredMessage } from './deferred-message.js'
-import { StatusIndicator } from './status-indicator.js'
 
 export function UserMessage({
   id,
@@ -104,20 +103,6 @@ export function RunView({
   )
 }
 
-export function RunStatus({
-  status,
-  tone,
-}: {
-  status: string
-  tone: 'neutral' | 'success' | 'error'
-}) {
-  return (
-    <StatusIndicator className="status" tone={tone}>
-      {status}
-    </StatusIndicator>
-  )
-}
-
 export function RunChangesButton({
   repositories,
   onClick,
@@ -127,7 +112,7 @@ export function RunChangesButton({
 }) {
   return (
     <Button
-      className="review-run"
+      data-slot="review-run"
       size="xs"
       variant="ghost"
       onClick={onClick}
@@ -152,7 +137,7 @@ export function CancelRunButton({
   return (
     <Button
       type="button"
-      className="cancel-queued"
+      data-slot="cancel-queued"
       size="xs"
       variant="outline"
       disabled={disabled}

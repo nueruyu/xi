@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  SearchInput,
+  Input,
   SearchResultList,
   SearchResultItem,
   Notice,
@@ -106,7 +106,7 @@ export function FindSession({
       </TooltipProvider>
       <DialogContent size="wide" initialFocus={input}>
         <DialogTitle>Find session</DialogTitle>
-        <SearchInput
+        <Input
           type="text"
           ref={input}
           role="combobox"

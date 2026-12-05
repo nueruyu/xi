@@ -5,7 +5,6 @@ import type { useEnvironmentEditor } from './use-environment-editor'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
 import {
   Button,
-  DiscardDraftButton,
   Dialog,
   DialogClose,
   DialogContent,
@@ -90,12 +89,21 @@ export function EnvironmentEditorDialog({
             onChange={(value) => edit('environmentPolicy', value)}
           />
           {editor.saveError && <Notice tone="error">{editor.saveError}</Notice>}
-          <DialogFooter>
-            {key && drafts[key] && (
-              <DiscardDraftButton type="button" disabled={saving} onClick={editor.discardEdits}>
-                Discard edits
-              </DiscardDraftButton>
-            )}
+          <DialogFooter
+            leading={
+              key &&
+              drafts[key] && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={editor.discardEdits}
+                >
+                  Discard edits
+                </Button>
+              )
+            }
+          >
             <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
               Close
             </DialogClose>

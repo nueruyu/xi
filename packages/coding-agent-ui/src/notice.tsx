@@ -1,18 +1,22 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps } from 'react'
 import { cn } from './cn.js'
 
 export function Notice({
   tone = 'info',
-  className,
+  preserveWhitespace = false,
   role,
   ...props
-}: ComponentProps<'p'> & { tone?: 'info' | 'warning' | 'error' | 'muted' }) {
+}: ControlProps<ComponentProps<'p'>> & {
+  tone?: 'info' | 'warning' | 'error' | 'muted'
+  preserveWhitespace?: boolean
+}) {
   return (
     <p
       data-slot="notice"
       data-tone={tone}
       role={role ?? (tone === 'error' ? 'alert' : tone === 'muted' ? undefined : 'status')}
-      className={cn('wrap-anywhere', className)}
+      className={cn('wrap-anywhere', preserveWhitespace && 'whitespace-pre-wrap')}
       {...props}
     />
   )

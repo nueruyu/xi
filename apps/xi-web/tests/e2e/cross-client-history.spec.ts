@@ -123,8 +123,8 @@ test('loads large tool inputs and outputs on expansion and keeps their summaries
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
   await page.goto('http://localhost:5174/sessions/s')
-  await page.locator('.run-activity > summary').click()
-  const summary = page.locator('.tool-step summary').filter({ hasText: 'shell' })
+  await page.locator('[data-slot="run-activity"] > summary').click()
+  const summary = page.locator('[data-activity-kind="tool"] summary').filter({ hasText: 'shell' })
   await expect(summary).toContainText('Exit 9')
   expect(reads).toBe(0)
   for (let i = 0; i < 2; i++) {
@@ -134,7 +134,9 @@ test('loads large tool inputs and outputs on expansion and keeps their summaries
     await summary.click()
   }
   expect(reads).toBe(1)
-  const input = page.locator('.tool-step summary').filter({ hasText: 'apply_patch' })
+  const input = page
+    .locator('[data-activity-kind="tool"] summary')
+    .filter({ hasText: 'apply_patch' })
   await expect(input).toContainText('example/demo')
   expect(inputs).toBe(0)
   for (let i = 0; i < 2; i++) {
@@ -330,7 +332,7 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
   })
   await page.goto('http://localhost:5174/sessions/s')
   const run = page.getByRole('article', { name: 'Run 1', exact: true })
-  const activity = run.locator('.run-activity > summary')
+  const activity = run.locator('[data-slot="run-activity"] > summary')
   await expect(activity).toHaveText('Activity · 1 reasoning step · 2 tool calls · 1 interrupted')
   await expect(run.getByText('Archived observation')).toBeVisible()
   expect(cursors).toEqual([])

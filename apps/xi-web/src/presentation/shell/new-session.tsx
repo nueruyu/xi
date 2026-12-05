@@ -6,7 +6,6 @@ import { useNewSession } from './use-session-management'
 import {
   RetryNotice,
   Button,
-  CreateItemButton,
   Dialog,
   DialogClose,
   DialogContent,
@@ -41,7 +40,7 @@ export function NewSession({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger ref={trigger} render={<CreateItemButton />}>
+      <DialogTrigger ref={trigger} render={<Button variant="outline" size="lg" stretch />}>
         <Plus size={16} /> New session
       </DialogTrigger>
       <DialogContent initialFocus={name} showCloseButton={false}>

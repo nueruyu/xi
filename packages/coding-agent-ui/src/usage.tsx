@@ -11,7 +11,7 @@ export function UsageDisclosure({
   children: ReactNode
 }) {
   return (
-    <Disclosure className="model-usage" summary={summary} {...foldout}>
+    <Disclosure data-slot="model-usage" summary={summary} {...foldout}>
       {children}
     </Disclosure>
   )
@@ -30,7 +30,7 @@ export function UsagePanel({
 }) {
   return (
     <section className="session-usage" aria-label={label}>
-      <Panel variant="muted" className="session-cost">
+      <Panel variant="muted" data-slot="session-cost">
         <h2>{costTitle}</h2>
         <strong>{cost}</strong>
       </Panel>

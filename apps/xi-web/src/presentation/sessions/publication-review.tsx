@@ -6,9 +6,8 @@ import {
   DialogTrigger,
   FileDiffs,
   ReviewDialog,
-  ReviewFields,
+  DescriptionList,
   RevisionRange,
-  ReviewChanges,
   DescriptionItem,
   Disclosure,
   RetryNotice,
@@ -47,7 +46,7 @@ export function PublicationReview({
         <DialogDescription>
           {action} on <strong>{proposal.repository}</strong>
         </DialogDescription>
-        <ReviewFields>
+        <DescriptionList variant="metadata">
           {Object.entries({
             Branch: proposal.branch,
             'PR base': proposal.baseBranch,
@@ -61,7 +60,7 @@ export function PublicationReview({
                 </DescriptionItem>
               ),
           )}
-        </ReviewFields>
+        </DescriptionList>
         {proposal.body && (
           <Disclosure summary="Proposed PR description">
             <p>{proposal.body}</p>
@@ -84,9 +83,7 @@ export function PublicationReview({
               after={shortCommit(diff.data.commit)}
             />
             {diff.data.patch ? (
-              <ReviewChanges>
-                <FileDiffs patch={diff.data.patch} />
-              </ReviewChanges>
+              <FileDiffs patch={diff.data.patch} label="Proposed changes" />
             ) : (
               <p>No net file changes from the prepared baseline.</p>
             )}

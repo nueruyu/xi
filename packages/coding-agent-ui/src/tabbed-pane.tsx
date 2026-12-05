@@ -50,7 +50,7 @@ export function TabbedPane<T extends string>({
       }}
     >
       <Tabs
-        className="session-detail-tabs"
+        data-slot="session-detail-tabs"
         value={value}
         onValueChange={(next) => onChange(next as T)}
       >
@@ -62,7 +62,7 @@ export function TabbedPane<T extends string>({
               </TabsTrigger>
             ))}
           </TabsList>
-          <Row gap="xs" className="session-pane-actions">
+          <Row gap="xs" data-slot="session-pane-actions">
             {onToggleExpanded && (
               <Button
                 size="icon-sm"
@@ -88,7 +88,7 @@ export function TabbedPane<T extends string>({
           <TabsContent
             key={tab.value}
             value={tab.value}
-            className="session-detail-content"
+            data-slot="session-detail-content"
             keepMounted={tab.keepMounted}
           >
             {tab.content}

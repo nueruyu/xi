@@ -1,29 +1,18 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps } from 'react'
-import { cn } from './cn.js'
 
 export function StatusIndicator({
   tone = 'neutral',
-  className,
   ...props
-}: ComponentProps<'span'> & { tone?: 'neutral' | 'active' | 'success' | 'warning' | 'error' }) {
-  return (
-    <span
-      data-slot="status-indicator"
-      data-tone={tone}
-      className={cn('ui-status', className)}
-      {...props}
-    />
-  )
+}: ControlProps<ComponentProps<'span'>> & {
+  tone?: 'neutral' | 'active' | 'success' | 'warning' | 'error'
+}) {
+  return <span data-slot="status-indicator" data-tone={tone} className="ui-status" {...props} />
 }
 
-export function ActivityIndicator({ className, children, ...props }: ComponentProps<'span'>) {
+export function ActivityIndicator({ children, ...props }: ControlProps<ComponentProps<'span'>>) {
   return (
-    <span
-      data-slot="activity-indicator"
-      role="status"
-      className={cn('ui-activity-indicator', className)}
-      {...props}
-    >
+    <span data-slot="activity-indicator" role="status" className="ui-activity-indicator" {...props}>
       <span aria-hidden="true">
         <i />
         <i />

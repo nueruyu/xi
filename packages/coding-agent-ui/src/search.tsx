@@ -1,24 +1,10 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps } from 'react'
-import { Input } from './form.js'
-import { cn } from './cn.js'
 
-export function SearchInput(props: ComponentProps<typeof Input>) {
-  return <Input type="search" {...props} />
+export function SearchResultList({ ...props }: ControlProps<ComponentProps<'div'>>) {
+  return <div data-slot="search-results" className="ui-search-results" {...props} />
 }
 
-export function SearchResultList({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div data-slot="search-results" className={cn('ui-search-results', className)} {...props} />
-  )
-}
-
-export function SearchResultItem({ className, ...props }: ComponentProps<'button'>) {
-  return (
-    <button
-      data-slot="search-result"
-      type="button"
-      className={cn('ui-search-result', className)}
-      {...props}
-    />
-  )
+export function SearchResultItem({ ...props }: ControlProps<ComponentProps<'button'>>) {
+  return <button data-slot="search-result" type="button" className="ui-search-result" {...props} />
 }

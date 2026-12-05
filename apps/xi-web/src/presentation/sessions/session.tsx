@@ -16,8 +16,7 @@ import { RunControls } from './run-controls'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import {
   Button,
-  PageLoading,
-  PageError,
+  PageStatus,
   ConversationPage,
   ResizeHandle,
   SplitPane,
@@ -73,10 +72,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     changeSelection.select(runId)
     pane.show('changes')
   }
-  if (query.isLoading) return <PageLoading>Loading session…</PageLoading>
+  if (query.isLoading) return <PageStatus state="loading" message="Loading session…" />
   if (!query.data)
     return (
-      <PageError
+      <PageStatus
+        state="error"
         message={query.error?.message ?? 'Session not found.'}
         label="Retry"
         disabled={query.isFetching}

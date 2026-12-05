@@ -6,7 +6,7 @@ import {
   Notice,
   Row,
   PreformattedText,
-  FormSection,
+  Stack,
   Disclosure,
 } from 'coding-agent-ui'
 import { environmentPolicyTemplate } from './policy-template'
@@ -47,7 +47,7 @@ export function EnvironmentPolicyInput({
     previewError = error instanceof Error ? error.message : 'Invalid policy'
   }
   return (
-    <FormSection>
+    <Stack gap="sm">
       <Field>
         {label}
         <Textarea
@@ -82,6 +82,6 @@ export function EnvironmentPolicyInput({
           <PreformattedText>{example.text}</PreformattedText>
         </Disclosure>
       </Row>
-    </FormSection>
+    </Stack>
   )
 }

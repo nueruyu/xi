@@ -10,7 +10,7 @@ import {
   DialogContent,
   DialogTitle,
   DialogTrigger,
-  SearchInput,
+  Input,
   SearchResultList,
   SearchResultItem,
   Notice,
@@ -101,7 +101,7 @@ export function FindMessage({
       </DialogTrigger>
       <DialogContent size="wide" initialFocus={input} finalFocus={() => !chosen.current}>
         <DialogTitle>Find message</DialogTitle>
-        <SearchInput
+        <Input
           ref={input}
           type="search"
           aria-label="Search this conversation"

@@ -31,7 +31,10 @@ package boundaries.
   visual variations through semantic variants and a common spacing scale.
   Keep visual layout and styling in the UI package; xi-web provides theme
   tokens and composes semantic components. Do not expose className or style
-  on public UI controls. Use named layout props for dynamic dimensions and
+  on public UI controls. Declare appearance-free props directly, and prefer
+  existing primitives with semantic variants over wrappers that only restyle
+  them. Export components only when they represent a useful consumer-facing
+  concept. Use named layout props for dynamic dimensions and
   keep application-owned actions and data separate from reusable agent views.
 - In Python, prefix implementation modules with `_` when their public symbols
   are exported from the package's `__init__.py`. Leave names unprefixed for

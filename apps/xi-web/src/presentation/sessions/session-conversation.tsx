@@ -4,8 +4,8 @@ import type { useConversationBodies, useSessionConversation } from '@/applicatio
 import type { useRunControls } from '@/application/run'
 import {
   ConversationViewport,
-  HistoryLoadButton,
-  ConversationEmptyState,
+  Button,
+  EmptyState,
   VirtualHistory,
   VirtualHistoryItem,
 } from 'coding-agent-ui'
@@ -55,7 +55,9 @@ export function SessionConversation({
       }}
     >
       {history.earlierCount > 0 && (
-        <HistoryLoadButton
+        <Button
+          variant="ghost"
+          size="sm"
           ref={viewport.earlierButton}
           aria-disabled={history.loadingHistory}
           onClick={() => viewport.showEarlier(true)}
@@ -65,12 +67,12 @@ export function SessionConversation({
             : history.paged
               ? 'Show earlier runs'
               : `Show ${history.earlierCount} earlier runs`}
-        </HistoryLoadButton>
+        </Button>
       )}
       {history.runCount === 0 && (
-        <ConversationEmptyState icon={<CodeXml size={24} />} title="What do you want to build?">
+        <EmptyState icon={<CodeXml size={24} />} title="What do you want to build?">
           The first instruction opens the VM and prepares every repository in this environment.
-        </ConversationEmptyState>
+        </EmptyState>
       )}
       <HistoryFoldouts>
         {history.runCount > 0 && (
@@ -113,9 +115,14 @@ export function SessionConversation({
         )}
       </HistoryFoldouts>
       {history.laterCount > 0 && (
-        <HistoryLoadButton aria-disabled={history.loadingHistory} onClick={history.showLater}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-disabled={history.loadingHistory}
+          onClick={history.showLater}
+        >
           {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
-        </HistoryLoadButton>
+        </Button>
       )}
     </ConversationViewport>
   )

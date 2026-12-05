@@ -178,10 +178,10 @@ function FileDiff({
   )
 }
 
-export function FileDiffs({ patch }: { patch: string }) {
+export function FileDiffs({ patch, label }: { patch: string; label?: string }) {
   const files = useMemo(() => parseGitPatch(patch), [patch])
   return (
-    <div className="file-diffs">
+    <div className="file-diffs" aria-label={label}>
       {files.map((file, index) => (
         <FileDiff key={file.path + ':' + index} file={file} initialOpen={files.length === 1} />
       ))}

@@ -1,12 +1,12 @@
 .session-context > div { user-select: text; }
-.run-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
-.run-flag { margin-right: auto; }
+[data-slot="run-controls"] { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+[data-slot="run-flag"] { margin-right: auto; }
 .composer-wrap { flex: none; position: relative; background: var(--canvas); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
 .composer { border: 1px solid var(--border); background: var(--background); border-radius: 16px; padding: 10px 12px; box-shadow: 0 3px 12px #0713280a; }
 .composer textarea { resize: none; }
-.composer-actions { margin-left: auto; }
+[data-slot="composer-actions"] { margin-left: auto; }
 .composer-hint { text-align: center; font-size: .75rem; color: var(--muted-foreground); margin-top: 6px; }
-.jump-latest { position: absolute; right: 8px; bottom: calc(100% + 8px); }
+[data-slot="jump-latest"] { position: absolute; right: 8px; bottom: calc(100% + 8px); }
 @media (max-width: 680px) {
   .composer textarea { max-height: 24dvh; }
 }
@@ -39,17 +39,17 @@
   .session-context summary { padding-inline: 3px; }
 }
 @media (max-width: 480px) {
-  .composer-actions button { min-height: 34px; }
+  [data-slot="composer-actions"] button { min-height: 34px; }
 }
 .context-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .context-count { white-space: nowrap; }
 .context-count::before { content: '·'; margin-right: 6px; }
 .session-context summary svg { flex: none; }
 .session-context summary { max-width: 26ch; }
-.send-icon { width: 32px; min-height: 32px; border-radius: 50%; }
-.send-icon svg { width: 17px; height: 17px; }
+[data-action="send"] { width: 32px; min-height: 32px; border-radius: 50%; }
+[data-action="send"] svg { width: 17px; height: 17px; }
 @media (max-width: 680px) {
   .session-context summary { max-width: 52vw; }
-  .composer:has(.composer-actions button + button) .context-name, .composer:has(.composer-actions button + button) .context-count::before { display: none; }
+  .composer:has([data-slot="composer-actions"] button + button) .context-name, .composer:has([data-slot="composer-actions"] button + button) .context-count::before { display: none; }
   .context-count { font-size: .79rem; }
 }

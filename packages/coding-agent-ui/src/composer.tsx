@@ -78,16 +78,16 @@ export function Composer({
             if (!event.repeat) submitDefault()
           }}
         />
-        <Row justify="between" className="composer-tools">
+        <Row justify="between" data-slot="composer-tools">
           {context}
-          <Row wrap gap="xs" className="composer-actions">
+          <Row wrap gap="xs" data-slot="composer-actions">
             <span className="send-shortcut" title={shortcut}>
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} ↵</kbd>
             </span>
             <Button
               size="sm"
               variant={onFollowUp ? 'outline' : 'default'}
-              className={iconOnly ? 'send-icon' : undefined}
+              data-action={iconOnly ? 'send' : undefined}
               aria-label={buttonLabel}
               title={submitLabel}
               type={onFollowUp ? 'button' : 'submit'}
@@ -156,9 +156,9 @@ export function RunControls({
   stopping?: boolean
 }) {
   return (
-    <Row className="run-controls">
+    <Row data-slot="run-controls">
       {!!queuedCount && <span className="queued-count">{queuedCount} queued</span>}
-      <StatusIndicator className="run-flag" role="status" tone={waiting ? 'warning' : 'active'}>
+      <StatusIndicator data-slot="run-flag" role="status" tone={waiting ? 'warning' : 'active'}>
         {label}
       </StatusIndicator>
       {onStop && (

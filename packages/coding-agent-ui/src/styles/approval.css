@@ -1,21 +1,18 @@
-.publication-card > p strong, .publication-metadata dd, .publication-metadata details > p, .publication-grants li > span, .review-popup strong, .review-revision, .review-popup code { user-select: text; }
+.publication-card > p strong, .publication-metadata dd, .publication-metadata details > p, .publication-grants li > span, [data-slot="review-popup"] strong, .review-revision, [data-slot="review-popup"] code { user-select: text; }
 .publication-approvals { max-height: 42dvh; overflow: auto; margin-bottom: 8px; }
 .publication-card { border: 1px solid var(--warning); background: var(--warning-fill); display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 9px 12px; }
 .publication-card h2 { font-size: .84rem; font-weight: 680; margin: 0 0 4px; }
 .publication-card p, .publication-card dl, .publication-details, .publication-grants { font-size: .83rem; overflow-wrap: anywhere; }
 .publication-grants { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--background); }
 .publication-grants li { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; overflow-wrap: anywhere; }
-.review-popup { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
-.review-popup > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+[data-slot="review-popup"] { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+[data-slot="review-popup"] > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .review-revision { color: var(--muted-foreground); }
 .approval-summary { min-width: 0; flex: 1; }
 .approval-summary p { overflow-wrap: anywhere; line-height: 1.35; }
 .publication-card > svg { flex: none; color: var(--warning); }
 .publication-card + .publication-card { margin-top: 4px; }
-.review-body { overflow: auto; min-height: 0; display: grid; gap: 12px; align-content: start; overflow-wrap: anywhere; }
-.proposal-fields > div { display: grid; grid-template-columns: 5rem 1fr; gap: 8px; }
-.proposal-fields dt { color: var(--muted-foreground); }
-.proposal-fields dd { user-select: text; font-family: ui-monospace, monospace; }
+[data-slot="review-body"] { overflow: auto; min-height: 0; display: grid; gap: 12px; align-content: start; overflow-wrap: anywhere; }
 .publication-actions { border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 @media (max-width: 480px) {
   .publication-actions { display: grid; grid-template-columns: 1fr 1fr; }

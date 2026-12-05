@@ -1,12 +1,5 @@
-import {
-  cloneElement,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-  type Ref,
-} from 'react'
+import { cloneElement, type ReactElement, type ReactNode, type Ref } from 'react'
 import { Row } from './layout.js'
-import { Button } from './button.js'
 
 export function WorkspaceLayout({
   open,
@@ -87,7 +80,7 @@ export function WorkspaceBrand({
 
 export function NavigationHeader({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Row justify="between" className="sidebar-section">
+    <Row justify="between" data-slot="sidebar-section">
       <span>{title}</span>
       {children}
     </Row>
@@ -140,7 +133,7 @@ export function NavigationItem({
   actions?: ReactNode
 }) {
   return (
-    <Row className="session-row" gap="none">
+    <Row data-slot="session-row" gap="none">
       {cloneElement(link, {
         className: 'session-link',
         children: (
@@ -175,7 +168,7 @@ export function NavigationLink({
 }
 
 export function NavigationFooter({ children }: { children: ReactNode }) {
-  return <Row className="sidebar-footer">{children}</Row>
+  return <Row data-slot="sidebar-footer">{children}</Row>
 }
 
 export function WorkspaceToolbar({
@@ -186,7 +179,7 @@ export function WorkspaceToolbar({
   contentRef?: Ref<HTMLDivElement>
 }) {
   return (
-    <Row className="topbar">
+    <Row data-slot="topbar">
       {children}
       <div className="toolbar-slot" ref={contentRef} />
     </Row>
@@ -195,12 +188,6 @@ export function WorkspaceToolbar({
 
 export function WorkspaceBadge({ children }: { children: ReactNode }) {
   return <span className="mock-badge">{children}</span>
-}
-
-export function CreateItemButton(
-  props: Omit<ComponentProps<typeof Button>, 'className' | 'style' | 'variant'>,
-) {
-  return <Button variant="outline" className="new-session" {...props} />
 }
 
 export function WelcomeView({

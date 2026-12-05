@@ -50,5 +50,5 @@ h2 { font-size: 1.15rem; font-weight: 650; }
 .center-status { margin: 24px auto; }
 .quiet { color: var(--muted-foreground); }
 @media (forced-colors: active) {
-  :is(input, textarea, button[aria-haspopup], .environment-list button):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+  :is(input, textarea, button[aria-haspopup], [data-slot="environment-list"] button):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
 }

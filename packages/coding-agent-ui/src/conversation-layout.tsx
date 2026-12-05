@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
+import type { ControlProps } from './control-props.js'
 import { Row, ScrollArea } from './layout.js'
 import { Button } from './button.js'
-import { EmptyState } from './panel.js'
 import { Notice } from './notice.js'
 import { RetryNotice } from './retry-notice.js'
 
@@ -13,7 +13,7 @@ export function ConversationHeader({ title, children }: { title: string; childre
   return (
     <header className="session-header">
       <h1 title={title}>{title}</h1>
-      <Row gap="sm" className="session-header-actions">
+      <Row gap="sm" data-slot="session-header-actions">
         {children}
       </Row>
     </header>
@@ -24,36 +24,38 @@ export function NoticeArea({ children }: { children: ReactNode }) {
   return <div className="session-notices">{children}</div>
 }
 
-export function PageLoading({ children }: { children: ReactNode }) {
-  return <Notice className="center-status">{children}</Notice>
-}
-
-export function PageError(props: Omit<ComponentProps<typeof RetryNotice>, 'className' | 'style'>) {
-  return <RetryNotice className="center-status" {...props} />
-}
-
-export function ConversationViewport(props: Omit<ComponentProps<'div'>, 'className' | 'style'>) {
+export function PageStatus(
+  props:
+    | { state: 'loading'; message: string }
+    | ({ state: 'error' } & ComponentProps<typeof RetryNotice>),
+) {
   return (
-    <ScrollArea role="region" aria-label="Conversation" tabIndex={0} className="feed" {...props} />
+    <div className="center-status">
+      {props.state === 'loading' ? (
+        <Notice>{props.message}</Notice>
+      ) : (
+        <RetryNotice
+          message={props.message}
+          label={props.label}
+          retry={props.retry}
+          disabled={props.disabled}
+          size={props.size}
+        />
+      )}
+    </div>
   )
 }
 
-export function HistoryLoadButton(
-  props: Omit<ComponentProps<typeof Button>, 'className' | 'style' | 'variant' | 'size'>,
-) {
-  return <Button type="button" variant="ghost" size="sm" className="load-history" {...props} />
-}
-
-export function ConversationEmptyState(
-  props: Omit<ComponentProps<typeof EmptyState>, 'className'>,
-) {
-  return <EmptyState className="empty-run" {...props} />
+export function ConversationViewport(props: ControlProps<ComponentProps<'div'>>) {
+  return (
+    <ScrollArea role="region" aria-label="Conversation" tabIndex={0} data-slot="feed" {...props} />
+  )
 }
 
 export function VirtualHistory({
   height,
   ...props
-}: Omit<ComponentProps<'div'>, 'className' | 'style'> & { height: number }) {
+}: ControlProps<ComponentProps<'div'>> & { height: number }) {
   return <div className="history-list" style={{ height }} {...props} />
 }
 
@@ -61,7 +63,7 @@ export function VirtualHistoryItem({
   offset,
   index,
   ...props
-}: Omit<ComponentProps<'div'>, 'className' | 'style'> & { offset: number; index: number }) {
+}: ControlProps<ComponentProps<'div'>> & { offset: number; index: number }) {
   return (
     <div
       className="history-run"
@@ -83,7 +85,7 @@ export function ComposerArea({
     <div className="composer-wrap">
       {jumpToLatest && (
         <Button
-          className="jump-latest"
+          data-slot="jump-latest"
           type="button"
           size="sm"
           variant="outline"

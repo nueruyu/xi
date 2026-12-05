@@ -3,7 +3,6 @@ import { ShieldQuestion } from 'lucide-react'
 import { Button } from './button.js'
 import { DialogClose, DialogContent, DialogTitle } from './dialog.js'
 import { ScrollArea } from './layout.js'
-import { DescriptionList } from './panel.js'
 
 export function ApprovalList({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -64,12 +63,12 @@ export function ReviewDialog({
   error?: ReactNode
 }) {
   return (
-    <DialogContent size="large" scroll="content" className="review-popup" showCloseButton={false}>
+    <DialogContent size="large" scroll="content" data-slot="review-popup" showCloseButton={false}>
       <header>
         <DialogTitle>{title}</DialogTitle>
         <DialogClose render={<Button size="sm" variant="outline" />}>Close</DialogClose>
       </header>
-      <ScrollArea className="review-body">{children}</ScrollArea>
+      <ScrollArea data-slot="review-body">{children}</ScrollArea>
       <footer>
         {error}
         <div className="publication-actions">{actions}</div>
@@ -78,18 +77,10 @@ export function ReviewDialog({
   )
 }
 
-export function ReviewFields({ children }: { children: ReactNode }) {
-  return <DescriptionList className="proposal-fields">{children}</DescriptionList>
-}
-
 export function RevisionRange({ before, after }: { before: string; after: string }) {
   return (
     <p className="review-revision">
       <code>{before}</code> → <code>{after}</code>
     </p>
   )
-}
-
-export function ReviewChanges({ children }: { children: ReactNode }) {
-  return <div aria-label="Proposed changes">{children}</div>
 }

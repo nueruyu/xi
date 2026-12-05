@@ -40,7 +40,7 @@ export function CopyProvider({ children }: { children: ReactNode }) {
               device’s copy command.
             </DialogDescription>
             <Textarea
-              className="copy-source"
+              data-slot="copy-source"
               aria-label="Text to copy"
               ref={field}
               readOnly
@@ -57,12 +57,10 @@ export function CopyProvider({ children }: { children: ReactNode }) {
 export function CopyButton({
   label,
   text,
-  className = '',
   showLabel = false,
 }: {
   label: string
   text: string
-  className?: string
   showLabel?: boolean
 }) {
   const manual = useContext(ManualCopy)
@@ -77,7 +75,7 @@ export function CopyButton({
             type="button"
             size={showLabel ? 'default' : 'icon-xs'}
             variant={showLabel ? 'outline' : 'ghost'}
-            className={'copy-action ' + className}
+            data-slot="copy-action"
             aria-label={label}
             onClick={async (event) => {
               const trigger = event.currentTarget

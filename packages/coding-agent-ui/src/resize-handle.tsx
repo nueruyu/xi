@@ -1,9 +1,9 @@
+import type { ControlProps } from './control-props.js'
 import { useRef, type ComponentProps } from 'react'
-import { cn } from './cn.js'
 
 const resizeStep = 16
 
-type ResizeHandleProps = Omit<ComponentProps<'div'>, 'onResize'> & {
+type ResizeHandleProps = Omit<ControlProps<ComponentProps<'div'>>, 'onResize'> & {
   value: number
   min: number
   max: number
@@ -21,7 +21,6 @@ export function ResizeHandle({
   onResize,
   onCommit,
   onCancel,
-  className,
   ...props
 }: ResizeHandleProps) {
   const drag = useRef<{ x: number; width: number } | null>(null)
@@ -42,7 +41,7 @@ export function ResizeHandle({
       aria-valuemax={max}
       aria-valuenow={value}
       aria-valuetext={value + ' pixels'}
-      className={cn('ui-resize-handle', className)}
+      className="ui-resize-handle"
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return
         drag.current = { x: event.clientX, width: value }

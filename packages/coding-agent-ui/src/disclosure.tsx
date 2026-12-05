@@ -1,26 +1,20 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps, ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { cn } from './cn.js'
 
 export function Disclosure({
   summary,
   children,
-  className,
   variant = 'plain',
   chevron = true,
   ...props
-}: Omit<ComponentProps<'details'>, 'summary'> & {
+}: Omit<ControlProps<ComponentProps<'details'>>, 'summary'> & {
   summary: ReactNode
   variant?: 'plain' | 'activity'
   chevron?: boolean
 }) {
   return (
-    <details
-      data-slot="disclosure"
-      data-variant={variant}
-      className={cn('ui-disclosure', className)}
-      {...props}
-    >
+    <details data-slot="disclosure" data-variant={variant} className="ui-disclosure" {...props}>
       <summary>
         {chevron && <ChevronRight size={14} aria-hidden="true" data-slot="disclosure-chevron" />}
         {summary}
@@ -30,8 +24,6 @@ export function Disclosure({
   )
 }
 
-export function DisclosureBody({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div data-slot="disclosure-body" className={cn('ui-disclosure-body', className)} {...props} />
-  )
+export function DisclosureBody({ ...props }: ControlProps<ComponentProps<'div'>>) {
+  return <div data-slot="disclosure-body" className="ui-disclosure-body" {...props} />
 }

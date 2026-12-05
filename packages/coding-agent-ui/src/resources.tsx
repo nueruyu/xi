@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { Button } from './button.js'
-import { Container, Grid, Stack } from './layout.js'
+import { Container, Grid } from './layout.js'
 
 export function SettingsPage({
   title,
@@ -15,7 +14,7 @@ export function SettingsPage({
   children: ReactNode
 }) {
   return (
-    <Container className="settings-page">
+    <Container data-slot="settings-page">
       <header className="environment-header">
         <div>
           <h1>{title}</h1>
@@ -30,7 +29,7 @@ export function SettingsPage({
 
 export function ResourceList({ children }: { children: ReactNode }) {
   return (
-    <Grid gap="sm" className="environment-list">
+    <Grid gap="sm" data-slot="environment-list">
       {children}
     </Grid>
   )
@@ -62,10 +61,6 @@ export function ResourceListItem({
   )
 }
 
-export function SettingsSections({ children }: { children: ReactNode }) {
-  return <Stack className="session-settings">{children}</Stack>
-}
-
 export function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="session-environment">
@@ -73,14 +68,4 @@ export function SettingsSection({ title, children }: { title: string; children: 
       {children}
     </section>
   )
-}
-
-export function FormSection({ children }: { children: ReactNode }) {
-  return <Stack gap="sm">{children}</Stack>
-}
-
-export function DiscardDraftButton(
-  props: Omit<React.ComponentProps<typeof Button>, 'className' | 'style' | 'variant'>,
-) {
-  return <Button className="discard-draft" variant="ghost" {...props} />
 }

@@ -1,3 +1,4 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps } from 'react'
 import { cn } from './cn.js'
 
@@ -24,13 +25,13 @@ const justification = {
   between: 'justify-between',
 } as const
 
-type LayoutProps = ComponentProps<'div'> & {
+type LayoutProps = ControlProps<ComponentProps<'div'>> & {
   gap?: keyof typeof gaps
   align?: keyof typeof alignment
   justify?: keyof typeof justification
 }
 
-export function Stack({ gap = 'md', align, justify, className, ...props }: LayoutProps) {
+export function Stack({ gap = 'md', align, justify, ...props }: LayoutProps) {
   return (
     <div
       data-slot="stack"
@@ -39,7 +40,6 @@ export function Stack({ gap = 'md', align, justify, className, ...props }: Layou
         gaps[gap],
         align && alignment[align],
         justify && justification[justify],
-        className,
       )}
       {...props}
     />
@@ -51,7 +51,6 @@ export function Row({
   align = 'center',
   justify,
   wrap = false,
-  className,
   ...props
 }: LayoutProps & { wrap?: boolean }) {
   return (
@@ -63,7 +62,6 @@ export function Row({
         alignment[align],
         justify && justification[justify],
         wrap && 'flex-wrap',
-        className,
       )}
       {...props}
     />
@@ -72,42 +70,37 @@ export function Row({
 
 export function Grid({
   gap = 'md',
-  className,
   ...props
-}: ComponentProps<'div'> & {
+}: ControlProps<ComponentProps<'div'>> & {
   gap?: keyof typeof gaps
 }) {
   return (
     <div
       data-slot="grid"
-      className={cn('grid min-w-0 grid-cols-1', gaps[gap], className)}
+      className={cn('grid min-w-0 grid-cols-1 content-start', gaps[gap])}
       {...props}
     />
   )
 }
 
-export function ScrollArea({ className, ...props }: ComponentProps<'div'>) {
+export function ScrollArea({ ...props }: ControlProps<ComponentProps<'div'>>) {
   return (
     <div
       data-slot="scroll-area"
-      className={cn('min-w-0 min-h-0 overflow-auto overscroll-contain', className)}
+      className="min-w-0 min-h-0 overflow-auto overscroll-contain"
       {...props}
     />
   )
 }
 
-export function Container({ className, ...props }: ComponentProps<'div'>) {
+export function Container({ ...props }: ControlProps<ComponentProps<'div'>>) {
   return (
-    <div
-      data-slot="container"
-      className={cn('mx-auto w-full max-w-[1080px] px-4 sm:px-8', className)}
-      {...props}
-    />
+    <div data-slot="container" className="mx-auto w-full max-w-[1080px] px-4 sm:px-8" {...props} />
   )
 }
 
-export function Separator({ className, ...props }: ComponentProps<'hr'>) {
-  return <hr className={cn('border-0 border-t border-border', className)} {...props} />
+export function Separator({ ...props }: ControlProps<ComponentProps<'hr'>>) {
+  return <hr className="border-0 border-t border-border" {...props} />
 }
 
 export function Spacer() {

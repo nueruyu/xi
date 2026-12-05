@@ -1,3 +1,4 @@
+import type { ControlProps } from './control-props.js'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 
 export function SplitPane({
@@ -7,7 +8,7 @@ export function SplitPane({
   handle,
   children,
   ...props
-}: Omit<ComponentProps<'div'>, 'className' | 'style'> & {
+}: ControlProps<ComponentProps<'div'>> & {
   mode: 'closed' | 'split' | 'full'
   secondaryWidth: number
   secondary: ReactNode

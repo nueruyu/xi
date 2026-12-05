@@ -7,7 +7,7 @@ import {
   Field,
   Form,
   Notice,
-  SettingsSections,
+  Stack,
   SettingsSection,
   Row,
 } from 'coding-agent-ui'
@@ -29,7 +29,7 @@ export function SessionPolicyEditor({
   )
 
   return (
-    <SettingsSections>
+    <Stack>
       <SettingsSection title="Environment">
         <p>{environment}</p>
         {repositories.length > 0 && (
@@ -87,6 +87,6 @@ export function SessionPolicyEditor({
           </Form>
         )}
       </SettingsSection>
-    </SettingsSections>
+    </Stack>
   )
 }
