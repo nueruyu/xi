@@ -58,7 +58,8 @@ class SqliteRunHistoryQueryService(RunHistoryQueryService):
                     "SELECT rowid FROM runs WHERE session_id = ? AND id = ?",
                     (session.value, run.value),
                 )
-                if not rows or snapshot.run_order != rows[0][0]:
+                row = next(iter(rows), None)
+                if row is None or snapshot.run_order != row[0]:
                     raise ValueError("History cursor does not refer to this run.")
             return snapshot
         rows = await connection.execute_fetchall(
@@ -67,7 +68,8 @@ class SqliteRunHistoryQueryService(RunHistoryQueryService):
                WHERE r.session_id = ?""",
             (session.value,),
         )
-        return HistoryCursor(0, -1, "", 0, 0, rows[0][0], rows[0][1])
+        row = next(iter(rows))
+        return HistoryCursor(0, -1, "", 0, 0, row[0], row[1])
 
     @asynccontextmanager
     async def _records(

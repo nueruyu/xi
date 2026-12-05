@@ -53,11 +53,12 @@ class HistoryCursor:
             value: object = json.loads(
                 base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
             )
-            if not isinstance(value, list) or len(value) != 7:
+            if not isinstance(value, list):
                 raise ValueError
-            order, position, reference, field, offset, through_run, through_event = (
-                cast(list[object], value)
-            )
+            parts = cast(list[object], value)
+            if len(parts) != 7:
+                raise ValueError
+            order, position, reference, field, offset, through_run, through_event = parts
             if (
                 not isinstance(order, int)
                 or not isinstance(position, int)
