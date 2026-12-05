@@ -59,6 +59,8 @@ export function useEnvironmentEditor() {
     draft,
     repositories: input.repositories,
     policy: input.environmentPolicy,
+    savedConfig: selected?.environmentPolicy ?? '',
+    savedRepositories: selected?.repositories,
     open,
     notice,
     show,

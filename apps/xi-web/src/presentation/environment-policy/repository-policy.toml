@@ -1,7 +1,0 @@
-[repositories."owner/repository"]
-# Uncomment the operations you want to set. Other operations inherit.
-# Each value can be "allow", "ask", or "deny".
-# read = "allow"
-# push.session_branch = "allow"
-# push.other_branches = "deny"
-# create_pull_request = "ask"

@@ -2,7 +2,7 @@ import { defaultEnvironmentImage, environmentNameLimit } from '@/domain/environm
 import { codePointLimitPattern } from '@/lib/text-length'
 import { useRef, type RefObject } from 'react'
 import type { useEnvironmentEditor } from './use-environment-editor'
-import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
+import { EnvironmentConfigEditor, useConfigEditor } from '@/presentation/environment-config'
 import {
   Button,
   Dialog,
@@ -28,9 +28,19 @@ export function EnvironmentEditorDialog({
 }) {
   const { drafts, key, draft, open, edit, saving } = editor
   const name = useRef<HTMLInputElement>(null)
+  const config = useConfigEditor({
+    identity: key ?? '',
+    target: { scope: 'environment', repositories: editor.repositories },
+    savedTarget: { scope: 'environment', repositories: editor.savedRepositories ?? editor.repositories },
+    text: editor.policy,
+    savedText: editor.savedConfig,
+    active: open,
+    onChange: (text) => edit('environmentPolicy', text),
+  })
+  const busy = saving || config.editing
   return (
-    <Dialog open={open} onOpenChange={editor.changeOpen}>
-      <DialogContent size="wide" initialFocus={name} finalFocus={opener} showCloseButton={false}>
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) editor.changeOpen(next) }}>
+      <DialogContent size="workspace" initialFocus={name} finalFocus={opener} showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{key === 'new' ? 'New environment' : 'Edit environment'}</DialogTitle>
           <DialogDescription>Changes apply to new sessions.</DialogDescription>
@@ -38,7 +48,7 @@ export function EnvironmentEditorDialog({
         <Form
           onSubmit={(event) => {
             event.preventDefault()
-            editor.submit()
+            if (config.valid && !config.editing) editor.submit()
           }}
         >
           <Field>
@@ -50,7 +60,7 @@ export function EnvironmentEditorDialog({
               pattern={codePointLimitPattern(environmentNameLimit)}
               title={`Use up to ${environmentNameLimit} characters.`}
               value={draft.name}
-              disabled={saving}
+              disabled={busy}
               onChange={(event) => edit('name', event.target.value)}
             />
           </Field>
@@ -61,7 +71,7 @@ export function EnvironmentEditorDialog({
               list="vm-image-presets"
               required
               value={draft.image}
-              disabled={saving}
+              disabled={busy}
               onChange={(event) => edit('image', event.target.value)}
             />
           </Field>
@@ -76,17 +86,19 @@ export function EnvironmentEditorDialog({
               rows={3}
               required
               value={draft.repositories}
-              disabled={saving}
+              disabled={busy}
               onChange={(event) => edit('repositories', event.target.value)}
               placeholder={'owner/repository\nowner/another-repository'}
             />
           </Field>
-          <EnvironmentPolicyInput
-            label="Environment policy (TOML)"
+          <EnvironmentConfigEditor
+            key={key}
+            scope="environment"
             repositories={editor.repositories}
-            value={editor.policy}
-            disabled={saving}
+            text={editor.policy}
             onChange={(value) => edit('environmentPolicy', value)}
+            editor={config}
+            disabled={saving}
           />
           {editor.saveError && <Notice tone="error">{editor.saveError}</Notice>}
           <DialogFooter
@@ -96,7 +108,7 @@ export function EnvironmentEditorDialog({
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={saving}
+                  disabled={busy}
                   onClick={editor.discardEdits}
                 >
                   Discard edits
@@ -104,10 +116,10 @@ export function EnvironmentEditorDialog({
               )
             }
           >
-            <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+            <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>
               Close
             </DialogClose>
-            <Button type="submit" disabled={!editor.canSave}>
+            <Button type="submit" disabled={!editor.canSave || !config.valid || busy}>
               {saving ? 'Saving…' : key === 'new' ? 'Create environment' : 'Save changes'}
             </Button>
           </DialogFooter>

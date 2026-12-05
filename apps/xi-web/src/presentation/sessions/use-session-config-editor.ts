@@ -1,9 +1,9 @@
-import { useSessionPolicyQuery } from '@/application/queries'
+import { useSessionConfigQuery } from '@/application/queries'
 import { useState } from 'react'
 
-export function useSessionPolicyEditor(sessionId: string, active: boolean) {
+export function useSessionConfigEditor(sessionId: string, active: boolean) {
   const [draft, setDraft] = useState<string>()
-  const { query, save } = useSessionPolicyQuery(sessionId, active)
+  const { query, save } = useSessionConfigQuery(sessionId, active)
 
   function submit() {
     if (draft !== undefined && !save.isPending) {
