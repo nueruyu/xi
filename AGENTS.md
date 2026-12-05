@@ -26,6 +26,8 @@ package boundaries.
   agent views. Import from feature entry points across feature boundaries and
   keep the root package exports for consumers, not internal dependencies.
   Test the library's own interaction behavior independently of xi-web.
+  Prefer Node and jsdom tests; reserve browser tests for real layout, browser
+  APIs and cross-feature behavior. Avoid duplicating lower-level checks in E2E.
 - Name application operations by their intent and result, not their underlying
   technology. Distinguish a read plan from a read, a search index from an
   archive, and a searcher from its Worker implementation. Use domain terms
