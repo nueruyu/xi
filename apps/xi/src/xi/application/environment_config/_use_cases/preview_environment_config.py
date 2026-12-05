@@ -2,11 +2,8 @@ from collections.abc import Callable
 
 from ....domain.environment import RepositorySource
 from ....domain.environment_config import EnvironmentConfig, resolve_environment_config
-from ...environment_config import (
-    EnvironmentConfigPreviewResponse,
-    PreviewEnvironmentConfigRequest,
-    config_preview,
-)
+from .._dto import EnvironmentConfigPreviewResponse, PreviewEnvironmentConfigRequest
+from .._mapping import config_preview
 
 
 class PreviewEnvironmentConfig:

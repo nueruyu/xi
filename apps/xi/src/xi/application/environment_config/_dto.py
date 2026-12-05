@@ -67,3 +67,11 @@ class EffectiveEnvironmentConfigDTO(BaseModel):
 class EnvironmentConfigPreviewResponse(BaseModel):
     text: str
     resolution: EffectiveEnvironmentConfigDTO
+
+class SaveSessionPolicyRequest(BaseModel):
+    session: str
+
+
+class SessionPolicyDTO(SaveSessionPolicyRequest):
+    environment: str
+    inherited_https_hosts: tuple[str, ...]

@@ -1,9 +1,10 @@
 from ....domain.session import SessionId, SessionRepository
 from ...exceptions import NotFoundError
 from .._dto import SessionPolicyDTO
+from .._mapping import session_config_dto
 
 
-class GetSessionPolicy:
+class GetSessionConfig:
     def __init__(self, sessions: SessionRepository) -> None:
         self._sessions = sessions
 
@@ -11,8 +12,4 @@ class GetSessionPolicy:
         session = await self._sessions.get(SessionId(session_id))
         if session is None:
             raise NotFoundError("Session not found.")
-        return SessionPolicyDTO(
-            environment=session.environment.policy,
-            inherited_https_hosts=session.environment.https_hosts,
-            session=session.policy,
-        )
+        return session_config_dto(session)

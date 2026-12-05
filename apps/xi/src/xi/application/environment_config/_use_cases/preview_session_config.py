@@ -1,11 +1,8 @@
 from ....domain.environment_config import EnvironmentConfig, resolve_environment_config
 from ....domain.session import SessionId, SessionRepository
-from ...environment_config import (
-    EnvironmentConfigPreviewResponse,
-    PreviewSessionConfigRequest,
-    config_preview,
-)
 from ...exceptions import NotFoundError
+from .._dto import EnvironmentConfigPreviewResponse, PreviewSessionConfigRequest
+from .._mapping import config_preview
 
 
 class PreviewSessionConfig:

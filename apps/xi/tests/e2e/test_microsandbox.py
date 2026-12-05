@@ -607,8 +607,8 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
 
     import httpx
     from xi.application.publication import PublicationAuthorizationService
-    from xi.application.session import (
-        SaveSessionPolicy,
+    from xi.application.environment_config import (
+        SaveSessionConfig,
         SaveSessionPolicyRequest,
     )
     from xi.domain.environment import Environment as SavedEnvironment
@@ -645,7 +645,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
             SavedEnvironment(session.environment_id, session.environment)
         )
         await sessions.add(session)
-    save = SaveSessionPolicy(sessions, transaction)
+    save = SaveSessionConfig(sessions, transaction)
 
     async def policy(read_line: str, pr: str = "deny") -> None:
         text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'
