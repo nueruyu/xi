@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_config import DEFAULT_CODING_MODEL, ModelProfile, ModelProfiles
+from agent_context import ContextBudget, ContextBuilder, Summarizer, SummaryInference
+from xi_config import (
+    DEFAULT_CODING_MODEL,
+    ModelProfile,
+    ModelProfileSettings,
+    ModelProfiles,
+)
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
@@ -23,11 +29,12 @@ from ..domain.environment import RepositorySource
 from ..domain.environment_policy import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
-from ..domain.session_job import RunExecution, SessionJob
+from ..domain.session_job import RunExecution, RunSummarization, SessionJob
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
+    PydanticSummaryInference,
     coding_model_settings,
 )
 from ..infrastructure.python_tools import package_trust_environment
@@ -65,6 +72,16 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
+_DEFAULT_CONTEXT_WINDOW = 32_768
+_DEFAULT_OUTPUT_RESERVE = 4_096
+_REQUEST_OVERHEAD = 4_096
+
+
+def _context_budget(profile: ModelProfileSettings) -> ContextBudget:
+    window = profile.context_window or _DEFAULT_CONTEXT_WINDOW
+    output = profile.max_tokens or min(_DEFAULT_OUTPUT_RESERVE, window // 4)
+    overhead = min(_REQUEST_OVERHEAD, window // 4)
+    return ContextBudget(window, output + overhead)
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +123,7 @@ class AppContainer:
         *,
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
+        summary_inference: SummaryInference | None = None,
         delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
@@ -114,6 +132,7 @@ class AppContainer:
         self.settings = settings
         self._delete_workspace = delete_workspace
         self._agent = agent
+        self._summary_inference = summary_inference
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
         self._delete_model_history = delete_model_history
@@ -188,7 +207,7 @@ class AppContainer:
 
     @cached_property
     def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history", self.run_repository)
+        return PydanticStepHistory(self.settings.data / "history")
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:
@@ -312,6 +331,41 @@ class AppContainer:
                 self.run_repository, self.run_history_query_service
             ),
         ).handle
+
+    @cached_property
+    def summarizer(self) -> Summarizer:
+        profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        inference = self._summary_inference
+        if inference is None:
+            inference = PydanticSummaryInference(
+                profile.model,
+                coding_model_settings(
+                    profile.model,
+                    profile.reasoning_effort,
+                    temperature=profile.temperature,
+                    max_tokens=profile.max_tokens,
+                ),
+            ).infer
+        return Summarizer(inference, _context_budget(profile))
+
+    @cached_property
+    def context_service(self) -> run.ContextService:
+        profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
+        return run.ContextService(
+            self.run_query_service,
+            self.run_history_query_service,
+            ContextBuilder(),
+            _context_budget(profile),
+        )
+
+    @cached_property
+    def summarize_run(self) -> run.SummarizeRun:
+        return run.SummarizeRun(
+            self.run_repository,
+            self.run_history_query_service,
+            self.summarizer,
+            self.transaction_scope,
+        )
 
     @cached_property
     def coding_agent(self) -> run.CodingAgent:
@@ -504,8 +558,16 @@ class AppContainer:
                 job.session_id, job.operation.run_id, control
             )
 
+        async def summarize_run(
+            job: SessionJob, control: session_job.JobControl
+        ) -> session_job.JobResult:
+            return await self.summarize_run.execute(
+                job.session_id, job.operation.run_id, control
+            )
+
         return session_job.SessionJobWorker(
-            self.session_jobs, {RunExecution: execute_run}
+            self.session_jobs,
+            {RunExecution: execute_run, RunSummarization: summarize_run},
         )
 
     @cached_property
@@ -571,4 +633,6 @@ class AppContainer:
             self.event_feed.workspace_opening,
             self.run_tool_cleanup.stop,
             self.run_tool_cleanup.after_stopping_tools,
+            self.session_job_queue,
+            self.context_service,
         )
