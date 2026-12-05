@@ -18,11 +18,14 @@ def _fit(text: str, budget: int, *, tail: bool = False) -> str:
             return text[-length:] if length else ""
         return text[:length]
 
-    length = bisect_right(
-        range(len(text) + 1),
-        budget,
-        key=lambda n: _encoded_size(excerpt(n)) - 2,
-    ) - 1
+    length = (
+        bisect_right(
+            range(len(text) + 1),
+            budget,
+            key=lambda n: _encoded_size(excerpt(n)) - 2,
+        )
+        - 1
+    )
     return excerpt(length)
 
 
@@ -51,8 +54,4 @@ class OutputExcerpt:
             head_text = self._head.decode("utf-8", errors="replace")
             tail_text = self._tail.decode("utf-8", errors="replace")
         budget = (_EXCERPT_BYTES - _encoded_size(_OMITTED)) // 2
-        return (
-            _fit(head_text, budget)
-            + _OMITTED
-            + _fit(tail_text, budget, tail=True)
-        )
+        return _fit(head_text, budget) + _OMITTED + _fit(tail_text, budget, tail=True)

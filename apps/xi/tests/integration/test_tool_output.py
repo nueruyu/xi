@@ -98,9 +98,7 @@ async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
 
 
 async def test_quota_does_not_stop_capture_or_drop_diagnostics(tmp_path: Path) -> None:
-    store = FileToolOutputStore(
-        tmp_path / "outputs", StorageLimits(4, 16, 32, 0, 10)
-    )
+    store = FileToolOutputStore(tmp_path / "outputs", StorageLimits(4, 16, 32, 0, 10))
     async with store.capture(_SESSION, _EXECUTION) as capture:
         await capture.receive("stdout", b"1234")
         await capture.receive("stdout", b"discarded")
@@ -111,9 +109,7 @@ async def test_quota_does_not_stop_capture_or_drop_diagnostics(tmp_path: Path) -
     assert summary.stdout_bytes == 13
     assert summary.stdout.endswith("discarded")
     assert summary.stderr_saved_bytes == 3
-    assert (
-        await store.read(_SESSION, _EXECUTION, "stdout", 0, 4)
-    ).data == b"1234"
+    assert (await store.read(_SESSION, _EXECUTION, "stdout", 0, 4)).data == b"1234"
 
 
 async def test_cancellation_retains_partial_output(tmp_path: Path) -> None:

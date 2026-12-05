@@ -75,6 +75,7 @@ class PersistentStorage:
     @asynccontextmanager
     async def _open_writer(self, key: FileKey) -> AsyncIterator[FileWriter]:
         owner = object()
+        written = 0
 
         def begin() -> None:
             with self._lock:
@@ -99,6 +100,7 @@ class PersistentStorage:
 
         async def append(data: bytes) -> None:
             def write() -> None:
+                nonlocal written
                 with self._lock:
                     if self._writers.get(key) is not owner:
                         raise FileBusy("Writer is closed.")
@@ -111,7 +113,8 @@ class PersistentStorage:
                             count = os.write(fd, remaining)
                             if count <= 0:
                                 raise StorageIOError("Storage write made no progress.")
-                            self._quota.set_size(key, self._quota.sizes[key] + count)
+                            written += count
+                            self._quota.set_size(key, written)
                             remaining = remaining[count:]
                     finally:
                         os.close(fd)
@@ -121,7 +124,7 @@ class PersistentStorage:
 
         try:
             await _io(begin)
-            yield FileWriter(append, lambda: self._quota.sizes.get(key, 0))
+            yield FileWriter(append, lambda: written)
         finally:
             await _io(finish)
 

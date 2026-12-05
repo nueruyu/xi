@@ -16,10 +16,16 @@ class StorageLimits:
     max_total_files: int
 
     def __post_init__(self) -> None:
-        if min(
-            self.max_file_bytes,
-            self.max_group_bytes,
-            self.max_total_bytes,
-            self.max_total_files,
-        ) <= 0 or self.min_free_bytes < 0:
-            raise ValueError("Storage limits must be positive (free space may be zero).")
+        if (
+            min(
+                self.max_file_bytes,
+                self.max_group_bytes,
+                self.max_total_bytes,
+                self.max_total_files,
+            )
+            <= 0
+            or self.min_free_bytes < 0
+        ):
+            raise ValueError(
+                "Storage limits must be positive (free space may be zero)."
+            )

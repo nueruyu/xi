@@ -26,7 +26,9 @@ _LIMITS = StorageLimits(_EXECUTION_BYTES, _GIB, 10 * _GIB, 2 * _GIB, 100_000)
 _STREAMS: tuple[OutputStream, ...] = ("stdout", "stderr")
 
 
-def _key(session: SessionId, execution: ToolExecutionId, stream: OutputStream) -> FileKey:
+def _key(
+    session: SessionId, execution: ToolExecutionId, stream: OutputStream
+) -> FileKey:
     return FileKey(session.value, f"{execution.value}-{stream}")
 
 
@@ -75,9 +77,7 @@ class _Capture(ToolOutputCapture):
             self._saved("stdout"),
             self._saved("stderr"),
             status,
-            "; ".join(
-                f"{name}: {reason}" for name, (_, reason) in self.errors.items()
-            )
+            "; ".join(f"{name}: {reason}" for name, (_, reason) in self.errors.items())
             or None,
         )
 
