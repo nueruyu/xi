@@ -441,3 +441,24 @@ Ruff, strict Pyright, pytest, and coverage. Tests follow the module boundaries,
 with one shared temporary Git fixture. Ordinary CI excludes paid `e2e` and
 real-VM `sandbox_e2e`; neither credentials nor virtualization are needed for unit
 checks. The web application uses an npm workspace and a committed lockfile.
+
+
+## Tool output persistence
+
+The model-facing shell streams stdout and stderr from the guest. It retains
+bounded head/tail excerpts and writes the original bytes into a private host
+storage root, grouped by session and keyed by the recorded execution ID.
+The independent `persistent-storage` package handles filesystem access and
+quota enforcement; it knows nothing about sessions, VMs or tools. The
+application associates the output with the existing run and tool call.
+Trusted callers that require complete in-memory results (including Git)
+continue to use the bounded `Environment.execute` operation.
+
+The shell reports exit status separately from output storage status. A quota
+or storage failure stops saving the affected stream, not the command.
+Cancellation and timeouts retain the bytes already collected. The agent can
+use `xic output-read`, `xic output-tail` and `xic output-search` to retrieve
+bounded ranges and literal-match offsets from saved streams in its own session.
+Raw host paths are not exposed. Session deletion removes its stored outputs.
+There is no automatic eviction. The limits apply to the output store, not all
+host disk consumers, and do not provide power-loss durability.

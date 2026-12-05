@@ -1,4 +1,5 @@
 import argparse
+import base64
 import asyncio
 import json
 from dataclasses import dataclass, field
@@ -9,6 +10,7 @@ from xi_git.exceptions import GitCommandError
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...application.publication import PublishChanges
+from ...application.tool_execution import ReadToolOutput, SearchToolOutput
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -65,6 +67,8 @@ class XicRequestHandler:
     instructions: ReadProjectInstructions
     commit: CommitChanges
     publication: PublishChanges | None = None
+    read_output: ReadToolOutput | None = None
+    search_output: SearchToolOutput | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
 
     async def handle(
@@ -137,6 +141,8 @@ class XicRequestHandler:
                 },
                 ensure_ascii=False,
             )
+        if name in ("output-read", "output-tail", "output-search"):
+            return await self._output(name, options)
         repo = options.repo or repository
         if not repo:
             raise ValueError("Select a repository with --repo owner/name.")
@@ -170,6 +176,36 @@ class XicRequestHandler:
                 return await self._publish(name, repo, options)
             case _:
                 raise ValueError("Unknown xic command.")
+
+    async def _output(self, name: str, options: argparse.Namespace) -> str:
+        if name == "output-search":
+            if self.search_output is None:
+                raise ValueError("Saved output search is unavailable.")
+            matches = await self.search_output.execute(
+                self.run,
+                options.execution_id,
+                options.stream,
+                options.query,
+                options.offset,
+            )
+            return json.dumps({"byte_offsets": matches})
+        if self.read_output is None:
+            raise ValueError("Saved output retrieval is unavailable.")
+        page = await self.read_output.execute(
+            self.run,
+            options.execution_id,
+            options.stream,
+            getattr(options, "offset", 0),
+            options.limit,
+            tail=name == "output-tail",
+        )
+        body = (
+            base64.b64encode(page.data).decode("ascii")
+            if options.base64
+            else page.data.decode("utf-8", errors="replace")
+        )
+        end = page.offset + len(page.data)
+        return f"Bytes {page.offset}:{end} of {page.total_bytes} saved bytes.\n{body}"
 
     async def _publish(self, name: str, repo: str, options: argparse.Namespace) -> str:
         if self.publication is None:

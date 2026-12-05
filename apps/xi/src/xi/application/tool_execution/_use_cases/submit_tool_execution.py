@@ -93,10 +93,10 @@ class SubmitToolExecution:
             async with self._tasks.workspace_access(run_id, execution.concurrency):
                 await self._recorder.start(run_id, call, execution)
                 result = await action()
-        except asyncio.CancelledError:
+        except asyncio.CancelledError as error:
             await complete_before_cancellation(
                 self._recorder.finish(
-                    run_id, call, "cancelled", "Tool execution was cancelled."
+                    run_id, call, "cancelled", str(error) or "Tool execution was cancelled."
                 )
             )
             raise

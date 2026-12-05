@@ -48,6 +48,7 @@ from ..infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
+from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
     GitHubPublicationGateway,
     GitWorkspace,
@@ -229,8 +230,17 @@ class AppContainer:
         )
 
     @cached_property
+    def tool_output(self) -> FileToolOutputStore:
+        return FileToolOutputStore(self.settings.data / "outputs")
+
+    @cached_property
     def execute_workspace_command(self) -> workspace.ExecuteWorkspaceCommand:
-        return workspace.ExecuteWorkspaceCommand(self.workspaces.attached)
+        return workspace.ExecuteWorkspaceCommand(
+            self.workspaces.attached,
+            tool_execution.CaptureToolOutput(
+                self.tool_output, self.run_repository, self.run_query_service
+            ),
+        )
 
     @cached_property
     def commit_changes(self) -> workspace.CommitChanges:
@@ -271,6 +281,12 @@ class AppContainer:
             workspace.ReadProjectInstructions(resolve),
             self.commit_changes,
             self.publish_changes,
+            read_output=tool_execution.ReadToolOutput(
+                self.tool_output, self.run_repository
+            ),
+            search_output=tool_execution.SearchToolOutput(
+                self.tool_output, self.run_repository
+            ),
         ).handle
 
     @cached_property
@@ -416,6 +432,7 @@ class AppContainer:
             self._delete_model_history or self.step_history.delete,
             self.publication_authorization.forget_session_grants,
             self.transaction_scope,
+            delete_tool_output=self.tool_output.delete,
         )
 
     @cached_property

@@ -1400,6 +1400,7 @@ async def test_stop_cancels_both_running_shell_invocations(
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
+        call_id: str | None = None,
     ) -> CommandOutput:
         started.append(command)
         assert report_output is not None
