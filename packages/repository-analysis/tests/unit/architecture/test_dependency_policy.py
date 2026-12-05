@@ -173,7 +173,9 @@ def test_forbidden_globs_exclude_same_paths_and_exception_pairs(
     assert all(rule.scope == "direct" and rule.language == language for rule in rules)
 
 
-def test_forbidden_globs_reject_exceptions_outside_matched_paths(tmp_path: Path) -> None:
+def test_forbidden_globs_reject_exceptions_outside_matched_paths(
+    tmp_path: Path,
+) -> None:
     core = project("core", "packages/core", "python", module="core")
     folder = tmp_path / core.root / "src/core/run"
     folder.mkdir(parents=True)
@@ -187,9 +189,7 @@ def test_forbidden_globs_reject_exceptions_outside_matched_paths(tmp_path: Path)
                         "from": [{"path": "src/core/*/"}],
                         "to": [{"path": "src/core/*/"}],
                         "scope": "direct",
-                        "except": [
-                            {"from": "src/core/run", "to": "src/core/missing"}
-                        ],
+                        "except": [{"from": "src/core/run", "to": "src/core/missing"}],
                     }
                 ]
             }
@@ -203,7 +203,7 @@ def test_forbidden_globs_reject_exceptions_outside_matched_paths(tmp_path: Path)
 
 def test_forbidden_globs_match_nested_source_files(tmp_path: Path) -> None:
     core = project("core", "packages/core", "python", module="core")
-    for name in ("nested/reader.py", "nested/ignore.txt", "writer.py"):
+    for name in ("nested/reader.py", "nested/reader.txt", "writer.py"):
         file = tmp_path / core.root / "src/core" / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.touch()
@@ -235,5 +235,41 @@ def test_forbidden_globs_match_nested_source_files(tmp_path: Path) -> None:
             "transitive",
             (Endpoint("core", "packages/core/src/core/nested/reader.py"),),
             (Endpoint("core", "packages/core/src/core/writer.py"),),
+        )
+    ]
+
+
+def test_workspace_forbidden_exceptions_accept_project_selectors(tmp_path: Path) -> None:
+    policy = Policy(
+        {
+            "web": ResolvedProject(project("web", "apps/web", "typescript"), {}),
+            "lib": ResolvedProject(project("lib", "packages/lib", "typescript"), {}),
+            "ui": ResolvedProject(project("ui", "packages/ui", "typescript"), {}),
+        },
+        {
+            "dependencies": {
+                "forbidden": [
+                    {
+                        "from": [{"project": "web"}],
+                        "to": [{"project": "lib"}, {"project": "ui"}],
+                        "scope": "direct",
+                        "except": [
+                            {
+                                "from": {"project": "web"},
+                                "to": {"project": "ui"},
+                            }
+                        ],
+                    }
+                ]
+            }
+        },
+    )
+    assert resolve_dependencies(tmp_path, policy, ARCHITECTURE_ADAPTERS) == [
+        DependencyRule(
+            "typescript",
+            "Forbidden dependency",
+            "direct",
+            (Endpoint("web", "apps/web/src"),),
+            (Endpoint("lib", "packages/lib/src"),),
         )
     ]

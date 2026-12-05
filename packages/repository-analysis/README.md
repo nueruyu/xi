@@ -81,5 +81,5 @@ except = [
 of files within arbitrary overlapping patterns. Each exception excludes pairs
 of endpoints selected by the enclosing rule. Exception endpoints accept the
 same selectors, with a project-relative string as shorthand for a path selector
-in a project-local rule. Exceptions do not override other forbidden rules or
-permit indirect imports prohibited by a transitive rule.
+in a project-local rule. Exceptions remove endpoint pairs from that rule only. Excluding A to B does not
+exempt A to C through B under a transitive rule.
