@@ -39,12 +39,13 @@
 Session jobs are transient execution records scoped to a session. The application
 worker selects jobs in insertion order, at most one per session, and runs
 different sessions independently. The in-memory repository stores job state;
-the committed Run remains the durable execution request. A reconciler projects
-queued runs and stop requests into session jobs, including after server startup.
-The Run execution handler brackets inference with workspace attachment and
-cleanup, and settles the Run before releasing the job. Workspace preparation is
-part of this handler while attachment is scoped to a Run. Composition wires and
-starts the worker; it does not implement scheduling.
+the committed Run remains the durable execution request. Run use cases enqueue
+and cancel jobs through the SessionJobQueue port within their transactions.
+The in-memory adapter publishes those changes after a successful commit and in
+commit order. Startup recovery reconstructs missing queued execution jobs from
+durable runs; the worker does not poll Run state. ExecuteRun owns workspace
+attachment, inference, cleanup and durable settlement before releasing the job.
+Composition wires and starts the worker; it does not implement scheduling.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked

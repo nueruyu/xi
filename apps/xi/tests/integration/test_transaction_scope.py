@@ -1,11 +1,19 @@
 from pathlib import Path
 
 import pytest
+from xi.application.session_job import SessionJobService
 from xi.domain.environment import (
     Environment,
     EnvironmentId,
     EnvironmentSpec,
     RepositorySource,
+)
+from xi.domain.run import RunId
+from xi.domain.session import SessionId
+from xi.domain.session_job import RunExecution
+from xi.infrastructure.runtime import (
+    InMemorySessionJobQueue,
+    InMemorySessionJobRepository,
 )
 from xi.infrastructure.sqlite import SqliteDatabase, SqliteEnvironments
 
@@ -67,3 +75,70 @@ async def test_background_task_has_its_own_transaction_after_parent_rollback(
         await task
     assert observed_parent == [None]
     assert await repository.list() == [child]
+
+
+async def test_session_job_queue_applies_only_committed_changes(tmp_path: Path) -> None:
+    db = SqliteDatabase(tmp_path / "state.sqlite3")
+    await db.initialize()
+    jobs = SessionJobService(InMemorySessionJobRepository())
+    queue = InMemorySessionJobQueue(jobs, db.after_commit)
+    session = SessionId("session")
+    operation = RunExecution(RunId("run"))
+
+    with pytest.raises(RuntimeError, match="roll back"):
+        async with db.transaction_scope():
+            await queue.enqueue(session, operation)
+            assert not jobs.list(session)
+            raise RuntimeError("roll back")
+    assert not jobs.list(session)
+
+    async with db.transaction_scope():
+        await queue.enqueue(session, operation)
+        await queue.enqueue(session, operation)
+        assert not jobs.list(session)
+    [job] = jobs.list(session)
+    assert job.status == "queued"
+
+    with pytest.raises(RuntimeError, match="roll back"):
+        async with db.transaction_scope():
+            await queue.cancel(session, operation)
+            raise RuntimeError("roll back")
+    assert jobs.get(job.id).status == "queued"
+    async with db.transaction_scope():
+        await queue.cancel(session, operation)
+        assert jobs.get(job.id).status == "queued"
+    assert jobs.get(job.id).status == "cancelled"
+
+
+async def test_session_job_queue_preserves_transaction_order(tmp_path: Path) -> None:
+    import asyncio
+
+    db = SqliteDatabase(tmp_path / "state.sqlite3")
+    await db.initialize()
+    jobs = SessionJobService(InMemorySessionJobRepository())
+    queue = InMemorySessionJobQueue(jobs, db.after_commit)
+    session = SessionId("session")
+    first = RunExecution(RunId("first"))
+    second = RunExecution(RunId("second"))
+    staged, release = asyncio.Event(), asyncio.Event()
+
+    async def register_first() -> None:
+        async with db.transaction_scope():
+            await queue.enqueue(session, first)
+            staged.set()
+            await release.wait()
+
+    async def register_second() -> None:
+        async with db.transaction_scope():
+            await queue.enqueue(session, second)
+
+    first_task = asyncio.create_task(register_first())
+    try:
+        await asyncio.wait_for(staged.wait(), timeout=5)
+        second_task = asyncio.create_task(register_second())
+        release.set()
+        await asyncio.gather(first_task, second_task)
+    finally:
+        release.set()
+        await first_task
+    assert [job.operation for job in jobs.list(session)] == [first, second]

@@ -102,31 +102,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         session_id, run_app.SendMessageRequest(prompt="Inspect the worktree")
     )
 
-    from sqlite3 import IntegrityError
-
-    async with container.database.connection() as connection:
-        await connection.execute(
-            """CREATE TRIGGER reject_workspace_reservation
-               BEFORE UPDATE OF active_run_id ON sessions
-               BEGIN SELECT RAISE(ABORT, 'Test reservation write failure'); END"""
-        )
-    with pytest.raises(IntegrityError, match="reservation write failure"):
-        await container.begin_run.execute(SessionId(session_id), RunId(first.run.id))
-    async with container.database.connection() as connection:
-        await connection.execute("DROP TRIGGER reject_workspace_reservation")
-    events = (await container.get_session.execute(session_id)).events
-    assert [event.kind for event in events] == ["queued"]
-
-    idle = await container.session_repository.get(SessionId(session_id))
-    assert idle is not None and idle.active_run_id is None
-    queued = await container.run_repository.get(RunId(first.run.id))
-    assert queued is not None and queued.status == "queued"
-
-    first_start = await container.begin_run.execute(
-        SessionId(session_id), RunId(first.run.id)
-    )
-    assert first_start is not None
-    executing = asyncio.create_task(container.perform_run.execute(first_start))
+    worker = asyncio.create_task(container.session_job_worker.run())
     try:
         await asyncio.wait_for(started.wait(), timeout=5)
         second = await container.send_message.execute(
@@ -139,35 +115,26 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         reserved = await container.session_repository.get(SessionId(session_id))
         assert reserved is not None
         assert reserved.active_run_id == RunId(first.run.id)
-        blocked = await container.begin_run.execute(
-            SessionId(session_id), RunId(second.run.id)
-        )
-        assert blocked is None
+
+        jobs = container.session_jobs.list(SessionId(session_id))
+        assert [job.status for job in jobs] == ["running", "queued"]
+        release.set()
+        for job in jobs:
+            result = await container.session_jobs.wait(job.id, timeout=5)
+            assert result.status == "completed"
+        assert [request.instruction for request in agent.runs] == [
+            "Inspect the worktree",
+            "Open a pull request",
+        ]
+        detail = await container.get_session.execute(session_id)
+        assert all(run.status == "completed" for run in detail.runs)
+        idle = await container.session_repository.get(SessionId(session_id))
+        assert idle is not None and idle.active_run_id is None
     finally:
         release.set()
-        output = await executing
-
-    assert output is not None
-    await container.finish_run.execute(first_start.run.id, "completed", output)
-    second_start = await container.begin_run.execute(
-        SessionId(session_id), RunId(second.run.id)
-    )
-    assert second_start is not None
-    second_output = await container.perform_run.execute(second_start)
-    assert second_output is not None
-    await container.finish_run.execute(second_start.run.id, "completed", second_output)
-    assert [request.instruction for request in agent.runs] == [
-        "Inspect the worktree",
-        "Open a pull request",
-    ]
-    assert len({request.run_id.value for request in agent.runs}) == 2
-    detail = await container.get_session.execute(session_id)
-    assert all(run.status == "completed" for run in detail.runs)
-    assert (
-        await container.run_repository.get(first_start.run.id)
-    ) == first_start.run.finish("completed", output)
-    idle = await container.session_repository.get(SessionId(session_id))
-    assert idle is not None and idle.active_run_id is None
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
 
 
 async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
@@ -216,6 +183,9 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
         ]
         assert [job.status for job in jobs] == ["running", "queued"]
         assert not agent.runs
+        detail = await container.get_session.execute(session_id.value)
+        assert [run.status for run in detail.runs] == ["queued", "queued"]
+        assert [event.kind for event in detail.events] == ["queued", "queued"]
 
         async with container.database.connection() as connection:
             await connection.execute("DROP TRIGGER reject_workspace_reservation")
@@ -453,11 +423,20 @@ def test_cancel_queued_run_does_not_start_it_or_cancel_other_work(
 
 
 async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> None:
+    import asyncio
     from uuid import uuid4
 
     import httpx
 
-    container = AppContainer(Settings(tmp_path))
+    started, release = asyncio.Event(), asyncio.Event()
+
+    class BlockingAgent(RecordingAgent):
+        async def infer(self, request: InferenceRequest) -> str:
+            started.set()
+            await release.wait()
+            return await super().infer(request)
+
+    container = make_container(Settings(tmp_path), agent=BlockingAgent())
     await container.database.initialize()
     app = create_app(container, start_worker=False)
     async with httpx.AsyncClient(
@@ -481,24 +460,35 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
         )
         assert different.status_code == 409
 
-        started = await container.begin_run.execute(
-            SessionId(created.json()["session"]["id"]), RunId(first.json()["run"]["id"])
-        )
-        assert started is not None
-        followups = f"{path}/runs/{started.run.id.value}/follow-ups"
-        assert (await client.post(followups, json=request)).status_code == 409
-        followup = {"prompt": "  Live instruction\n", "submission_id": str(uuid4())}
-        assert (await client.post(followups, json=followup)).status_code == 202
-        await container.finish_run.execute(started.run.id, "completed", "Done")
-        assert (await client.post(followups, json=followup)).status_code == 202
-        view = (await client.get(path)).json()
-        assert len(view["runs"]) == 1
-        assert [item["prompt"] for item in view["runs"][0]["follow_ups"]] == [
-            "Live instruction"
-        ]
-        assert (
-            sum(event["kind"] == "follow_up_accepted" for event in view["events"]) == 1
-        )
+        session_id = SessionId(created.json()["session"]["id"])
+        jobs = container.session_jobs.list(session_id)
+        assert len(jobs) == 1
+        worker = asyncio.create_task(container.session_job_worker.run())
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            run_id = first.json()["run"]["id"]
+            followups = f"{path}/runs/{run_id}/follow-ups"
+            assert (await client.post(followups, json=request)).status_code == 409
+            followup = {"prompt": "  Live instruction\n", "submission_id": str(uuid4())}
+            assert (await client.post(followups, json=followup)).status_code == 202
+            release.set()
+            result = await container.session_jobs.wait(jobs[0].id, timeout=5)
+            assert result.status == "completed"
+            assert (await client.post(followups, json=followup)).status_code == 202
+            view = (await client.get(path)).json()
+            assert len(view["runs"]) == 1
+            assert [item["prompt"] for item in view["runs"][0]["follow_ups"]] == [
+                "Live instruction"
+            ]
+            assert (
+                sum(event["kind"] == "follow_up_accepted" for event in view["events"])
+                == 1
+            )
+        finally:
+            release.set()
+            worker.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await worker
 
 
 def test_run_refresh_returns_only_changed_runs_in_insertion_order(

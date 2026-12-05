@@ -23,7 +23,7 @@ from ..domain.environment import RepositorySource
 from ..domain.environment_policy import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
-from ..domain.session_job import RunExecution
+from ..domain.session_job import RunExecution, SessionJob
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -467,12 +467,6 @@ class AppContainer:
         )
 
     @cached_property
-    def begin_run(self) -> run.BeginRun:
-        return run.BeginRun(
-            self.session_repository, self.run_repository, self.transaction_scope
-        )
-
-    @cached_property
     def session_job_repository(self) -> InMemorySessionJobRepository:
         return InMemorySessionJobRepository()
 
@@ -492,18 +486,15 @@ class AppContainer:
 
     @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
-        executor = run.RunJobExecutor(
-            self.run_repository,
-            self.begin_run.execute,
-            self.open_workspace,
-            self.event_feed.workspace_opening,
-            self.perform_run.execute,
-            self.finish_run.execute,
-            self.stop_run.execute,
-            self.cancel_queued_run.execute,
-        )
+        async def execute_run(
+            job: SessionJob, control: session_job.JobControl
+        ) -> session_job.JobResult:
+            return await self.execute_run.execute(
+                job.session_id, job.operation.run_id, control
+            )
+
         return session_job.SessionJobWorker(
-            self.session_jobs, {RunExecution: executor.execute}
+            self.session_jobs, {RunExecution: execute_run}
         )
 
     @cached_property
@@ -559,18 +550,14 @@ class AppContainer:
         )
 
     @cached_property
-    def perform_run(self) -> run.PerformRun:
-        return run.PerformRun(
-            self.run_repository,
-            self.coding_agent,
-            self.run_tool_cleanup.stop,
-        )
-
-    @cached_property
-    def finish_run(self) -> run.FinishRun:
-        return run.FinishRun(
+    def execute_run(self) -> run.ExecuteRun:
+        return run.ExecuteRun(
             self.session_repository,
             self.run_repository,
             self.transaction_scope,
+            self.coding_agent,
+            self.open_workspace,
+            self.event_feed.workspace_opening,
+            self.run_tool_cleanup.stop,
             self.run_tool_cleanup.after_stopping_tools,
         )

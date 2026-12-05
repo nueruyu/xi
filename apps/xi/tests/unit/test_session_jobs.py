@@ -26,6 +26,7 @@ def _jobs() -> SessionJobService:
 def test_claims_only_one_job_per_session_in_queue_order() -> None:
     jobs = _jobs()
     first = jobs.enqueue(SessionId("a"), _operation("1"))
+    assert jobs.enqueue(SessionId("a"), _operation("1")) == first
     second = jobs.enqueue(SessionId("a"), _operation("2"))
     other = jobs.enqueue(SessionId("b"), _operation("3"))
     assert [job.id for job in jobs.claim_ready()] == [first, other]
@@ -70,9 +71,6 @@ async def test_worker_runs_sessions_in_parallel_and_waits_for_cleanup() -> None:
     cleaning = asyncio.Event()
     release = asyncio.Event()
 
-    async def synchronize() -> None:
-        pass
-
     async def handle(job: SessionJob, control: JobControl) -> JobResult:
         if job.id == first:
             started.set()
@@ -82,9 +80,7 @@ async def test_worker_runs_sessions_in_parallel_and_waits_for_cleanup() -> None:
             return JobResult("cancelled")
         return JobResult("completed")
 
-    worker = SessionJobWorker(
-        jobs, {RunExecution: handle}, synchronize, poll_interval=0.001
-    )
+    worker = SessionJobWorker(jobs, {RunExecution: handle}, poll_interval=0.001)
     task = asyncio.create_task(worker.run())
     try:
         await asyncio.wait_for(started.wait(), 1)
@@ -107,17 +103,12 @@ async def test_failed_job_does_not_block_following_job() -> None:
     first = jobs.enqueue(SessionId("a"), _operation("1"))
     second = jobs.enqueue(SessionId("a"), _operation("2"))
 
-    async def synchronize() -> None:
-        pass
-
     async def handle(job: SessionJob, _: JobControl) -> JobResult:
         if job.id == first:
             raise RuntimeError("execution failed")
         return JobResult("completed")
 
-    worker = SessionJobWorker(
-        jobs, {RunExecution: handle}, synchronize, poll_interval=0.001
-    )
+    worker = SessionJobWorker(jobs, {RunExecution: handle}, poll_interval=0.001)
     task = asyncio.create_task(worker.run())
     try:
         failed = await jobs.wait(first, timeout=1)
