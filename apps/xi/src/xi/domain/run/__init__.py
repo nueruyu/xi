@@ -1,6 +1,7 @@
 from .._ids import InstructionId, RunId
 from ._instruction import Instruction
 from ._run import (
+    SUMMARIZABLE_RUN_STATUSES,
     ExecutionResult,
     Run,
     RunClosureReason,
@@ -8,6 +9,7 @@ from ._run import (
     RunStatus,
 )
 from ._run_repository import RunRepository
+from ._run_summary import RunSummary
 
 __all__ = [
     "ExecutionResult",
@@ -19,4 +21,6 @@ __all__ = [
     "RunInput",
     "RunRepository",
     "RunStatus",
+    "RunSummary",
+    "SUMMARIZABLE_RUN_STATUSES",
 ]

@@ -2,7 +2,7 @@ from weakref import WeakKeyDictionary
 
 from aiosqlite import Connection
 
-from ...domain.run import Run, RunId, RunRepository
+from ...domain.run import SUMMARIZABLE_RUN_STATUSES, Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import input_from_row, run_details, run_from_row, run_inputs
@@ -30,14 +30,15 @@ class SqliteRuns(RunRepository):
                 ),
             )
             await connection.execute(
-                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at, summary)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 (
                     run.id.value,
                     run.session_id.value,
                     initial.id.value,
                     run.status,
                     run.created_at,
+                    run.summary.content if run.summary is not None else None,
                 ),
             )
 
@@ -57,6 +58,11 @@ class SqliteRuns(RunRepository):
             await connection.execute(
                 "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
                 (run.status, run.outcome_text, run.id.value),
+            )
+        if previous is None or run.summary != previous.summary:
+            await connection.execute(
+                "UPDATE runs SET summary = ? WHERE id = ?",
+                (run.summary.content if run.summary is not None else None, run.id.value),
             )
         if not run.live_inputs or (
             previous is not None and previous.live_inputs is run.live_inputs
@@ -131,6 +137,18 @@ class SqliteRuns(RunRepository):
                 JOIN sessions AS s ON s.id = r.session_id
                 WHERE r.status = 'queued' AND s.deleting = 0
                 ORDER BY r.rowid""",
+            )
+            return [run_from_row(row) for row in rows]
+
+    async def unsummarized(self) -> list[Run]:
+        placeholders = ", ".join("?" for _ in SUMMARIZABLE_RUN_STATUSES)
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                run_details
+                + f""" JOIN sessions AS s ON s.id = r.session_id
+                WHERE r.status IN ({placeholders}) AND r.summary IS NULL
+                  AND s.deleting = 0 ORDER BY r.rowid""",
+                SUMMARIZABLE_RUN_STATUSES,
             )
             return [run_from_row(row) for row in rows]
 

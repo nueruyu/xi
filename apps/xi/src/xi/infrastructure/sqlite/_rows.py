@@ -12,6 +12,7 @@ from ...domain.run import (
     RunId,
     RunInput,
     RunStatus,
+    RunSummary,
 )
 from ...domain.session import Session, SessionId
 
@@ -91,4 +92,5 @@ def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
         row["created_at"],
         inputs,
         row["outcome_text"],
+        RunSummary(row["summary"]) if row["summary"] is not None else None,
     )

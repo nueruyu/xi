@@ -25,6 +25,7 @@ class SessionJob:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error: str | None = None
+    queue_order: int = 0
 
     @property
     def terminal(self) -> bool:
