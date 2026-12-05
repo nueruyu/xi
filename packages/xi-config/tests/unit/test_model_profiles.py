@@ -49,7 +49,9 @@ def test_legacy_model_applies_to_every_profile() -> None:
         (_CONFIG.replace('model = "openai:small"', 'model = ""'), "models.low.model"),
         (_CONFIG.replace('model = "openai:small"', "model = true"), "models.low.model"),
         (
-            _CONFIG.replace('reasoning_effort = "xhigh"', 'reasoning_effort = "higher"'),
+            _CONFIG.replace(
+                'reasoning_effort = "xhigh"', 'reasoning_effort = "higher"'
+            ),
             "models.high.reasoning_effort",
         ),
         (_CONFIG.replace("temperature = 0.5", "temperature = true"), "temperature"),

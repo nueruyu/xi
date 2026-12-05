@@ -63,7 +63,9 @@ class ModelProfiles:
             raise ValueError(f"Invalid configuration TOML: {exc}") from exc
         _reject_unknown_keys(document, {"models"}, "configuration")
         models = _table(document.get("models"), "models")
-        _reject_unknown_keys(models, {profile.value for profile in ModelProfile}, "models")
+        _reject_unknown_keys(
+            models, {profile.value for profile in ModelProfile}, "models"
+        )
         profiles = {
             profile: _parse_profile(
                 _table(models.get(profile.value), f"models.{profile.value}"),
@@ -92,9 +94,7 @@ def _reject_unknown_keys(
             raise ValueError(f"{location}.{key}: unknown configuration key.")
 
 
-def _parse_profile(
-    table: Mapping[str, object], location: str
-) -> ModelProfileSettings:
+def _parse_profile(table: Mapping[str, object], location: str) -> ModelProfileSettings:
     for key in table:
         if key not in _PROFILE_KEYS:
             raise ValueError(f"{location}.{key}: unknown configuration key.")
