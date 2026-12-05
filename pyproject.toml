@@ -3,9 +3,7 @@ package = false
 
 [tool.uv.workspace]
 members = [
-    "apps/xi-cli",
-    "apps/xi-api",
-    "packages/xi-core",
+    "apps/xi",
     "packages/xi-git",
     "packages/xi-github",
     "packages/xi-sandbox",
@@ -13,7 +11,6 @@ members = [
 ]
 
 [tool.uv.sources]
-xi-core = { workspace = true }
 xi-git = { workspace = true }
 xi-github = { workspace = true }
 xi-sandbox = { workspace = true }
@@ -33,9 +30,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = [
-    "apps/xi-cli/tests",
-    "apps/xi-api/tests",
-    "packages/xi-core/tests",
+    "apps/xi/tests",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
@@ -59,16 +54,12 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.pyright]
 include = [
-    "apps/xi-cli/src",
-    "apps/xi-api/src",
-    "apps/xi-api/tests",
-    "apps/xi-cli/tests",
-    "packages/xi-core/src",
+    "apps/xi/src",
+    "apps/xi/tests",
     "packages/xi-git/src",
     "packages/xi-github/src",
     "packages/xi-sandbox/src",
     "packages/toml-policy/src",
-    "packages/xi-core/tests",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
@@ -82,7 +73,7 @@ pythonVersion = "3.11"
 typeCheckingMode = "strict"
 reportUnnecessaryTypeIgnoreComment = true
 executionEnvironments = [
-    { root = "packages/xi-core/tests", reportPrivateUsage = false },
+    { root = "apps/xi/tests", reportPrivateUsage = false },
     { root = "packages/xi-git/tests", reportPrivateUsage = false },
     { root = "packages/xi-github/tests", reportPrivateUsage = false },
     { root = "packages/xi-sandbox/tests", reportPrivateUsage = false },
@@ -91,7 +82,7 @@ executionEnvironments = [
 
 [tool.coverage.run]
 branch = true
-source = ["xi_cli", "xi_core", "xi_api", "xi_git", "xi_github", "xi_sandbox", "toml_policy"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "toml_policy"]
 
 [tool.coverage.report]
 show_missing = true

@@ -1,51 +1,69 @@
-[projects.xi-core]
-root = "packages/xi-core"
+[projects.xi]
+root = "apps/xi"
 language = "python"
 source = "src"
-module = "xi_core"
-additional_entry_points = ["src/xi_core/infrastructure/web_research/exceptions.py"]
+module = "xi"
+additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 
-[projects.xi-core.layers.application]
-path = "src/xi_core/application"
+[projects.xi.layers.application]
+path = "src/xi/application"
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
 
-[projects.xi-core.layers.domain]
-path = "src/xi_core/domain"
+[projects.xi.layers.domain]
+path = "src/xi/domain"
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "environment_policy.py", "exceptions.py", "repository_access.py"]
 
-[projects.xi-core.layers.infrastructure]
-path = "src/xi_core/infrastructure"
+[projects.xi.layers.infrastructure]
+path = "src/xi/infrastructure"
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_workspace_limits.py", "python_tools.py"]
 
-[projects.xi-core.dependencies]
+[projects.xi.layers.presentation]
+path = "src/xi/presentation"
+
+[projects.xi.layers.composition]
+path = "src/xi/composition"
+
+[projects.xi.dependencies]
 # Layer IDs, outer to inner.
 layer_order = ["infrastructure", "application", "domain"]
 
-[[projects.xi-core.naming]]
+[[projects.xi.dependencies.forbidden]]
+name = "Inner layers do not depend on entry points"
+from = [ { layer = "domain" }, { layer = "application" }, { layer = "infrastructure" } ]
+to = [ { layer = "presentation" }, { layer = "composition" } ]
+scope = "transitive"
+
+[[projects.xi.dependencies.forbidden]]
+name = "Presentation does not import concrete workbench adapters"
+from = [ { layer = "presentation" } ]
+to = [ { layer = "infrastructure" } ]
+scope = "direct"
+
+[[projects.xi.dependencies.forbidden]]
+name = "The CLI does not depend on the server runtime"
+from = [ { path = "src/xi/presentation/cli" } ]
+to = [ { path = "src/xi/presentation/api" }, { layer = "composition" }, { layer = "infrastructure" } ]
+scope = "transitive"
+
+[[projects.xi.dependencies.forbidden]]
+name = "Runtime composition does not depend on presentation"
+from = [ { layer = "composition" } ]
+to = [ { layer = "presentation" } ]
+scope = "transitive"
+
+[[projects.xi.naming]]
 id = "application-dto-names"
-files = ["src/xi_core/application/**/_dto.py"]
+files = ["src/xi/application/**/_dto.py"]
 kinds = ["class"]
 name_pattern = "(Request|Response|DTO)$"
 
-[[projects.xi-core.placement]]
+[[projects.xi.placement]]
 id = "application-dto-placement"
-files = ["src/xi_core/application/**/_dto.py"]
-allowed_paths = ["src/xi_core/application/*/_dto.py"]
-
-[projects.xi-api]
-root = "apps/xi-api"
-language = "python"
-source = "src"
-module = "xi_api"
-
-[projects.xi-cli]
-root = "apps/xi-cli"
-language = "python"
-source = "src"
-module = "xi_cli"
+files = ["src/xi/application/**/_dto.py"]
+allowed_paths = ["src/xi/application/*/_dto.py"]
 
 [projects.xi-git]
 root = "packages/xi-git"
@@ -147,11 +165,11 @@ source = "src"
 tsconfig = "tsconfig.json"
 filename_pattern = "!(_*)"
 
-[projects."@xi/core"]
-root = "packages/xi-core"
+[projects."@xi/shared"]
+root = "packages/xi-shared"
 language = "typescript"
-source = "web"
-tsconfig = "web/tsconfig.json"
+source = "src"
+tsconfig = "tsconfig.json"
 filename_pattern = "!(_*)"
 
 [projects."@xi/api-client"]
@@ -163,37 +181,25 @@ filename_pattern = "!(_*)"
 
 # Rules that connect different projects.
 [[workspace.dependencies.forbidden]]
-name = "xi-core does not depend on its entry points"
-from = [ { project = "xi-core" } ]
-to = [ { project = "xi-api" }, { project = "xi-cli" } ]
-scope = "transitive"
-
-[[workspace.dependencies.forbidden]]
 name = "xi-git does not depend on other xi packages"
 from = [ { project = "xi-git" } ]
-to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
+to = [ { project = "xi" }, { project = "xi-github" }, { project = "xi-sandbox" } ]
 scope = "transitive"
 
 [[workspace.dependencies.forbidden]]
 name = "xi-sandbox does not depend on other xi packages"
 from = [ { project = "xi-sandbox" } ]
-to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-git" }, { project = "xi-github" } ]
+to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" } ]
 scope = "transitive"
 
 [[workspace.dependencies.forbidden]]
 name = "xi-github may only depend on xi-git among xi packages"
 from = [ { project = "xi-github" } ]
-to = [ { project = "xi-api" }, { project = "xi-cli" }, { project = "xi-core" }, { project = "xi-sandbox" } ]
+to = [ { project = "xi" }, { project = "xi-sandbox" } ]
 scope = "transitive"
-
-[[workspace.dependencies.forbidden]]
-name = "HTTP routes do not import concrete workbench adapters"
-from = [ { project = "xi-api", path = "src/xi_api/routes" } ]
-to = [ { project = "xi-core", layer = "infrastructure" } ]
-scope = "direct" # Routes may use the container that wires the adapters.
 
 [[workspace.dependencies.forbidden]]
 name = "coding-agent-ui is independent of xi application code"
 from = [ { project = "coding-agent-ui" } ]
-to = [ { project = "xi-web" }, { project = "@xi/core" }, { project = "@xi/api-client" } ]
+to = [ { project = "xi-web" }, { project = "@xi/shared" }, { project = "@xi/api-client" } ]
 scope = "direct"

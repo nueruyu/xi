@@ -3,10 +3,11 @@
 Read `CONTRIBUTING.md` for setup and commands and `docs/architecture.md` for
 package boundaries.
 
-- `xi-cli` and `xi-api` may depend on `xi-core`, never the reverse. Keep
-  application logic in use cases and wire concrete adapters in the entry point.
+- `apps/xi` owns the Python application. Keep domain and application logic
+  independent of presentation and composition; wire concrete adapters in
+  `xi.composition`. The CLI uses HTTP and must not depend on the API runtime.
 - `xi-git` and `xi-sandbox` do not depend on another xi package.
-  `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi-core` infrastructure.
+  `xi-github` may use `xi-git`. Keep reusable xi workbench adapters in `xi.infrastructure`.
 - In the feature layers listed in `.xi/architecture.toml`, group code into feature folders
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
   outside that folder. Register additional public entry points in `.xi/architecture.toml`.

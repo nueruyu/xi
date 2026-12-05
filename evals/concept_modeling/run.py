@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from sefia_litellm import LiteLLMClient
 from sefios import SessionScope
-from xi_core.skills.concept_selection import ConceptSelectionSkill
+from xi.skills.concept_selection import ConceptSelectionSkill
 
 from .case import CASES, JUDGE_TEMPLATE, SUITE_ID, judging_problem
 from .grading import Grade, grade
@@ -26,9 +26,7 @@ JUDGE_REASONING_EFFORT = "medium"
 def read_skill() -> ConceptSelectionSkill:
     """Read packaged general-purpose guidance, unchanged across evaluation cases."""
     guidance = (
-        files("xi_core.skills")
-        .joinpath("concept_selection.md")
-        .read_text(encoding="utf-8")
+        files("xi.skills").joinpath("concept_selection.md").read_text(encoding="utf-8")
     )
     return ConceptSelectionSkill(guidance=guidance)
 

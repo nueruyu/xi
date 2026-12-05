@@ -4,8 +4,8 @@ import {
   allowedHttpsHosts,
   defaultHttpsHosts,
   legacyPolicy,
-} from '@xi/core/network-policy'
-import { repositorySlug } from '@xi/core/repository-slug'
+} from '@xi/shared/network-policy'
+import { repositorySlug } from '@xi/shared/repository-slug'
 import type { ApiSchemas, EnvironmentApi } from '../api.js'
 import { HttpError } from '../http.js'
 import type { MockStorage } from './models.js'

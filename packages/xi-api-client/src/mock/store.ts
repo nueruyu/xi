@@ -1,4 +1,4 @@
-import { allowedHttpsHosts } from '@xi/core/network-policy'
+import { allowedHttpsHosts } from '@xi/shared/network-policy'
 import { HttpError } from '../http.js'
 import {
   runInProgress,

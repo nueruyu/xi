@@ -5,7 +5,7 @@
       "name": "xi: CLI",
       "type": "debugpy",
       "request": "launch",
-      "module": "xi_cli",
+      "module": "xi",
       "args": ["--help"],
       "console": "integratedTerminal",
       "justMyCode": true
@@ -15,7 +15,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "uvicorn",
-      "args": ["xi_api.main:app", "--host", "127.0.0.1", "--port", "8000"],
+      "args": ["xi.presentation.api.main:app", "--host", "127.0.0.1", "--port", "8000"],
       "cwd": "${workspaceFolder}",
       "envFile": "${workspaceFolder}/.env",
       "console": "integratedTerminal"

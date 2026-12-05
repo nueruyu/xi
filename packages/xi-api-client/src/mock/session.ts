@@ -1,4 +1,4 @@
-import { allowedHttpsHosts } from '@xi/core/network-policy'
+import { allowedHttpsHosts } from '@xi/shared/network-policy'
 import type { ApiSchemas, EnvironmentApi, SessionApi } from '../api.js'
 import { HttpError } from '../http.js'
 import { runInProgress, runIsActive, policyDto, sessionDto } from './models.js'

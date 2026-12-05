@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml'
-import { webResearchPolicy } from '@xi/core/network-policy'
+import { webResearchPolicy } from '@xi/shared/network-policy'
 
 const pushScopes = new Set(['session_branch', 'other_branches'])
 

@@ -10,19 +10,17 @@ Reusable packages live under `packages/`. List Python packages in
 
 ```sh
 uv sync --all-packages --dev --locked
-uv run --package xi-cli xi --help
+uv run --package xi xi --help
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked ruff format .
 uv run --locked pyright
 uv run --locked pytest
-uv run --locked pytest --cov=xi_cli --cov=xi_core --cov-branch --cov-report=term-missing:skip-covered --cov-report=xml
-uv build --package xi-core
+uv run --locked pytest --cov=xi --cov-branch --cov-report=term-missing:skip-covered --cov-report=xml
+uv build --package xi
 uv build --package xi-git
 uv build --package xi-github
 uv build --package xi-sandbox
-uv build --package xi-cli
-uv build --package xi-api
 uv build --package toml-policy
 ```
 
@@ -53,6 +51,8 @@ npm run web:format
 
 CI uses `ruff format --check .` and `npm run web:format:check` without writing files.
 The npm formatting, build and test commands include the UI workspace package.
+Regenerate the shared web environment defaults after changing the canonical
+Python JSON with `npm run sync-defaults -w @xi/shared`; the web build checks parity.
 
 ## Architecture checks
 
@@ -138,7 +138,7 @@ uv run --locked pytest -m sandbox_e2e -vv
 
 The `sandbox_e2e` marker boots real VMs and runs without a provider key.
 The [Sandbox E2E workflow](.github/workflows/guest-packages.yml) runs the suite
-on Linux/KVM when a pull request changes `xi-api`, one of its workbench
+on Linux/KVM when a pull request changes `apps/xi`, one of its workbench
 packages, the root Python dependency configuration or lockfile, or the workflow itself. This
 covers changes to transitive code as well as to the VM adapter. It exercises guest editing, GitHub
 operations, host checkout isolation, package downloads, command timeouts,
@@ -173,7 +173,7 @@ socket, or host source mounts are provided to the VM.
 
 Use `xi_sandbox` for trusted VM, process, and binary file operations and for
 the text-only `Shell` capability. Use `xi_git` for repository preparation, snapshots,
-and diffs. The `xi-core`
+and diffs. The xi application’s
 `SandboxGitExecution` adapter connects Git to the guest without adding a
 Microsandbox dependency to `xi-git`. A `GitRepository` holds only its worktree path.
 Git errors are defined in `xi_git.exceptions`; sandbox errors are defined in
@@ -314,7 +314,7 @@ protection. No `pull_request_target` workflow exposes the secret to PR code.
 
 ## Conventions
 
-Keep the CLI thin and put future coding behavior in `xi-core`. Follow
+Keep the CLI thin and put future coding behavior in `xi.application`. Follow
 [docs/architecture.md](docs/architecture.md). Prefer direct code, concise comments,
 and actual use cases over speculative interfaces. Write code, docs, commits,
 and PR text in English. Update documentation when behavior changes.

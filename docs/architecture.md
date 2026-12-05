@@ -94,7 +94,12 @@ draft text independently of the conversation.
 
 ### Boundaries
 
-`xi_core.domain` holds concepts and repository contracts. Application packages
+`apps/xi` is one Python distribution, `xi`. The domain, application,
+infrastructure, presentation, and composition boundaries are internal layers.
+The CLI and API remain separate processes. `packages/xi-shared` owns the web
+policy helpers and a generated snapshot of the Python environment defaults.
+
+`xi.domain` holds concepts and repository contracts. Application packages
 are grouped by feature, with module facades in `__init__.py`. Domain and
 application use the same singular feature names, such as `session`,
 `environment`, and `run`. Each feature keeps use case implementations in its
@@ -138,7 +143,7 @@ responsible for those reads. Use cases map read models to API DTOs. A transactio
 scope controls short
 database writes; repositories never commit and VM, Git and model calls run
 outside the scope. Workbench, SQLite, and Pydantic AI adapters live under
-`xi_core.infrastructure`.
+`xi.infrastructure`.
 
 - `xi-git` owns Git objects, refs, snapshots, bundles, and protocol helpers.
   Worktree operations take an execution and transfer interface, not a VM.
@@ -149,13 +154,14 @@ outside the scope. Workbench, SQLite, and Pydantic AI adapters live under
 - The reusable packages expose their supported operations at the package root.
   The sandbox's `guest_bridge` is a separate optional capability. Exceptions
   remain in each package's `exceptions` module.
-- `xi-core` infrastructure maps a session to a VM and checkout and translates
+- `xi.infrastructure` maps a session to a VM and checkout and translates
   GitHub operations into application publication proposals.
-- The entry points wire concrete adapters and settings. `xi-api` owns HTTP
-  routes and the server process. `xi-cli` currently uses HTTP but can import the
-  workbench adapters from `xi-core` without depending on `xi-api`.
+- `xi.composition` wires concrete adapters and settings, including the run
+  worker and event feed. `xi.presentation.api` owns the HTTP routes and server
+  entry point. `xi.presentation.cli` is an HTTP client and does not depend on
+  the server runtime.
 
-`xi_api` routes reuse application DTOs and translate exceptions to HTTP. Its
+The API routes reuse application DTOs and translate exceptions to HTTP. The
 composition root holds one lazily constructed, instance-cached container. Run
 the API with one server process on loopback. The frontend has domain,
 application, presentation and infrastructure layers grouped by feature.
