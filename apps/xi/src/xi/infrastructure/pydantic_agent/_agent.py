@@ -170,7 +170,9 @@ class PydanticCodingAgent(CodingAgent):
         if request.context.entries:
             history = [
                 ModelRequest(
-                    parts=[UserPromptPart("Review the recorded history of earlier runs.")]
+                    parts=[
+                        UserPromptPart("Review the recorded history of earlier runs.")
+                    ]
                 ),
                 ModelResponse(parts=[TextPart(request.context.text)]),
             ]
