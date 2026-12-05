@@ -84,27 +84,61 @@
 }
 
 /* Shared control and content styles. Hosts supply semantic colors. */
-.ui-button, [data-slot="select-trigger"], [data-slot="tabs-trigger"] {
+:is(.ui-button, .ui-interactive-surface, [data-slot="tabs-trigger"]) {
   transition-property: background-color, color, border-color, box-shadow;
   transition-duration: var(--motion-fast);
 }
-.ui-button:active:not(:disabled) { transition-duration: var(--motion-press); }
-.ui-button-bordered, [data-slot="select-trigger"] { --ui-button-edge: var(--border); }
-.ui-button-primary { --ui-button-edge: var(--primary); }
+:is(.ui-button, .ui-interactive-surface):active:not(:disabled) { transition-duration: var(--motion-press); }
+.ui-interactive-surface {
+  position: relative;
+  --ui-surface-edge: var(--border);
+  --ui-surface-edge-highlight: var(--edge-highlight-strength);
+  --ui-surface-edge-shadow: var(--edge-shadow-strength);
+  background-clip: border-box;
+}
+.ui-button-primary {
+  --ui-surface-edge: var(--primary);
+  --ui-surface-edge-highlight: 22%;
+  --ui-surface-edge-shadow: 20%;
+}
 @media (forced-colors: none) {
   .ui-button-primary:hover:not(:disabled, [data-disabled]) {
-    --ui-button-edge: color-mix(in srgb, var(--primary), var(--background) 12%);
-    background-color: var(--ui-button-edge);
+    --ui-surface-edge: color-mix(in srgb, var(--primary), var(--background) 12%);
+    background-color: var(--ui-surface-edge);
   }
-  :is(.ui-button-bordered, [data-slot="select-trigger"]):not(:disabled, [data-disabled], [aria-invalid="true"]) {
-    border-color: var(--ui-button-edge);
-    border-top-color: color-mix(in srgb, var(--ui-button-edge), white var(--edge-highlight-strength));
-    border-bottom-color: color-mix(in srgb, var(--ui-button-edge), black var(--edge-shadow-strength));
+  .ui-interactive-surface:not(:disabled, [data-disabled], [aria-invalid="true"]) {
+    border-color: var(--ui-surface-edge);
   }
-  :is(.ui-button-bordered, [data-slot="select-trigger"]):active:not(:disabled, [data-disabled], [aria-invalid="true"]) {
-    border-color: var(--ui-button-edge);
+  @supports (mask-composite: exclude) {
+    .ui-interactive-surface:not(:disabled, [data-disabled], [aria-invalid="true"])::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(180deg,
+        color-mix(in srgb, var(--ui-surface-edge), white var(--ui-surface-edge-highlight)),
+        var(--ui-surface-edge) 50%,
+        color-mix(in srgb, var(--ui-surface-edge), black var(--ui-surface-edge-shadow)));
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity var(--motion-fast);
+    }
+    .ui-interactive-surface:active:not(:disabled, [data-disabled], [aria-invalid="true"])::before {
+      opacity: 0;
+      transition-duration: var(--motion-press);
+    }
+    [data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]):not([aria-invalid="true"])::before {
+      opacity: 0;
+      transition: none;
+    }
   }
-  .ui-button:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: 2px; }
+  :is(.ui-button, .ui-interactive-surface:not([data-slot="select-trigger"])):focus-visible {
+    outline: 2px solid var(--ui-focus-border);
+    outline-offset: 2px;
+  }
   .ui-button[aria-invalid="true"]:focus-visible { outline-color: var(--destructive); }
   [data-slot="select-trigger"]:is(:focus-visible, [aria-expanded="true"]):not([aria-invalid="true"]) {
     border-color: var(--ui-focus-border);
@@ -218,7 +252,7 @@
 .ui-preformatted { overflow: auto; max-height: 320px; padding: 12px; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ui-preformatted[data-variant="surface"] { background: var(--secondary, #e6edf9); border-radius: var(--ui-content-radius); }
 @media (forced-colors: active) {
-  :is(.ui-input, .ui-button, [data-slot="select-trigger"]):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+  :is(.ui-input, .ui-button, .ui-interactive-surface):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
   .ui-input[data-variant="plain"]:focus { outline: none; }
 }
 

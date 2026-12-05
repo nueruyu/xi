@@ -75,27 +75,45 @@ test('keeps the spectrum moving while preserving forced-color focus', async ({ p
   await expect(composer).toHaveCSS('outline-width', '2px')
 })
 
-test('uses border color rather than shadows or movement for button depth', async ({ page }) => {
+test('shares smooth gradient edges across buttons and resource items', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
   const button = page.getByRole('button', { name: 'New session' })
   await button.blur()
   await expect(button).toBeVisible()
-  const colors = () =>
-    button.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return [style.borderTopColor, style.borderBottomColor]
-    })
-  await expect.poll(async () => new Set(await colors()).size).toBe(2)
+  const edge = (property: string) =>
+    button.evaluate(
+      (element, name) => getComputedStyle(element, '::before').getPropertyValue(name),
+      property,
+    )
+  await expect.poll(() => edge('background-image')).toMatch(/linear-gradient/)
+  await expect.poll(() => edge('mask-composite')).toContain('exclude')
+  await expect.poll(() => edge('padding-top')).toBe('1px')
   await expect(button).toHaveCSS('box-shadow', 'none')
   await button.hover()
   const bounds = await button.boundingBox()
   await page.mouse.down()
-  await expect.poll(async () => new Set(await colors()).size).toBe(1)
+  await expect.poll(() => edge('opacity')).toBe('0')
   await expect(button).toHaveCSS('translate', 'none')
   await expect(button).toHaveCSS('scale', 'none')
   await expect(button).toHaveCSS('transform', 'none')
   expect(await button.boundingBox()).toEqual(bounds)
   await page.mouse.up()
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('link', { name: 'Environments' }).click()
+  for (const surface of [
+    page.getByRole('button', { name: 'New environment' }),
+    page.locator('[data-slot="environment-list"] > button').first(),
+  ]) {
+    await expect(surface).toBeVisible()
+    await expect
+      .poll(() =>
+        surface.evaluate((element) => getComputedStyle(element, '::before').backgroundImage),
+      )
+      .toMatch(/linear-gradient/)
+    await expect(surface).toHaveCSS('box-shadow', 'none')
+  }
 })
 
 test('uses single field borders and a detached select popup', async ({ page }) => {
@@ -129,6 +147,13 @@ test('uses single field borders and a detached select popup', async ({ page }) =
   await expect(popup).toBeHidden()
   await expect(select).toBeFocused()
 
+  await select.click()
+  await page.getByRole('option', { name: 'Example workspace', exact: true }).click()
   const submit = page.getByRole('button', { name: 'Create session' })
+  await expect(submit).toBeEnabled()
   await expect(submit).toHaveCSS('background-clip', 'border-box')
+  await expect(submit).toHaveCSS('background-image', 'none')
+  await expect
+    .poll(() => submit.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+    .toMatch(/linear-gradient/)
 })

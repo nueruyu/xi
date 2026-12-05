@@ -49,7 +49,12 @@ export function ResourceListItem({
   onOpen: (trigger: HTMLButtonElement) => void
 }) {
   return (
-    <button type="button" aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget)}>
+    <button
+      type="button"
+      className="ui-interactive-surface"
+      aria-haspopup="dialog"
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
       {icon}
       <span>
         <strong>{title}</strong>
