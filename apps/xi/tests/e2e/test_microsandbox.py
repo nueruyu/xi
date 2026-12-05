@@ -11,7 +11,7 @@ import pytest
 from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
 from persistent_storage import StorageLimits
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
-from xi.domain.environment_policy import DEFAULT_IMAGE
+from xi.domain.environment_config import DEFAULT_IMAGE
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.python_tools import package_trust_environment
@@ -422,7 +422,7 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         from unittest.mock import Mock
 
         from xi.application.workspace import ApplyWorkspacePatch, ReadWorkspaceFile
-        from xi.domain.environment_policy import WebResearchPolicy
+        from xi.domain.environment_config import WebResearchPolicy
         from xi.domain.run import RunId
         from xi.infrastructure.xic import XicRequestHandler
 

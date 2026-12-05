@@ -70,7 +70,7 @@ def test_resolves_sources_and_preserves_session_snapshot() -> None:
 
 def test_invalid_effective_network_is_rejected() -> None:
     config = EnvironmentConfig.parse(
-        "[network.allowed_https_hosts]\nadd=[\"new.example.org\"]", ()
+        '[network.allowed_https_hosts]\nadd=["new.example.org"]', ()
     )
     with pytest.raises(ValueError, match="effective HTTPS hosts"):
         resolve_environment_config(

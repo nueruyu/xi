@@ -33,8 +33,7 @@ def test_preview_environment_config_validates_draft(tmp_path: Path) -> None:
         assert "docs.example.org" in network["effective_hosts"]
         assert client.get("/api/environments").json()["environments"] == []
         assert (
-            client.post(path, json={"text": "[", "repositories": []}).status_code
-            == 422
+            client.post(path, json={"text": "[", "repositories": []}).status_code == 422
         )
 
 
@@ -57,9 +56,7 @@ def test_preview_session_config_uses_snapshot_without_saving(tmp_path: Path) -> 
         response = client.post("/api/environments", json=fields)
         assert response.status_code == 201, response.text
         environment_id = response.json()["environment"]["id"]
-        created = client.post(
-            "/api/sessions", json={"environment_id": environment_id}
-        )
+        created = client.post("/api/sessions", json={"environment_id": environment_id})
         assert created.status_code == 201, created.text
         session_id = created.json()["session"]["id"]
         response = client.put(
