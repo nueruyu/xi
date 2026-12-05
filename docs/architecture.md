@@ -88,6 +88,26 @@ A failed run does not erase a successful push or PR. The Pydantic step history
 is separate. It supplies model context for later runs and never checkpoints
 the workspace.
 
+The agent can read original recorded Run history through `xic history-read --run RUN_ID`
+and find case-sensitive literal UTF-8 text with `xic history-search QUERY`.
+Optional search filters are `--run`, `--tool` and `--kind`. The trusted current
+Run fixes the session; a caller cannot choose a different session. The raw
+history query service reads original instruction records and durable events,
+not the compact UI projection or model summaries. Each field has a stable
+instruction/event reference, a byte offset, and a cursor; read pages can
+continue within a long field. Search additionally scans saved stdout and stderr
+of finished shell executions. Output matches carry the execution ID, stream
+(field) and byte offset for `xic output-read`. Search reports unavailable output
+streams rather than claiming complete coverage when storage is missing. It
+cannot recover information discarded by previous retention limits.
+
+Both commands use bounded pages and opaque continuation cursors. A search
+page may contain no matches but still have a next cursor; follow it until null.
+Use the same search filters with the cursor. Continuations retain the initial
+run/event high-water marks, so new history does not extend a search indefinitely.
+The xic adapter also limits the escaped response so it fits a shell excerpt.
+Transient progress and usage snapshots are not historical sources.
+
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and
 defers long message bodies, large tool details, and captured patches. A single
