@@ -115,3 +115,19 @@ def test_new_ecosystem_requires_only_adapter_registration(tmp_path: Path) -> Non
         check_architecture(
             tmp_path, graph.catalog, invalid_policy, adapters={"example": architecture}
         )
+
+
+    library_policy: ArchitecturePolicy = {
+        "projects": {
+            "example": {
+                "layers": {
+                    "core": {"path": ".", "allowed_libraries": []},
+                }
+            }
+        }
+    }
+    result = check_architecture(
+        tmp_path, graph.catalog, library_policy, adapters={"example": architecture}
+    )
+    assert not result.passed
+    assert result.errors == ("example: example does not support allowed_libraries",)

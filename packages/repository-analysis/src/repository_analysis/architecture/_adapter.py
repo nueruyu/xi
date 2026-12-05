@@ -19,3 +19,4 @@ class ArchitectureAdapter:
         [Path, Mapping[str, ResolvedProject], Sequence[DependencyRule]], CheckResult
     ]
     ignored_entries: frozenset[str] = frozenset()
+    supports_library_allowlist: bool = False

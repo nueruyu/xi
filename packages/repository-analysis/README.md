@@ -83,3 +83,31 @@ of endpoints selected by the enclosing rule. Exception endpoints accept the
 same selectors, with a project-relative string as shorthand for a path selector
 in a project-local rule. Exceptions remove endpoint pairs from that rule only. Excluding A to B does not
 exempt A to C through B under a transitive rule.
+
+### Layer library allowlists
+
+For a Python layer, optionally declare the external libraries that its modules
+may import:
+
+```toml
+[architecture.projects.example.layers.domain]
+path = "src/example/domain"
+allowed_libraries = []
+
+[architecture.projects.example.layers.application]
+path = "src/example/application"
+allowed_libraries = ["pydantic"]
+```
+
+Names are top-level Python import names, not distribution names (for example,
+`agent_context`, not `agent-context`). The standard library of the running Python
+interpreter and the project's own package are always permitted by this rule.
+Other workspace packages are external libraries, just like installed packages.
+Existing layer and project dependency rules still apply independently.
+
+An omitted allowlist imposes no external library restriction; an empty allowlist
+permits only standard-library and own-project imports. The Python adapter
+checks static imports, including local and type-checking-only imports, without
+loading the imported modules. Computed dynamic imports are not analyzed.
+Other language adapters currently report an unsupported rule rather than
+silently ignoring an allowlist.

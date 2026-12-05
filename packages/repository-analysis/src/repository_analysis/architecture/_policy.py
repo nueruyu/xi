@@ -17,6 +17,7 @@ class Layer(TypedDict):
     path: str
     feature_entry: NotRequired[str]
     allowed_entries: NotRequired[list[str]]
+    allowed_libraries: NotRequired[list[str]]
 
 
 class Layout(TypedDict):

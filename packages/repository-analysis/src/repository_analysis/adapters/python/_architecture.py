@@ -16,6 +16,7 @@ from ...architecture import (
     Violation,
 )
 from .._process import run_check
+from ._library_imports import library_import_violations
 from ._module import python_module, python_root_module, source_root
 from ._rules import (
     IGNORED_ENTRIES,
@@ -96,6 +97,7 @@ def _check(
         errors.extend(result.errors)
 
     for project_id, resolved in projects.items():
+        violations.extend(library_import_violations(root, resolved))
         violations.extend(
             Violation("naming", message, project_id)
             for message in naming_violations(root, resolved)
@@ -144,4 +146,5 @@ architecture = ArchitectureAdapter(
     source_root=source_root,
     check=_check,
     ignored_entries=IGNORED_ENTRIES,
+    supports_library_allowlist=True,
 )
