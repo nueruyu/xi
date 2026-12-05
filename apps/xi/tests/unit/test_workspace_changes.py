@@ -21,9 +21,7 @@ def capture(workspace: Mock):
     record = AsyncMock()
 
     @asynccontextmanager
-    async def attach(
-        owner: RunId, selected: Session
-    ) -> AsyncGenerator[GitWorkspace]:
+    async def attach(owner: RunId, selected: Session) -> AsyncGenerator[GitWorkspace]:
         assert owner == run and selected is session
         yield workspace
 

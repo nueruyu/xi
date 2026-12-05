@@ -14,4 +14,6 @@ class ReadWorkspaceFile:
         start_line: int,
         line_count: int,
     ) -> str:
-        return await self._files.read_file(run_id, repository, path, start_line, line_count)
+        return await self._files.read_file(
+            run_id, repository, path, start_line, line_count
+        )

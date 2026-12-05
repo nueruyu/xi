@@ -32,9 +32,7 @@ def _observed_diff(
 class WorkspaceChangeObserver:
     def __init__(
         self,
-        attach: Callable[
-            [RunId, Session], AbstractAsyncContextManager[GitWorkspace]
-        ],
+        attach: Callable[[RunId, Session], AbstractAsyncContextManager[GitWorkspace]],
         record: Callable[[RunId, WorkspaceObservation], Awaitable[None]],
     ) -> None:
         self._attach = attach

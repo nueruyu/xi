@@ -16,7 +16,12 @@ class RepositoryFiles(ABC):
 
     @abstractmethod
     async def read_file(
-        self, run_id: RunId, repository: str, path: str, start_line: int, line_count: int
+        self,
+        run_id: RunId,
+        repository: str,
+        path: str,
+        start_line: int,
+        line_count: int,
     ) -> str: ...
 
     @abstractmethod

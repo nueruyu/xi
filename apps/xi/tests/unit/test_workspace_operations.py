@@ -26,10 +26,11 @@ async def test_file_operations_resolve_the_requested_run() -> None:
     first.read_file.return_value = "first contents"
     second.read_file.return_value = "second contents"
     read = ReadWorkspaceFile(files)
-    assert await read.execute(first_run, "owner/repo", "file", 1, 10) == "first contents"
     assert (
-        await read.execute(second_run, "owner/repo", "file", 2, 20)
-        == "second contents"
+        await read.execute(first_run, "owner/repo", "file", 1, 10) == "first contents"
+    )
+    assert (
+        await read.execute(second_run, "owner/repo", "file", 2, 20) == "second contents"
     )
     first.read_file.assert_awaited_once_with("owner/repo", "file", 1, 10)
     second.read_file.assert_awaited_once_with("owner/repo", "file", 2, 20)
@@ -66,7 +67,9 @@ async def test_missing_workspace_fails_before_file_access() -> None:
     resolve = Mock(side_effect=RuntimeError("This run has no active workspace."))
     files = WorkspaceRepositoryOperations(resolve)
     with pytest.raises(RuntimeError, match="no active workspace"):
-        await ReadWorkspaceFile(files).execute(RunId("missing"), "owner/repo", "file", 1, 1)
+        await ReadWorkspaceFile(files).execute(
+            RunId("missing"), "owner/repo", "file", 1, 1
+        )
     resolve.assert_called_once_with(RunId("missing"))
 
 
