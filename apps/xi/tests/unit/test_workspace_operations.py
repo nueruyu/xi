@@ -82,9 +82,7 @@ async def test_commit_records_result_not_workspace_state() -> None:
     files = WorkspaceRepositoryOperations(resolve)
     record = AsyncMock()
     assert (
-        await CommitChanges(files, record).execute(
-            run_id, "Owner/Repo", "message"
-        )
+        await CommitChanges(files, record).execute(run_id, "Owner/Repo", "message")
         == "a" * 40
     )
     resolve.assert_called_once_with(run_id)
@@ -96,9 +94,7 @@ async def test_commit_records_result_not_workspace_state() -> None:
     workspace.commit_changes.side_effect = RuntimeError("commit failed")
     record.reset_mock()
     with pytest.raises(RuntimeError, match="commit failed"):
-        await CommitChanges(files, record).execute(
-            run_id, "owner/repo", "message"
-        )
+        await CommitChanges(files, record).execute(run_id, "owner/repo", "message")
     record.assert_not_awaited()
 
 
