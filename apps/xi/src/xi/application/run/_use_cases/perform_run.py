@@ -4,7 +4,7 @@ from typing import Any
 from ....domain.run import RunId, RunRepository
 from ..._cancellation import complete_before_cancellation
 from .._agent import CodingAgent, InferenceRequest
-from .begin_next_run import StartedRun
+from .begin_run import StartedRun
 
 
 class PerformRun:

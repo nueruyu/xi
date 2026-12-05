@@ -462,8 +462,8 @@ class AppContainer:
         )
 
     @cached_property
-    def begin_next_run(self) -> run.BeginNextRun:
-        return run.BeginNextRun(
+    def begin_run(self) -> run.BeginRun:
+        return run.BeginRun(
             self.session_repository, self.run_repository, self.transaction_scope
         )
 
@@ -479,7 +479,7 @@ class AppContainer:
     def session_job_worker(self) -> session_job.SessionJobWorker:
         executor = run.RunJobExecutor(
             self.run_repository,
-            self.begin_next_run.execute,
+            self.begin_run.execute,
             self.open_workspace,
             self.event_feed.workspace_opening,
             self.perform_run.execute,

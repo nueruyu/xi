@@ -69,7 +69,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                 run = await container.send_message.execute(
                     identifier, run_app.SendMessageRequest(prompt="Inspect the repo.")
                 )
-                await container.begin_next_run.execute()
+                await container.begin_run.execute(preview_session, RunId(run.run.id))
                 reasoning = GenerationPreview(
                     run.run.id, "Reasoning text", kind="reasoning"
                 )

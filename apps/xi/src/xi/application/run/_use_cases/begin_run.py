@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from ....domain.run import Run, RunId, RunRepository
-from ....domain.session import Session, SessionRepository
+from ....domain.session import Session, SessionId, SessionRepository
 from ... import TransactionScope
 
 
@@ -11,7 +11,7 @@ class StartedRun:
     session: Session
 
 
-class BeginNextRun:
+class BeginRun:
     def __init__(
         self,
         sessions: SessionRepository,
@@ -22,13 +22,11 @@ class BeginNextRun:
         self._runs = runs
         self._transaction_scope = transaction_scope
 
-    async def execute(self, run_id: RunId | None = None) -> StartedRun | None:
+    async def execute(
+        self, session_id: SessionId, run_id: RunId
+    ) -> StartedRun | None:
         async with self._transaction_scope():
-            queued = (
-                await self._runs.next_queued()
-                if run_id is None
-                else await self._runs.get(run_id)
-            )
+            queued = await self._runs.get_in_session(session_id, run_id)
             if queued is None or queued.status != "queued":
                 return None
             session = await self._sessions.get(queued.session_id)

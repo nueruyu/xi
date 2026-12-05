@@ -11,10 +11,10 @@ from ...domain.run import ExecutionResult, RunId, RunRepository
 from ...domain.session import Session, SessionId
 from ...domain.session_job import SessionJob
 from ..session_job import JobControl, JobResult
-from ._use_cases.begin_next_run import StartedRun
+from ._use_cases.begin_run import StartedRun
 
 _logger = logging.getLogger(__name__)
-_SETTLEMENT_RETRY_INTERVAL = 0.25
+_RUN_RETRY_INTERVAL = 0.25
 
 OpenWorkspace = Callable[[RunId, Session], AbstractAsyncContextManager[None]]
 WorkspaceOpening = Callable[[SessionId, RunId], AbstractContextManager[None]]
@@ -82,7 +82,7 @@ class RunJobExecutor:
     def __init__(
         self,
         runs: RunRepository,
-        begin: Callable[[RunId], Awaitable[StartedRun | None]],
+        begin: Callable[[SessionId, RunId], Awaitable[StartedRun | None]],
         open_workspace: OpenWorkspace,
         workspace_opening: WorkspaceOpening,
         perform: Perform,
@@ -101,18 +101,26 @@ class RunJobExecutor:
 
     async def execute(self, job: SessionJob, control: JobControl) -> JobResult:
         run_id = job.operation.run_id
-        if control.cancelled.is_set():
+        while True:
             if control.shutting_down:
                 return JobResult("interrupted")
-            await self._cancel_queued(job.session_id.value, run_id.value)
-            return JobResult("cancelled")
+            try:
+                if control.cancelled.is_set():
+                    run = await self._runs.get_in_session(job.session_id, run_id)
+                    if run is not None and run.status == "queued":
+                        await self._cancel_queued(job.session_id.value, run_id.value)
+                    return JobResult("cancelled")
+                started = await self._begin(job.session_id, run_id)
+                if started is not None:
+                    break
+                run = await self._runs.get_in_session(job.session_id, run_id)
+                if run is None or run.status != "queued":
+                    return JobResult("cancelled")
+            except Exception:
+                _logger.exception("Could not begin run %s", run_id.value)
+            # Keep the same job claimed while a reservation is being retried.
+            await asyncio.sleep(_RUN_RETRY_INTERVAL)
 
-        started = await self._begin(run_id)
-        if started is None:
-            run = await self._runs.get(run_id)
-            if run is not None and run.status == "queued":
-                return JobResult("failed", "The session workspace is unavailable.")
-            return JobResult("cancelled")
         execution = _RunExecution(
             started,
             self._runs,

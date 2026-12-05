@@ -34,7 +34,7 @@ from ._run_job_reconciler import RunJobReconciler
 from ._run_observation_service import RunObservationService
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
-from ._use_cases.begin_next_run import BeginNextRun, StartedRun
+from ._use_cases.begin_run import BeginRun, StartedRun
 from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.finish_run import FinishRun
 from ._use_cases.get_session_run import GetSessionRun
@@ -69,7 +69,7 @@ __all__ = [
     "RunObservationService",
     "AgentReasoning",
     "AgentText",
-    "BeginNextRun",
+    "BeginRun",
     "CancelQueuedRun",
     "CodingAgent",
     "GenerationPreview",

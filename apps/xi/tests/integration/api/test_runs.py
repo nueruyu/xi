@@ -111,7 +111,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                BEGIN SELECT RAISE(ABORT, 'Test reservation write failure'); END"""
         )
     with pytest.raises(IntegrityError, match="reservation write failure"):
-        await container.begin_next_run.execute()
+        await container.begin_run.execute(SessionId(session_id), RunId(first.run.id))
     async with container.database.connection() as connection:
         await connection.execute("DROP TRIGGER reject_workspace_reservation")
     events = (await container.get_session.execute(session_id)).events
@@ -122,7 +122,9 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     queued = await container.run_repository.get(RunId(first.run.id))
     assert queued is not None and queued.status == "queued"
 
-    first_start = await container.begin_next_run.execute()
+    first_start = await container.begin_run.execute(
+        SessionId(session_id), RunId(first.run.id)
+    )
     assert first_start is not None
     executing = asyncio.create_task(container.perform_run.execute(first_start))
     try:
@@ -137,14 +139,21 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         reserved = await container.session_repository.get(SessionId(session_id))
         assert reserved is not None
         assert reserved.active_run_id == RunId(first.run.id)
-        assert await container.begin_next_run.execute() is None
+        assert (
+            await container.begin_run.execute(
+                SessionId(session_id), RunId(second.run.id)
+            )
+            is None
+        )
     finally:
         release.set()
         output = await executing
 
     assert output is not None
     await container.finish_run.execute(first_start.run.id, "completed", output)
-    second_start = await container.begin_next_run.execute()
+    second_start = await container.begin_run.execute(
+        SessionId(session_id), RunId(second.run.id)
+    )
     assert second_start is not None
     second_output = await container.perform_run.execute(second_start)
     assert second_output is not None
@@ -161,6 +170,70 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     ) == first_start.run.finish("completed", output)
     idle = await container.session_repository.get(SessionId(session_id))
     assert idle is not None and idle.active_run_id is None
+
+
+
+async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
+    import asyncio
+
+    from xi.application import environment as environment_app
+    from xi.application import run as run_app
+    from xi.application import session as session_app
+
+    agent = RecordingAgent()
+    container = make_container(Settings(tmp_path), agent=agent)
+    await container.database.initialize()
+    environment = await container.save_environment.execute(
+        environment_app.SaveEnvironmentRequest(
+            name="Development", repositories=["example/one"]
+        )
+    )
+    session = await container.create_session.execute(
+        session_app.CreateSessionRequest(environment_id=environment.environment.id)
+    )
+    session_id = SessionId(session.session.id)
+    first = await container.send_message.execute(
+        session_id.value, run_app.SendMessageRequest(prompt="First")
+    )
+    second = await container.send_message.execute(
+        session_id.value, run_app.SendMessageRequest(prompt="Second")
+    )
+
+    async with container.database.connection() as connection:
+        await connection.execute(
+            """CREATE TRIGGER reject_workspace_reservation
+               BEFORE UPDATE OF active_run_id ON sessions
+               BEGIN SELECT RAISE(ABORT, 'Test reservation write failure'); END"""
+        )
+
+    worker = asyncio.create_task(container.session_job_worker.run())
+    try:
+        async with asyncio.timeout(5):
+            while len(container.session_jobs.list(session_id)) != 2:
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.5)
+        jobs = container.session_jobs.list(session_id)
+        assert [job.operation.run_id for job in jobs] == [
+            RunId(first.run.id),
+            RunId(second.run.id),
+        ]
+        assert [job.status for job in jobs] == ["running", "queued"]
+        assert not agent.runs
+
+        async with container.database.connection() as connection:
+            await connection.execute("DROP TRIGGER reject_workspace_reservation")
+        for job in jobs:
+            assert (await container.session_jobs.wait(job.id, timeout=5)).status == (
+                "completed"
+            )
+        assert [request.run_id.value for request in agent.runs] == [
+            first.run.id,
+            second.run.id,
+        ]
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
 
 
 def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> None:
@@ -412,7 +485,9 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
         )
         assert different.status_code == 409
 
-        started = await container.begin_next_run.execute()
+        started = await container.begin_run.execute(
+            SessionId(created.json()["session"]["id"]), RunId(first.json()["run"]["id"])
+        )
         assert started is not None
         followups = f"{path}/runs/{started.run.id.value}/follow-ups"
         assert (await client.post(followups, json=request)).status_code == 409
