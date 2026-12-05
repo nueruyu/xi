@@ -7,6 +7,7 @@ from typing import cast
 
 import httpx2
 import pytest
+from agent_context import ContextBudget, ContextBuilder
 from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
@@ -39,6 +40,7 @@ from xi.application.run import (
     AcknowledgeInstructionDelivery,
     AgentReasoning,
     AgentText,
+    ContextService,
     ExecutionObservation,
     GenerationPreview,
     InferenceRequest,
@@ -95,6 +97,7 @@ from xi.domain.run import (
     InstructionId,
     Run,
     RunId,
+    RunSummary,
 )
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
@@ -118,6 +121,7 @@ from xi.infrastructure.sqlite import (
     SqliteEnvironments,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunHistoryQueryService,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
@@ -168,7 +172,13 @@ class _Workbench:
         self.outputs = FileToolOutputStore(
             path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
         )
-        self.history = PydanticStepHistory(path / "history", self.runs)
+        self.history = PydanticStepHistory(path / "history")
+        self.contexts = ContextService(
+            self.queries,
+            SqliteRunHistoryQueryService(self.db, self.outputs),
+            ContextBuilder(),
+            ContextBudget(32768),
+        )
         self.events: list[RunObservation] = []
         self.observations = RunObservationService(self.record, self.transaction)
         self.workspace_host = WorkspaceChangeObserver(
@@ -195,9 +205,7 @@ class _Workbench:
             )
             await SqliteSessions(self.db).add(self.session)
 
-    async def start(
-        self, identifier: str, prompt: str, previous: tuple[RunId, ...] = ()
-    ) -> InferenceRequest:
+    async def start(self, identifier: str, prompt: str) -> InferenceRequest:
         run = Run.queue(
             RunId(identifier),
             self.session.id,
@@ -208,7 +216,11 @@ class _Workbench:
         async with self.transaction():
             await self.runs.add(run)
         return InferenceRequest(
-            run.id, self.session.id, prompt, (self.source.slug,), previous
+            run.id,
+            self.session.id,
+            prompt,
+            (self.source.slug,),
+            await self.contexts.build(run),
         )
 
     async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
@@ -444,7 +456,7 @@ async def test_generation_preview_respects_model_settings(
         assert captures[0]["reasoning"] == {"context": "all_turns", **expected}
 
 
-async def test_inference_keeps_history_without_opening_a_workspace(
+async def test_inference_uses_summaries_without_opening_a_workspace(
     tmp_path: Path,
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -472,14 +484,20 @@ async def test_inference_keeps_history_without_opening_a_workspace(
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
-        await workbench.runs.save(run.finish("completed", "Done"))
-    second = await workbench.start("second", "Run two", (first.run_id,))
+        await workbench.runs.save(
+            run.finish("completed", "Done").with_summary(
+                RunSummary("Earlier work", "The earlier task was completed.")
+            )
+        )
+    second = await workbench.start("second", "Run two")
     workbench.events.clear()
     assert await workbench.infer(agent, second) == "Done"
     assert {event.run_id for event in workbench.events} == {second.run_id}
     snapshot = await store.latest_snapshot(run_id=second.run_id.value)
     assert snapshot is not None
-    assert "Run one" in repr(snapshot.messages)
+    assert "Run one" not in repr(snapshot.messages)
+    assert "Earlier work" in repr(snapshot.messages)
+    assert "The earlier task was completed." in repr(snapshot.messages)
     assert "Run two" in repr(snapshot.messages)
     await workbench.history.delete(workbench.session.id)
     assert not (tmp_path / "history" / workbench.session.id.value).exists()
@@ -1018,9 +1036,7 @@ async def test_continues_after_failure_before_the_first_model_checkpoint(
             run.accept_instruction(pending).finish("failed", "Provider unavailable")
         )
 
-    second = await workbench.start(
-        "second", "Continue from where you stopped", (first.run_id,)
-    )
+    second = await workbench.start("second", "Continue from where you stopped")
     requests: list[list[ModelMessage]] = []
 
     async def observe(messages: list[ModelMessage], _: AgentInfo) -> AsyncIterator[str]:
@@ -1040,17 +1056,14 @@ async def test_continues_after_failure_before_the_first_model_checkpoint(
         for p in message.parts
         if isinstance(p, UserPromptPart)
     ]
-    assert len(prompts) == 2
-    assert isinstance(prompts[0], str) and "Repair the parser" in prompts[0]
-    assert "failed" in prompts[0] and "Undelivered input" not in prompts[0]
-    assert prompts[1] == "Continue from where you stopped"
-    history, _ = await workbench.history.resume(
-        second.session_id, (second.run_id, first.run_id)
-    )
-    assert repr(history).count("Repair the parser") == 1
+    assert prompts[-1] == "Continue from where you stopped"
+    assert "Repair the parser" in second.context.text
+    assert "Run status: failed" in second.context.text
+    assert "Undelivered input" in second.context.text
+    assert any("Repair the parser" in repr(message) for message in requests[0])
 
 
-async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) -> None:
+async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     first = await workbench.start("saved", "First task")
@@ -1063,7 +1076,11 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
-        await workbench.runs.save(run.finish("completed", "First answer"))
+        await workbench.runs.save(
+            run.finish("completed", "First answer").with_summary(
+                RunSummary("Saved task", "First answer")
+            )
+        )
 
     second = await workbench.start("lost", "Second task")
     run = await workbench.runs.get(second.run_id)
@@ -1082,11 +1099,8 @@ async def test_recovers_only_the_gap_after_a_saved_conversation(tmp_path: Path) 
         )
         await workbench.runs.add(cancelled)
         await workbench.runs.save(cancelled.cancel_queued())
-    history, _ = await workbench.history.resume(
-        run.session_id, (cancelled.id, second.run_id, first.run_id)
-    )
-    assert history is not None
-    messages = repr(history)
+    third = await workbench.start("third", "Continue")
+    messages = third.context.text
     assert (
         messages.index("First answer")
         < messages.index("Second task")

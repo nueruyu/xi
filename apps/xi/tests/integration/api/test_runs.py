@@ -11,6 +11,7 @@ from xi.application.run import (
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
+from xi.domain.session_job import RunExecution, RunSummarization
 from xi.presentation.api.main import create_app
 
 from .support import (
@@ -70,12 +71,15 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
 ) -> None:
     import asyncio
 
+    from agent_context import Summary
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
 
     started = asyncio.Event()
     release = asyncio.Event()
+    summarizing = asyncio.Event()
+    release_summary = asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
         async def infer(self, request: InferenceRequest) -> str:
@@ -84,9 +88,17 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                 await release.wait()
             return await super().infer(request)
 
+    async def summarize(content: str, instructions: str) -> Summary:
+        summarizing.set()
+        await release_summary.wait()
+        return Summary("Worktree inspection", "Inspected the worktree.")
+
     agent = BlockingAgent()
     container = make_container(
-        Settings(tmp_path), agent=agent, delete_workspace=DeletionLog().delete
+        Settings(tmp_path),
+        agent=agent,
+        summary_inference=summarize,
+        delete_workspace=DeletionLog().delete,
     )
     await container.database.initialize()
     environment = await container.save_environment.execute(
@@ -119,6 +131,14 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         jobs = container.session_jobs.list(SessionId(session_id))
         assert [job.status for job in jobs] == ["running", "queued"]
         release.set()
+        await asyncio.wait_for(summarizing.wait(), timeout=5)
+        assert container.session_jobs.get(jobs[1].id).status == "queued"
+        assert len(agent.runs) == 1
+        assert any(
+            isinstance(job.operation, RunSummarization) and job.status == "running"
+            for job in container.session_jobs.list(SessionId(session_id))
+        )
+        release_summary.set()
         for job in jobs:
             result = await container.session_jobs.wait(job.id, timeout=5)
             assert result.status == "completed"
@@ -126,12 +146,19 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
             "Inspect the worktree",
             "Open a pull request",
         ]
+        saved = await container.run_repository.get(RunId(first.run.id))
+        assert saved is not None and saved.summary is not None
+        assert saved.summary.title == "Worktree inspection"
+        assert saved.summary.content == "Inspected the worktree."
+        assert "Worktree inspection" in agent.runs[1].context.text
+        assert "Inspected the worktree." in agent.runs[1].context.text
         detail = await container.get_session.execute(session_id)
         assert all(run.status == "completed" for run in detail.runs)
         idle = await container.session_repository.get(SessionId(session_id))
         assert idle is not None and idle.active_run_id is None
     finally:
         release.set()
+        release_summary.set()
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
@@ -228,7 +255,11 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
             "completed",
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
-        recovered = restarted.session_jobs.list()
+        recovered = [
+            job
+            for job in restarted.session_jobs.list()
+            if isinstance(job.operation, RunExecution)
+        ]
         assert [job.operation.run_id.value for job in recovered] == [
             run_ids[0],
             run_ids[2],

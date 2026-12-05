@@ -6,9 +6,11 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from agent_context import ContextBudget, ContextBuilder
 from xi.application import TransactionScope
 from xi.application.run import (
     CodingAgent,
+    ContextService,
     ExecuteRun,
     InferenceRequest,
     RecordObservation,
@@ -16,7 +18,7 @@ from xi.application.run import (
     RunObservation,
     ToolFinished,
 )
-from xi.application.session_job import JobControl
+from xi.application.session_job import JobControl, SessionJobService
 from xi.application.tool_execution import (
     ListToolExecutions,
     ReportToolProgress,
@@ -37,16 +39,22 @@ from xi.domain.exceptions import ConflictError
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
-from xi.infrastructure.runtime import InMemoryToolExecutionRepository
+from xi.infrastructure.runtime import (
+    InMemorySessionJobQueue,
+    InMemorySessionJobRepository,
+    InMemoryToolExecutionRepository,
+)
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteRunHistoryQueryService,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
     SqliteTransactionScope,
     record_observation,
 )
+from xi.infrastructure.tool_output import FileToolOutputStore
 
 owner = RunId("run")
 shell = ToolRegistration("shell", ToolConcurrency.EXCLUSIVE_WORKSPACE)
@@ -398,6 +406,17 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         lambda _session, _run: nullcontext(),
         tools.cleanup.stop,
         tools.cleanup.after_stopping_tools,
+        InMemorySessionJobQueue(
+            SessionJobService(InMemorySessionJobRepository()), database.after_commit
+        ),
+        ContextService(
+            SqliteRunQueryService(database),
+            SqliteRunHistoryQueryService(
+                database, FileToolOutputStore(tmp_path / "outputs")
+            ),
+            ContextBuilder(),
+            ContextBudget(32768),
+        ),
     )
     async with asyncio.timeout(5):
         task = asyncio.create_task(execute.execute(session_id, owner, JobControl()))

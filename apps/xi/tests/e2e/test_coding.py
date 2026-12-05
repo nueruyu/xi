@@ -197,7 +197,7 @@ async def test_llm_creates_and_verifies_calculator(
     wait_tools = WaitForToolExecutions(queries, repository, tool_tasks)
     report_progress = ReportToolProgress(queries, recorder)
     agent = PydanticCodingAgent(
-        PydanticStepHistory(tmp_path / "history", runs),
+        PydanticStepHistory(tmp_path / "history"),
         model,
         CodingTools(
             ExecuteWorkspaceCommand(

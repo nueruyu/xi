@@ -11,7 +11,12 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.presentation.api.main import create_app
 
-from .support import RecordingAgent, create_environment, create_session
+from .support import (
+    RecordingAgent,
+    create_environment,
+    create_session,
+    summarize_history,
+)
 
 
 def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pending(
@@ -86,6 +91,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         container = AppContainer(
             Settings(path),
             agent=agent,
+            summary_inference=summarize_history,
             open_workspace=lambda _run, create_session: nullcontext(),
             read_publication_diff=read_diff,
         )

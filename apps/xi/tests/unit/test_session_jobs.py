@@ -11,7 +11,7 @@ from xi.application.session_job import (
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import RunId
 from xi.domain.session import SessionId
-from xi.domain.session_job import RunExecution, SessionJob
+from xi.domain.session_job import RunExecution, RunSummarization, SessionJob
 from xi.infrastructure.runtime import InMemorySessionJobRepository
 
 
@@ -119,3 +119,17 @@ async def test_failed_job_does_not_block_following_job() -> None:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+
+
+def test_enqueue_next_precedes_queued_jobs_but_not_running_job() -> None:
+    jobs = _jobs()
+    session = SessionId("a")
+    first = jobs.enqueue(session, _operation("first"))
+    second = jobs.enqueue(session, _operation("second"))
+    assert [job.id for job in jobs.claim_ready()] == [first]
+    summary = jobs.enqueue_next(session, RunSummarization(RunId("first")))
+    assert jobs.claim_ready() == ()
+    jobs.finish(first, "completed")
+    assert [job.id for job in jobs.claim_ready()] == [summary]
+    jobs.finish(summary, "completed")
+    assert [job.id for job in jobs.claim_ready()] == [second]
