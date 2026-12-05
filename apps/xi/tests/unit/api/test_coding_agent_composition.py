@@ -2,8 +2,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from pydantic import ValidationError
 from xi.composition import AppContainer, Settings
+from xi_config import ModelProfile
 
 
 @pytest.mark.parametrize(
@@ -26,6 +26,8 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
     effort: str | None,
     expected: dict[str, object],
 ) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("XI_CONFIG_FILE", raising=False)
     monkeypatch.setenv("XI_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("XI_MODEL", model)
     if effort is None:
@@ -38,7 +40,62 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
         assert agent.call_args.kwargs["model_settings"] == expected
 
 
-def test_invalid_reasoning_effort_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_invalid_reasoning_effort_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("XI_CONFIG_FILE", raising=False)
     monkeypatch.setenv("XI_REASONING_EFFORT", "higher")
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        Settings.from_environment()
+
+
+def test_configured_medium_profile_is_used_by_the_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "xi.toml"
+    config.write_text(
+        """
+[models.low]
+model = "openai:small"
+reasoning_effort = "none"
+[models.medium]
+model = "openai:standard"
+reasoning_effort = "medium"
+temperature = 0.4
+max_tokens = 2048
+[models.high]
+model = "openrouter:provider/large"
+reasoning_effort = "high"
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("XI_CONFIG_FILE", raising=False)
+    monkeypatch.setenv("XI_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("XI_MODEL", "ignored")
+    monkeypatch.setenv("XI_REASONING_EFFORT", "ignored")
+    settings = Settings.from_environment()
+    assert settings.model_profiles.resolve(ModelProfile.LOW).model == "openai:small"
+    assert (
+        settings.model_profiles.resolve(ModelProfile.HIGH).model
+        == "openrouter:provider/large"
+    )
+    with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
+        _ = AppContainer(settings).coding_agent
+        assert agent.call_args.args[1] == "openai:standard"
+        assert agent.call_args.kwargs["model_settings"] == {
+            "thinking_summary": True,
+            "thinking": "medium",
+            "temperature": 0.4,
+            "max_tokens": 2048,
+        }
+
+
+def test_explicit_config_path_is_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "missing.toml"
+    monkeypatch.setenv("XI_CONFIG_FILE", str(path))
+    with pytest.raises(ValueError, match="missing.toml"):
         Settings.from_environment()

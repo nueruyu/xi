@@ -61,9 +61,13 @@ Previews are transient and carry no history cursor. Reconnecting clients can
 see the current preview. Completed text, readable reasoning and tool calls
 follow the usual timeline and replay paths. Reasoning is stored as a run event
 when a non-blank thinking part ends, independently of preview subscriptions.
-The API requests readable reasoning through the SDK. `XI_REASONING_EFFORT`
-can override reasoning effort, otherwise the built-in GPT-5.4 model uses low
-and other models keep their provider defaults. Previews display only reasoning
+The API requests readable reasoning through the SDK. Server-side model profiles
+are defined in `xi-config` and configured in `xi.toml`. The composition root
+currently resolves the Medium profile, and the Pydantic AI adapter translates
+its settings. Environment and session authorization policies remain separate.
+Without a configuration file, legacy model and reasoning variables configure
+all profiles uniformly. The built-in GPT-5.4 model uses low reasoning by default;
+other models keep their provider defaults. Previews display only reasoning
 text returned by the provider.
 The live feed also carries the ID of the run whose workspace is opening. That
 status clears when preparation ends and does not enter the run history.
@@ -256,7 +260,7 @@ stops the old VM and preserves its entire writable OCI disk before switching
 boot configurations. Later switches reuse that session-owned disk with the
 original image digest. An unchanged list reuses the named VM. The repository access policy
 resolves each operation from the session, its environment snapshot, then the
-defaults. `toml-policy` handles validation and precedence across named TOML
+defaults. `xi-config` handles validation and precedence across named TOML
 rules. xi owns the repository operation schema, the meaning of an owned
 branch, defaults, and permission enforcement. The authorization service reads
 the live session for each operation and manages approval and session grants. Read rules

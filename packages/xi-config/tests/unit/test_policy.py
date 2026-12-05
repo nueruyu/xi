@@ -1,7 +1,7 @@
 import tomllib
 
 import pytest
-from toml_policy import PolicySchema, resolve
+from xi_config import PolicySchema, resolve
 
 
 def test_layers_resolve_per_operation_without_replacing_the_scope() -> None:

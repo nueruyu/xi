@@ -1,11 +1,27 @@
-# toml-policy
+# xi-config
 
-A dependency-free Python library for named sets of operation rules. It
-validates TOML against a caller-supplied schema and combines policy layers
-in priority order. It does not identify users or enforce permissions.
+A dependency-free Python library for xi configuration. It defines model profiles
+and validates TOML. Its independent operation-policy mechanism combines policy
+layers in priority order; it does not identify users or enforce permissions.
+
+## Model profiles
+
+`ModelProfiles.load(path)` reads the server configuration; `resolve(ModelProfile.MEDIUM)`
+returns the configured model identifier and inference settings. All three profiles
+are required in a configuration file. Provider-specific interpretation and task
+routing belong to the application, not this package. See `xi.example.toml` in the
+repository root for an example.
+
+`reasoning_effort` describes a requested level, not a guaranteed capability.
+Validation here checks the configuration vocabulary, not whether a particular
+provider or model supports that level. The inference adapter delegates the
+provider-specific interpretation to its SDK; the effective level may differ.
+In particular, `none` requests disabled reasoning but does not guarantee it.
+
+## Scoped operation policies
 
 ```python
-from toml_policy import PolicySchema, resolve
+from xi_config import PolicySchema, resolve
 
 schema = PolicySchema("jobs", operations=("run.manual", "run.scheduled"))
 defaults = schema.parse('[jobs.release]\nrun.scheduled = "allow"', scopes=("release",))

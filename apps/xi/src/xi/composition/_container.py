@@ -1,11 +1,11 @@
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from xi_config import DEFAULT_CODING_MODEL, ModelProfile, ModelProfiles
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
@@ -23,11 +23,9 @@ from ..domain.environment_policy import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
 from ..infrastructure.pydantic_agent import (
-    DEFAULT_CODING_MODEL,
     CodingTools,
     PydanticCodingAgent,
     PydanticStepHistory,
-    ReasoningEffort,
     coding_model_settings,
 )
 from ..infrastructure.python_tools import package_trust_environment
@@ -57,32 +55,38 @@ from ..infrastructure.workbench import (
 from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
-_reasoning_effort = TypeAdapter(ReasoningEffort | None)
+_DEFAULT_CONFIG_FILE = "xi.toml"
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     data: Path
-    model: str = DEFAULT_CODING_MODEL
+    model_profiles: ModelProfiles = field(default_factory=ModelProfiles.from_legacy)
     author_name: str = "xi"
     author_email: str = "xi@localhost"
     github_app_client_id: str | None = None
     github_app_private_key: Path | None = None
-    reasoning_effort: ReasoningEffort | None = None
 
     @classmethod
     def from_environment(cls) -> "Settings":
         key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
+        config_file = os.getenv("XI_CONFIG_FILE")
+        path = Path(config_file or _DEFAULT_CONFIG_FILE).expanduser()
+        profiles = (
+            ModelProfiles.load(path)
+            if config_file or path.exists()
+            else ModelProfiles.from_legacy(
+                os.getenv("XI_MODEL", DEFAULT_CODING_MODEL),
+                os.getenv("XI_REASONING_EFFORT", "").strip() or None,
+            )
+        )
         return cls(
-            Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
-            os.getenv("XI_MODEL", DEFAULT_CODING_MODEL),
-            os.getenv("XI_GIT_NAME", "xi"),
-            os.getenv("XI_GIT_EMAIL", "xi@localhost"),
-            os.getenv("XI_GITHUB_APP_CLIENT_ID"),
-            Path(key_file).expanduser() if key_file else None,
-            reasoning_effort=_reasoning_effort.validate_python(
-                os.getenv("XI_REASONING_EFFORT", "").strip() or None
-            ),
+            data=Path(os.getenv("XI_DATA_DIR", ".local/xi")).expanduser().resolve(),
+            model_profiles=profiles,
+            author_name=os.getenv("XI_GIT_NAME", "xi"),
+            author_email=os.getenv("XI_GIT_EMAIL", "xi@localhost"),
+            github_app_client_id=os.getenv("XI_GITHUB_APP_CLIENT_ID"),
+            github_app_private_key=Path(key_file).expanduser() if key_file else None,
         )
 
 
@@ -277,9 +281,10 @@ class AppContainer:
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
+        profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
         return PydanticCodingAgent(
             self.step_history,
-            self.settings.model,
+            profile.model,
             CodingTools(
                 self.execute_workspace_command,
                 self.report_tool_progress,
@@ -288,7 +293,10 @@ class AppContainer:
             self.acknowledge_instruction_delivery,
             self.run_observations.record,
             model_settings=coding_model_settings(
-                self.settings.model, self.settings.reasoning_effort
+                profile.model,
+                profile.reasoning_effort,
+                temperature=profile.temperature,
+                max_tokens=profile.max_tokens,
             ),
             publish_preview=self.event_feed.publish,
             submit_tool=self.submit_tool,
