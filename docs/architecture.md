@@ -37,14 +37,16 @@
   of the worktree snapshot captured at the end of the run.
 
 Session jobs are transient execution records scoped to a session. The application
-worker selects jobs in insertion order, at most one per session, and runs
+worker selects queued jobs in session order, at most one per session, and runs
 different sessions independently. The in-memory repository stores job state;
 the committed Run remains the durable execution request. Run use cases enqueue
 and cancel jobs through the SessionJobQueue port within their transactions.
 The in-memory adapter publishes those changes after a successful commit and in
-commit order. Startup recovery reconstructs missing queued execution jobs from
-durable runs; the worker does not poll Run state. ExecuteRun owns workspace
-attachment, inference, cleanup and durable settlement before releasing the job.
+commit order. ExecuteRun owns workspace attachment, inference, cleanup and
+durable settlement. On settlement it registers a RunSummarization job at the
+front of the pending session queue, before any later RunExecution. Startup
+recovery registers finished runs without summaries in original run order,
+then queued executions. The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
@@ -71,7 +73,8 @@ when a non-blank thinking part ends, independently of preview subscriptions.
 The API requests readable reasoning through the SDK. Server-side model profiles
 are defined in `xi-config` and configured in `xi.toml`. The composition root
 currently resolves the Medium profile, and the Pydantic AI adapter translates
-its settings. Environment and session authorization policies remain separate.
+its settings; Low is used for run summaries. Environment and session
+authorization policies remain separate.
 Without a configuration file, legacy model and reasoning variables configure
 all profiles uniformly. The built-in GPT-5.4 model uses low reasoning by default;
 other models keep their provider defaults. Previews display only reasoning
@@ -85,8 +88,9 @@ tool calls and workspace diffs. A run ID ties each entry to its source. The
 cursor orders entries for SSE reconnects and is not part of an observation.
 SQLite projects durable facts in the same transaction as the source change.
 A failed run does not erase a successful push or PR. The Pydantic step history
-is separate. It supplies model context for later runs and never checkpoints
-the workspace.
+is separate. It retains model checkpoints and supports usage estimates, but is
+not read to construct the context of later runs. Existing checkpoints remain
+available on disk until the session is deleted.
 
 The agent can read original recorded Run history through `xic history-read --run RUN_ID`
 and find case-sensitive literal UTF-8 text with `xic history-search QUERY`.
@@ -107,6 +111,26 @@ Use the same search filters with the cursor. Continuations retain the initial
 run/event high-water marks, so new history does not extend a search indefinitely.
 The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
+
+A Run owns its optional RunSummary, consisting only of a title and content.
+SummarizeRun reads original history (including references and tool result
+excerpts), generates a summary with the Low profile, and saves it separately
+from the user-facing outcome. Completed, failed, stopped and interrupted
+executions are eligible; cancelled-before-execution runs are excluded. No VM
+is required. Failed summary generation does not change the run's outcome.
+
+The independent agent-context package takes caller-supplied records, a model
+inference callback and a context budget. It uses bounded incremental batches
+for large inputs; it has no knowledge of xi, SQLite, or SDKs. The application
+builds the next Run's context from prior run summaries, in run order. If a
+summary is absent, it uses the original recorded history instead. Over-budget
+context fails explicitly without dropping records. The model adapter provides
+this historical material separately from the current instruction. The profile's
+optional context_window setting overrides the conservative default of 32,768;
+UTF-8 byte counts are estimates, with reservations for output and prompt/tool
+overhead. This is an initial-context and summary-input safeguard, not exact
+provider token accounting or dynamic compaction of an executing run. Summary
+model calls are not included in coding-run usage counters.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and

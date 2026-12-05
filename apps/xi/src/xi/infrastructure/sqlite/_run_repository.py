@@ -158,16 +158,6 @@ class SqliteRuns(RunRepository):
             )
             return [run_from_row(row) for row in rows]
 
-    async def previous(self, run: Run) -> list[RunId]:
-        async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                """SELECT id FROM runs WHERE session_id = ?
-                   AND rowid < (SELECT rowid FROM runs WHERE id = ?)
-                   ORDER BY rowid DESC""",
-                (run.session_id.value, run.id.value),
-            )
-            return [RunId(row["id"]) for row in rows]
-
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(

@@ -6,6 +6,7 @@
 # does not guarantee that reasoning is disabled.
 
 [models.low]
+# context_window = 32768 # Set the context window for this profile.
 model = "openai:gpt-5.4"
 reasoning_effort = "low"
 
