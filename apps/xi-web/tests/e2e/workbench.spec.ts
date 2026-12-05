@@ -12,6 +12,16 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(env).toBeFocused()
   await env.press('ArrowDown')
   await expect(page.getByRole('listbox')).toBeVisible()
+  const popup = page.locator('[data-slot="select-content"]')
+  await expect
+    .poll(async () => {
+      const anchor = await env.boundingBox()
+      const menu = await popup.boundingBox()
+      return Boolean(
+        anchor && menu && (menu.y >= anchor.y + anchor.height || menu.y + menu.height <= anchor.y),
+      )
+    })
+    .toBe(true)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('listbox')).toBeHidden()
   await expect(page.getByRole('dialog')).toBeVisible()
