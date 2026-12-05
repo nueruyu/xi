@@ -1,4 +1,3 @@
-from ._capture_tool_output import CaptureToolOutput
 from ._output_store import (
     MAX_OUTPUT_READ_BYTES,
     MAX_OUTPUT_SEARCH_MATCHES,
@@ -22,7 +21,6 @@ from ._use_cases.wait_for_tool_executions import WaitForToolExecutions
 __all__ = [
     "MAX_OUTPUT_READ_BYTES",
     "MAX_OUTPUT_SEARCH_MATCHES",
-    "CaptureToolOutput",
     "CapturedOutput",
     "ListToolExecutions",
     "OutputPage",

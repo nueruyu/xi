@@ -1,5 +1,5 @@
 from ._open_workspace import (
-    CommandOutput,
+    CommandResult,
     CommittingWorkspace,
     OpenWorkspace,
     ReceiveCommandOutput,
@@ -18,7 +18,7 @@ from ._use_cases.search_workspace_files import SearchWorkspaceFiles
 
 __all__ = [
     "ApplyWorkspacePatch",
-    "CommandOutput",
+    "CommandResult",
     "CommittingWorkspace",
     "WorkspaceChanges",
     "CommitChanges",

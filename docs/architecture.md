@@ -450,7 +450,12 @@ bounded head/tail excerpts and writes the original bytes into a private host
 storage root, grouped by session and keyed by the recorded execution ID.
 The independent `persistent-storage` package handles filesystem access and
 quota enforcement; it knows nothing about sessions, VMs or tools. The
-application associates the output with the existing run and tool call.
+submission use case passes its allocated execution ID directly to the registered
+action. The Pydantic AI adapter binds it for the duration of the tool invocation.
+`ExecuteWorkspaceCommand` resolves the session and owns the output capture
+lifetime, returning only execution and storage metadata. The adapter collects
+and formats its own bounded excerpts from the same stream; the output store
+counts and persists raw bytes without knowing the model representation.
 Trusted callers that require complete in-memory results (including Git)
 continue to use the bounded `Environment.execute` operation.
 

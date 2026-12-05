@@ -14,12 +14,10 @@ CommandStatus = Literal["exited", "timed_out", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
-class CommandOutput:
+class CommandResult:
+    execution_id: ToolExecutionId
     exit_code: int | None
-    stdout: str
-    stderr: str
-    execution_id: ToolExecutionId | None = None
-    captured: CapturedOutput | None = None
+    captured: CapturedOutput
     status: CommandStatus = "exited"
     error: str | None = None
 
@@ -31,15 +29,6 @@ class WorkspaceCommit:
 
 
 class OpenWorkspace(ABC):
-    @abstractmethod
-    async def execute_command(
-        self,
-        command: str,
-        repository: str | None,
-        *,
-        report_output: ReportCommandOutput | None = None,
-    ) -> CommandOutput: ...
-
     @abstractmethod
     async def stream_command(
         self,

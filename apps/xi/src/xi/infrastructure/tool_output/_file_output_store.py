@@ -17,7 +17,6 @@ from ...application.tool_execution import (
 )
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolExecutionId
-from ._excerpt import OutputExcerpt
 
 _MIB = 1024 * 1024
 _GIB = 1024 * _MIB
@@ -35,7 +34,7 @@ def _key(
 class _Capture(ToolOutputCapture):
     def __init__(self) -> None:
         self.writers: dict[OutputStream, FileWriter] = {}
-        self.excerpts = {stream: OutputExcerpt() for stream in _STREAMS}
+        self.received_bytes = {stream: 0 for stream in _STREAMS}
         self.errors: dict[OutputStream, tuple[OutputStatus, str]] = {}
 
     def reject(self, stream: OutputStream, error: StorageError) -> None:
@@ -49,7 +48,7 @@ class _Capture(ToolOutputCapture):
         return writer.written_bytes if writer is not None else 0
 
     async def receive(self, stream: OutputStream, data: bytes) -> None:
-        self.excerpts[stream].receive(data)
+        self.received_bytes[stream] += len(data)
         writer = self.writers.get(stream)
         if writer is None or stream in self.errors:
             return
@@ -63,17 +62,14 @@ class _Capture(ToolOutputCapture):
             self.reject(stream, error)
 
     def summary(self) -> CapturedOutput:
-        stdout, stderr = (self.excerpts[stream] for stream in _STREAMS)
         status: OutputStatus = "complete"
         if any(kind == "failed" for kind, _ in self.errors.values()):
             status = "failed"
         elif self.errors:
             status = "truncated"
         return CapturedOutput(
-            stdout.text(),
-            stderr.text(),
-            stdout.total_bytes,
-            stderr.total_bytes,
+            self.received_bytes["stdout"],
+            self.received_bytes["stderr"],
             self._saved("stdout"),
             self._saved("stderr"),
             status,

@@ -46,7 +46,7 @@ class SubmitToolExecution:
         call_id: str,
         registration: ToolRegistration,
         arguments: str,
-        action: Callable[[], Awaitable[ToolResult]],
+        action: Callable[[ToolExecutionId], Awaitable[ToolResult]],
         *,
         describe_result: Callable[[ToolResult], str] = str,
     ) -> ToolExecution:
@@ -86,13 +86,13 @@ class SubmitToolExecution:
         run_id: RunId,
         call: RecordedToolCall,
         execution: ToolExecution,
-        action: Callable[[], Awaitable[ToolResult]],
+        action: Callable[[ToolExecutionId], Awaitable[ToolResult]],
         describe_result: Callable[[ToolResult], str],
     ) -> object:
         try:
             async with self._tasks.workspace_access(run_id, execution.concurrency):
                 await self._recorder.start(run_id, call, execution)
-                result = await action()
+                result = await action(execution.id)
         except asyncio.CancelledError as error:
             await complete_before_cancellation(
                 self._recorder.finish(

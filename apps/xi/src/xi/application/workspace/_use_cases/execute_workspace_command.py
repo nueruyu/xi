@@ -1,11 +1,14 @@
 import asyncio
 
-from ....domain.run import RunId
+from ....domain.exceptions import ConflictError
+from ....domain.run import RunId, RunRepository
+from ....domain.tool_execution import ToolExecutionId
 from ...exceptions import CommandTimeoutError
-from ...tool_execution import CaptureToolOutput
+from ...tool_execution import OutputStream, ToolOutputStore
 from .._open_workspace import (
-    CommandOutput,
+    CommandResult,
     CommandStatus,
+    ReceiveCommandOutput,
     ReportCommandOutput,
     ResolveWorkspace,
 )
@@ -13,26 +16,33 @@ from .._open_workspace import (
 
 class ExecuteWorkspaceCommand:
     def __init__(
-        self, workspace: ResolveWorkspace, archive: CaptureToolOutput | None = None
+        self, workspace: ResolveWorkspace, runs: RunRepository, outputs: ToolOutputStore
     ) -> None:
         self._workspace = workspace
-        self._archive = archive
+        self._runs = runs
+        self._outputs = outputs
 
     async def execute(
         self,
         run_id: RunId,
+        execution_id: ToolExecutionId,
         command: str,
         repository: str | None = None,
         *,
+        receive_output: ReceiveCommandOutput | None = None,
         report_output: ReportCommandOutput | None = None,
-        call_id: str | None = None,
-    ) -> CommandOutput:
+    ) -> CommandResult:
         workspace = self._workspace(run_id)
-        if self._archive is None or call_id is None:
-            return await workspace.execute_command(
-                command, repository, report_output=report_output
-            )
-        async with self._archive.capture(run_id, call_id) as (execution_id, capture):
+        run = await self._runs.get(run_id)
+        if run is None:
+            raise ConflictError("Run not found.")
+        async with self._outputs.capture(run.session_id, execution_id) as capture:
+
+            async def receive(stream: OutputStream, data: bytes) -> None:
+                if receive_output is not None:
+                    await receive_output(stream, data)
+                await capture.receive(stream, data)
+
             status: CommandStatus = "exited"
             exit_code: int | None = None
             error: str | None = None
@@ -40,7 +50,7 @@ class ExecuteWorkspaceCommand:
                 exit_code = await workspace.stream_command(
                     command,
                     repository,
-                    receive_output=capture.receive,
+                    receive_output=receive,
                     report_output=report_output,
                 )
             except CommandTimeoutError:
@@ -56,12 +66,4 @@ class ExecuteWorkspaceCommand:
             except (RuntimeError, ValueError) as exc:
                 status, error = "failed", str(exc)
             summary = capture.summary()
-        return CommandOutput(
-            exit_code,
-            summary.stdout,
-            summary.stderr,
-            execution_id,
-            summary,
-            status,
-            error,
-        )
+        return CommandResult(execution_id, exit_code, summary, status, error)

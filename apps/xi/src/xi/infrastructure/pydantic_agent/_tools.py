@@ -8,13 +8,11 @@ from pydantic_ai import FunctionToolset, RunContext
 from pydantic_ai.exceptions import ToolFailed
 
 from ...application.tool_execution import ReportToolProgress
-from ...application.workspace import (
-    CommandOutput,
-    ExecuteWorkspaceCommand,
-)
+from ...application.workspace import ExecuteWorkspaceCommand
 from ...domain.run import RunId
 from ...domain.tool_execution import ProcessOutput, ToolConcurrency
-from ._tool_execution import register_tool
+from ._command_output import CommandOutputExcerpt
+from ._tool_execution import current_execution_id, register_tool
 
 _instructions = """Work inside the session VM. Additional capabilities are available through
 the session shell. If you are unsure whether an operation is supported or how to perform it,
@@ -76,37 +74,17 @@ class _RunTools:
                 self._run_id, ctx.tool_call_id, ProcessOutput(stdout, stderr)
             )
 
+        excerpt = CommandOutputExcerpt()
         with _tool_failure():
             output = await self._tools.workspace_command.execute(
                 self._run_id,
+                current_execution_id(),
                 command,
                 repository,
+                receive_output=excerpt.receive,
                 report_output=progress,
-                call_id=ctx.tool_call_id,
             )
-        result = _command_result(output)
+        result = excerpt.render(output)
         if output.status != "exited":
             raise ToolFailed(json.dumps(result, ensure_ascii=False))
         return result
-
-
-def _command_result(output: CommandOutput) -> dict[str, str | int | None]:
-    result: dict[str, str | int | None] = {
-        "exit_code": output.exit_code,
-        "stdout": output.stdout,
-        "stderr": output.stderr,
-    }
-    if output.execution_id is not None and output.captured is not None:
-        summary = output.captured
-        result.update(
-            execution_id=output.execution_id.value,
-            execution_status=output.status,
-            error=output.error,
-            stdout_bytes=summary.stdout_bytes,
-            stderr_bytes=summary.stderr_bytes,
-            stdout_saved_bytes=summary.stdout_saved_bytes,
-            stderr_saved_bytes=summary.stderr_saved_bytes,
-            output_status=summary.status,
-            output_error=summary.reason,
-        )
-    return result

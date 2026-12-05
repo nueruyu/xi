@@ -16,8 +16,6 @@ MAX_OUTPUT_SEARCH_BYTES = 256
 
 @dataclass(frozen=True, slots=True)
 class CapturedOutput:
-    stdout: str
-    stderr: str
     stdout_bytes: int
     stderr_bytes: int
     stdout_saved_bytes: int

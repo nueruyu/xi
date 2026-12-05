@@ -14,11 +14,10 @@ from uuid import uuid4
 from microsandbox import ExecTimeoutError
 from xi_git import DiffStat as GitDiffStat
 from xi_git import GitRepository, compare_trees, snapshot_worktree
-from xi_sandbox import Environment, Shell
+from xi_sandbox import Environment, Shell, ShellResult
 
 from ...application.exceptions import CommandTimeoutError
 from ...application.workspace import (
-    CommandOutput,
     CommittingWorkspace,
     OpenWorkspace,
     ReceiveCommandOutput,
@@ -100,7 +99,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
         repository: str | None,
         *,
         report_output: ReportCommandOutput | None = None,
-    ) -> CommandOutput:
+    ) -> ShellResult:
         path = (
             WORKSPACE_ROOT
             if repository is None
@@ -117,8 +116,7 @@ class GitWorkspace(OpenWorkspace, CommittingWorkspace, WorkspaceChanges):
                 timeout=_SHELL_TIMEOUT_SECONDS,
                 on_output=on_output,
             )
-            result = await shell.execute(prepared)
-        return CommandOutput(result.exit_code, result.stdout, result.stderr)
+            return await shell.execute(prepared)
 
     async def stream_command(
         self,
