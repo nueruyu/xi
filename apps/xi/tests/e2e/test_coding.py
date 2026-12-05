@@ -70,6 +70,7 @@ from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceCommandExecutor,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
@@ -198,7 +199,9 @@ async def test_llm_creates_and_verifies_calculator(
         PydanticStepHistory(tmp_path / "history", runs),
         model,
         CodingTools(
-            ExecuteWorkspaceCommand(runtime.attached, runs, outputs),
+            ExecuteWorkspaceCommand(
+                runs, WorkspaceCommandExecutor(runtime.attached, outputs).execute
+            ),
             report_progress,
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),

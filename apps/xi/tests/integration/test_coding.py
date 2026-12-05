@@ -7,6 +7,7 @@ from typing import cast
 
 import httpx2
 import pytest
+from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
 from pydantic_ai import FunctionToolset
@@ -30,7 +31,6 @@ from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai_harness.step_persistence import SqliteStepStore
-from xi.application.exceptions import CommandTimeoutError
 from xi.application.publication import (
     PublicationAuthorizationService,
     PublishChanges,
@@ -128,6 +128,7 @@ from xi.infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceCommandExecutor,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
@@ -243,7 +244,10 @@ class _Workbench:
             model,
             CodingTools(
                 ExecuteWorkspaceCommand(
-                    self.workspace.attached, self.runs, self.outputs
+                    self.runs,
+                    WorkspaceCommandExecutor(
+                        self.workspace.attached, self.outputs
+                    ).execute,
                 ),
                 self.report_progress,
             ).for_run,
@@ -914,7 +918,10 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     assert page.data == b"ok"
     with pytest.raises(RuntimeError, match="no active workspace"):
         await ExecuteWorkspaceCommand(
-            workbench.workspace.attached, workbench.runs, workbench.outputs
+            workbench.runs,
+            WorkspaceCommandExecutor(
+                workbench.workspace.attached, workbench.outputs
+            ).execute,
         ).execute(request.run_id, call.execution_id, "git status")
 
 
@@ -946,7 +953,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         report_output: ReportCommandOutput | None = None,
     ) -> int:
         await receive_output("stderr", b"last diagnostic")
-        raise CommandTimeoutError("guest command exceeded 120 seconds")
+        raise ExecTimeoutError("guest command exceeded 120 seconds")
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
     monkeypatch.setattr(GitWorkspace, "stream_command", timeout)
