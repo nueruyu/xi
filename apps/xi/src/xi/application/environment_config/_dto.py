@@ -19,7 +19,7 @@ class NetworkPolicyDTO(BaseModel):
     remove: tuple[str, ...]
 
 
-class ResolvedHttpsHostDTO(BaseModel):
+class HttpsHostAccessDTO(BaseModel):
     host: str
     source: ConfigSource
     allowed: bool
@@ -31,7 +31,7 @@ class NetworkResolutionDTO(BaseModel):
     session: NetworkPolicyDTO | None
     environment_hosts: tuple[str, ...]
     effective_hosts: tuple[str, ...]
-    hosts: tuple[ResolvedHttpsHostDTO, ...]
+    hosts: tuple[HttpsHostAccessDTO, ...]
 
 
 class WebResearchPolicyDTO(BaseModel):
@@ -58,7 +58,7 @@ class RepositoryRuleResolutionDTO(BaseModel):
     source: ConfigSource
 
 
-class EffectiveEnvironmentConfigDTO(BaseModel):
+class EnvironmentConfigResolutionDTO(BaseModel):
     network: NetworkResolutionDTO
     web_research: WebResearchResolutionDTO
     repositories: tuple[RepositoryRuleResolutionDTO, ...]
@@ -66,7 +66,7 @@ class EffectiveEnvironmentConfigDTO(BaseModel):
 
 class EnvironmentConfigPreviewResponse(BaseModel):
     text: str
-    resolution: EffectiveEnvironmentConfigDTO
+    resolution: EnvironmentConfigResolutionDTO
 
 
 class SaveSessionPolicyRequest(BaseModel):

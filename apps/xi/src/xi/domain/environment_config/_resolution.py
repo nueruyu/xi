@@ -20,7 +20,7 @@ _DEFAULT_WEB_RESEARCH = WebResearchPolicy("public")
 
 
 @dataclass(frozen=True, slots=True)
-class ResolvedHttpsHost:
+class HttpsHostAccess:
     host: str
     source: ConfigSource
     allowed: bool
@@ -33,7 +33,7 @@ class NetworkResolution:
     session: NetworkPolicy | None
     environment_hosts: tuple[str, ...]
     effective_hosts: tuple[str, ...]
-    hosts: tuple[ResolvedHttpsHost, ...]
+    hosts: tuple[HttpsHostAccess, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +58,7 @@ class RepositoryRuleResolution:
 
 
 @dataclass(frozen=True, slots=True)
-class EffectiveEnvironmentConfig:
+class EnvironmentConfigResolution:
     network: NetworkResolution
     web_research: WebResearchResolution
     repositories: tuple[RepositoryRuleResolution, ...]
@@ -100,7 +100,7 @@ def _resolve_network(
         environment_hosts,
         effective,
         tuple(
-            ResolvedHttpsHost(host, source, host in effective)
+            HttpsHostAccess(host, source, host in effective)
             for host, source in sources.items()
         ),
     )
@@ -172,8 +172,8 @@ def resolve_environment_config(
     session: EnvironmentConfig | None = None,
     *,
     default_https_hosts: tuple[str, ...] = DEFAULT_HTTPS_HOSTS,
-) -> EffectiveEnvironmentConfig:
-    return EffectiveEnvironmentConfig(
+) -> EnvironmentConfigResolution:
+    return EnvironmentConfigResolution(
         _resolve_network(
             default_https_hosts,
             environment.network,

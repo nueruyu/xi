@@ -1,8 +1,8 @@
-from ...domain.environment_config import EffectiveEnvironmentConfig
+from ...domain.environment_config import EnvironmentConfigResolution
 from ...domain.session import Session
 from ._dto import (
-    EffectiveEnvironmentConfigDTO,
     EnvironmentConfigPreviewResponse,
+    EnvironmentConfigResolutionDTO,
     SessionPolicyDTO,
 )
 
@@ -16,11 +16,11 @@ def session_config_dto(session: Session) -> SessionPolicyDTO:
 
 
 def config_preview(
-    text: str, resolution: EffectiveEnvironmentConfig
+    text: str, resolution: EnvironmentConfigResolution
 ) -> EnvironmentConfigPreviewResponse:
     return EnvironmentConfigPreviewResponse(
         text=text,
-        resolution=EffectiveEnvironmentConfigDTO.model_validate(
+        resolution=EnvironmentConfigResolutionDTO.model_validate(
             resolution, from_attributes=True
         ),
     )

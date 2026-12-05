@@ -244,9 +244,11 @@ def resolve_feature_dependencies(
             }
             shared = set(options.get("shared", []))
             allow = options.get("allow", {})
-            configured = shared | set(allow) | {
-                target for targets in allow.values() for target in targets
-            }
+            configured = (
+                shared
+                | set(allow)
+                | {target for targets in allow.values() for target in targets}
+            )
             if unknown := configured - features:
                 raise ValueError(
                     f"{label}: unknown feature dependencies: {', '.join(sorted(unknown))}"

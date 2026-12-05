@@ -501,18 +501,18 @@ export interface components {
              */
             decision: "once" | "session" | "deny";
         };
-        /** EffectiveEnvironmentConfigDTO */
-        EffectiveEnvironmentConfigDTO: {
-            network: components["schemas"]["NetworkResolutionDTO"];
-            web_research: components["schemas"]["WebResearchResolutionDTO"];
-            /** Repositories */
-            repositories: components["schemas"]["RepositoryRuleResolutionDTO"][];
-        };
         /** EnvironmentConfigPreviewResponse */
         EnvironmentConfigPreviewResponse: {
             /** Text */
             text: string;
-            resolution: components["schemas"]["EffectiveEnvironmentConfigDTO"];
+            resolution: components["schemas"]["EnvironmentConfigResolutionDTO"];
+        };
+        /** EnvironmentConfigResolutionDTO */
+        EnvironmentConfigResolutionDTO: {
+            network: components["schemas"]["NetworkResolutionDTO"];
+            web_research: components["schemas"]["WebResearchResolutionDTO"];
+            /** Repositories */
+            repositories: components["schemas"]["RepositoryRuleResolutionDTO"][];
         };
         /** EnvironmentList */
         EnvironmentList: {
@@ -586,6 +586,18 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HttpsHostAccessDTO */
+        HttpsHostAccessDTO: {
+            /** Host */
+            host: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "default" | "environment" | "session";
+            /** Allowed */
+            allowed: boolean;
         };
         /** InstructionTextRequest */
         InstructionTextRequest: {
@@ -674,7 +686,7 @@ export interface components {
             /** Effective Hosts */
             effective_hosts: string[];
             /** Hosts */
-            hosts: components["schemas"]["ResolvedHttpsHostDTO"][];
+            hosts: components["schemas"]["HttpsHostAccessDTO"][];
         };
         /** PreviewEnvironmentConfigRequest */
         PreviewEnvironmentConfigRequest: {
@@ -780,18 +792,6 @@ export interface components {
              * @enum {string}
              */
             source: "default" | "environment" | "session";
-        };
-        /** ResolvedHttpsHostDTO */
-        ResolvedHttpsHostDTO: {
-            /** Host */
-            host: string;
-            /**
-             * Source
-             * @enum {string}
-             */
-            source: "default" | "environment" | "session";
-            /** Allowed */
-            allowed: boolean;
         };
         /** RunDTO */
         RunDTO: {
