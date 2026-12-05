@@ -33,7 +33,7 @@
 [data-slot="topbar"]::after {
   content: '';
   position: absolute;
-  height: 2px;
+  height: 1px;
   inset: auto 0 -1px;
   z-index: 1;
   background-image: var(--brand-gradient);

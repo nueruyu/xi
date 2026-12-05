@@ -24,15 +24,13 @@
 .composer:focus-within { border-color: var(--focus-border); box-shadow: var(--focus-shadow); }
 @media (forced-colors: none) {
   .composer:has(textarea:focus:not([aria-invalid="true"])) {
-    border: 2px solid transparent;
-    padding: 9px 11px;
-    background-image: linear-gradient(var(--background), var(--background)), var(--brand-gradient);
+    border-color: transparent;
+    background-image: linear-gradient(var(--background), var(--background)),
+      conic-gradient(from var(--composer-focus-angle), var(--brand-gradient-stops));
     background-origin: padding-box, border-box;
     background-clip: padding-box, border-box;
-    background-size: 100% 100%, var(--brand-gradient-size);
-    background-repeat: no-repeat;
     box-shadow: none;
-    animation: agent-spectrum-flow var(--motion-focus) linear infinite;
+    animation: agent-spectrum-rotate var(--motion-focus) linear infinite;
   }
   .composer:has(textarea[aria-invalid="true"]) { border-color: var(--destructive); }
   .composer:has(textarea[aria-invalid="true"]:focus) {

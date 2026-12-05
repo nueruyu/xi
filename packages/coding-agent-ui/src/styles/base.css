@@ -30,10 +30,10 @@
     var(--brand-blue) 0%, var(--brand-cyan) 12.5%, var(--brand-violet) 25%,
     var(--brand-rose) 37.5%, var(--brand-blue) 50%);
   --brand-gradient-size: 200% 100%;
+  --brand-gradient-stops: var(--brand-blue), var(--brand-cyan), var(--brand-violet), var(--brand-rose), var(--brand-blue);
 
   --edge-highlight: light-dark(rgb(255 255 255 / 35%), rgb(255 255 255 / 4%));
   --edge-shadow: light-dark(rgb(15 23 42 / 5%), rgb(0 0 0 / 12%));
-  --elevation-raised: inset 0 1px 0 var(--edge-highlight), inset 0 -1px 0 var(--edge-shadow);
   --elevation-inset: inset 0 1px 0 var(--edge-shadow), inset 0 -1px 0 var(--edge-highlight);
   --elevation-floating: 0 0 0 1px var(--border), 0 4px 16px var(--edge-shadow);
 

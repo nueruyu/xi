@@ -38,10 +38,11 @@ individual component appearance.
 Colors have defaults. Hosts can override the theme through CSS variables such
 as `--background`, `--foreground`, `--primary`, `--muted`, and `--ring`.
 The shared surface tokens (`--edge-highlight`, `--edge-shadow`,
-`--elevation-raised`, `--elevation-inset`, and `--elevation-floating`) define
-a consistent light direction. The four `--brand-*` color tokens drive the
-workspace header and composer focus spectrum; ordinary controls use a solid
-focus indicator. Motion durations are shared via `--motion-*` tokens.
+`--elevation-inset`, and `--elevation-floating`) define subtle input and overlay
+depth. Buttons use directional border colors without surface shadows or
+movement when pressed. The four `--brand-*` color tokens drive the one-pixel
+workspace header and rotating composer focus spectrum; ordinary controls use
+a solid focus indicator. Motion durations are shared via `--motion-*` tokens.
 Spectrum motion is continuous while visible or focused and is independent of
 the OS reduced-motion preference. Forced-color mode retains a system-color
 focus indicator.

@@ -85,15 +85,21 @@
 
 /* Shared control and content styles. Hosts supply semantic colors. */
 .ui-button, [data-slot="select-trigger"], [data-slot="tabs-trigger"] {
-  transition-property: background-color, color, border-color, box-shadow, translate;
+  transition-property: background-color, color, border-color, box-shadow;
   transition-duration: var(--motion-fast);
 }
 .ui-button:active:not(:disabled) { transition-duration: var(--motion-press); }
-:is(.ui-button-raised, [data-slot="select-trigger"]):not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
-  box-shadow: var(--elevation-raised);
-}
-:is(.ui-button-raised, [data-slot="select-trigger"]):active:not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
-  box-shadow: var(--elevation-inset);
+.ui-button-bordered, [data-slot="select-trigger"] { --ui-button-edge: var(--border); }
+.ui-button-primary { --ui-button-edge: var(--primary); }
+@media (forced-colors: none) {
+  :is(.ui-button-bordered, [data-slot="select-trigger"]):not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
+    border-color: var(--ui-button-edge);
+    border-top-color: color-mix(in srgb, var(--ui-button-edge), white 12%);
+    border-bottom-color: color-mix(in srgb, var(--ui-button-edge), black 10%);
+  }
+  :is(.ui-button-bordered, [data-slot="select-trigger"]):active:not(:disabled, [data-disabled], [aria-invalid="true"], :focus-visible, [aria-expanded="true"]) {
+    border-color: var(--ui-button-edge);
+  }
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"]) {
   box-shadow: var(--elevation-floating);
