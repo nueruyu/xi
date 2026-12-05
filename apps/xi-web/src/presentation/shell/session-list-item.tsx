@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { RefObject } from 'react'
 import type { SessionListItem as SessionSummary } from '@/domain/session'
-import { Row } from 'coding-agent-ui'
+import { NavigationItem } from 'coding-agent-ui'
 import { SessionMenu } from './session-menu'
 
 const workLabels = {
@@ -22,31 +22,33 @@ export function SessionListItem({
   onOpen: () => void
   onDeleted: (id: string) => void
 }) {
+  const description = session.workState && (
+    <>
+      {workLabels[session.workState]}
+      {session.queuedRuns > 0 && session.workState !== 'queued'
+        ? ` · ${session.queuedRuns} queued`
+        : ''}
+    </>
+  )
   return (
-    <Row className="session-row" gap="none">
-      <Link
-        to="/sessions/$sessionId"
-        params={{ sessionId: session.id }}
-        className="session-link"
-        title={session.title}
-        aria-label={session.title}
-        aria-describedby={session.workState ? `state-${session.id}` : undefined}
-        activeProps={{ className: 'active' }}
-        onClick={onOpen}
-      >
-        <span className="session-link-content">
-          <span>{session.title}</span>
-          {session.workState && (
-            <small id={`state-${session.id}`} data-work-state={session.workState}>
-              {workLabels[session.workState]}
-              {session.queuedRuns > 0 && session.workState !== 'queued'
-                ? ` · ${session.queuedRuns} queued`
-                : ''}
-            </small>
-          )}
-        </span>
-      </Link>
-      <SessionMenu session={session} fallbackFocus={fallbackFocus} onDeleted={onDeleted} />
-    </Row>
+    <NavigationItem
+      link={
+        <Link
+          to="/sessions/$sessionId"
+          params={{ sessionId: session.id }}
+          title={session.title}
+          aria-label={session.title}
+          aria-describedby={session.workState ? `state-${session.id}` : undefined}
+          onClick={onOpen}
+        />
+      }
+      title={session.title}
+      description={description}
+      descriptionId={`state-${session.id}`}
+      warning={session.workState === 'approval'}
+      actions={
+        <SessionMenu session={session} fallbackFocus={fallbackFocus} onDeleted={onDeleted} />
+      }
+    />
   )
 }

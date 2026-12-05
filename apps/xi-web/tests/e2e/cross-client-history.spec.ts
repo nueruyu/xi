@@ -338,7 +338,7 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
   await expect(run.getByRole('alert')).toBeVisible()
   await expect(run.locator('.tool-activity')).toHaveCount(0)
   await run.getByRole('button', { name: 'Retry tool activity' }).click()
-  const rows = run.locator('.tool-step')
+  const rows = run.locator('[data-activity-kind]')
   await expect(rows).toHaveCount(3)
   await expect(activity).toHaveText('Activity · 1 reasoning step · 2 tool calls · 1 interrupted')
   await expect(rows.nth(0)).toContainText('first command')
@@ -348,7 +348,7 @@ test('opens interrupted tool activity on demand and keeps the same disclosure af
   await activity.press('Enter')
   await expect(rows).toHaveCount(0)
   await activity.press('Enter')
-  await expect(run.locator('.tool-step')).toHaveCount(3)
+  await expect(run.locator('[data-activity-kind]')).toHaveCount(3)
   expect(cursors).toEqual([0, 0])
 })
 

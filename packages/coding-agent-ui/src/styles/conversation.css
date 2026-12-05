@@ -33,8 +33,8 @@
 .user-message { min-width: 0; }
 .tool-activity { min-width: 0; }
 .tool-failure { padding: 2px 8px; font-size: .82rem; }
-.tool-step > summary svg, .tool-name, .tool-state, .tool-time { flex: none; }
-.tool-step > summary svg, .tool-state, .tool-time, .tool-repository { color: var(--muted-foreground); }
+.tool-step > summary svg, .reasoning-step > summary svg, .tool-name, .tool-state, .tool-time { flex: none; }
+.tool-step > summary svg, .reasoning-step > summary svg, .tool-state, .tool-time, .tool-repository { color: var(--muted-foreground); }
 .tool-subject { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
 .reasoning-subject { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); }
 .tool-state { margin-inline-start: auto; }

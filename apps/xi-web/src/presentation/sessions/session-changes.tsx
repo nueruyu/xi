@@ -5,9 +5,13 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
+  ChangeScopeSelect,
   SelectValue,
-  Grid,
+  ChangesView,
+  RepositoryChanges,
+  ChangeError,
+  Text,
+  Notice,
   PreformattedText,
 } from 'coding-agent-ui'
 import type { useChangeSelection } from './use-change-selection'
@@ -23,8 +27,14 @@ function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: num
         retry={() => void query.refetch()}
       />
     )
-  if (query.data === undefined) return <p role="status">Loading patch…</p>
-  return query.data ? <FileDiffs patch={query.data} /> : <p className="quiet">No changes.</p>
+  if (query.data === undefined) return <Notice>Loading patch…</Notice>
+  return query.data ? (
+    <FileDiffs patch={query.data} />
+  ) : (
+    <Text as="p" tone="muted">
+      No changes.
+    </Text>
+  )
 }
 
 function RepositoryPatch({ sessionId, event }: { sessionId: string; event: HistoryRecord }) {
@@ -32,18 +42,17 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
     return (
       <>
         <p>The full patch exceeds 5 MiB. Showing the change summary.</p>
-        <PreformattedText className="change-notice">{event.text}</PreformattedText>
+        <PreformattedText variant="surface">{event.text}</PreformattedText>
       </>
     )
-  if (event.kind.endsWith('_unavailable'))
-    return (
-      <p className="change-notice" role="alert">
-        {event.text}
-      </p>
-    )
+  if (event.kind.endsWith('_unavailable')) return <ChangeError>{event.text}</ChangeError>
   if (event.detail === 'deferred') return <DeferredPatch sessionId={sessionId} eventId={event.id} />
   if (event.text) return <FileDiffs patch={event.text} />
-  return <p className="quiet">No changes.</p>
+  return (
+    <Text as="p" tone="muted">
+      No changes.
+    </Text>
+  )
 }
 
 export function SessionChanges({
@@ -57,7 +66,7 @@ export function SessionChanges({
 }) {
   const { diffs, scopes } = selection
   return (
-    <Grid className="changes-feed">
+    <ChangesView>
       {selection.indexError && (
         <RetryNotice
           message={selection.indexError.message}
@@ -67,11 +76,11 @@ export function SessionChanges({
       )}
       {scopes.length > 1 ? (
         <Select items={scopes} value={selection.runId ?? ''} onValueChange={selection.select}>
-          <SelectTrigger className="change-scope" aria-label="Change comparison" size="sm">
+          <ChangeScopeSelect aria-label="Change comparison">
             <SelectValue>
               {scopes.find((scope) => scope.value === (selection.runId ?? ''))?.shortLabel}
             </SelectValue>
-          </SelectTrigger>
+          </ChangeScopeSelect>
           <SelectContent align="start">
             {scopes.map((scope) => (
               <SelectItem key={scope.value} value={scope.value}>
@@ -81,24 +90,27 @@ export function SessionChanges({
           </SelectContent>
         </Select>
       ) : (
-        <p className="quiet">{scopes[0].label}</p>
+        <Text as="p" tone="muted">
+          {scopes[0].label}
+        </Text>
       )}
       {activeRun && !selection.runId && (
-        <p className="quiet">This run’s workspace snapshot is recorded when it finishes.</p>
+        <Text as="p" tone="muted">
+          This run’s workspace snapshot is recorded when it finishes.
+        </Text>
       )}
       {diffs.size === 0 && (
-        <p className="quiet">
+        <Text as="p" tone="muted">
           {selection.loadingIndex
             ? 'Loading changes…'
             : 'No workspace changes have been recorded yet.'}
-        </p>
+        </Text>
       )}
       {[...diffs].map(([repository, event]) => (
-        <section className="diff" key={repository}>
-          <h2>{repository}</h2>
+        <RepositoryChanges key={repository} repository={repository}>
           <RepositoryPatch key={event.id} sessionId={sessionId} event={event} />
-        </section>
+        </RepositoryChanges>
       ))}
-    </Grid>
+    </ChangesView>
   )
 }

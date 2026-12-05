@@ -30,7 +30,7 @@
   .send-shortcut { display: none; }
 }
 @media (max-height: 450px) {
-  .composer textarea, .composer-wrap:has(.publication-card) textarea { min-height: 2em; max-height: 3em; }
+  .composer textarea, .composer-wrap textarea { min-height: 2em; max-height: 3em; }
 }
 @media (forced-colors: active) {
   .composer:focus-within { border: 1px solid Highlight; }

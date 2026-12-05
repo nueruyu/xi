@@ -1,4 +1,5 @@
-import { Boxes, ChevronRight } from 'lucide-react'
+import { Boxes } from 'lucide-react'
+import { ResourceListItem } from 'coding-agent-ui'
 import type { Environment } from '@/domain/environment'
 
 export function EnvironmentListItem({
@@ -11,17 +12,17 @@ export function EnvironmentListItem({
   onOpen: (trigger: HTMLButtonElement) => void
 }) {
   return (
-    <button type="button" aria-haspopup="dialog" onClick={(e) => onOpen(e.currentTarget)}>
-      <Boxes aria-hidden="true" size={19} />
-      <span>
-        <strong>{env.name}</strong>
-        <small>
+    <ResourceListItem
+      icon={<Boxes aria-hidden="true" size={19} />}
+      title={env.name}
+      description={
+        <>
           {env.repositories.length} {env.repositories.length === 1 ? 'repository' : 'repositories'}
           {hasDraft && ' · Unsaved edits'}
-        </small>
-      </span>
-      <code>{env.image}</code>
-      <ChevronRight aria-hidden="true" size={15} />
-    </button>
+        </>
+      }
+      detail={env.image}
+      onOpen={onOpen}
+    />
   )
 }

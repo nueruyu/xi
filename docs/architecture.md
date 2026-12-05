@@ -189,7 +189,10 @@ Shared controls, layout primitives, Markdown and Git diff rendering come from
 spacing variants and reusable content views. It does not import xi or own
 workbench state. Pages compose xi feature components; the host provides the
 color theme and owns feature-specific layout, persistence and responsive policy.
-The CSS entry imports the theme and feature styles separately. Text utilities
+The CSS entry imports the library stylesheet and host theme only. The library
+owns workspace navigation, conversation views, virtual item placement, the
+composer, activity and approval presentation, usage and tabbed panes. Public
+controls have semantic props and no arbitrary className or style overrides. Text utilities
 are available separately from the React components.
 
 The core workbench adapters own checkout preparation, session branches, client setup,

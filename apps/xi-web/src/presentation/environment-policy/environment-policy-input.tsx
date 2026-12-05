@@ -1,5 +1,14 @@
 import { allowedHttpsHosts, webResearchPolicy } from '@/domain/environment'
-import { Button, Textarea, Field, Notice, Row, PreformattedText } from 'coding-agent-ui'
+import {
+  Button,
+  Textarea,
+  Field,
+  Notice,
+  Row,
+  PreformattedText,
+  FormSection,
+  Disclosure,
+} from 'coding-agent-ui'
 import { environmentPolicyTemplate } from './policy-template'
 
 export function EnvironmentPolicyInput({
@@ -38,7 +47,7 @@ export function EnvironmentPolicyInput({
     previewError = error instanceof Error ? error.message : 'Invalid policy'
   }
   return (
-    <div className="repository-policy-input">
+    <FormSection>
       <Field>
         {label}
         <Textarea
@@ -69,11 +78,10 @@ export function EnvironmentPolicyInput({
             Insert template
           </Button>
         )}
-        <details>
-          <summary>View TOML template</summary>
+        <Disclosure summary="View TOML template">
           <PreformattedText>{example.text}</PreformattedText>
-        </details>
+        </Disclosure>
       </Row>
-    </div>
+    </FormSection>
   )
 }

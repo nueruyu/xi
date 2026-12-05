@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
-import { ResizeHandle } from 'coding-agent-ui'
+import { ResizeHandle, WorkspaceSidebar } from 'coding-agent-ui'
 
 const defaultWidth = 252
 const minWidth = 200
@@ -44,16 +44,13 @@ export function SessionsSidebar({ mobile, children }: { mobile: boolean; childre
   }
 
   return (
-    <aside
-      className="sidebar"
+    <WorkspaceSidebar
+      mobile={mobile}
+      width={width}
       id="sessions-sidebar"
       aria-label="Sessions sidebar"
-      style={{ width: mobile ? undefined : width }}
-    >
-      {children}
-      {!mobile && (
+      resize={
         <ResizeHandle
-          className="sidebar-resizer"
           aria-label="Resize sessions sidebar"
           aria-controls="sessions-sidebar"
           side="start"
@@ -64,7 +61,9 @@ export function SessionsSidebar({ mobile, children }: { mobile: boolean; childre
           onCommit={commit}
           onCancel={() => setDragWidth(null)}
         />
-      )}
-    </aside>
+      }
+    >
+      {children}
+    </WorkspaceSidebar>
   )
 }

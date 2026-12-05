@@ -1,5 +1,4 @@
-import { Square } from 'lucide-react'
-import { Button, Row, StatusIndicator } from 'coding-agent-ui'
+import { RunControls as RunControlsView } from 'coding-agent-ui'
 import type { SessionWorkState } from '@/domain/session'
 import type { useRunControls } from '@/application/run'
 
@@ -19,26 +18,12 @@ export function RunControls({
 }) {
   const { current, stopping, queuedCount } = controls
   return (
-    <Row className="run-controls">
-      {current && queuedCount > 0 && <span className="queued-count">{queuedCount} queued</span>}
-      <StatusIndicator
-        className="run-flag"
-        role="status"
-        tone={workState === 'approval' ? 'warning' : 'active'}
-      >
-        {labels[workState]}
-      </StatusIndicator>
-      {current && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={stopping}
-          onClick={() => controls.stop(current.id)}
-        >
-          <Square size={13} /> Stop run
-        </Button>
-      )}
-    </Row>
+    <RunControlsView
+      label={labels[workState]}
+      waiting={workState === 'approval'}
+      queuedCount={current ? queuedCount : 0}
+      onStop={current ? () => controls.stop(current.id) : undefined}
+      stopping={stopping}
+    />
   )
 }

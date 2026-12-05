@@ -49,11 +49,11 @@ export function SessionMenu({
         <DropdownMenuTrigger
           ref={trigger}
           aria-label={`Options for ${session.title}`}
-          render={<Button variant="ghost" size="icon-sm" className="mr-1" />}
+          render={<Button variant="ghost" size="icon-sm" />}
         >
           <Ellipsis size={16} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-max">
+        <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={management.startRename}>
             <Pencil /> Rename session
           </DropdownMenuItem>
@@ -97,14 +97,13 @@ export function SessionMenu({
       </Dialog>
       <AlertDialog open={management.confirming} onOpenChange={management.changeConfirming}>
         <AlertDialogContent
-          className="w-[calc(100%-2rem)]"
           initialFocus={cancel}
           finalFocus={() =>
             trigger.current?.isConnected ? trigger.current : fallbackFocus.current
           }
         >
           <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">Delete {session.title}?</AlertDialogTitle>
+            <AlertDialogTitle>Delete {session.title}?</AlertDialogTitle>
             <AlertDialogDescription>
               This permanently removes the session, its conversation history, and its workspace.
               Branches and pull requests already pushed to GitHub will stay.

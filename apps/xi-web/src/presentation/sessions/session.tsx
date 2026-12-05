@@ -13,9 +13,17 @@ import { SessionActions } from './session-actions'
 import { SessionHeader } from './session-header'
 import { SessionNotices } from './session-notices'
 import { RunControls } from './run-controls'
-import { SessionContext } from './session-context'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
-import { Button, Notice, ResizeHandle, RetryNotice, SplitPane } from 'coding-agent-ui'
+import {
+  Button,
+  PageLoading,
+  PageError,
+  ConversationPage,
+  ResizeHandle,
+  SplitPane,
+  ComposerArea,
+  ComposerContext,
+} from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'
@@ -65,11 +73,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     changeSelection.select(runId)
     pane.show('changes')
   }
-  if (query.isLoading) return <Notice className="center-status">Loading session…</Notice>
+  if (query.isLoading) return <PageLoading>Loading session…</PageLoading>
   if (!query.data)
     return (
-      <RetryNotice
-        className="center-status"
+      <PageError
         message={query.error?.message ?? 'Session not found.'}
         label="Retry"
         disabled={query.isFetching}
@@ -81,7 +88,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const { current, active, stopping } = controls
   const workState = sessionWorkState(controls, approvals.pending.length > 0, stopping)
   return (
-    <section className="session-page">
+    <ConversationPage>
       <SessionHeader title={session.title}>
         <FindMessage
           sessionId={sessionId}
@@ -124,14 +131,11 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         onRevoke={(scope) => approvals.revoke(scope)}
       />
       <SplitPane
-        className="session-body"
-        primaryClassName="conversation-column"
         ref={pane.measure}
         mode={pane.open ? (pane.coversConversation ? 'full' : 'split') : 'closed'}
         secondaryWidth={pane.width}
         handle={
           <ResizeHandle
-            className="session-details-splitter"
             aria-label="Resize session details"
             aria-controls="session-details"
             {...pane.splitter}
@@ -180,24 +184,14 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           focusComposer={() => input.current?.focus()}
           onShowChanges={openChanges}
         />
-        <div className="composer-wrap">
-          {viewport.awayFromLatest && (
-            <Button
-              className="jump-latest"
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={viewport.jumpToLatest}
-            >
-              Jump to latest
-            </Button>
-          )}
+        <ComposerArea jumpToLatest={viewport.awayFromLatest ? viewport.jumpToLatest : undefined}>
           {workState && <RunControls workState={workState} controls={controls} />}
           <SessionComposer
             context={
-              <SessionContext
-                environment={session.environmentName}
-                repositories={session.repositories}
+              <ComposerContext
+                title={session.environmentName}
+                items={session.repositories}
+                itemLabel={session.repositories.length === 1 ? 'repo' : 'repos'}
               />
             }
             sessionId={sessionId}
@@ -212,8 +206,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             active={active}
             waiting={approvals.pending.length > 0}
           />
-        </div>
+        </ComposerArea>
       </SplitPane>
-    </section>
+    </ConversationPage>
   )
 }

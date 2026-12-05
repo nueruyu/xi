@@ -65,6 +65,13 @@ class RestrictedImports(TypedDict):
     message: str
 
 
+class JsxRestriction(TypedDict):
+    files: list[str]
+    attributes: list[str]
+    elements: list[str]
+    message: str
+
+
 class Project(Layout):
     root: str
     language: Language
@@ -76,6 +83,7 @@ class Project(Layout):
     naming: NotRequired[list[NamingRule]]
     placement: NotRequired[list[PlacementRule]]
     restricted_imports: NotRequired[RestrictedImports]
+    jsx_restrictions: NotRequired[list[JsxRestriction]]
 
 
 class Workspace(TypedDict, total=False):

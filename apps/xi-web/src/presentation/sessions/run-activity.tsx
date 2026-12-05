@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Disclosure, Stack, Notice, RetryNotice } from 'coding-agent-ui'
+import { ActivityGroup, Notice, RetryNotice } from 'coding-agent-ui'
 import { useRunToolHistory } from '@/application/queries'
 import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
@@ -36,34 +36,25 @@ export function RunActivity({
   const label = runActivityLabel(entries, status, counts, preview)
   return (
     <>
-      <Disclosure className="run-activity" {...foldout} summary={<span>{label}</span>}>
-        {foldout.open && (
-          <Stack gap="sm" className="run-activity-entries">
-            {archive.isFetching && <Notice>Loading tool activity…</Notice>}
-            {archive.error && (
-              <RetryNotice
-                message={archive.error.message}
-                size="xs"
-                label="Retry tool activity"
-                retry={() => void archive.refetch()}
-              />
-            )}
-            {entries.map((event) =>
-              event.kind === 'reasoning' ? (
-                <ReasoningActivityRow key={event.id} event={event} />
-              ) : (
-                <ToolActivityRow
-                  key={event.id}
-                  sessionId={sessionId}
-                  event={event}
-                  status={status}
-                />
-              ),
-            )}
-            {preview && <StreamingPreview key={preview.kind} preview={preview} />}
-          </Stack>
+      <ActivityGroup label={label} {...foldout}>
+        {archive.isFetching && <Notice>Loading tool activity…</Notice>}
+        {archive.error && (
+          <RetryNotice
+            message={archive.error.message}
+            size="xs"
+            label="Retry tool activity"
+            retry={() => void archive.refetch()}
+          />
         )}
-      </Disclosure>
+        {entries.map((event) =>
+          event.kind === 'reasoning' ? (
+            <ReasoningActivityRow key={event.id} event={event} />
+          ) : (
+            <ToolActivityRow key={event.id} sessionId={sessionId} event={event} status={status} />
+          ),
+        )}
+        {preview && <StreamingPreview key={preview.kind} preview={preview} />}
+      </ActivityGroup>
       {!foldout.open && preview?.kind === 'reasoning' && (
         <StreamingPreview key={preview.kind} preview={preview} />
       )}

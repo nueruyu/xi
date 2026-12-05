@@ -7,7 +7,6 @@
 .diff > pre { background: var(--secondary); border-radius: 6px; }
 .diff h2 { margin-bottom: 7px; }
 .session-notices { font-size: .82rem; }
-.session-notice { margin-top: 3px; }
 .change-scope { max-width: 100%; }
 .change-scope [data-slot="select-value"] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .change-notice { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -15,7 +14,7 @@
 .session-header { min-width: 0; flex: 1; }
 .session-header { justify-content: space-between; }
 .session-header-actions { flex: none; }
-.session-notices:not(:empty) { padding: 5px 16px; background: var(--muted); }
+.session-notices:not(:empty) { display: grid; gap: 4px; padding: 5px 16px; background: var(--muted); }
 .session-details { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .session-details { background: var(--background); border-inline-start: 1px solid var(--border); }
 .session-detail-tabs { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 0; }
@@ -27,7 +26,7 @@
 .changes-feed { align-content: start; }
 .changes-feed .diff { min-width: 0; padding: 0; border: 0; }
 .changes-feed .diff h2 { font-size: .9rem; overflow-wrap: anywhere; }
-.session-body[data-mode="full"] .session-details { border: 0; }
+.ui-split-pane[data-mode="full"] .session-details { border: 0; }
 .session-page > .publication-approvals { flex: none; padding-inline: 12px; margin: 8px 0; }
 .session-usage, .session-settings, .session-environment { display: grid; gap: 12px; overflow-wrap: anywhere; }
 .session-cost strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }

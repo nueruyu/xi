@@ -1,16 +1,26 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
-import { Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
+import { FolderClosed, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionListItem as SessionSummary } from '@/domain/session'
 import { useSessions } from '@/application/queries'
-import { Button, Notice, Row } from 'coding-agent-ui'
+import {
+  Button,
+  Notice,
+  WorkspaceLayout,
+  WorkspaceBrand,
+  NavigationHeader,
+  NavigationList,
+  NavigationGroup,
+  NavigationFooter,
+  NavigationLink,
+  WorkspaceToolbar,
+  WorkspaceBadge,
+} from 'coding-agent-ui'
 import { FindSession } from './find-session'
 import { NewSession } from './new-session'
 import { ThemeSelect } from './theme'
 import { SessionsSidebar } from './sessions-sidebar'
 import { SessionListItem } from './session-list-item'
-import { SessionGroup } from './session-group'
-import { WorkspaceLayout } from './workspace-layout'
 import { useMobileSidebar } from './mobile-sidebar'
 import { ToolbarContext } from './workspace-toolbar'
 import { useSidebar } from './sidebar-state'
@@ -74,26 +84,26 @@ export function Frame() {
       open={open}
       mobile={mobile}
       onDismiss={closeSidebar}
+      dismissLabel="Dismiss sessions sidebar"
       sidebar={
         <SessionsSidebar mobile={mobile}>
-          <div className="brand">
-            <span className="brand-mark">
-              <Orbit size={20} />
-            </span>
-            <strong>xi</strong>
-            {mobile && (
-              <Button
-                ref={close}
-                className="sidebar-dismiss"
-                variant="ghost"
-                size="icon"
-                onClick={closeSidebar}
-                aria-label="Close sessions sidebar"
-              >
-                <X size={18} />
-              </Button>
-            )}
-          </div>
+          <WorkspaceBrand
+            icon={<Orbit size={20} />}
+            title="xi"
+            action={
+              mobile && (
+                <Button
+                  ref={close}
+                  variant="ghost"
+                  size="icon"
+                  onClick={closeSidebar}
+                  aria-label="Close sessions sidebar"
+                >
+                  <X size={18} />
+                </Button>
+              )
+            }
+          />
           <NewSession
             trigger={newSession}
             onSetup={closeSidebar}
@@ -102,8 +112,7 @@ export function Frame() {
               void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
             }}
           />
-          <Row justify="between" className="sidebar-section">
-            <span>Sessions</span>{' '}
+          <NavigationHeader title="Sessions">
             <FindSession
               sessions={list}
               onChoose={(id) => {
@@ -111,12 +120,16 @@ export function Frame() {
                 void navigate({ to: '/sessions/$sessionId', params: { sessionId: id } })
               }}
             />
-          </Row>
-          <nav aria-label="Sessions" className="session-list">
+          </NavigationHeader>
+          <NavigationList label="Sessions">
             {list.isError && <Notice tone="error">{list.error.message}</Notice>}
             {list.data?.length === 0 && <Notice tone="muted">No sessions yet</Notice>}
             {Array.from(environments, ([id, sessions]) => (
-              <SessionGroup key={id} name={sessions[0].environmentName}>
+              <NavigationGroup
+                key={id}
+                title={sessions[0].environmentName}
+                icon={<FolderClosed size={14} />}
+              >
                 {sessions.map((session) => (
                   <SessionListItem
                     key={session.id}
@@ -130,25 +143,20 @@ export function Frame() {
                     }}
                   />
                 ))}
-              </SessionGroup>
+              </NavigationGroup>
             ))}
-          </nav>
-          <Row className="sidebar-footer">
-            <Link
-              className="settings-link"
-              activeProps={{ className: 'active', 'aria-current': 'page' }}
-              to="/environments"
-              onClick={closeSidebar}
-            >
+          </NavigationList>
+          <NavigationFooter>
+            <NavigationLink link={<Link to="/environments" onClick={closeSidebar} />}>
               <Settings size={16} /> Environments
-            </Link>
+            </NavigationLink>
             <ThemeSelect />
-            {import.meta.env.MODE === 'mock' && <span className="mock-badge">MOCK</span>}
-          </Row>
+            {import.meta.env.MODE === 'mock' && <WorkspaceBadge>MOCK</WorkspaceBadge>}
+          </NavigationFooter>
         </SessionsSidebar>
       }
       toolbar={
-        <Row className="topbar">
+        <WorkspaceToolbar contentRef={setToolbar}>
           <Button
             ref={toggle}
             variant="ghost"
@@ -162,17 +170,20 @@ export function Frame() {
           </Button>
 
           {!open && waitingForApproval[0] && (
-            <Link
-              className="approval-shortcut"
-              to="/sessions/$sessionId"
-              params={{ sessionId: waitingForApproval[0].id }}
-              aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}
+            <NavigationLink
+              tone="warning"
+              link={
+                <Link
+                  to="/sessions/$sessionId"
+                  params={{ sessionId: waitingForApproval[0].id }}
+                  aria-label={`Open ${waitingForApproval[0].title}, waiting for approval`}
+                />
+              }
             >
               <GitPullRequest size={14} /> {waitingForApproval.length}
-            </Link>
+            </NavigationLink>
           )}
-          <div className="toolbar-slot" ref={setToolbar} />
-        </Row>
+        </WorkspaceToolbar>
       }
     >
       <ToolbarContext.Provider value={toolbar}>

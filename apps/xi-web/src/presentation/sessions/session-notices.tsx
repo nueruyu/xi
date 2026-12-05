@@ -4,7 +4,7 @@ import type {
   useSessionConversation,
 } from '@/application/history'
 import type { useRunControls } from '@/application/run'
-import { Notice, RetryNotice } from 'coding-agent-ui'
+import { Notice, RetryNotice, NoticeArea } from 'coding-agent-ui'
 
 export function SessionNotices({
   history,
@@ -18,10 +18,9 @@ export function SessionNotices({
   controls: ReturnType<typeof useRunControls>
 }) {
   return (
-    <div className="session-notices">
+    <NoticeArea>
       {history.historyFailure && (
         <RetryNotice
-          className="session-notice"
           message={history.historyFailure.message}
           label="Retry history"
           retry={history.historyFailure.retry}
@@ -29,7 +28,6 @@ export function SessionNotices({
       )}
       {bodies.error && (
         <RetryNotice
-          className="session-notice"
           message={bodies.error}
           label="Retry messages"
           retry={() => void bodies.retry()}
@@ -40,7 +38,6 @@ export function SessionNotices({
       )}
       {query.error && (
         <RetryNotice
-          className="session-notice"
           message="Could not refresh the session. Showing the last known state."
           label="Retry refresh"
           size="xs"
@@ -49,6 +46,6 @@ export function SessionNotices({
         />
       )}
       {controls.error && <Notice tone="error">{controls.error}</Notice>}
-    </div>
+    </NoticeArea>
   )
 }

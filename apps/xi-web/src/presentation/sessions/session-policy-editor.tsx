@@ -1,6 +1,16 @@
 import { useSessionPolicyEditor } from './use-session-policy-editor'
 import { EnvironmentPolicyInput } from '@/presentation/environment-policy'
-import { Button, RetryNotice, Textarea, Field, Form, Notice, Stack, Row } from 'coding-agent-ui'
+import {
+  Button,
+  RetryNotice,
+  Textarea,
+  Field,
+  Form,
+  Notice,
+  SettingsSections,
+  SettingsSection,
+  Row,
+} from 'coding-agent-ui'
 
 export function SessionPolicyEditor({
   sessionId,
@@ -19,9 +29,8 @@ export function SessionPolicyEditor({
   )
 
   return (
-    <Stack className="session-settings">
-      <section className="session-environment">
-        <h2>Environment</h2>
+    <SettingsSections>
+      <SettingsSection title="Environment">
         <p>{environment}</p>
         {repositories.length > 0 && (
           <ul aria-label="Session repositories">
@@ -32,9 +41,8 @@ export function SessionPolicyEditor({
             ))}
           </ul>
         )}
-      </section>
-      <section className="session-environment">
-        <h2>Environment policy</h2>
+      </SettingsSection>
+      <SettingsSection title="Environment policy">
         <Notice tone="muted">Policy changes take effect on the next run.</Notice>
         {query.isPending && <Notice>Loading settings…</Notice>}
         {query.error && (
@@ -78,7 +86,7 @@ export function SessionPolicyEditor({
             </Row>
           </Form>
         )}
-      </section>
-    </Stack>
+      </SettingsSection>
+    </SettingsSections>
   )
 }

@@ -1,11 +1,19 @@
 import { terminalToolLabels, formatToolDetail } from './tool-activity'
 import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
-import { Brain, ChevronRight, CircleDot, GitPullRequest, Terminal } from 'lucide-react'
+import { CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import type { RunHistoryRecord } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
-import { DeferredMessage } from './deferred-message'
-import { MessageMarkdown, Disclosure, DisclosureBody, PreformattedText } from 'coding-agent-ui'
+import {
+  ActivityEntry,
+  ActivityDisclosure,
+  ActivityError,
+  ActivityLink,
+  AssistantMessage,
+  ReasoningActivity,
+  Text,
+  PreformattedText,
+} from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
 import { useHistoryFoldout } from './history-foldouts'
 import { eventMessageId } from './history-message-id'
@@ -14,15 +22,9 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHis
   const foldout = useHistoryFoldout(`event-${event.id}`)
   const label = `${event.kind === 'tool_call' ? 'Tool call' : 'Tool result'} · ${event.text}`
   if (!event.detail && !event.detailDeferred)
-    return (
-      <div className="activity-row">
-        <Terminal size={14} />
-        {label}
-      </div>
-    )
+    return <ActivityEntry icon={<Terminal size={14} />}>{label}</ActivityEntry>
   return (
-    <Disclosure
-      className="activity-row"
+    <ActivityDisclosure
       {...foldout}
       summary={
         <>
@@ -43,15 +45,14 @@ function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHis
             {event.detail && formatToolDetail(event.detail)}
           </PreformattedText>
         ))}
-    </Disclosure>
+    </ActivityDisclosure>
   )
 }
 
 function ToolReply({ event }: { event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
   return (
-    <Disclosure
-      className="activity-row"
+    <ActivityDisclosure
       {...foldout}
       summary={
         <>
@@ -65,7 +66,7 @@ function ToolReply({ event }: { event: RunHistoryRecord }) {
           {event.detail && formatToolDetail(event.detail)}
         </PreformattedText>
       )}
-    </Disclosure>
+    </ActivityDisclosure>
   )
 }
 
@@ -83,54 +84,32 @@ export function ToolActivityRow({
   const outcome = toolOutcome(event)
   if (outcome === 'cancelled' || outcome === 'interrupted') {
     return (
-      <div className="activity-row" role="status">
-        <Terminal size={14} />
+      <ActivityEntry icon={<Terminal size={14} />} announce>
         {terminalToolLabels[outcome]} · {event.text}
-      </div>
+      </ActivityEntry>
     )
   }
   if (event.kind === 'tool_reply' || event.kind === 'tool_rejected')
     return <ToolReply event={event} />
   if (outcome === 'failed') {
     return (
-      <div className="run-error" role="status">
-        <strong>Tool failed · {event.text}</strong>
+      <ActivityError title={`Tool failed · ${event.text}`}>
         <PreformattedText>{event.detail}</PreformattedText>
-      </div>
+      </ActivityError>
     )
   }
   if (event.kind === 'tool_call' || outcome === 'completed')
     return <StandaloneTool sessionId={sessionId} event={event} />
-  return <p className="quiet">{event.text}</p>
+  return (
+    <Text as="p" tone="muted">
+      {event.text}
+    </Text>
+  )
 }
-
-const reasoningPreviewLength = 160
 
 export function ReasoningActivityRow({ event }: { event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
-  const excerpt = event.text.trim().slice(0, reasoningPreviewLength).replace(/\s+/g, ' ')
-  return (
-    <Disclosure
-      className="tool-step reasoning-step"
-      variant="activity"
-      {...foldout}
-      summary={
-        <>
-          <Brain size={14} />
-          <span className="reasoning-subject">
-            {excerpt}
-            {event.text.trim().length > reasoningPreviewLength ? '…' : ''}
-          </span>
-        </>
-      }
-    >
-      {foldout.open && (
-        <DisclosureBody>
-          <MessageMarkdown text={event.text} />
-        </DisclosureBody>
-      )}
-    </Disclosure>
-  )
+  return <ReasoningActivity text={event.text} {...foldout} />
 }
 
 export function HistoryRecordRow({
@@ -158,54 +137,37 @@ export function HistoryRecordRow({
     return null
   if (isAssistantMessage(event)) {
     return (
-      <div
-        className={event.kind === 'completed' ? 'answer-text' : 'progress-text'}
-        tabIndex={-1}
+      <AssistantMessage
         id={eventMessageId(event.id)}
-        data-deferred-message={event.textDeferred ? event.id : undefined}
-      >
-        {event.textDeferred ? (
-          <DeferredMessage
-            loading={loading}
-            label="Load message"
-            load={() => requestMessage(event.id)}
-          />
-        ) : (
-          <MessageMarkdown text={event.text} />
-        )}
-      </div>
+        text={event.text}
+        final={event.kind === 'completed'}
+        deferredId={event.textDeferred ? event.id : undefined}
+        loading={loading}
+        load={event.textDeferred ? () => requestMessage(event.id) : undefined}
+      />
     )
   }
   if (event.kind === 'pull_request') {
     return (
-      <a
-        className="result-link"
+      <ActivityLink
         href={event.text.startsWith('https://github.com/') ? event.text : undefined}
-        target="_blank"
-        rel="noreferrer"
+        icon={<GitPullRequest size={16} />}
       >
-        <GitPullRequest size={16} />
-        <span>{event.detail || 'Open pull request'}</span>
-        <ChevronRight size={14} />
-      </a>
+        {event.detail || 'Open pull request'}
+      </ActivityLink>
     )
   }
   if (event.kind === 'failed' || event.kind === 'interrupted') {
-    return (
-      <p className="run-error" role="status">
-        {event.text}
-      </p>
-    )
+    return <ActivityError>{event.text}</ActivityError>
   }
   return (
-    <div className="activity-row">
-      <CircleDot size={14} />
-      <span>
-        {event.kind === 'commit' || event.kind === 'pushed'
-          ? `${event.kind === 'commit' ? 'Commit' : 'Pushed'} ${shortCommit(event.text)}`
-          : event.text}
-      </span>
-      {event.repository && <code>{event.repository}</code>}
-    </div>
+    <ActivityEntry
+      icon={<CircleDot size={14} />}
+      detail={event.repository && <code>{event.repository}</code>}
+    >
+      {event.kind === 'commit' || event.kind === 'pushed'
+        ? `${event.kind === 'commit' ? 'Commit' : 'Pushed'} ${shortCommit(event.text)}`
+        : event.text}
+    </ActivityEntry>
   )
 }

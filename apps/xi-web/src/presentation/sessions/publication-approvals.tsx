@@ -1,6 +1,12 @@
 import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/publication'
-import { ShieldQuestion } from 'lucide-react'
-import { Button, Notice } from 'coding-agent-ui'
+import {
+  Button,
+  Notice,
+  ApprovalList,
+  ApprovalCard,
+  PermissionList,
+  PermissionItem,
+} from 'coding-agent-ui'
 import { PublicationReview } from './publication-review'
 
 function actionLabel(action: PublicationScope['action']) {
@@ -30,13 +36,13 @@ export function PublicationApprovals({
 }) {
   if (!pending.length && !grants.length && !error && !notice) return null
   return (
-    <section className="publication-approvals" aria-label="Publishing approvals">
+    <ApprovalList label="Publishing approvals">
       {pending.map((proposal) => (
-        <article key={proposal.id} className="publication-card">
-          <ShieldQuestion size={17} aria-hidden="true" />
-          <div className="approval-summary">
-            <h2>Approval required</h2>
-            <p>
+        <ApprovalCard
+          key={proposal.id}
+          title="Approval required"
+          description={
+            <>
               {actionLabel(proposal.action)} on <strong>{proposal.repository}</strong>
               {proposal.branch && (
                 <>
@@ -44,8 +50,9 @@ export function PublicationApprovals({
                   · <code>{proposal.branch}</code>
                 </>
               )}
-            </p>
-          </div>
+            </>
+          }
+        >
           <PublicationReview
             sessionId={sessionId}
             proposal={proposal}
@@ -81,17 +88,14 @@ export function PublicationApprovals({
               Deny
             </Button>
           </PublicationReview>
-        </article>
+        </ApprovalCard>
       ))}
       {grants.length > 0 && (
-        <details className="publication-grants">
-          <summary>Session publishing permissions ({grants.length})</summary>
-          <ul>
-            {grants.map((scope) => (
-              <li key={JSON.stringify(scope)}>
-                <span>
-                  {actionLabel(scope.action)} · {scope.repository} · <code>{scope.branch}</code>
-                </span>
+        <PermissionList title={`Session publishing permissions (${grants.length})`}>
+          {grants.map((scope) => (
+            <PermissionItem
+              key={JSON.stringify(scope)}
+              action={
                 <Button
                   type="button"
                   size="sm"
@@ -102,13 +106,15 @@ export function PublicationApprovals({
                 >
                   Revoke
                 </Button>
-              </li>
-            ))}
-          </ul>
-        </details>
+              }
+            >
+              {actionLabel(scope.action)} · {scope.repository} · <code>{scope.branch}</code>
+            </PermissionItem>
+          ))}
+        </PermissionList>
       )}
       {notice && <Notice>{notice}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-    </section>
+    </ApprovalList>
   )
 }

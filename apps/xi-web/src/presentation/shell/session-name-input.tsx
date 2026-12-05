@@ -3,7 +3,7 @@ import { sessionTitleLimit } from '@/domain/session'
 import { codePointLimitPattern } from '@/lib/text-length'
 import type { ComponentProps } from 'react'
 
-export function SessionNameInput(props: ComponentProps<'input'>) {
+export function SessionNameInput(props: ComponentProps<typeof Input>) {
   return (
     <Field>
       Session name

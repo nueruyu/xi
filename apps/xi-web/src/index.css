@@ -1,12 +1,5 @@
 @import "tailwindcss";
 @import "coding-agent-ui/styles.css";
 @import "./theme.css";
-@import "./presentation/shell/layout.css";
-@import "./presentation/sessions/session.css";
-@import "./presentation/sessions/history.css";
-@import "./presentation/sessions/composer.css";
-@import "./presentation/sessions/publication.css";
-@import "./presentation/environments/environment.css";
-@import "./presentation/environment-policy/policy.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

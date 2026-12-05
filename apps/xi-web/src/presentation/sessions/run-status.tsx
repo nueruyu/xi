@@ -1,4 +1,4 @@
-import { StatusIndicator } from 'coding-agent-ui'
+import { RunStatus as RunStatusView } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
 
 const tones: Record<RunStatus, 'neutral' | 'success' | 'error'> = {
@@ -13,9 +13,5 @@ const tones: Record<RunStatus, 'neutral' | 'success' | 'error'> = {
 }
 
 export function RunStatusIndicator({ status }: { status: RunStatus }) {
-  return (
-    <StatusIndicator className={`status status-${status}`} tone={tones[status]}>
-      {status}
-    </StatusIndicator>
-  )
+  return <RunStatusView status={status} tone={tones[status]} />
 }
