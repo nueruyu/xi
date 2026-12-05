@@ -83,6 +83,12 @@ language = "python"
 source = "src"
 module = "xi_sandbox"
 
+[projects.persistent-storage]
+root = "packages/persistent-storage"
+language = "python"
+source = "src"
+module = "persistent_storage"
+
 [projects.toml-policy]
 root = "packages/toml-policy"
 language = "python"
@@ -180,6 +186,12 @@ tsconfig = "tsconfig.json"
 filename_pattern = "!(_*)"
 
 # Rules that connect different projects.
+[[workspace.dependencies.forbidden]]
+name = "Persistent storage is independent of xi and sandbox operations"
+from = [ { project = "persistent-storage" } ]
+to = [ { project = "xi" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "toml-policy" } ]
+scope = "transitive"
+
 [[workspace.dependencies.forbidden]]
 name = "xi-git does not depend on other xi packages"
 from = [ { project = "xi-git" } ]
