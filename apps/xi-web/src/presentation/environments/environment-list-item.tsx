@@ -16,8 +16,7 @@ export function EnvironmentListItem({
       <span>
         <strong>{env.name}</strong>
         <small>
-          {env.repositories.length}{' '}
-          {env.repositories.length === 1 ? 'repository' : 'repositories'}
+          {env.repositories.length} {env.repositories.length === 1 ? 'repository' : 'repositories'}
           {hasDraft && ' · Unsaved edits'}
         </small>
       </span>

@@ -76,9 +76,7 @@ export function PublicationReview({
               <p>{proposal.body}</p>
             </Disclosure>
           )}
-          {proposal.canGrant !== false && (
-            <Notice tone="muted">{permissionNotice}</Notice>
-          )}
+          {proposal.canGrant !== false && <Notice tone="muted">{permissionNotice}</Notice>}
           {proposal.commit && <h3>Changes since the prepared baseline</h3>}
           {diff.isLoading && <Notice>Loading the proposed changes…</Notice>}
           {diff.error && (
