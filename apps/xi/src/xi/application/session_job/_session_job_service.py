@@ -20,9 +20,7 @@ class SessionJobService:
         self._repository = repository
         self._changed = asyncio.Event()
 
-    def enqueue(
-        self, session_id: SessionId, operation: JobOperation
-    ) -> SessionJobId:
+    def enqueue(self, session_id: SessionId, operation: JobOperation) -> SessionJobId:
         job = SessionJob(
             SessionJobId(uuid4().hex),
             session_id,

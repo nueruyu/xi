@@ -3,7 +3,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from xi.application.session_job import JobControl, JobResult, SessionJobService, SessionJobWorker
+from xi.application.session_job import (
+    JobControl,
+    JobResult,
+    SessionJobService,
+    SessionJobWorker,
+)
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import RunId
 from xi.domain.session import SessionId

@@ -1,7 +1,11 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractAsyncContextManager, AbstractContextManager, AsyncExitStack
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    AsyncExitStack,
+)
 
 from ...domain.run import ExecutionResult, RunId, RunRepository
 from ...domain.session import Session, SessionId
@@ -126,7 +130,9 @@ class RunJobExecutor:
                     try:
                         await self._stop(job.session_id.value, run_id.value)
                     except Exception:
-                        _logger.exception("Could not request stop for run %s", run_id.value)
+                        _logger.exception(
+                            "Could not request stop for run %s", run_id.value
+                        )
                 execution.stop()
             await asyncio.gather(execution.result, return_exceptions=True)
         finally:
