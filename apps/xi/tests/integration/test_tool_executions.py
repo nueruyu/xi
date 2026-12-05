@@ -159,9 +159,12 @@ def yield_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_wait_for_any_selected_execution(tools: ToolFixture) -> None:
     slow, fast = asyncio.Event(), asyncio.Event()
     entered: dict[asyncio.Event, ToolExecutionId] = {}
+    both_entered = asyncio.Event()
 
     async def wait(event: asyncio.Event, execution_id: ToolExecutionId) -> bool:
         entered[event] = execution_id
+        if slow in entered and fast in entered:
+            both_entered.set()
         return await event.wait()
 
     async with asyncio.timeout(5):
@@ -184,6 +187,7 @@ async def test_wait_for_any_selected_execution(tools: ToolFixture) -> None:
         timed = await tools.wait.execute(owner, ids, 0.001)
         assert [r.id for r in timed] == [two.id, one.id]
         assert all(r.pending for r in timed)
+        await both_entered.wait()
         assert entered == {slow: one.id, fast: two.id}
         selected = asyncio.create_task(tools.wait.execute(owner, [one.id.value], None))
         next_completion = asyncio.create_task(tools.wait.execute(owner, ids, None))
