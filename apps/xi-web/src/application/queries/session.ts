@@ -1,4 +1,4 @@
-import type { ApiSchemas, SessionApi } from '@xi/api-client'
+import type { SessionApi } from '@xi/api-client'
 import {
   mutationOptions,
   queryOptions,
@@ -8,20 +8,11 @@ import {
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toSession } from '@/application/api-mapping'
-import type { SessionPolicy } from '@/application/read-models'
 import type { CachedSession } from '@/application/session-cache'
 import type { SessionListItem } from '@/domain/session'
 import { queryKeys } from './keys'
 
 const sessionListPollMs = 3000
-
-function toPolicy(dto: ApiSchemas['SessionPolicyDTO']): SessionPolicy {
-  return {
-    environment: dto.environment,
-    session: dto.session,
-    inheritedHosts: dto.inherited_https_hosts,
-  }
-}
 
 const sessionQueries = {
   list: (api: SessionApi) =>
@@ -37,16 +28,6 @@ const sessionQueries = {
         }))
       },
       refetchInterval: sessionListPollMs,
-    }),
-  policy: (api: SessionApi, id: string) =>
-    queryOptions({
-      queryKey: queryKeys.policy(id),
-      queryFn: async () => toPolicy(await api.getSessionPolicy(id)),
-    }),
-  savePolicy: (api: SessionApi, id: string) =>
-    mutationOptions({
-      mutationFn: async (text: string) =>
-        toPolicy(await api.saveSessionPolicy(id, { session: text })),
     }),
   create: (api: SessionApi) =>
     mutationOptions({
@@ -107,18 +88,6 @@ export function useDeleteSession() {
     ...sessionQueries.delete(api),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.sessions }),
   })
-}
-
-export function useSessionPolicyQuery(id: string, open: boolean) {
-  const api = useXiApi().sessions
-  const client = useQueryClient()
-  const queryKey = queryKeys.policy(id)
-  const query = useQuery({ ...sessionQueries.policy(api, id), enabled: open })
-  const save = useMutation({
-    ...sessionQueries.savePolicy(api, id),
-    onSuccess: (data) => client.setQueryData(queryKey, data),
-  })
-  return { query, save }
 }
 
 export function useCachedSessionSummary(id: string) {

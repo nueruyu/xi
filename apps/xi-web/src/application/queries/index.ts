@@ -1,11 +1,11 @@
 export { queryKeys } from './keys'
 export { useEnvironments, useSaveEnvironment } from './environment'
+export { useSessionConfigQuery, useConfigPreview, useEditConfig } from './environment-config'
 export {
   useCachedSessionSummary,
   useCreateSession,
   useDeleteSession,
   useRenameSession,
-  useSessionPolicyQuery,
   useSessions,
 } from './session'
 export {

@@ -1,3 +1,4 @@
+import type { ConfigTarget } from '@/application/environment-config'
 import type { ConversationRequest, MessageTextPart } from '@/application/read-models'
 import type { MessageRef } from '@/domain/history'
 
@@ -15,7 +16,8 @@ export const queryKeys = {
   sessionExport: (id: string) => ['session-export', id] as const,
   runs: (id: string) => ['session-runs', id] as const,
   instructionDelivery: (id: string) => ['instruction-delivery', id] as const,
-  policy: (id: string) => ['environment-policy', id] as const,
+  config: (id: string) => ['environment-config', id] as const,
+  configPreview: (target: ConfigTarget, text: string) => ['config-preview', target, text] as const,
   catchUp: (id: string) => ['session-catch-up', id] as const,
   tools: (id: string, runId: string, eventId: number) => ['run-tools', id, runId, eventId] as const,
   messageText: (id: string, refs: readonly MessageRef[], part: MessageTextPart) =>
