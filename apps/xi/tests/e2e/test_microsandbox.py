@@ -21,6 +21,7 @@ from xi.infrastructure.workbench import (
     MicrosandboxWorkspaces,
     SandboxGitExecution,
     WorkbenchSetup,
+    WorkspaceRepositoryOperations,
 )
 from xi.infrastructure.workbench._guest_tools import open_guest_tools
 from xi.infrastructure.workbench._repositories import PreparedRepository
@@ -431,12 +432,13 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             assert id == run_id
             return workspace
 
+        files = WorkspaceRepositoryOperations(resolve)
         xic = XicRequestHandler(
             run_id,
             WebResearchPolicy("disabled"),
-            ReadWorkspaceFile(resolve),
+            ReadWorkspaceFile(files),
             Mock(),
-            ApplyWorkspacePatch(resolve),
+            ApplyWorkspacePatch(files),
             Mock(),
             Mock(),
             Mock(),

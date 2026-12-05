@@ -72,7 +72,6 @@ from xi.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
-    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     ReceiveCommandOutput,
@@ -128,7 +127,9 @@ from xi.infrastructure.workbench import (
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceChangeObserver,
     WorkspaceCommandExecutor,
+    WorkspaceRepositoryOperations,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
@@ -167,7 +168,7 @@ class _Workbench:
         self.history = PydanticStepHistory(path / "history", self.runs)
         self.events: list[RunObservation] = []
         self.observations = RunObservationService(self.record, self.transaction)
-        self.workspace_host = ObserveWorkspaceChanges(
+        self.workspace_host = WorkspaceChangeObserver(
             self.workspace.attach, self.observations.record
         )
         self.source = RepositorySource("example/one")
@@ -216,16 +217,16 @@ class _Workbench:
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
     ) -> XicRequestHandler:
-        resolve = self.workspace.attached
+        files = WorkspaceRepositoryOperations(self.workspace.attached)
         return XicRequestHandler(
             run,
             self.session.web_research,
-            ReadWorkspaceFile(resolve),
-            SearchWorkspaceFiles(resolve),
-            ApplyWorkspacePatch(resolve),
-            ListWorkspaceFiles(resolve),
-            ReadProjectInstructions(resolve),
-            CommitChanges(resolve, self.observations.record),
+            ReadWorkspaceFile(files),
+            SearchWorkspaceFiles(files),
+            ApplyWorkspacePatch(files),
+            ListWorkspaceFiles(files),
+            ReadProjectInstructions(files),
+            CommitChanges(files.commit_changes, self.observations.record),
             publication,
             read_output=ReadToolOutput(self.outputs, self.runs),
             search_output=SearchToolOutput(self.outputs, self.runs),

@@ -12,9 +12,7 @@ class WorkspaceRepositoryOperations(RepositoryFiles):
     async def list_files(
         self, run_id: RunId, repository: str, pattern: str, offset: int, limit: int
     ) -> str:
-        return await self._workspace(run_id).list_files(
-            repository, pattern, offset, limit
-        )
+        return await self._workspace(run_id).list_files(repository, pattern, offset, limit)
 
     async def project_instructions(
         self, run_id: RunId, repository: str, directory: str

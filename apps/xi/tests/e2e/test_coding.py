@@ -31,7 +31,6 @@ from xi.application.workspace import (
     CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
-    ObserveWorkspaceChanges,
     ReadProjectInstructions,
     ReadWorkspaceFile,
     SearchWorkspaceFiles,
@@ -70,7 +69,9 @@ from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     MicrosandboxWorkspaces,
     WorkbenchSetup,
+    WorkspaceChangeObserver,
     WorkspaceCommandExecutor,
+    WorkspaceRepositoryOperations,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
@@ -147,16 +148,16 @@ async def test_llm_creates_and_verifies_calculator(
     )
 
     def xic(run_id: RunId, policy: WebResearchPolicy) -> Handler:
-        resolve = runtime.attached
+        files = WorkspaceRepositoryOperations(runtime.attached)
         return XicRequestHandler(
             run_id,
             policy,
-            ReadWorkspaceFile(resolve),
-            SearchWorkspaceFiles(resolve),
-            ApplyWorkspacePatch(resolve),
-            ListWorkspaceFiles(resolve),
-            ReadProjectInstructions(resolve),
-            CommitChanges(resolve, observations.record),
+            ReadWorkspaceFile(files),
+            SearchWorkspaceFiles(files),
+            ApplyWorkspacePatch(files),
+            ListWorkspaceFiles(files),
+            ReadProjectInstructions(files),
+            CommitChanges(files.commit_changes, observations.record),
             read_output=ReadToolOutput(outputs, runs),
             search_output=SearchToolOutput(outputs, runs),
         ).handle
@@ -185,7 +186,7 @@ async def test_llm_creates_and_verifies_calculator(
         events.append(event)
 
     observations = RunObservationService(record, transaction)
-    host = ObserveWorkspaceChanges(runtime.attach, observations.record)
+    host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     repository = InMemoryToolExecutionRepository()
     tool_tasks = ToolTaskService()

@@ -14,6 +14,4 @@ class ListWorkspaceFiles:
         offset: int = 0,
         limit: int = 80,
     ) -> str:
-        return await self._files.list_files(
-            run_id, repository, pattern, offset, limit
-        )
+        return await self._files.list_files(run_id, repository, pattern, offset, limit)
