@@ -15,6 +15,7 @@ from ..application import (
     publication,
     run,
     session,
+    session_job,
     tool_execution,
     workspace,
 )
@@ -22,6 +23,7 @@ from ..domain.environment import RepositorySource
 from ..domain.environment_policy import WebResearchPolicy
 from ..domain.run import RunId
 from ..domain.session import Session, SessionId
+from ..domain.session_job import RunExecution
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -31,6 +33,7 @@ from ..infrastructure.pydantic_agent import (
 from ..infrastructure.python_tools import package_trust_environment
 from ..infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
+    InMemorySessionJobRepository,
     InMemoryToolExecutionRepository,
 )
 from ..infrastructure.sqlite import (
@@ -462,6 +465,35 @@ class AppContainer:
     def begin_next_run(self) -> run.BeginNextRun:
         return run.BeginNextRun(
             self.session_repository, self.run_repository, self.transaction_scope
+        )
+
+    @cached_property
+    def session_job_repository(self) -> InMemorySessionJobRepository:
+        return InMemorySessionJobRepository()
+
+    @cached_property
+    def session_jobs(self) -> session_job.SessionJobService:
+        return session_job.SessionJobService(self.session_job_repository)
+
+    @cached_property
+    def session_job_worker(self) -> session_job.SessionJobWorker:
+        executor = run.RunJobExecutor(
+            self.run_repository,
+            self.begin_next_run.execute,
+            self.open_workspace,
+            self.event_feed.workspace_opening,
+            self.perform_run.execute,
+            self.finish_run.execute,
+            self.stop_run.execute,
+            self.cancel_queued_run.execute,
+        )
+        reconciler = run.RunJobReconciler(
+            self.run_repository, self.session_jobs, self.cancel_queued_run.execute
+        )
+        return session_job.SessionJobWorker(
+            self.session_jobs,
+            {RunExecution: executor.execute},
+            reconciler.synchronize,
         )
 
     @cached_property

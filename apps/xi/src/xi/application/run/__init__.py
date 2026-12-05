@@ -29,6 +29,8 @@ from ._observations import (
     WorkspaceObservation,
 )
 from ._query_service import RunQueryService
+from ._run_job_executor import RunJobExecutor
+from ._run_job_reconciler import RunJobReconciler
 from ._run_observation_service import RunObservationService
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
@@ -62,6 +64,8 @@ __all__ = [
     "AcknowledgeInstructionDelivery",
     "InferenceRequest",
     "ListPendingInstructions",
+    "RunJobExecutor",
+    "RunJobReconciler",
     "RunObservationService",
     "AgentReasoning",
     "AgentText",

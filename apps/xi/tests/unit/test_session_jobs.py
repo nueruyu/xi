@@ -1,0 +1,126 @@
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+
+from xi.application.session_job import JobControl, JobResult, SessionJobService, SessionJobWorker
+from xi.domain.exceptions import ConflictError
+from xi.domain.run import RunId
+from xi.domain.session import SessionId
+from xi.domain.session_job import RunExecution, SessionJob
+from xi.infrastructure.runtime import InMemorySessionJobRepository
+
+
+def _operation(value: str) -> RunExecution:
+    return RunExecution(RunId(value))
+
+
+def _jobs() -> SessionJobService:
+    return SessionJobService(InMemorySessionJobRepository())
+
+
+def test_claims_only_one_job_per_session_in_queue_order() -> None:
+    jobs = _jobs()
+    first = jobs.enqueue(SessionId("a"), _operation("1"))
+    second = jobs.enqueue(SessionId("a"), _operation("2"))
+    other = jobs.enqueue(SessionId("b"), _operation("3"))
+    assert [job.id for job in jobs.claim_ready()] == [first, other]
+    assert jobs.claim_ready() == ()
+    jobs.cancel(first)
+    assert jobs.get(first).status == "cancelling"
+    assert jobs.claim_ready() == ()
+    jobs.finish(first, "cancelled")
+    assert [job.id for job in jobs.claim_ready()] == [second]
+    assert [job.id for job in jobs.list(SessionId("a"))] == [first, second]
+
+
+async def test_wait_and_cancel_queued_job() -> None:
+    jobs = _jobs()
+    job_id = jobs.enqueue(SessionId("a"), _operation("1"))
+    waiter = asyncio.create_task(jobs.wait(job_id, timeout=1))
+    await asyncio.sleep(0)
+    jobs.cancel(job_id)
+    terminal = await waiter
+    assert terminal.status == "cancelled"
+    assert terminal.started_at is None
+    assert terminal.finished_at is not None
+    assert jobs.claim_ready() == ()
+    with pytest.raises(ConflictError):
+        terminal.start(datetime.now(UTC))
+
+
+async def test_wait_timeout_does_not_cancel_job() -> None:
+    jobs = _jobs()
+    job_id = jobs.enqueue(SessionId("a"), _operation("1"))
+    with pytest.raises(TimeoutError):
+        await jobs.wait(job_id, timeout=0)
+    assert jobs.get(job_id).status == "queued"
+
+
+async def test_worker_runs_sessions_in_parallel_and_waits_for_cleanup() -> None:
+    jobs = _jobs()
+    first = jobs.enqueue(SessionId("a"), _operation("1"))
+    second = jobs.enqueue(SessionId("a"), _operation("2"))
+    other = jobs.enqueue(SessionId("b"), _operation("3"))
+    started = asyncio.Event()
+    cleaning = asyncio.Event()
+    release = asyncio.Event()
+
+    async def synchronize() -> None:
+        pass
+
+    async def handle(job: SessionJob, control: JobControl) -> JobResult:
+        if job.id == first:
+            started.set()
+            await control.cancelled.wait()
+            cleaning.set()
+            await release.wait()
+            return JobResult("cancelled")
+        return JobResult("completed")
+
+    worker = SessionJobWorker(
+        jobs, {RunExecution: handle}, synchronize, poll_interval=0.001
+    )
+    task = asyncio.create_task(worker.run())
+    try:
+        await asyncio.wait_for(started.wait(), 1)
+        assert (await jobs.wait(other, timeout=1)).status == "completed"
+        jobs.cancel(first)
+        await asyncio.wait_for(cleaning.wait(), 1)
+        assert jobs.get(second).status == "queued"
+        release.set()
+        assert (await jobs.wait(first, timeout=1)).status == "cancelled"
+        assert (await jobs.wait(second, timeout=1)).status == "completed"
+    finally:
+        release.set()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+async def test_failed_job_does_not_block_following_job() -> None:
+    jobs = _jobs()
+    first = jobs.enqueue(SessionId("a"), _operation("1"))
+    second = jobs.enqueue(SessionId("a"), _operation("2"))
+
+    async def synchronize() -> None:
+        pass
+
+    async def handle(job: SessionJob, _: JobControl) -> JobResult:
+        if job.id == first:
+            raise RuntimeError("execution failed")
+        return JobResult("completed")
+
+    worker = SessionJobWorker(
+        jobs, {RunExecution: handle}, synchronize, poll_interval=0.001
+    )
+    task = asyncio.create_task(worker.run())
+    try:
+        failed = await jobs.wait(first, timeout=1)
+        assert failed.status == "failed"
+        assert failed.error == "execution failed"
+        assert (await jobs.wait(second, timeout=1)).status == "completed"
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
