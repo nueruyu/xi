@@ -2,7 +2,7 @@ from weakref import WeakKeyDictionary
 
 from aiosqlite import Connection
 
-from ...domain.run import SUMMARIZABLE_RUN_STATUSES, Run, RunId, RunRepository
+from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import input_from_row, run_details, run_from_row, run_inputs
@@ -134,6 +134,15 @@ class SqliteRuns(RunRepository):
             )
             return bool(rows)
 
+    async def has_queued_before(self, run: Run) -> bool:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT 1 FROM runs WHERE session_id = ? AND status = 'queued'
+                   AND rowid < (SELECT rowid FROM runs WHERE id = ?) LIMIT 1""",
+                (run.session_id.value, run.id.value),
+            )
+            return bool(rows)
+
     async def queued(self) -> list[Run]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
@@ -146,17 +155,15 @@ class SqliteRuns(RunRepository):
             return [run_from_row(row) for row in rows]
 
     async def unsummarized(self) -> list[Run]:
-        placeholders = ", ".join("?" for _ in SUMMARIZABLE_RUN_STATUSES)
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 run_details
-                + f""" JOIN sessions AS s ON s.id = r.session_id
-                WHERE r.status IN ({placeholders})
+                + """ JOIN sessions AS s ON s.id = r.session_id
+                WHERE r.status IN ('completed', 'failed', 'stopped', 'interrupted')
                   AND (r.summary IS NULL OR r.summary_title IS NULL)
                   AND s.deleting = 0 ORDER BY r.rowid""",
-                SUMMARIZABLE_RUN_STATUSES,
             )
-            return [run_from_row(row) for row in rows]
+            return [run for row in rows if (run := run_from_row(row)).needs_summary]
 
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
@@ -13,6 +14,8 @@ from ...domain.run import RunId, RunStatus
 from ...domain.session import SessionId
 
 RunSummaryInference = Callable[[str, str], Awaitable[Summary]]
+_SUMMARY_ATTEMPTS = 2
+_RETRY_DELAY_SECONDS = 0.5
 
 _INSTRUCTIONS = """Summarize only this Run as a working record for the next Run.
 Generate a short descriptive title and concise Markdown content. Include the
@@ -101,4 +104,11 @@ class PydanticRunSummarizer(RunSummarizer):
 
     async def _infer_batch(self, batch: SummaryBatch) -> Summary:
         content, instructions = _request(batch)
-        return await self._infer(content, instructions)
+        for attempt in range(_SUMMARY_ATTEMPTS):
+            try:
+                return await self._infer(content, instructions)
+            except Exception:
+                if attempt + 1 == _SUMMARY_ATTEMPTS:
+                    raise
+                await asyncio.sleep(_RETRY_DELAY_SECONDS)
+        raise AssertionError("Summary attempts exhausted.")

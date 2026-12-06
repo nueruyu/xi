@@ -1,4 +1,4 @@
-from ._database import SqliteDatabase, SqliteTransactionScope
+from ._database import SqliteDatabase, SqliteTransactionRunner, SqliteTransactionScope
 from ._environment_repository import SqliteEnvironments
 from ._history_query_service import SqliteHistoryQueryService
 from ._instruction_submissions import SqliteInstructionSubmissions
@@ -22,5 +22,6 @@ __all__ = [
     "SqliteRuns",
     "SqliteSessionQueryService",
     "SqliteSessions",
+    "SqliteTransactionRunner",
     "SqliteTransactionScope",
 ]

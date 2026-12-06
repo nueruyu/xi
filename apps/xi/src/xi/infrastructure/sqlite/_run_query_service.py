@@ -15,7 +15,6 @@ from ...application.run import (
     SessionUsage,
 )
 from ...domain.run import (
-    SUMMARIZABLE_RUN_STATUSES,
     Instruction,
     InstructionId,
     RunId,
@@ -223,16 +222,15 @@ class SqliteRunQueryService(RunQueryService):
     async def previous_context(
         self, session_id: SessionId, run_id: RunId
     ) -> tuple[RunContextSource, ...]:
-        placeholders = ", ".join("?" for _ in SUMMARIZABLE_RUN_STATUSES)
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                f"""SELECT id, status, summary_title, summary FROM runs
-                   WHERE session_id = ? AND status IN ({placeholders})
+                """SELECT id, status, summary_title, summary FROM runs
+                   WHERE session_id = ?
+                     AND status IN ('completed', 'failed', 'stopped', 'interrupted')
                      AND rowid < (SELECT rowid FROM runs WHERE id = ? AND session_id = ?)
                    ORDER BY rowid""",
                 (
                     session_id.value,
-                    *SUMMARIZABLE_RUN_STATUSES,
                     run_id.value,
                     session_id.value,
                 ),

@@ -26,9 +26,9 @@ from ..application import (
 )
 from ..domain.environment import RepositorySource
 from ..domain.environment_config import WebResearchPolicy
-from ..domain.run import RunId
+from ..domain.run import RunId, RunStatus
 from ..domain.session import Session, SessionId
-from ..domain.session_job import RunExecution, RunSummarization, SessionJob
+from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
 from ..infrastructure.agent_context import AgentContextService, context_budget
 from ..infrastructure.pydantic_agent import (
     CodingTools,
@@ -55,6 +55,7 @@ from ..infrastructure.sqlite import (
     SqliteRuns,
     SqliteSessionQueryService,
     SqliteSessions,
+    SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
     record_publication,
@@ -73,6 +74,13 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
+_RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
+    "completed": "completed",
+    "failed": "failed",
+    "stopped": "cancelled",
+    "cancelled": "cancelled",
+    "interrupted": "interrupted",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -550,19 +558,15 @@ class AppContainer:
 
     @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
-        async def execute_run(
-            job: SessionJob, control: session_job.JobControl
-        ) -> session_job.JobResult:
-            return await self.execute_run.execute(
-                job.session_id, job.operation.run_id, control
+        async def execute_run(job: SessionJob) -> session_job.JobResult:
+            status = await self.execute_run.execute(
+                job.session_id, job.operation.run_id
             )
+            return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
 
-        async def summarize_run(
-            job: SessionJob, control: session_job.JobControl
-        ) -> session_job.JobResult:
-            return await self.summarize_run.execute(
-                job.session_id, job.operation.run_id, control
-            )
+        async def summarize_run(job: SessionJob) -> session_job.JobResult:
+            await self.summarize_run.execute(job.session_id, job.operation.run_id)
+            return session_job.JobResult("completed")
 
         return session_job.SessionJobWorker(
             self.session_jobs,
@@ -626,7 +630,7 @@ class AppContainer:
         return run.ExecuteRun(
             self.session_repository,
             self.run_repository,
-            self.transaction_scope,
+            SqliteTransactionRunner(self.transaction_scope),
             self.coding_agent,
             self.open_workspace,
             self.event_feed.workspace_opening,

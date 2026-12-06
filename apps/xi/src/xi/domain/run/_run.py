@@ -19,7 +19,7 @@ RunStatus = Literal[
 ]
 
 RunClosureReason = ExecutionResult | Literal["process_lost"]
-SUMMARIZABLE_RUN_STATUSES: tuple[RunStatus, ...] = (
+_FINISHED_EXECUTION_STATUSES: tuple[RunStatus, ...] = (
     "completed",
     "failed",
     "stopped",
@@ -131,11 +131,19 @@ class Run:
         return replace(self, status=status, outcome_text=outcome)
 
     @property
+    def has_finished_execution(self) -> bool:
+        return self.status in _FINISHED_EXECUTION_STATUSES
+
+    @property
+    def terminal(self) -> bool:
+        return self.has_finished_execution or self.status == "cancelled"
+
+    @property
     def needs_summary(self) -> bool:
-        return self.status in SUMMARIZABLE_RUN_STATUSES and self.summary is None
+        return self.has_finished_execution and self.summary is None
 
     def with_summary(self, summary: RunSummary) -> "Run":
-        if self.status not in SUMMARIZABLE_RUN_STATUSES:
+        if not self.has_finished_execution:
             raise ConflictError("Only a finished execution can be summarized.")
         return replace(self, summary=summary)
 
