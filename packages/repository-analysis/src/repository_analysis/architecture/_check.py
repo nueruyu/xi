@@ -39,13 +39,6 @@ def check_architecture(
             continue
         try:
             for project_id, project in projects.items():
-                if not adapter.supports_library_allowlist and any(
-                    "allowed_libraries" in layer
-                    for layer in project.policy.get("layers", {}).values()
-                ):
-                    raise ValueError(
-                        f"{project_id}: {key} does not support allowed_libraries"
-                    )
                 violations.extend(
                     Violation("layout", message, project_id)
                     for message in project_layout_violations(

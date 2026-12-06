@@ -99,13 +99,11 @@ additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 
 [architecture.projects.xi.layers.application]
 path = "src/xi/application"
-allowed_libraries = ["pydantic"]
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
 
 [architecture.projects.xi.layers.domain]
 path = "src/xi/domain"
-allowed_libraries = ["xi_config"]
 feature_entry = "__init__.py"
 allowed_entries = ["*/", "__init__.py", "_ids.py", "environment-defaults.json", "exceptions.py", "repository_access.py"]
 
@@ -123,6 +121,20 @@ path = "src/xi/composition"
 [architecture.projects.xi.dependencies]
 # Layer IDs, outer to inner.
 layer_order = ["infrastructure", "application", "domain"]
+
+[[architecture.projects.xi.dependencies.allowed]]
+name = "Domain external dependencies"
+from = [{ layer = "domain" }]
+to = [{ module = "xi_config.**" }]
+target = "external"
+scope = "direct"
+
+[[architecture.projects.xi.dependencies.allowed]]
+name = "Application external dependencies"
+from = [{ layer = "application" }]
+to = [{ module = "pydantic.**" }]
+target = "external"
+scope = "direct"
 
 [[architecture.projects.xi.dependencies.forbidden]]
 name = "Application features are independent"

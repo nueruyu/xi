@@ -6,6 +6,7 @@ import { defaultConditionNames } from 'eslint-import-resolver-typescript'
 import boundaries from 'eslint-plugin-boundaries'
 import checkFile from 'eslint-plugin-check-file'
 import { namingPlugin } from './naming.mjs'
+import { externalModulesPlugin } from './external-modules.mjs'
 
 const policyPath = process.argv[2]
 if (!policyPath) throw new Error('Pass the resolved architecture policy path.')
@@ -55,7 +56,7 @@ const additionalEntryPoints = projects.flatMap(([id, project]) =>
 
 const dependencySelector = ({ path }) => ({ file: { path: [path, `${path}/**`] } })
 const dependencyPolicies = policy.dependency_rules
-  .filter((rule) => rule.language === 'typescript')
+  .filter((rule) => rule.language === 'typescript' && rule.allowed_modules == null)
   .map((rule) => ({
     from: rule.sources.map(dependencySelector),
     disallow: rule.targets.map((point) => ({ to: dependencySelector(point) })),
@@ -80,8 +81,12 @@ const config = [
     plugins: {
       'check-file': checkFile,
       'repository-architecture': namingPlugin(root, naming),
+      'repository-modules': externalModulesPlugin(root, projects, policy.dependency_rules),
     },
-    rules: { 'repository-architecture/symbol-names': 'error' },
+    rules: {
+      'repository-architecture/symbol-names': 'error',
+      'repository-modules/allowed-external-modules': 'error',
+    },
   },
   ...projects.flatMap(([, project]) =>
     (project.jsx_restrictions ?? []).map((rule) => ({

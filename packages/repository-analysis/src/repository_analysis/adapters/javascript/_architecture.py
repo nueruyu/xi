@@ -65,4 +65,5 @@ architecture = ArchitectureAdapter(
     dependency_scopes=frozenset({"direct"}),
     source_root=_source_root,
     check=_check,
+    supports_external_modules=True,
 )

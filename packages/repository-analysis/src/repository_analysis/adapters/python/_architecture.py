@@ -16,8 +16,8 @@ from ...architecture import (
     Violation,
 )
 from .._process import run_check
-from ._library_imports import library_import_violations
 from ._module import python_module, python_root_module, source_root
+from ._module_imports import module_import_violations
 from ._rules import (
     IGNORED_ENTRIES,
     feature_import_violations,
@@ -55,6 +55,8 @@ def _write_import_contracts(
                 "layers": "\n".join(modules),
             }
     for index, rule in enumerate(rules, start=1):
+        if rule.allowed_modules is not None:
+            continue
         config[f"importlinter:contract:{index}"] = {
             "name": rule.name,
             "type": "forbidden",
@@ -96,8 +98,8 @@ def _check(
         violations.extend(result.violations)
         errors.extend(result.errors)
 
+    violations.extend(module_import_violations(root, projects, rules))
     for project_id, resolved in projects.items():
-        violations.extend(library_import_violations(root, resolved))
         violations.extend(
             Violation("naming", message, project_id)
             for message in naming_violations(root, resolved)
@@ -146,5 +148,5 @@ architecture = ArchitectureAdapter(
     source_root=source_root,
     check=_check,
     ignored_entries=IGNORED_ENTRIES,
-    supports_library_allowlist=True,
+    supports_external_modules=True,
 )

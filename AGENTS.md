@@ -12,7 +12,7 @@ package boundaries.
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
   outside that folder. Register additional public entry points in `.xi/repository.toml`.
 - Keep external library dependencies in adapters unless the layer's
-  `allowed_libraries` explicitly permits them. Standard-library imports are
+  external dependency allowlist explicitly permits them. Standard-library imports are
   always allowed. Do not widen an allowlist just to avoid introducing a port.
 - Keep application features independent. The forbidden dependency rules in
   `.xi/repository.toml` declare explicit exceptions; prefer the owning feature

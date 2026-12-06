@@ -17,7 +17,6 @@ class Layer(TypedDict):
     path: str
     feature_entry: NotRequired[str]
     allowed_entries: NotRequired[list[str]]
-    allowed_libraries: NotRequired[list[str]]
 
 
 class Layout(TypedDict):
@@ -50,9 +49,26 @@ ForbiddenImport = TypedDict(
 )
 
 
+class ModuleSelector(TypedDict):
+    module: str
+
+
+AllowedImport = TypedDict(
+    "AllowedImport",
+    {
+        "name": NotRequired[str],
+        "from": list[Selector],
+        "to": list[ModuleSelector],
+        "target": Literal["external"],
+        "scope": Literal["direct"],
+    },
+)
+
+
 class Dependencies(TypedDict, total=False):
     layer_order: list[str]
     forbidden: list[ForbiddenImport]
+    allowed: list[AllowedImport]
 
 
 class NamingRule(TypedDict):
@@ -104,6 +120,7 @@ class DependencyRule:
     scope: Scope
     sources: tuple[Endpoint, ...]
     targets: tuple[Endpoint, ...]
+    allowed_modules: tuple[str, ...] | None = None
 
 
 class ArchitecturePolicy(TypedDict, total=False):
@@ -130,6 +147,8 @@ def _endpoint(
     selector: Selector,
     owner: str | None,
 ) -> Endpoint:
+    if set(selector) - {"project", "layer", "path"}:
+        raise ValueError(f"Invalid source or internal dependency selector: {selector}")
     project_id = selector.get("project", owner)
     if project_id is None or project_id not in projects:
         raise ValueError(
@@ -249,6 +268,46 @@ def _expand_rule(
     return results
 
 
+def _resolve_allowed(
+    root: Path,
+    projects: Mapping[str, ResolvedProject],
+    adapters: Mapping[Language, ArchitectureAdapter],
+    owner: str | None,
+    rule: AllowedImport,
+) -> list[DependencyRule]:
+    if rule["target"] != "external" or rule["scope"] != "direct":
+        raise ValueError("Allowed dependencies require target='external' and scope='direct'")
+    sources = tuple(
+        _endpoint(projects, adapters, selector, owner) for selector in rule["from"]
+    )
+    if not sources:
+        raise ValueError("An allowed dependency rule needs at least one source")
+    modules: list[str] = []
+    for selector in rule["to"]:
+        if set(selector) != {"module"} or not selector["module"]:
+            raise ValueError(f"Expected a module selector: {selector}")
+        modules.append(selector["module"])
+    languages = {projects[point.project].project.language for point in sources}
+    if len(languages) != 1:
+        raise ValueError("Allowed dependency rules must select one language")
+    language = languages.pop()
+    if not adapters[language].supports_external_modules:
+        raise ValueError(f"{language} does not support external module rules")
+    expanded = _expand_endpoints(root, sources, projects, adapters)
+    if not expanded:
+        return []
+    return [
+        DependencyRule(
+            language,
+            rule.get("name", "Allowed external dependencies"),
+            "direct",
+            expanded,
+            (),
+            tuple(modules),
+        )
+    ]
+
+
 def resolve_dependencies(
     root: Path, policy: Policy, adapters: Mapping[Language, ArchitectureAdapter]
 ) -> list[DependencyRule]:
@@ -259,6 +318,8 @@ def resolve_dependencies(
     ]
     rules: list[DependencyRule] = []
     for owner, options in [*groups, (None, policy.workspace.get("dependencies", {}))]:
+        for allowed in options.get("allowed", []):
+            rules.extend(_resolve_allowed(root, projects, adapters, owner, allowed))
         for rule in options.get("forbidden", []):
             sources = tuple(
                 _endpoint(projects, adapters, selector, owner)

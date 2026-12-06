@@ -119,14 +119,20 @@ def test_new_ecosystem_requires_only_adapter_registration(tmp_path: Path) -> Non
     library_policy: ArchitecturePolicy = {
         "projects": {
             "example": {
-                "layers": {
-                    "core": {"path": ".", "allowed_libraries": []},
+                "dependencies": {
+                    "allowed": [
+                        {
+                            "from": [{}],
+                            "to": [],
+                            "target": "external",
+                            "scope": "direct",
+                        }
+                    ]
                 }
             }
         }
     }
-    result = check_architecture(
-        tmp_path, graph.catalog, library_policy, adapters={"example": architecture}
-    )
-    assert not result.passed
-    assert result.errors == ("example: example does not support allowed_libraries",)
+    with pytest.raises(ValueError, match="does not support external module rules"):
+        check_architecture(
+            tmp_path, graph.catalog, library_policy, adapters={"example": architecture}
+        )
