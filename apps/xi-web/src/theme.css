@@ -32,10 +32,10 @@
   --status-negative: light-dark(#a24e60, #ce8995);
   --status-changed: light-dark(#5277a8, #86a5d4);
   --sidebar: light-dark(#edf0f5, #131b28);
-  --brand-blue: light-dark(#6b88d5, #83a5f9);
-  --brand-cyan: light-dark(#4aa9bc, #60d5dc);
-  --brand-violet: light-dark(#a27bd1, #b29af1);
-  --brand-rose: light-dark(#ca76ad, #e09ac8);
+  --brand-blue: light-dark(#8eb8ff, #83a5f9);
+  --brand-cyan: light-dark(#7edee3, #60d5dc);
+  --brand-violet: light-dark(#c6a6ff, #b29af1);
+  --brand-rose: light-dark(#f3a9d0, #e09ac8);
   --composer-blue: light-dark(#8eb8ff, #8198c6);
   --composer-cyan: light-dark(#7edee3, #79afb9);
   --composer-violet: light-dark(#c6a6ff, #a195c8);
