@@ -66,10 +66,26 @@ export function ResourceListItem({
   )
 }
 
-export function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
+export function SettingsSection({
+  title,
+  icon,
+  actions,
+  children,
+}: {
+  title: string
+  icon?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+}) {
   return (
     <section className="session-environment">
-      <h2>{title}</h2>
+      <header data-slot="settings-heading">
+        <h2>
+          {icon}
+          {title}
+        </h2>
+        {actions}
+      </header>
       {children}
     </section>
   )
