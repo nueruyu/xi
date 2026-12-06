@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { Button, Notice, Row, Stack, Tabs, TabsContent, TabsList, TabsTrigger } from 'coding-agent-ui'
+import {
+  Button,
+  Notice,
+  Row,
+  Stack,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from 'coding-agent-ui'
 import type { ConfigResolution, ConfigScope } from '@/application/environment-config'
 import { ConfigView } from './config-view'
 import { ConfigTomlEditor } from './config-toml-editor'
@@ -109,7 +118,9 @@ export function EnvironmentConfigEditor({
           <ConfigLayer
             scope={scope}
             text={text}
-            label={scope === 'session' ? 'Session overrides (TOML)' : 'Environment configuration (TOML)'}
+            label={
+              scope === 'session' ? 'Session overrides (TOML)' : 'Environment configuration (TOML)'
+            }
             description={scope === 'session' ? 'Session overrides' : 'Environment configuration'}
             repositories={repositories}
             resolution={resolution}
@@ -125,7 +136,11 @@ export function EnvironmentConfigEditor({
               scope="environment"
               text={inheritedText ?? ''}
               label="Environment at session creation"
-              description={environmentName ? environmentName + ' · Session snapshot (read only)' : 'Environment at session creation (read only)'}
+              description={
+                environmentName
+                  ? environmentName + ' · Session snapshot (read only)'
+                  : 'Environment at session creation (read only)'
+              }
               repositories={repositories}
               resolution={saved ?? resolution}
             />
@@ -140,7 +155,9 @@ export function EnvironmentConfigEditor({
               <ConfigView scope="effective" resolution={resolution} saved={saved} />
             </Stack>
           ) : (
-            <Notice tone="muted">A valid configuration is needed to show effective settings.</Notice>
+            <Notice tone="muted">
+              A valid configuration is needed to show effective settings.
+            </Notice>
           )}
         </TabsContent>
       </Tabs>

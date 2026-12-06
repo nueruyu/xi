@@ -106,19 +106,12 @@ export function networkValues(resolution: ConfigResolution, scope: ConfigViewSco
   })
 }
 
-export function researchValue(
-  resolution: ConfigResolution,
-  scope: ConfigViewScope,
-): ConfigValue {
+export function researchValue(resolution: ConfigResolution, scope: ConfigViewScope): ConfigValue {
   const research = resolution.web_research
   const policy =
     scope === 'environment' ? (research.environment ?? research.default) : research.effective
   const source =
-    scope === 'environment'
-      ? research.environment
-        ? 'environment'
-        : 'default'
-      : research.source
+    scope === 'environment' ? (research.environment ? 'environment' : 'default') : research.source
   return {
     kind: policy.mode === 'disabled' ? 'deny' : 'allow',
     label: policy.mode === 'allowlist' ? 'Allowlist' : researchLabel(policy),

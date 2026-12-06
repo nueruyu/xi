@@ -33,41 +33,59 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
           const current = rules.filter((rule) => rule.repository === repository)
           const before = previous.filter((rule) => rule.repository === repository)
           return (
-            <Disclosure key={repository} variant="settings" summary={<strong>{repository}</strong>} open>
-                <SettingsGroup>
-                  {(current.length ? current : before).map((rule) => {
-                    const oldRule = before.find((item) => item.operation === rule.operation)
-                    const value = current.length ? repositoryValue(rule, scope) : missingValue()
-                    const path = ['repositories', repository, ...rule.operation.split('.')]
-                    const parent = scope === 'session' ? (rule.environment ?? rule.default) : rule.default
-                    const choices = options.map((option) => option.value === 'inherit' ? { ...option, label: 'Inherit (' + (parent === 'ask' ? 'Ask' : decisionLabel(parent)) + ')' } : option)
-                    return (
-                      <ConfigRow
-                        key={rule.operation}
-                        label={operationLabels[rule.operation]}
-                        value={value}
-                        scope={scope}
-                        previous={
-                          saved ? (oldRule ? repositoryValue(oldRule, 'effective') : missingValue()) : undefined
+            <Disclosure
+              key={repository}
+              variant="settings"
+              summary={<strong>{repository}</strong>}
+              open
+            >
+              <SettingsGroup>
+                {(current.length ? current : before).map((rule) => {
+                  const oldRule = before.find((item) => item.operation === rule.operation)
+                  const value = current.length ? repositoryValue(rule, scope) : missingValue()
+                  const path = ['repositories', repository, ...rule.operation.split('.')]
+                  const parent =
+                    scope === 'session' ? (rule.environment ?? rule.default) : rule.default
+                  const choices = options.map((option) =>
+                    option.value === 'inherit'
+                      ? {
+                          ...option,
+                          label:
+                            'Inherit (' + (parent === 'ask' ? 'Ask' : decisionLabel(parent)) + ')',
                         }
-                      >
-                        {controls && scope !== 'effective' && (
-                          <ConfigChoice
-                            label={repository + ': ' + operationLabels[rule.operation]}
-                            value={rule[scope] ?? 'inherit'}
-                            options={choices}
-                            disabled={controls.disabled}
-                            onChange={(next) =>
-                              void controls.apply([
-                                next === 'inherit' ? removeConfig(path) : setConfig(path, next),
-                              ])
-                            }
-                          />
-                        )}
-                      </ConfigRow>
-                    )
-                  })}
-                </SettingsGroup>
+                      : option,
+                  )
+                  return (
+                    <ConfigRow
+                      key={rule.operation}
+                      label={operationLabels[rule.operation]}
+                      value={value}
+                      scope={scope}
+                      previous={
+                        saved
+                          ? oldRule
+                            ? repositoryValue(oldRule, 'effective')
+                            : missingValue()
+                          : undefined
+                      }
+                    >
+                      {controls && scope !== 'effective' && (
+                        <ConfigChoice
+                          label={repository + ': ' + operationLabels[rule.operation]}
+                          value={rule[scope] ?? 'inherit'}
+                          options={choices}
+                          disabled={controls.disabled}
+                          onChange={(next) =>
+                            void controls.apply([
+                              next === 'inherit' ? removeConfig(path) : setConfig(path, next),
+                            ])
+                          }
+                        />
+                      )}
+                    </ConfigRow>
+                  )
+                })}
+              </SettingsGroup>
             </Disclosure>
           )
         })}

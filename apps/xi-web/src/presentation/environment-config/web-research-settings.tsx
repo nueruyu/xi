@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import { Button, Field, Row, SettingsGroup, SettingsSection, SettingRow, Textarea } from 'coding-agent-ui'
+import {
+  Button,
+  Field,
+  Row,
+  SettingsGroup,
+  SettingsSection,
+  SettingRow,
+  Textarea,
+} from 'coding-agent-ui'
 import { ConfigChoice } from './config-choice'
 import { ConfigRow } from './config-row'
 import {
@@ -20,7 +28,17 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
   const parent = scope === 'session' ? (research.environment ?? research.default) : research.default
   const mode: Mode = draft !== undefined ? 'allowlist' : (policy?.mode ?? 'inherit')
   const options: { value: Mode; label: string }[] = [
-    { value: 'inherit', label: 'Inherit (' + (parent.mode === 'allowlist' ? 'Allowlist' : parent.mode === 'public' ? 'Public HTTPS' : 'Disabled') + ')' },
+    {
+      value: 'inherit',
+      label:
+        'Inherit (' +
+        (parent.mode === 'allowlist'
+          ? 'Allowlist'
+          : parent.mode === 'public'
+            ? 'Public HTTPS'
+            : 'Disabled') +
+        ')',
+    },
     { value: 'public', label: 'Public HTTPS' },
     { value: 'allowlist', label: 'Allowlist' },
     { value: 'disabled', label: 'Disabled' },
@@ -85,12 +103,14 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
                 disabled={controls.disabled || draft === undefined || !hostList(draft).length}
                 onClick={() => {
                   if (draft === undefined) return
-                  void controls.apply([
-                    setConfig(['web_research', 'mode'], 'allowlist'),
-                    setConfig(['web_research', 'allowed_hosts'], hostList(draft)),
-                  ]).then((ok) => {
-                    if (ok) setDraft(undefined)
-                  })
+                  void controls
+                    .apply([
+                      setConfig(['web_research', 'mode'], 'allowlist'),
+                      setConfig(['web_research', 'allowed_hosts'], hostList(draft)),
+                    ])
+                    .then((ok) => {
+                      if (ok) setDraft(undefined)
+                    })
                 }}
               >
                 Apply allowlist

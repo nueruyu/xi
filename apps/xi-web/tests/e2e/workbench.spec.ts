@@ -94,9 +94,9 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await configTabs.getByRole('tab', { name: 'Environment', exact: true }).click()
   const snapshot = page.getByRole('tabpanel', { name: 'Environment', exact: true })
   await expect(snapshot.getByRole('switch')).toHaveCount(0)
-  await expect(snapshot.locator('[data-slot="setting-row"]').filter({ hasText: 'pypi.org' })).toContainText(
-    'Allowed',
-  )
+  await expect(
+    snapshot.locator('[data-slot="setting-row"]').filter({ hasText: 'pypi.org' }),
+  ).toContainText('Allowed')
   await formatTabs.getByRole('tab', { name: 'TOML', exact: true }).click()
   const snapshotEditor = page.getByRole('textbox', { name: 'Environment at session creation' })
   await expect(snapshotEditor).toContainText('# inherited')

@@ -2,7 +2,14 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { StatusLabel, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '../../../src/index.js'
+import {
+  StatusLabel,
+  Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '../../../src/index.js'
 
 afterEach(cleanup)
 
@@ -30,7 +37,11 @@ it('reports switch state and emits changes without submitting a form', () => {
 })
 
 it('keeps accessible status text when only an icon is visible', () => {
-  render(<StatusLabel tone="positive" iconOnly>Allowed</StatusLabel>)
+  render(
+    <StatusLabel tone="positive" iconOnly>
+      Allowed
+    </StatusLabel>,
+  )
   expect(screen.getByText('Allowed')).toBeTruthy()
 })
 

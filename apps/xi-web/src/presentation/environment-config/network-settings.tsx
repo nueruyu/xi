@@ -26,8 +26,11 @@ function listEdit(key: string, hosts: string[]): ConfigEdit {
 export function NetworkSettings({ scope, resolution, saved, controls }: ConfigViewProps) {
   const [input, setInput] = useState('')
   const network = resolution.network
-  const policy =
-    (scope === 'effective' ? null : network[scope]) ?? { inherit: true, add: [], remove: [] }
+  const policy = (scope === 'effective' ? null : network[scope]) ?? {
+    inherit: true,
+    add: [],
+    remove: [],
+  }
   const parent = scope === 'environment' ? network.default_hosts : network.environment_hosts
   const hosts = networkValues(resolution, scope)
   const previous = new Map(

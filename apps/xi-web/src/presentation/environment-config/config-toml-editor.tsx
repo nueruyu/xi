@@ -1,4 +1,12 @@
-import { Button, CodeEditor, Disclosure, PreformattedText, Row, Stack, type CodeDiagnostic } from 'coding-agent-ui'
+import {
+  Button,
+  CodeEditor,
+  Disclosure,
+  PreformattedText,
+  Row,
+  Stack,
+  type CodeDiagnostic,
+} from 'coding-agent-ui'
 import { environmentConfigTemplate } from './config-template'
 
 function diagnostics(text: string, error?: string): CodeDiagnostic[] {
