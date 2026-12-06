@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { useEnvironmentEditing, type EnvironmentField, type EnvironmentDraft } from '@/application/environment'
+import {
+  useEnvironmentEditing,
+  type EnvironmentField,
+  type EnvironmentDraft,
+} from '@/application/environment'
 
 export function useEnvironmentEditor() {
   const [open, setOpen] = useState(false)

@@ -32,10 +32,7 @@ export function FindSession({
   const input = useRef<HTMLInputElement>(null)
   const resultList = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const results = useMemo(
-    () => matchingSessions(sessions.items, query),
-    [query, sessions.items],
-  )
+  const results = useMemo(() => matchingSessions(sessions.items, query), [query, sessions.items])
   const index = Math.max(
     0,
     results.findIndex((session) => session.id === highlighted),

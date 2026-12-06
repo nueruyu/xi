@@ -70,18 +70,11 @@ export function PublicationReview({
         {proposal.commit && <h3>Changes since the prepared baseline</h3>}
         {loading && <Notice>Loading the proposed changes…</Notice>}
         {loadError && (
-          <RetryNotice
-            message={loadError}
-            label="Retry preview"
-            retry={reload}
-          />
+          <RetryNotice message={loadError} label="Retry preview" retry={reload} />
         )}
         {diff && (
           <>
-            <RevisionRange
-              before={shortCommit(diff.baseCommit)}
-              after={shortCommit(diff.commit)}
-            />
+            <RevisionRange before={shortCommit(diff.baseCommit)} after={shortCommit(diff.commit)} />
             {diff.patch ? (
               <FileDiffs patch={diff.patch} label="Proposed changes" />
             ) : (

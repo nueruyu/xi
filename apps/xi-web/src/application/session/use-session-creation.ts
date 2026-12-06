@@ -5,10 +5,7 @@ export function useSessionCreation() {
 
   function create(environmentId: string, title: string, onCreated: (id: string) => void) {
     if (!environmentId || mutation.isPending) return
-    mutation.mutate(
-      { environmentId, title },
-      { onSuccess: (session) => onCreated(session.id) },
-    )
+    mutation.mutate({ environmentId, title }, { onSuccess: (session) => onCreated(session.id) })
   }
 
   return {

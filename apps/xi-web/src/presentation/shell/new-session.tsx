@@ -77,11 +77,7 @@ export function NewSession({
           </Grid>
           {environments.loading && <Notice>Loading environments…</Notice>}
           {environments.error && (
-            <RetryNotice
-              message={environments.error}
-              label="Retry"
-              retry={environments.reload}
-            />
+            <RetryNotice message={environments.error} label="Retry" retry={environments.reload} />
           )}
           {environments.loaded && !items.length && (
             <Link

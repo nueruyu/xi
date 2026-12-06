@@ -22,7 +22,18 @@ export function SessionConfigEditor({
   repositories: readonly string[]
 }) {
   const {
-    inheritedText, loading, loadError, reload, config, setDraft, canSave, submit, saving, saved, error, text,
+    inheritedText,
+    loading,
+    loadError,
+    reload,
+    config,
+    setDraft,
+    canSave,
+    submit,
+    saving,
+    saved,
+    error,
+    text,
   } = useSessionConfigEditor(sessionId, active)
 
   return (
@@ -38,11 +49,7 @@ export function SessionConfigEditor({
           <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
           {loading && <Notice>Loading settings…</Notice>}
           {loadError && (
-            <RetryNotice
-              message={loadError}
-              label="Retry settings"
-              retry={reload}
-            />
+            <RetryNotice message={loadError} label="Retry settings" retry={reload} />
           )}
           {inheritedText !== undefined && (
             <EnvironmentConfigEditor

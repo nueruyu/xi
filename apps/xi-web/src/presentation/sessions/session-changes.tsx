@@ -20,11 +20,7 @@ function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: num
   const { patch, error, reload } = useRepositoryPatch(sessionId, eventId)
   if (error)
     return (
-      <RetryNotice
-        message={error}
-        label="Retry patch"
-        retry={reload}
-      />
+      <RetryNotice message={error} label="Retry patch" retry={reload} />
     )
   if (patch === undefined) return <Notice>Loading patch…</Notice>
   return patch ? (

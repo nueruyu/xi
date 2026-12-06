@@ -24,7 +24,11 @@ export function RunActivity({
 }) {
   const foldout = useHistoryFoldout(`run-${runId}`)
   const { entries, counts, loading, error, reload } = useRunActivity(
-    sessionId, runId, records, summary, foldout.open,
+    sessionId,
+    runId,
+    records,
+    summary,
+    foldout.open,
   )
   const label = runActivityLabel(entries, status, counts, preview)
   return (
@@ -32,12 +36,7 @@ export function RunActivity({
       <ActivityGroup label={label} {...foldout}>
         {loading && <Notice>Loading tool activity…</Notice>}
         {error && (
-          <RetryNotice
-            message={error}
-            size="xs"
-            label="Retry tool activity"
-            retry={reload}
-          />
+          <RetryNotice message={error} size="xs" label="Retry tool activity" retry={reload} />
         )}
         {entries.map((event) =>
           event.kind === 'reasoning' ? (
