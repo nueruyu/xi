@@ -1,7 +1,7 @@
 import asyncio
 import sqlite3
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
@@ -21,9 +21,9 @@ from xi.application.session_job import SessionJobService
 from xi.application.tool_execution import (
     ListToolExecutions,
     ReportToolProgress,
-    RunToolCleanup,
     SubmitToolExecution,
     ToolExecutionRecorder,
+    ToolExecutionScope,
     ToolRegistration,
     ToolTaskService,
     WaitForToolExecutions,
@@ -112,7 +112,7 @@ class ToolFixture:
         self.wait = WaitForToolExecutions(queries, repository, self.tasks)
         self.listing = ListToolExecutions(queries, repository)
         self.progress = ReportToolProgress(queries, recorder)
-        self.cleanup = RunToolCleanup(queries, repository, self.tasks, recorder)
+        self.scope = ToolExecutionScope(repository, self.tasks, recorder)
 
 
 class PauseNextCommit(TransactionScope):
@@ -135,10 +135,8 @@ class PauseNextCommit(TransactionScope):
 @pytest.fixture
 async def tools(database: SqliteDatabase) -> AsyncGenerator[ToolFixture]:
     fixture = ToolFixture(database)
-    try:
+    async with fixture.scope.open(owner):
         yield fixture
-    finally:
-        await fixture.cleanup.stop(owner)
 
 
 def recovery(db: SqliteDatabase) -> RecoverInterruptedRuns:
@@ -222,8 +220,9 @@ async def test_wait_for_any_selected_execution(tools: ToolFixture) -> None:
 
 
 async def test_stop_is_scoped_to_executions_launched_by_the_run(
-    database: SqliteDatabase, tools: ToolFixture
+    database: SqliteDatabase,
 ) -> None:
+    tools = ToolFixture(database)
     other = RunId("other")
     await add_run(database, other, SessionId("other-session"))
     entered, other_entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -242,13 +241,13 @@ async def test_stop_is_scoped_to_executions_launched_by_the_run(
         await release.wait()
         return "other run finished"
 
-    async with asyncio.timeout(5):
-        first = await tools.submit.execute(owner, "shared-call", shell, "{}", block)
-        await entered.wait()
-        queued = await tools.submit.execute(
-            owner, "queued", apply_patch, "{}", queued_action
-        )
-        try:
+    async with asyncio.timeout(5), tools.scope.open(other):
+        async with tools.scope.open(owner):
+            first = await tools.submit.execute(owner, "shared-call", shell, "{}", block)
+            await entered.wait()
+            queued = await tools.submit.execute(
+                owner, "queued", apply_patch, "{}", queued_action
+            )
             second = await tools.submit.execute(
                 other, "shared-call", shell, "{}", other_action
             )
@@ -260,19 +259,19 @@ async def test_stop_is_scoped_to_executions_launched_by_the_run(
                 await tools.submit.execute(
                     owner, "shared-call", read_file, "{}", queued_action
                 )
-            await tools.cleanup.stop(owner)
-            await tools.cleanup.stop(owner)
-            assert not queued_started
-            for tool in (first, queued):
-                with pytest.raises(ConflictError):
-                    await tools.tasks.take_result(tool.id)
-            [live] = await tools.listing.execute(other)
-            assert live.id == second.id and live.state == "running"
-            release.set()
-            assert await tools.tasks.take_result(second.id) == "other run finished"
-        finally:
-            release.set()
-            await tools.cleanup.stop(other)
+            with pytest.raises(ConflictError, match="already has"):
+                async with tools.scope.open(owner):
+                    pytest.fail("A second scope must not open.")
+        assert not queued_started
+        for tool in (first, queued):
+            with pytest.raises(ConflictError):
+                await tools.tasks.take_result(tool.id)
+        with pytest.raises(ConflictError, match="not accepting"):
+            await tools.submit.execute(owner, "late", read_file, "{}", queued_action)
+        [live] = await tools.listing.execute(other)
+        assert live.id == second.id and live.state == "running"
+        release.set()
+        assert await tools.tasks.take_result(second.id) == "other run finished"
 
     assert sorted(
         call
@@ -337,6 +336,7 @@ async def test_restart_settles_only_unfinished_calls(
 async def test_failed_history_write_leaves_the_call_recoverable(
     database: SqliteDatabase,
     restart: bool,
+    tmp_path: Path,
 ) -> None:
     async def broken_projection(event: RunObservation) -> None:
         await record_observation(database, event)
@@ -350,15 +350,23 @@ async def test_failed_history_write_leaves_the_call_recoverable(
         return "applied"
 
     tools = ToolFixture(database, broken_projection)
-    edit = await tools.submit.execute(owner, "edit", apply_patch, "{}", action)
-    with pytest.raises(RuntimeError, match="write failed"):
-        await tools.tasks.take_result(edit.id)
-    [unsettled] = await SqliteRunQueryService(database).unfinished_tool_calls(owner)
-    assert unsettled.call_id == "edit" and unsettled.execution_id == edit.id
+    snapshot = tmp_path / "reopened.sqlite3"
+    async with tools.scope.open(owner):
+        edit = await tools.submit.execute(owner, "edit", apply_patch, "{}", action)
+        with pytest.raises(RuntimeError, match="write failed"):
+            await tools.tasks.take_result(edit.id)
+        [unsettled] = await SqliteRunQueryService(database).unfinished_tool_calls(owner)
+        assert unsettled.call_id == "edit" and unsettled.execution_id == edit.id
+        if restart:
+            with (
+                sqlite3.connect(tmp_path / "state.sqlite3") as live,
+                sqlite3.connect(snapshot) as backup,
+            ):
+                live.backup(backup)
     if restart:
+        database = SqliteDatabase(snapshot)
+        await database.initialize()
         await recovery(database).execute()
-    else:
-        await tools.cleanup.stop(owner)
     assert await tool_events(database) == [
         ("edit", "tool_call", "{}"),
         ("edit", "tool_started", None),
@@ -366,13 +374,16 @@ async def test_failed_history_write_leaves_the_call_recoverable(
     ]
 
 
-async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -> None:
+async def test_tool_scope_closes_before_workspace_and_releases_reservation(
+    tmp_path: Path,
+) -> None:
     database = SqliteDatabase(tmp_path / "state.sqlite3")
     await database.initialize()
     session_id = SessionId("session")
     await add_run(database, owner, session_id, running=False)
     tools = ToolFixture(database)
     entered, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    closing, close_release = asyncio.Event(), asyncio.Event()
     late_started = asyncio.Event()
 
     async def work(_: ToolExecutionId) -> None:
@@ -388,14 +399,21 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
 
     class CompletingAgent(CodingAgent):
         async def infer(self, request: InferenceRequest) -> str:
+            await tools.submit.execute(request.run_id, "test", shell, "{}", work)
+            await entered.wait()
             return "Done"
 
     @asynccontextmanager
     async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
+        with pytest.raises(ConflictError, match="not accepting"):
+            await tools.submit.execute(run_id, "before", read_file, "{}", late_work)
         yield
-        # A tool submitted during workspace teardown still needs to be drained.
-        await tools.submit.execute(run_id, "test", shell, "{}", work)
-        await entered.wait()
+        assert release.is_set()
+        assert await tools.listing.execute(run_id) == []
+        with pytest.raises(ConflictError, match="not accepting"):
+            await tools.submit.execute(run_id, "closing", read_file, "{}", late_work)
+        closing.set()
+        await close_release.wait()
 
     sessions = SqliteSessions(database)
     execute = ExecuteRun(
@@ -405,8 +423,7 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         CompletingAgent(),
         open_workspace,
         lambda _session, _run: nullcontext(),
-        tools.cleanup.stop,
-        tools.cleanup.after_stopping_tools,
+        tools.scope,
         InMemorySessionJobQueue(
             SessionJobService(InMemorySessionJobRepository()), database.after_commit
         ),
@@ -420,21 +437,22 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         task = asyncio.create_task(execute.execute(session_id, owner))
         try:
             await cleaning.wait()
-            session = await sessions.get(SessionId("session"))
+            session = await sessions.get(session_id)
             assert session and session.active_run_id == owner and not task.done()
-            late = asyncio.create_task(
-                tools.submit.execute(owner, "late", read_file, "{}", late_work)
-            )
-            await asyncio.wait({late}, timeout=0.2)
+            assert not closing.is_set()
+            with pytest.raises(ConflictError, match="not accepting"):
+                await tools.submit.execute(owner, "late", read_file, "{}", late_work)
+            release.set()
+            await closing.wait()
+            session = await sessions.get(session_id)
+            assert session and session.active_run_id == owner and not task.done()
         finally:
             release.set()
+            close_release.set()
             result = await task
         assert result == "completed"
-        with pytest.raises(ConflictError):
-            await late
         assert not late_started.is_set()
-    repeated = await execute.execute(session_id, owner)
-    assert repeated == "completed"
+    assert await execute.execute(session_id, owner) == "completed"
     session = await sessions.get(session_id)
     assert session and session.active_run_id is None
     assert await tool_events(database) == [
@@ -462,13 +480,16 @@ async def test_stop_during_outcome_commit_preserves_the_finished_action(
         return "action completed"
 
     tools = ToolFixture(database, pause_outcome)
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(5), AsyncExitStack() as stack:
+        await stack.enter_async_context(tools.scope.open(owner))
         await tools.submit.execute(owner, "edit", apply_patch, "{}", action)
         await writing.wait()
-        stopper = asyncio.create_task(tools.cleanup.stop(owner))
-        await asyncio.sleep(0)
-        assert not stopper.done()
-        release.set()
+        stopper = asyncio.create_task(stack.aclose())
+        try:
+            await asyncio.sleep(0)
+            assert not stopper.done()
+        finally:
+            release.set()
         await stopper
     assert await tool_events(database) == [
         ("edit", "tool_call", "{}"),
@@ -490,7 +511,7 @@ async def test_cancel_after_acceptance_commit_never_starts_or_strands_the_tool(
         invoked.set()
 
     tools = ToolFixture(database, transaction=transaction)
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(5), tools.scope.open(owner):
         registration = asyncio.create_task(
             tools.submit.execute(owner, "edit", apply_patch, "{}", action)
         )
@@ -585,7 +606,7 @@ async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
         return "done"
 
     tools = ToolFixture(database, transaction=transaction)
-    async with asyncio.timeout(5):
+    async with asyncio.timeout(5), tools.scope.open(owner):
         tool = await tools.submit.execute(owner, "slow", shell, "{}", action)
         await started.wait()
         transaction.pause = True

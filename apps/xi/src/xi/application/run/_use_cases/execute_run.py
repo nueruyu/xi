@@ -13,7 +13,7 @@ from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
 from ....domain.session import Session, SessionId, SessionRepository
 from ....domain.session_job import RunSummarization
 from ... import TransactionRunner, complete_before_cancellation
-from ...exceptions import NotFoundError
+from ...exceptions import NotFoundError, RunToolScopeCloseError
 from ...session_job import SessionJobQueue
 from .._agent import CodingAgent, InferenceRequest
 from .._context_service import ContextService
@@ -67,6 +67,9 @@ class ExecuteRun:
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
+            except RunToolScopeCloseError:
+                # Keep durable state available for interrupted-run recovery.
+                raise
             except Exception as error:
                 _logger.exception("Run %s failed", run_id.value)
                 result, output = "failed", str(error)

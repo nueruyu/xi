@@ -62,6 +62,15 @@ are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
 
+RunToolScope defines the lifetime of tool execution admission. ExecuteRun
+opens it inside the workspace context, immediately around inference. The
+ToolExecutionScope implementation closes admission under the same run-local
+lock used by registration, stops and drains the accepted tasks, records any
+unsettled outcomes, and forgets their live state before workspace teardown.
+It tracks the admitted calls in memory rather than rescanning history.
+Submission outside an open scope is rejected even if the durable Run is
+still running. A failed cleanup leaves the Run recoverable on restart.
+
 Each accepted tool execution records one terminal outcome. Model-only responses, including rejected
 calls and waits, record a separate exchange. They cannot finish an execution
 even when the model reuses a call ID. Tool acceptance and actual start have

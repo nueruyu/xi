@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from ...domain.run import RunId
 from ...domain.tool_execution import ToolExecutionRepository
 from .. import complete_before_cancellation
+from ..exceptions import RunToolScopeCloseError
 from ..run import RunToolScope
 from ._tool_execution_recorder import ToolExecutionRecorder
 from ._tool_task_service import ToolTaskService
@@ -26,25 +27,32 @@ class ToolExecutionScope(RunToolScope):
         try:
             yield
         finally:
-            await complete_before_cancellation(self._close(run_id))
+            try:
+                await complete_before_cancellation(self._close(run_id))
+            except Exception as error:
+                raise RunToolScopeCloseError(
+                    f"Could not close tool execution scope for run {run_id.value}."
+                ) from error
 
     async def _close(self, run_id: RunId) -> None:
         calls = await self._tasks.close_registration(run_id)
         ids = [call.execution_id for call in calls]
         cancelled = await self._tasks.stop(ids)
-        for call in calls:
-            execution = self._repository.get(call.execution_id)
-            if execution and execution.pending:
-                if call.execution_id in cancelled:
-                    # A task cancelled before its coroutine ran cannot record an outcome.
-                    await self._recorder.finish(
-                        run_id, call, "cancelled", "Tool execution was cancelled."
-                    )
-                else:
-                    # The action may have taken effect before its outcome could be recorded.
-                    await self._recorder.finish(
-                        run_id, call, "interrupted", "Tool execution was interrupted."
-                    )
-        for id in ids:
-            self._repository.remove(id)
-        self._tasks.forget(run_id, ids)
+        try:
+            for call in calls:
+                execution = self._repository.get(call.execution_id)
+                if execution and execution.pending:
+                    if call.execution_id in cancelled:
+                        # A task cancelled before its coroutine ran cannot record an outcome.
+                        await self._recorder.finish(
+                            run_id, call, "cancelled", "Tool execution was cancelled."
+                        )
+                    else:
+                        # The action may have taken effect before its outcome could be recorded.
+                        await self._recorder.finish(
+                            run_id, call, "interrupted", "Tool execution was interrupted."
+                        )
+        finally:
+            for id in ids:
+                self._repository.remove(id)
+            self._tasks.forget(run_id, ids)

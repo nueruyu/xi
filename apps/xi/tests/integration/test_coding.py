@@ -61,10 +61,10 @@ from xi.application.tool_execution import (
     ListToolExecutions,
     ReadToolOutput,
     ReportToolProgress,
-    RunToolCleanup,
     SearchToolOutput,
     SubmitToolExecution,
     ToolExecutionRecorder,
+    ToolExecutionScope,
     ToolTaskService,
     WaitForToolExecutions,
 )
@@ -155,9 +155,7 @@ class _Workbench:
         recorder = ToolExecutionRecorder(
             repository, self.transaction, self.record, self.queries
         )
-        self.cleanup = RunToolCleanup(
-            self.queries, repository, self.tool_tasks, recorder
-        )
+        self.tool_scope = ToolExecutionScope(repository, self.tool_tasks, recorder)
         self.submit_tool = SubmitToolExecution(repository, self.tool_tasks, recorder)
         self.list_tools = ListToolExecutions(self.queries, repository)
         self.wait_tools = WaitForToolExecutions(
@@ -223,10 +221,8 @@ class _Workbench:
         )
 
     async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
-        try:
+        async with self.tool_scope.open(request.run_id):
             return await agent.infer(request)
-        finally:
-            await self.cleanup.stop(request.run_id)
 
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
@@ -1218,7 +1214,7 @@ async def test_interrupted_stream_records_partial_context_window_usage(
             await asyncio.sleep(0)
 
     monkeypatch.setattr(workbench.observations, "record", cancel_after_text)
-    task = asyncio.create_task(workbench.agent(model).infer(request))
+    task = asyncio.create_task(workbench.infer(workbench.agent(model), request))
     with pytest.raises(asyncio.CancelledError):
         await task
 
