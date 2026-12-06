@@ -14,8 +14,8 @@ from pydantic_ai_harness.background_tools import BackgroundTools
 from ...application.tool_execution import (
     ListToolExecutions,
     SubmitToolExecution,
-    ToolRegistration,
     ToolExecutionRuntime,
+    ToolRegistration,
     WaitForToolExecutions,
 )
 from ...domain.exceptions import ConflictError
