@@ -8,7 +8,7 @@ export function SettingRow({
   label,
   leading,
   description,
-  highlighted = false,
+  highlighted,
   children,
 }: {
   label: ReactNode
@@ -18,7 +18,7 @@ export function SettingRow({
   children?: ReactNode
 }) {
   return (
-    <div data-slot="setting-row" data-highlighted={highlighted || undefined}>
+    <div data-slot="setting-row" data-highlighted={highlighted}>
       <div data-slot="setting-label">
         {leading}
         <div>
@@ -26,7 +26,20 @@ export function SettingRow({
           {description && <small>{description}</small>}
         </div>
       </div>
-      {children && <div data-slot="setting-actions">{children}</div>}
+      {(children || highlighted !== undefined) && (
+        <div data-slot="setting-actions">
+          {children}
+          {highlighted !== undefined && (
+            <span
+              data-slot="setting-change-marker"
+              data-visible={highlighted}
+              role={highlighted ? 'img' : undefined}
+              aria-label={highlighted ? 'Unsaved change' : undefined}
+              aria-hidden={!highlighted}
+            />
+          )}
+        </div>
+      )}
     </div>
   )
 }

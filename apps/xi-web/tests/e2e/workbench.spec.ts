@@ -138,6 +138,12 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(hostRow).toContainText('Denied')
   await expect(effective.getByRole('switch')).toHaveCount(0)
   await expect(hostRow).toHaveAttribute('data-highlighted', 'true')
+  await expect(hostRow.getByRole('img', { name: 'Unsaved change' })).toBeVisible()
+  await expect(hostRow.locator('[data-slot="detail-trigger"]')).toHaveCSS('box-shadow', 'none')
+  const unchangedHost = effective
+    .locator('[data-slot="setting-row"]')
+    .filter({ hasText: 'files.pythonhosted.org' })
+  await expect(unchangedHost.locator('[data-slot="setting-change-marker"]')).toBeHidden()
   await hostRow.hover()
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await hostRow.getByRole('button', { name: 'Change details for pypi.org' }).click()

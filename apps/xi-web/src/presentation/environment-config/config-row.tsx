@@ -64,7 +64,7 @@ export function ConfigRow({
   return (
     <SettingRow
       label={label}
-      highlighted={changed}
+      highlighted={scope === 'effective' ? changed : undefined}
       leading={
         <DetailPopover
           label={(changed ? 'Change details for ' : 'Details for ') + label}
