@@ -1,8 +1,7 @@
 import { Link, Outlet, useNavigate, useMatchRoute } from '@tanstack/react-router'
 import { FolderClosed, Orbit, GitPullRequest, PanelLeft, Settings, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { SessionListItem as SessionSummary } from '@/domain/session'
-import { useSessions } from '@/application/queries'
+import { useEffect, useRef, useState } from 'react'
+import { useSessionCatalog } from '@/application/session'
 import {
   Button,
   Notice,
@@ -33,23 +32,12 @@ export function Frame() {
   const open = mobile ? mobileOpen : sidebar.open
   const toggle = useRef<HTMLButtonElement>(null)
   const close = useRef<HTMLButtonElement>(null)
-  const list = useSessions()
-  const environments = useMemo(() => {
-    const groups = new Map<string, SessionSummary[]>()
-    for (const session of list.data ?? []) {
-      const group = groups.get(session.environmentId)
-      if (group) group.push(session)
-      else groups.set(session.environmentId, [session])
-    }
-    return groups
-  }, [list.data])
+  const list = useSessionCatalog()
   const matchRoute = useMatchRoute()
   const current = matchRoute({ to: '/sessions/$sessionId' })
-  const waitingForApproval =
-    list.data?.filter(
-      (session) =>
-        session.workState === 'approval' && (!current || current.sessionId !== session.id),
-    ) ?? []
+  const waitingForApproval = list.items.filter(
+    (session) => session.workState === 'approval' && (!current || current.sessionId !== session.id),
+  )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const newSession = useRef<HTMLButtonElement>(null)
 
@@ -127,9 +115,9 @@ export function Frame() {
             />
           </NavigationHeader>
           <NavigationList label="Sessions">
-            {list.isError && <Notice tone="error">{list.error.message}</Notice>}
-            {list.data?.length === 0 && <Notice tone="muted">No sessions yet</Notice>}
-            {Array.from(environments, ([id, sessions]) => (
+            {list.error && <Notice tone="error">{list.error}</Notice>}
+            {list.loaded && !list.items.length && <Notice tone="muted">No sessions yet</Notice>}
+            {Array.from(list.groups, ([id, sessions]) => (
               <NavigationGroup
                 key={id}
                 title={sessions[0].environmentName}

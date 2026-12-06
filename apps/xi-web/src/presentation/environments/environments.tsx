@@ -7,7 +7,7 @@ import { EnvironmentListItem } from './environment-list-item'
 
 export function EnvironmentPage() {
   const editor = useEnvironmentEditor()
-  const { query, drafts, notice } = editor
+  const { catalog, notice } = editor
   const opener = useRef<HTMLButtonElement>(null)
 
   function show(id: string, trigger: HTMLButtonElement) {
@@ -21,27 +21,24 @@ export function EnvironmentPage() {
       description="VM images and repositories for your sessions."
       actions={
         <Button aria-haspopup="dialog" onClick={(event) => show('new', event.currentTarget)}>
-          <Plus /> New environment{drafts.new && ' · Draft'}
+          <Plus /> New environment
         </Button>
       }
     >
-      {query.isLoading && <Notice>Loading environments…</Notice>}
-      {query.error && (
+      {catalog.loading && <Notice>Loading environments…</Notice>}
+      {catalog.error && (
         <RetryNotice
-          message={query.error.message}
+          message={catalog.error}
           label="Retry loading environments"
-          retry={() => void query.refetch()}
+          retry={catalog.reload}
         />
       )}
-      {query.isSuccess && !query.data.length && <Notice tone="muted">No environments yet.</Notice>}
+      {catalog.loaded && !catalog.items.length && (
+        <Notice tone="muted">No environments yet.</Notice>
+      )}
       <ResourceList>
-        {query.data?.map((env) => (
-          <EnvironmentListItem
-            key={env.id}
-            env={env}
-            hasDraft={Boolean(drafts[env.id])}
-            onOpen={(trigger) => show(env.id, trigger)}
-          />
+        {catalog.items.map((env) => (
+          <EnvironmentListItem key={env.id} env={env} onOpen={(trigger) => show(env.id, trigger)} />
         ))}
       </ResourceList>
       {notice && <Notice>{notice}</Notice>}

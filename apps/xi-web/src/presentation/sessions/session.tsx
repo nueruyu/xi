@@ -29,7 +29,7 @@ import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
 import { SessionPane } from './session-pane'
-import { SessionPolicyEditor } from './session-policy-editor'
+import { SessionConfigEditor } from './session-config-editor'
 import { SessionUsage } from './model-usage'
 import { useChangeSelection } from './use-change-selection'
 import { useSessionPane } from './use-session-pane'
@@ -158,7 +158,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               />
             }
             settings={
-              <SessionPolicyEditor
+              <SessionConfigEditor
                 key={sessionId}
                 sessionId={sessionId}
                 active={pane.open && pane.tab === 'settings'}

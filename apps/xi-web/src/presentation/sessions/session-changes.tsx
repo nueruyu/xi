@@ -14,21 +14,14 @@ import {
   PreformattedText,
 } from 'coding-agent-ui'
 import type { useChangeSelection } from './use-change-selection'
-import { useSessionPatch } from '@/application/queries'
+import { useRepositoryPatch } from '@/application/history'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
-  const query = useSessionPatch(sessionId, eventId)
-  if (query.isError)
-    return (
-      <RetryNotice
-        message={query.error.message}
-        label="Retry patch"
-        retry={() => void query.refetch()}
-      />
-    )
-  if (query.data === undefined) return <Notice>Loading patch…</Notice>
-  return query.data ? (
-    <FileDiffs patch={query.data} />
+  const { patch, error, reload } = useRepositoryPatch(sessionId, eventId)
+  if (error) return <RetryNotice message={error} label="Retry patch" retry={reload} />
+  if (patch === undefined) return <Notice>Loading patch…</Notice>
+  return patch ? (
+    <FileDiffs patch={patch} />
   ) : (
     <Text as="p" tone="muted">
       No changes.
@@ -73,7 +66,7 @@ export function SessionChanges({
     <Grid>
       {selection.indexError && (
         <RetryNotice
-          message={selection.indexError.message}
+          message={selection.indexError}
           label="Retry change list"
           retry={selection.retryIndex}
         />

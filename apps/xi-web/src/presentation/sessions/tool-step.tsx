@@ -1,6 +1,6 @@
 import { failurePreview } from './format'
 import { useMemo } from 'react'
-import { useSessionEvent } from '@/application/queries'
+import { useHistoryRecord } from '@/application/history'
 import { formatToolDetail, processResult, toolActivity } from './tool-activity'
 import { RetryNotice, OutputBlock, ToolActivity, Text, Notice } from 'coding-agent-ui'
 import type { RunStatus } from '@/domain/run'
@@ -36,21 +36,21 @@ export function DeferredToolDetail({
   eventId: number
   input?: boolean
 }) {
-  const query = useSessionEvent(sessionId, eventId)
-  if (query.isError)
+  const { record, error, reload } = useHistoryRecord(sessionId, eventId)
+  if (error)
     return (
       <RetryNotice
-        message={query.error.message}
+        message={error}
         label={input ? 'Retry arguments' : 'Retry output'}
-        retry={() => void query.refetch()}
+        retry={reload}
       />
     )
-  if (!query.data) return <Notice>Loading {input ? 'arguments' : 'output'}…</Notice>
+  if (!record) return <Notice>Loading {input ? 'arguments' : 'output'}…</Notice>
   if (input) {
-    const detail = query.data.detail
+    const detail = record.detail
     return detail && <OutputBlock label="Arguments" text={formatToolDetail(detail)} />
   }
-  return <ResultOutput result={query.data} output={processResult(query.data)} />
+  return <ResultOutput result={record} output={processResult(record)} />
 }
 
 export function ToolStep({

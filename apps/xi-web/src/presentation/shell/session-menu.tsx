@@ -1,7 +1,7 @@
 import { SessionNameInput } from './session-name-input'
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
-import { useSessionManagement } from './use-session-management'
+import { useSessionMenu } from './use-session-management'
 import type { Session } from '@/domain/session'
 import {
   AlertDialog,
@@ -38,7 +38,7 @@ export function SessionMenu({
   const trigger = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
-  const management = useSessionManagement(session, (id) => {
+  const management = useSessionMenu(session, (id) => {
     onDeleted(id)
     fallbackFocus.current?.focus()
   })

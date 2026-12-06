@@ -17,9 +17,10 @@ class PreviewSessionConfig:
             raise NotFoundError("Session not found.")
         environment = session.environment
         repositories = tuple(repo.slug for repo in environment.repositories)
-        config = EnvironmentConfig.parse(request.text, repositories)
+        text = request.edited_text()
+        config = EnvironmentConfig.parse(text, repositories)
         return config_preview(
-            request.text,
+            text,
             resolve_environment_config(
                 repositories,
                 environment.config,

@@ -692,6 +692,8 @@ export interface components {
         PreviewEnvironmentConfigRequest: {
             /** Text */
             text: string;
+            /** Edits */
+            edits?: components["schemas"]["TomlEditDTO"][];
             /** Repositories */
             repositories: string[];
         };
@@ -699,6 +701,8 @@ export interface components {
         PreviewSessionConfigRequest: {
             /** Text */
             text: string;
+            /** Edits */
+            edits?: components["schemas"]["TomlEditDTO"][];
         };
         /** PublicationApprovalsDTO */
         PublicationApprovalsDTO: {
@@ -932,6 +936,18 @@ export interface components {
             recorded: components["schemas"]["ModelUsage"] | null;
             /** Missing Runs */
             missing_runs: number;
+        };
+        /** TomlEditDTO */
+        TomlEditDTO: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "set" | "remove";
+            /** Path */
+            path: string[];
+            /** Value */
+            value?: string | boolean | string[] | null;
         };
         /** ValidationError */
         ValidationError: {

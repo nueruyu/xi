@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { environmentDraft, environmentInput } from '@/application/environment/environment-form'
+import {
+  environmentDraft,
+  environmentInput,
+  sameEnvironmentFields,
+  validateEnvironment,
+} from '@/application/environment/environment-form'
 
 it('parses one repository per line and leaves the policy empty by default', () => {
   const draft = environmentDraft()
@@ -24,4 +29,27 @@ it('preserves the saved policy for legacy drafts and allows it to be cleared exp
   delete draft.environmentPolicy
   expect(environmentInput(draft, selected).environmentPolicy).toBe('# saved')
   expect(environmentInput({ ...draft, environmentPolicy: '' }, selected).environmentPolicy).toBe('')
+})
+
+it('validates fields independently and compares saved inputs semantically', () => {
+  const input = environmentInput(environmentDraft())
+  expect(validateEnvironment(input)).toEqual({
+    name: 'Enter an environment name.',
+    repositories: 'Enter at least one repository.',
+  })
+  const valid = { ...input, name: 'Environment', repositories: ['owner/repo'] }
+  expect(validateEnvironment(valid)).toEqual({})
+  expect(validateEnvironment({ ...valid, repositories: ['invalid'] })).toHaveProperty(
+    'repositories',
+  )
+  expect(
+    validateEnvironment({
+      ...valid,
+      repositories: ['owner/repo', 'https://github.com/Owner/Repo.git'],
+    }),
+  ).toHaveProperty('repositories')
+  expect(
+    sameEnvironmentFields(valid, { ...valid, repositories: ['https://github.com/Owner/Repo.git'] }),
+  ).toBe(true)
+  expect(sameEnvironmentFields(valid, { ...valid, environmentPolicy: '# changed' })).toBe(true)
 })

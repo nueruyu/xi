@@ -40,3 +40,12 @@
 @media (max-width: 680px) {
   .session-header h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 }
+
+[data-slot="session-detail-content"][data-scroll="content"] {
+  overflow: hidden;
+  padding: 0;
+}
+[data-slot="session-detail-content"][data-scroll="content"] > .ui-form[data-layout="fixed-footer"] {
+  height: 100%;
+}
+[data-slot="session-detail-content"][data-scroll="content"] .ui-form-body { padding: 14px; }

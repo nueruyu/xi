@@ -1,5 +1,6 @@
 export * from './ui/controls/index.js'
 export * from './ui/content/index.js'
+export * from './ui/editor/index.js'
 export * from './ui/layout/index.js'
 export * from './ui/workspace/index.js'
 export * from './agent/conversation/index.js'

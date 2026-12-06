@@ -1,0 +1,26 @@
+[data-slot="code-editor"] {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  user-select: text;
+}
+[data-slot="code-editor"]:focus-within {
+  border-color: var(--focus-border);
+  box-shadow: var(--focus-shadow);
+}
+[data-slot="code-editor"] .cm-editor {
+  height: clamp(18rem, 52dvh, 44rem);
+}
+[data-slot="code-editor"][data-size="compact"] .cm-editor {
+  height: clamp(9rem, 24dvh, 18rem);
+}
+[data-slot="code-editor"] .cm-scroller {
+  font-size: 13px;
+}
+[data-slot="code-editor"] .cm-tooltip {
+  color: var(--foreground);
+  background: var(--popover);
+  border: 1px solid var(--border);
+}

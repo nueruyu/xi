@@ -100,12 +100,12 @@
   transition: opacity var(--motion-fast);
 }
 [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][aria-selected="true"]::after { opacity: 1; }
-[data-orientation="horizontal"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+[data-slot="tabs-list"][data-orientation="horizontal"][data-variant="line"] [data-slot="tabs-trigger"]::after {
   inset-inline: 0;
   inset-block-end: 0;
   height: 1px;
 }
-[data-orientation="vertical"] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]::after {
+[data-slot="tabs-list"][data-orientation="vertical"][data-variant="line"] [data-slot="tabs-trigger"]::after {
   inset-block: 0;
   inset-inline-end: 0;
   width: 1px;
@@ -280,3 +280,54 @@
 .ui-description-list[data-variant="metadata"] > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); }
 .ui-description-list[data-variant="metadata"] dt { color: var(--muted-foreground); }
 .ui-description-list[data-variant="metadata"] dd { user-select: text; font-family: ui-monospace, monospace; }
+
+.ui-form[data-layout="fixed-footer"] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 0;
+}
+.ui-form-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.ui-form-body > * { flex: 0 0 auto; }
+.ui-form-footer,
+.ui-form[data-layout="fixed-footer"] > [data-slot="dialog-footer"] { flex: 0 0 auto; }
+.ui-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+[data-slot="form-footer-leading"] { margin-inline-end: auto; }
+[data-slot="field-message"] {
+  min-height: 1.5em;
+  line-height: 1.5;
+  color: var(--destructive);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+[data-slot="dialog-content"][data-scroll="content"]:has(> .ui-form[data-layout="fixed-footer"]) {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: min(85dvh, 820px);
+}
+[data-slot="dialog-content"][data-scroll="content"] > [data-slot="dialog-header"] { flex: none; }
+[data-slot="dialog-content"] .ui-form[data-layout="fixed-footer"] > [data-slot="dialog-footer"] {
+  margin-top: 0;
+  background: var(--popover);
+}

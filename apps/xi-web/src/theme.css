@@ -28,6 +28,9 @@
   --violet: light-dark(#7559ad, #b5a1ef);
   --added: light-dark(#126455, #8ce5c7);
   --removed: light-dark(#a32d4a, #ff9db3);
+  --status-positive: light-dark(#397c66, #79b9a5);
+  --status-negative: light-dark(#a24e60, #ce8995);
+  --status-changed: light-dark(#5277a8, #86a5d4);
   --sidebar: light-dark(#edf0f5, #131b28);
   --brand-blue: light-dark(#4264bf, #83a5f9);
   --brand-cyan: light-dark(#147b92, #60d5dc);
