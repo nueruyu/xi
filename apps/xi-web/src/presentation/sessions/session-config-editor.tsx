@@ -21,11 +21,8 @@ export function SessionConfigEditor({
   environment: string
   repositories: readonly string[]
 }) {
-  const { query, config, setDraft, canSave, submit, saving, saved, error, text } = useSessionConfigEditor(
-    sessionId,
-    active,
-  )
-
+  const { query, config, setDraft, canSave, submit, saving, saved, error, text } =
+    useSessionConfigEditor(sessionId, active)
 
   return (
     <Form

@@ -67,7 +67,11 @@ function ConfigLayer({
             <ConfigView scope={scope} resolution={resolution} controls={controls} />
           ) : (
             <Notice tone="muted">
-              {unavailable ? 'Enter valid repositories to edit access settings.' : error ? 'Correct the configuration in the TOML view.' : 'Loading configuration…'}
+              {unavailable
+                ? 'Enter valid repositories to edit access settings.'
+                : error
+                  ? 'Correct the configuration in the TOML view.'
+                  : 'Loading configuration…'}
             </Notice>
           )}
         </TabsContent>

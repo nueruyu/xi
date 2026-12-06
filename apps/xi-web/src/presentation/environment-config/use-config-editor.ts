@@ -60,9 +60,10 @@ export function useConfigEditor({
     preview ?? (lastValid?.identity === identity ? lastValid.preview : undefined)
   const editing = edit.isPending
   const valid = !!preview && !editing
-  const changed = preview && saved.data
-    ? !sameConfig(preview.resolution, saved.data.resolution, target.scope)
-    : text !== savedText
+  const changed =
+    preview && saved.data
+      ? !sameConfig(preview.resolution, saved.data.resolution, target.scope)
+      : text !== savedText
 
   async function apply(edits: ConfigEdit[]) {
     if (!valid || !active || !edits.length) return false

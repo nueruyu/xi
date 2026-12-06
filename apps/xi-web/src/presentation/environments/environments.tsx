@@ -36,11 +36,7 @@ export function EnvironmentPage() {
       {query.isSuccess && !query.data.length && <Notice tone="muted">No environments yet.</Notice>}
       <ResourceList>
         {query.data?.map((env) => (
-          <EnvironmentListItem
-            key={env.id}
-            env={env}
-            onOpen={(trigger) => show(env.id, trigger)}
-          />
+          <EnvironmentListItem key={env.id} env={env} onOpen={(trigger) => show(env.id, trigger)} />
         ))}
       </ResourceList>
       {notice && <Notice>{notice}</Notice>}

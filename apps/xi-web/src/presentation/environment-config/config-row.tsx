@@ -1,6 +1,13 @@
 import { Ban, CircleCheck, CircleHelp, MinusCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ChangeComparison, DetailPopover, SettingRow, Stack, StatusLabel, Text } from 'coding-agent-ui'
+import {
+  ChangeComparison,
+  DetailPopover,
+  SettingRow,
+  Stack,
+  StatusLabel,
+  Text,
+} from 'coding-agent-ui'
 import {
   hasChanged,
   sourceDescription,
@@ -63,23 +70,23 @@ export function ConfigRow({
           label={(changed ? 'Change details for ' : 'Details for ') + label}
           trigger={<ValueStatus value={value} iconOnly />}
         >
-        <Stack gap="sm">
-          <strong>{label}</strong>
-          {changed && previous ? (
-            <>
-              <Text tone="muted">Unsaved change</Text>
-              <ChangeComparison
-                before={<ValueDetails value={previous} />}
-                after={<ValueDetails value={value} />}
-              />
-            </>
-          ) : (
-            <>
-              <ValueDetails value={value} />
-              {source && <Text tone="muted">{source}</Text>}
-            </>
-          )}
-        </Stack>
+          <Stack gap="sm">
+            <strong>{label}</strong>
+            {changed && previous ? (
+              <>
+                <Text tone="muted">Unsaved change</Text>
+                <ChangeComparison
+                  before={<ValueDetails value={previous} />}
+                  after={<ValueDetails value={value} />}
+                />
+              </>
+            ) : (
+              <>
+                <ValueDetails value={value} />
+                {source && <Text tone="muted">{source}</Text>}
+              </>
+            )}
+          </Stack>
         </DetailPopover>
       }
     >

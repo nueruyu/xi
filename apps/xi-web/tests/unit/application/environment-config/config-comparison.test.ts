@@ -2,7 +2,7 @@ import { createMockXiApi } from '@xi/api-client/mock'
 import { expect, it } from 'vitest'
 import { sameConfig } from '@/application/environment-config'
 
-const api = createMockXiApi().environmentConfig
+const api = createMockXiApi({ getItem: () => null, setItem: () => {} }).environmentConfig
 
 async function preview(text: string) {
   return (await api.previewEnvironmentConfig({ text, repositories: ['owner/repo'] })).resolution
@@ -17,8 +17,12 @@ it('ignores TOML comments, empty tables and implicit network defaults', async ()
 })
 
 it('compares actual values without depending on host order', async () => {
-  const before = await preview('[network.allowed_https_hosts]\nadd = ["a.example.org", "b.example.org"]')
-  const after = await preview('[network.allowed_https_hosts]\nadd = ["b.example.org", "a.example.org"]')
+  const before = await preview(
+    '[network.allowed_https_hosts]\nadd = ["a.example.org", "b.example.org"]',
+  )
+  const after = await preview(
+    '[network.allowed_https_hosts]\nadd = ["b.example.org", "a.example.org"]',
+  )
   expect(sameConfig(before, after, 'environment')).toBe(true)
   expect(sameConfig(before, await preview(''), 'environment')).toBe(false)
 })
