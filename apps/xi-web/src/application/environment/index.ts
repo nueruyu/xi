@@ -3,7 +3,7 @@ export {
   environmentDraft,
   environmentInput,
   validateEnvironment,
-  sameEnvironmentInput,
+  sameEnvironmentFields,
   type EnvironmentField,
   type EnvironmentErrors,
   type EnvironmentDraft,

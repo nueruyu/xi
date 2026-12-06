@@ -1,5 +1,5 @@
 import { useSessionConfigEditor } from './use-session-config-editor'
-import { EnvironmentConfigEditor, useConfigEditor } from '@/presentation/environment-config'
+import { EnvironmentConfigEditor } from '@/presentation/environment-config'
 import {
   Button,
   RetryNotice,
@@ -21,18 +21,11 @@ export function SessionConfigEditor({
   environment: string
   repositories: readonly string[]
 }) {
-  const { query, setDraft, canSave, submit, saving, saved, error, text } = useSessionConfigEditor(
+  const { query, config, setDraft, canSave, submit, saving, saved, error, text } = useSessionConfigEditor(
     sessionId,
     active,
   )
-  const config = useConfigEditor({
-    identity: sessionId,
-    target: { scope: 'session', sessionId },
-    text,
-    savedText: query.data?.session ?? '',
-    active: active && !!query.data,
-    onChange: setDraft,
-  })
+
 
   return (
     <Form

@@ -3,17 +3,18 @@ import {
   environmentDraft,
   environmentInput,
   useEnvironmentDrafts,
-  sameEnvironmentInput,
+  sameEnvironmentFields,
   validateEnvironment,
   type EnvironmentField,
   type EnvironmentDraft,
 } from '@/application/environment'
 import { useEnvironments, useSaveEnvironment } from '@/application/queries'
+import { useConfigEditor } from '@/presentation/environment-config'
 
 export function useEnvironmentEditor() {
   const query = useEnvironments()
   const save = useSaveEnvironment()
-  const { drafts, edit: setDraft, discard, saved: markSaved } = useEnvironmentDrafts()
+  const { drafts, edit: setDraft, saved: markSaved } = useEnvironmentDrafts()
   const [open, setOpen] = useState(false)
   const [key, setKey] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -23,14 +24,25 @@ export function useEnvironmentEditor() {
   const draft = (key && drafts[key]) || environmentDraft(selected)
   const input = environmentInput(draft, selected)
   const errors = validateEnvironment(input)
-  const changed = !sameEnvironmentInput(
-    input,
-    environmentInput(environmentDraft(selected), selected),
-  )
+  const config = useConfigEditor({
+    identity: key ?? '',
+    target: { scope: 'environment', repositories: input.repositories },
+    savedTarget: { scope: 'environment', repositories: selected?.repositories ?? [] },
+    text: input.environmentPolicy,
+    savedText: selected?.environmentPolicy ?? '',
+    active: open,
+    // Repository membership is required to save an environment, but not to preview defaults.
+    validTarget: input.repositories.length === 0 || !errors.repositories,
+    onChange: (text) => edit('environmentPolicy', text),
+  })
+  const changed =
+    !sameEnvironmentFields(input, environmentInput(environmentDraft(selected), selected)) ||
+    config.changed
   const canSave = Boolean(
     key &&
     !save.isPending &&
     !Object.keys(errors).length &&
+    config.valid &&
     (key === 'new' || (selected && changed)),
   )
 
@@ -53,12 +65,6 @@ export function useEnvironmentEditor() {
     if (key) setDraft(key, { ...draft, [field]: value })
     if (field !== 'environmentPolicy') touch(field)
   }
-  function discardEdits() {
-    if (!key) return
-    discard(key)
-    setTouched({})
-    save.reset()
-  }
   function submit() {
     if (!canSave || !key) return
     void save
@@ -77,7 +83,7 @@ export function useEnvironmentEditor() {
   }
   return {
     query,
-    drafts,
+    config,
     changed,
     errors,
     touched,
@@ -95,7 +101,6 @@ export function useEnvironmentEditor() {
     show,
     changeOpen,
     edit,
-    discardEdits,
     submit,
     canSave,
     saving: save.isPending,

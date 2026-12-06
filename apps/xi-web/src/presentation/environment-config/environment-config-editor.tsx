@@ -27,6 +27,7 @@ function ConfigLayer({
   resolution,
   controls,
   error,
+  unavailable = false,
   onChange,
   readOnly = false,
 }: {
@@ -38,6 +39,7 @@ function ConfigLayer({
   resolution?: ConfigResolution
   controls?: ConfigControls
   error?: string
+  unavailable?: boolean
   onChange?: (text: string) => void
   readOnly?: boolean
 }) {
@@ -62,7 +64,7 @@ function ConfigLayer({
             <ConfigView scope={scope} resolution={resolution} controls={controls} />
           ) : (
             <Notice tone="muted">
-              {error ? 'Correct the configuration in the TOML view.' : 'Loading configuration…'}
+              {unavailable ? 'Enter valid repositories to edit access settings.' : error ? 'Correct the configuration in the TOML view.' : 'Loading configuration…'}
             </Notice>
           )}
         </TabsContent>
@@ -73,6 +75,7 @@ function ConfigLayer({
             repositories={repositories}
             readOnly={readOnly || !onChange}
             error={error}
+            unavailable={editor.unavailable}
             onChange={onChange}
           />
         </TabsContent>
@@ -105,7 +108,7 @@ export function EnvironmentConfigEditor({
   const saved = editor.saved?.resolution
   const error = editor.error
   const controls = { disabled: disabled || !editor.valid, apply: editor.apply }
-  const draftChanged = editor.saved?.text !== undefined && text !== editor.saved.text
+  const changed = editor.changed
   return (
     <Stack>
       <Tabs value={layer} onValueChange={(value) => setLayer(value as Layer)}>
@@ -152,7 +155,7 @@ export function EnvironmentConfigEditor({
               <Notice tone="muted">
                 {!editor.preview
                   ? 'Last valid configuration (not up to date)'
-                  : draftChanged
+                  : changed
                     ? 'Preview including unsaved changes'
                     : 'Effective configuration'}
               </Notice>
@@ -169,9 +172,6 @@ export function EnvironmentConfigEditor({
           )}
         </TabsContent>
       </Tabs>
-      {editor.unavailable && (
-        <Notice tone="muted">Enter valid repositories to edit access settings.</Notice>
-      )}
       {error && (
         <Row wrap>
           <Notice tone="error">{error}</Notice>
@@ -184,8 +184,6 @@ export function EnvironmentConfigEditor({
         <Notice tone="muted">Applying configuration change…</Notice>
       ) : editor.pending ? (
         <Notice tone="muted">Validating configuration…</Notice>
-      ) : draftChanged ? (
-        <Notice tone="muted">Unsaved changes</Notice>
       ) : null}
     </Stack>
   )

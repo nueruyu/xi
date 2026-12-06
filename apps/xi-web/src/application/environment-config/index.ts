@@ -7,3 +7,5 @@ export type ConfigScope = 'environment' | 'session'
 export type ConfigTarget =
   | { scope: 'environment'; repositories: readonly string[] }
   | { scope: 'session'; sessionId: string }
+
+export { sameConfig } from './config-comparison'

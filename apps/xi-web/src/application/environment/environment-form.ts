@@ -61,11 +61,10 @@ export function validateEnvironment(input: EnvironmentInput): EnvironmentErrors 
   return errors
 }
 
-export function sameEnvironmentInput(a: EnvironmentInput, b: EnvironmentInput): boolean {
+export function sameEnvironmentFields(a: EnvironmentInput, b: EnvironmentInput): boolean {
   return (
     a.name.trim() === b.name.trim() &&
     a.image.trim() === b.image.trim() &&
-    a.environmentPolicy === b.environmentPolicy &&
     a.repositories.length === b.repositories.length &&
     a.repositories.every((repo, index) => {
       const other = b.repositories[index]

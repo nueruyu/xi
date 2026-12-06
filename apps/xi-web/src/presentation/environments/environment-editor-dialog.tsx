@@ -2,7 +2,7 @@ import { defaultEnvironmentImage, environmentNameLimit } from '@/domain/environm
 import { codePointLimitPattern } from '@/lib/text-length'
 import { useId, useRef, type RefObject } from 'react'
 import type { useEnvironmentEditor } from './use-environment-editor'
-import { EnvironmentConfigEditor, useConfigEditor } from '@/presentation/environment-config'
+import { EnvironmentConfigEditor } from '@/presentation/environment-config'
 import {
   Button,
   Dialog,
@@ -30,25 +30,12 @@ export function EnvironmentEditorDialog({
   editor: ReturnType<typeof useEnvironmentEditor>
   opener: RefObject<HTMLButtonElement | null>
 }) {
-  const { drafts, key, draft, open, edit, saving, errors, touched } = editor
+  const { config, key, draft, open, edit, saving, errors, touched } = editor
   const name = useRef<HTMLInputElement>(null)
   const fieldId = useId()
   const nameError = touched.name ? errors.name : undefined
   const imageError = touched.image ? errors.image : undefined
   const repositoriesError = touched.repositories ? errors.repositories : undefined
-  const config = useConfigEditor({
-    identity: key ?? '',
-    target: { scope: 'environment', repositories: editor.repositories },
-    savedTarget: {
-      scope: 'environment',
-      repositories: editor.savedRepositories ?? [],
-    },
-    text: editor.policy,
-    savedText: editor.savedConfig,
-    active: open,
-    validTarget: !errors.repositories,
-    onChange: (text) => edit('environmentPolicy', text),
-  })
   const busy = saving || config.editing
   const canSave = editor.canSave && config.valid && !busy
   return (
@@ -59,7 +46,7 @@ export function EnvironmentEditorDialog({
       }}
     >
       <DialogContent
-        size="workspace"
+        size="large"
         scroll="content"
         initialFocus={name}
         finalFocus={opener}
@@ -157,17 +144,7 @@ export function EnvironmentEditorDialog({
             )}
             {editor.saveError && <Notice tone="error">{editor.saveError}</Notice>}
           </FormBody>
-          <DialogFooter
-            leading={
-              key &&
-              drafts[key] &&
-              editor.changed && (
-                <Button type="button" variant="ghost" disabled={busy} onClick={editor.discardEdits}>
-                  Discard edits
-                </Button>
-              )
-            }
-          >
+          <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>
               Close
             </DialogClose>

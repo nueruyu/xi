@@ -7,7 +7,7 @@ import { EnvironmentListItem } from './environment-list-item'
 
 export function EnvironmentPage() {
   const editor = useEnvironmentEditor()
-  const { query, drafts, notice } = editor
+  const { query, notice } = editor
   const opener = useRef<HTMLButtonElement>(null)
 
   function show(id: string, trigger: HTMLButtonElement) {
@@ -21,7 +21,7 @@ export function EnvironmentPage() {
       description="VM images and repositories for your sessions."
       actions={
         <Button aria-haspopup="dialog" onClick={(event) => show('new', event.currentTarget)}>
-          <Plus /> New environment{drafts.new && ' · Draft'}
+          <Plus /> New environment
         </Button>
       }
     >
@@ -39,7 +39,6 @@ export function EnvironmentPage() {
           <EnvironmentListItem
             key={env.id}
             env={env}
-            hasDraft={Boolean(drafts[env.id])}
             onOpen={(trigger) => show(env.id, trigger)}
           />
         ))}

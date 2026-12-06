@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ConfigEdit, ConfigTarget } from '@/application/environment-config'
+import { sameConfig, type ConfigEdit, type ConfigTarget } from '@/application/environment-config'
 import { useConfigPreview, useEditConfig } from '@/application/queries'
 
 const previewDelayMs = 250
@@ -60,6 +60,9 @@ export function useConfigEditor({
     preview ?? (lastValid?.identity === identity ? lastValid.preview : undefined)
   const editing = edit.isPending
   const valid = !!preview && !editing
+  const changed = preview && saved.data
+    ? !sameConfig(preview.resolution, saved.data.resolution, target.scope)
+    : text !== savedText
 
   async function apply(edits: ConfigEdit[]) {
     if (!valid || !active || !edits.length) return false
@@ -83,6 +86,7 @@ export function useConfigEditor({
 
   return {
     preview,
+    changed,
     displayPreview,
     saved: saved.data,
     error: error ?? editError,

@@ -1,4 +1,5 @@
 import { useSessionConfigQuery } from '@/application/queries'
+import { useConfigEditor } from '@/presentation/environment-config'
 import { useState } from 'react'
 
 export function useSessionConfigEditor(sessionId: string, active: boolean) {
@@ -6,8 +7,16 @@ export function useSessionConfigEditor(sessionId: string, active: boolean) {
   const { query, save } = useSessionConfigQuery(sessionId, active)
 
   const text = draft ?? query.data?.session ?? ''
-  const changed = query.data !== undefined && text !== query.data.session
-  const canSave = changed && !save.isPending
+  const config = useConfigEditor({
+    identity: sessionId,
+    target: { scope: 'session', sessionId },
+    text,
+    savedText: query.data?.session ?? '',
+    active: active && !!query.data,
+    onChange: setDraft,
+  })
+  const changed = query.data !== undefined && config.changed
+  const canSave = changed && config.valid && !save.isPending
 
   function submit() {
     if (canSave) {
@@ -16,6 +25,7 @@ export function useSessionConfigEditor(sessionId: string, active: boolean) {
   }
   return {
     query,
+    config,
     setDraft,
     canSave,
     changed,
