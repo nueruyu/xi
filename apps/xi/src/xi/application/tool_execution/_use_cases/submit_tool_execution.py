@@ -56,7 +56,7 @@ class SubmitToolExecution:
         call = RecordedToolCall(
             call_id=call_id, name=registration.name, execution_id=execution.id
         )
-        async with self._tasks.registration(run_id):
+        async with self._tasks.registration(run_id, call):
             try:
                 await complete_before_cancellation(
                     self._recorder.launch(run_id, call, arguments, execution)

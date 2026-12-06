@@ -1,13 +1,12 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import (
     AbstractAsyncContextManager,
     AbstractContextManager,
     AsyncExitStack,
     asynccontextmanager,
 )
-from typing import Any
 
 from ....domain.exceptions import ConflictError
 from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
@@ -18,6 +17,7 @@ from ...exceptions import NotFoundError
 from ...session_job import SessionJobQueue
 from .._agent import CodingAgent, InferenceRequest
 from .._context_service import ContextService
+from .._run_tool_scope import RunToolScope
 
 _logger = logging.getLogger(__name__)
 _INTERRUPTED_TEXT = "Execution was interrupted."
@@ -35,8 +35,7 @@ class ExecuteRun:
         agent: CodingAgent,
         open_workspace: OpenWorkspace,
         workspace_opening: WorkspaceOpening,
-        stop_tools: Callable[[RunId], Coroutine[Any, Any, None]],
-        after_stopping_tools: Callable[[RunId], AbstractAsyncContextManager[None]],
+        tool_scope: RunToolScope,
         queue: SessionJobQueue,
         context: ContextService,
     ) -> None:
@@ -46,8 +45,7 @@ class ExecuteRun:
         self._agent = agent
         self._workspace = open_workspace
         self._workspace_opening = workspace_opening
-        self._stop_tools = stop_tools
-        self._after_stopping_tools = after_stopping_tools
+        self._tool_scope = tool_scope
         self._queue = queue
         self._context = context
 
@@ -64,7 +62,8 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    output = await self._infer(run, session, context)
+                    async with self._tool_scope.open(run.id):
+                        output = await self._infer(run, session, context)
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
@@ -88,7 +87,7 @@ class ExecuteRun:
             await self._queue.enqueue_next(session_id, RunSummarization(run_id))
             return finished.status
 
-        return await self._persist_after_stopping_tools(run_id, record_outcome)
+        return await self._persist_outcome(run_id, record_outcome)
 
     async def _reserve_workspace(
         self, session_id: SessionId, run_id: RunId
@@ -133,10 +132,7 @@ class ExecuteRun:
         try:
             with self._workspace_opening(session.id, run.id):
                 await stack.enter_async_context(self._workspace(run.id, session))
-            try:
-                yield
-            finally:
-                await complete_before_cancellation(self._stop_tools(run.id))
+            yield
         finally:
             await complete_before_cancellation(stack.aclose())
 
@@ -156,15 +152,13 @@ class ExecuteRun:
             )
         )
 
-    async def _persist_after_stopping_tools(
+    async def _persist_outcome(
         self, run_id: RunId, operation: Callable[[], Awaitable[RunStatus]]
     ) -> RunStatus:
-        async def persist() -> RunStatus:
-            async with self._after_stopping_tools(run_id):
-                return await self._transactions.run(operation)
-
         try:
-            return await complete_before_cancellation(persist())
+            return await complete_before_cancellation(
+                self._transactions.run(operation)
+            )
         except asyncio.CancelledError:
             # The transaction may have committed before cancellation was delivered.
             run = await self._runs.get(run_id)

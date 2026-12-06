@@ -1,11 +1,19 @@
 import asyncio
-from collections.abc import Collection, Coroutine
-from contextlib import AbstractAsyncContextManager, nullcontext
+from collections.abc import AsyncGenerator, Collection, Coroutine
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from dataclasses import dataclass, field
 from weakref import WeakValueDictionary
 
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
 from ...domain.tool_execution import ToolConcurrency, ToolExecutionId
+from ..run import RecordedToolCall
+
+
+@dataclass(slots=True)
+class _RunRegistration:
+    accepting: bool = True
+    calls: list[RecordedToolCall] = field(default_factory=list)
 
 
 class ToolTaskService:
@@ -15,12 +23,36 @@ class ToolTaskService:
         self._registration: WeakValueDictionary[RunId, asyncio.Lock] = (
             WeakValueDictionary()
         )
+        self._runs: dict[RunId, _RunRegistration] = {}
         self._writers: dict[RunId, asyncio.Lock] = {}
         self._tasks: dict[ToolExecutionId, asyncio.Task[object]] = {}
         self._claimed: set[ToolExecutionId] = set()
 
-    def registration(self, run_id: RunId) -> asyncio.Lock:
+    def _registration_lock(self, run_id: RunId) -> asyncio.Lock:
         return self._registration.setdefault(run_id, asyncio.Lock())
+
+    async def open_registration(self, run_id: RunId) -> None:
+        async with self._registration_lock(run_id):
+            if run_id in self._runs:
+                raise ConflictError("This run already has a tool execution scope.")
+            self._runs[run_id] = _RunRegistration()
+
+    @asynccontextmanager
+    async def registration(
+        self, run_id: RunId, call: RecordedToolCall
+    ) -> AsyncGenerator[None]:
+        async with self._registration_lock(run_id):
+            registration = self._runs.get(run_id)
+            if registration is None or not registration.accepting:
+                raise ConflictError("This run is not accepting tool executions.")
+            registration.calls.append(call)
+            yield
+
+    async def close_registration(self, run_id: RunId) -> tuple[RecordedToolCall, ...]:
+        async with self._registration_lock(run_id):
+            registration = self._runs[run_id]
+            registration.accepting = False
+            return tuple(registration.calls)
 
     def workspace_access(
         self, run_id: RunId, concurrency: ToolConcurrency
@@ -79,3 +111,4 @@ class ToolTaskService:
             self._tasks.pop(id, None)
             self._claimed.discard(id)
         self._writers.pop(run_id, None)
+        self._runs.pop(run_id, None)

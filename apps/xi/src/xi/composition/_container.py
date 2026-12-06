@@ -599,9 +599,8 @@ class AppContainer:
         )
 
     @cached_property
-    def run_tool_cleanup(self) -> tool_execution.RunToolCleanup:
-        return tool_execution.RunToolCleanup(
-            self.run_query_service,
+    def run_tool_scope(self) -> run.RunToolScope:
+        return tool_execution.ToolExecutionScope(
             self.tool_execution_repository,
             self.tool_tasks,
             self.tool_execution_recorder,
@@ -642,8 +641,7 @@ class AppContainer:
             self.coding_agent,
             self.open_workspace,
             self.event_feed.workspace_opening,
-            self.run_tool_cleanup.stop,
-            self.run_tool_cleanup.after_stopping_tools,
+            self.run_tool_scope,
             self.session_job_queue,
             self.context_service,
         )
