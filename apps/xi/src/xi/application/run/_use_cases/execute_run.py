@@ -1,12 +1,12 @@
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import (
     AbstractAsyncContextManager,
     AbstractContextManager,
     AsyncExitStack,
+    asynccontextmanager,
 )
-from functools import partial
 from typing import Any
 
 from ....domain.exceptions import ConflictError
@@ -44,7 +44,7 @@ class ExecuteRun:
         self._runs = runs
         self._transactions = transactions
         self._agent = agent
-        self._open_workspace = open_workspace
+        self._workspace = open_workspace
         self._workspace_opening = workspace_opening
         self._stop_tools = stop_tools
         self._after_stopping_tools = after_stopping_tools
@@ -52,122 +52,122 @@ class ExecuteRun:
         self._context = context
 
     async def execute(self, session_id: SessionId, run_id: RunId) -> RunStatus:
-        run, session = await self._start(session_id, run_id)
+        run, session, interrupted = await self._reserve_workspace(session_id, run_id)
         if session is None:
             return run.status
 
-        try:
-            context = await self._context.build(
-                session_id, run_id, instruction=run.initial_instruction.prompt
-            )
-            output = await self._execute_in_workspace(run, session, context)
-            result: ExecutionResult = "completed"
-        except asyncio.CancelledError:
-            result, output = "interrupted", _INTERRUPTED_TEXT
-        except Exception as error:
-            _logger.exception("Run %s failed", run_id.value)
-            result, output = "failed", str(error)
+        result: ExecutionResult = "interrupted"
+        output = _INTERRUPTED_TEXT
+        if not interrupted:
+            try:
+                context = await self._context.build(
+                    session_id, run_id, instruction=run.initial_instruction.prompt
+                )
+                async with self._open_workspace(run, session):
+                    output = await self._infer(run, session, context)
+                result = "completed"
+            except asyncio.CancelledError:
+                result, output = "interrupted", _INTERRUPTED_TEXT
+            except Exception as error:
+                _logger.exception("Run %s failed", run_id.value)
+                result, output = "failed", str(error)
 
-        return await self._finish(run_id, result, output)
+        async def record_outcome() -> RunStatus:
+            current = await self._runs.get(run_id)
+            if current is None:
+                raise NotFoundError("Run not found.")
+            if current.terminal:
+                return current.status
+            workspace_session = await self._sessions.get(session_id)
+            if workspace_session is None:
+                raise NotFoundError("Session not found.")
 
-    async def _start(
+            finished = current.finish(result, output)
+            await self._runs.save(finished)
+            await self._sessions.save(workspace_session.release_workspace(run_id))
+            await self._queue.enqueue_next(session_id, RunSummarization(run_id))
+            return finished.status
+
+        return await self._persist_after_stopping_tools(run_id, record_outcome)
+
+    async def _reserve_workspace(
         self, session_id: SessionId, run_id: RunId
-    ) -> tuple[Run, Session | None]:
-        started: tuple[Run, Session | None] | None = None
+    ) -> tuple[Run, Session | None, bool]:
+        async def reserve() -> tuple[Run, Session | None]:
+            run = await self._runs.get_in_session(session_id, run_id)
+            if run is None:
+                raise NotFoundError("Run not found in this session.")
+            if run.terminal:
+                return run, None
+            session = await self._sessions.get(session_id)
+            if session is None:
+                raise NotFoundError("Session not found.")
+            if await self._runs.has_queued_before(run):
+                raise ConflictError("An earlier queued run must execute first.")
+            running = run.start()
+            reserved = session.reserve_workspace(run_id)
+            await self._runs.save(running)
+            await self._sessions.save(reserved)
+            return running, reserved
 
-        async def reserve() -> None:
-            nonlocal started
-            started = await self._transactions.run(
-                partial(self._begin, session_id, run_id)
-            )
+        reservation: tuple[Run, Session | None] | None = None
 
-        # A cancellation during commit must not leave a reservation behind.
+        async def commit() -> None:
+            nonlocal reservation
+            reservation = await self._transactions.run(reserve)
+
+        # Keep the committed reservation available to execute even on cancellation.
+        interrupted = False
         try:
-            await complete_before_cancellation(reserve())
+            await complete_before_cancellation(commit())
         except asyncio.CancelledError:
-            if started is not None and started[1] is not None:
-                await self._finish(run_id, "interrupted", _INTERRUPTED_TEXT)
-            raise
-        assert started is not None
-        return started
+            if reservation is None or reservation[1] is None:
+                raise
+            interrupted = True
+        assert reservation is not None
+        return *reservation, interrupted
 
-    async def _begin(
-        self, session_id: SessionId, run_id: RunId
-    ) -> tuple[Run, Session | None]:
-        run = await self._runs.get_in_session(session_id, run_id)
-        if run is None:
-            raise NotFoundError("Run not found in this session.")
-        if run.terminal:
-            return run, None
-        session = await self._sessions.get(session_id)
-        if session is None:
-            raise NotFoundError("Session not found.")
-        if await self._runs.has_queued_before(run):
-            raise ConflictError("An earlier queued run must execute first.")
-        running = run.start()
-        reserved = session.reserve_workspace(run_id)
-        await self._runs.save(running)
-        await self._sessions.save(reserved)
-        return running, reserved
-
-    async def _execute_in_workspace(
-        self, run: Run, session: Session, context: str
-    ) -> str:
+    @asynccontextmanager
+    async def _open_workspace(self, run: Run, session: Session) -> AsyncIterator[None]:
         stack = AsyncExitStack()
         try:
             with self._workspace_opening(session.id, run.id):
-                await stack.enter_async_context(self._open_workspace(run.id, session))
+                await stack.enter_async_context(self._workspace(run.id, session))
             try:
-                current = await self._runs.get(run.id)
-                if current is None:
-                    raise NotFoundError("Run not found.")
-                if current.stop_requested:
-                    raise asyncio.CancelledError
-                return await self._agent.infer(
-                    InferenceRequest(
-                        run.id,
-                        run.session_id,
-                        run.initial_instruction.prompt,
-                        tuple(repo.slug for repo in session.environment.repositories),
-                        context,
-                    )
-                )
+                yield
             finally:
                 await complete_before_cancellation(self._stop_tools(run.id))
         finally:
             await complete_before_cancellation(stack.aclose())
 
-    async def _finish(
-        self, run_id: RunId, result: ExecutionResult, text: str
+    async def _infer(self, run: Run, session: Session, context: str) -> str:
+        current = await self._runs.get(run.id)
+        if current is None:
+            raise NotFoundError("Run not found.")
+        if current.stop_requested:
+            raise asyncio.CancelledError
+        return await self._agent.infer(
+            InferenceRequest(
+                run.id,
+                run.session_id,
+                run.initial_instruction.prompt,
+                tuple(repo.slug for repo in session.environment.repositories),
+                context,
+            )
+        )
+
+    async def _persist_after_stopping_tools(
+        self, run_id: RunId, operation: Callable[[], Awaitable[RunStatus]]
     ) -> RunStatus:
-        async def settle() -> RunStatus:
+        async def persist() -> RunStatus:
             async with self._after_stopping_tools(run_id):
-                return await self._transactions.run(
-                    partial(self._settle, run_id, result, text)
-                )
+                return await self._transactions.run(operation)
 
         try:
-            return await complete_before_cancellation(settle())
+            return await complete_before_cancellation(persist())
         except asyncio.CancelledError:
-            # Report the committed Run outcome even if a stop arrived during cleanup.
+            # The transaction may have committed before cancellation was delivered.
             run = await self._runs.get(run_id)
             if run is not None and run.terminal:
                 return run.status
             raise
-
-    async def _settle(
-        self, run_id: RunId, result: ExecutionResult, text: str
-    ) -> RunStatus:
-        run = await self._runs.get(run_id)
-        if run is None:
-            raise NotFoundError("Run not found.")
-        if run.terminal:
-            return run.status
-        session = await self._sessions.get(run.session_id)
-        if session is None:
-            raise NotFoundError("Session not found.")
-        finished = run.finish(result, text)
-        await self._runs.save(finished)
-        await self._sessions.save(session.release_workspace(run_id))
-        await self._queue.enqueue_next(run.session_id, RunSummarization(run.id))
-        return finished.status

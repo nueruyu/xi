@@ -42,14 +42,17 @@ different sessions independently. The in-memory repository stores job state;
 the committed Run remains the durable execution request. Run use cases enqueue
 and cancel jobs through the SessionJobQueue port within their transactions.
 The in-memory adapter publishes those changes after a successful commit and in
-commit order. ExecuteRun owns workspace attachment, inference, cleanup and
-durable settlement. It and SummarizeRun are independent of JobControl and
-JobResult; the worker owns task cancellation, and composition maps Run
-outcomes to job outcomes. SQLite contention is retried only by the transaction
+commit order. ExecuteRun expresses workspace reservation, context construction,
+inference, outcome recording, workspace release and summary registration in
+its execution flow. Its private operations protect reservation, workspace
+cleanup and outcome persistence from cancellation. Run use cases are
+independent of job control and job results; the worker owns task cancellation,
+and composition maps Run outcomes to job outcomes. SQLite contention is retried only by the transaction
 runner with a bounded attempt count. Other transaction errors fail the job;
 queued or reserved durable runs remain recoverable on restart, and later
-runs cannot overtake an earlier queued or reserved run. On settlement it registers a RunSummarization job at the
-front of the pending session queue, before any later RunExecution. Startup
+runs cannot overtake an earlier queued or reserved run. Outcome persistence
+releases the workspace and registers RunSummarization in the same transaction,
+placing it ahead of later RunExecution jobs. Startup
 recovery registers finished runs without summaries in original run order,
 then queued executions. The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.

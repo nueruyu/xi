@@ -238,6 +238,66 @@ async def test_session_jobs_retry_reservation_in_order(
             await worker
 
 
+async def test_cancel_during_reservation_releases_workspace_without_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from xi.application import environment as environment_app
+    from xi.application import run as run_app
+    from xi.application import session as session_app
+
+    agent = RecordingAgent()
+    container = make_container(Settings(tmp_path), agent=agent)
+    await container.database.initialize()
+    environment = await container.save_environment.execute(
+        environment_app.SaveEnvironmentRequest(
+            name="Development", repositories=["example/one"]
+        )
+    )
+    session = await container.create_session.execute(
+        session_app.CreateSessionRequest(environment_id=environment.environment.id)
+    )
+    session_id = SessionId(session.session.id)
+    queued = await container.send_message.execute(
+        session_id.value, run_app.SendMessageRequest(prompt="Do not start inference")
+    )
+    run_id = RunId(queued.run.id)
+
+    reserved, release = asyncio.Event(), asyncio.Event()
+    save = container.session_repository.save
+
+    async def pause_reservation(value: Session) -> None:
+        await save(value)
+        if value.active_run_id == run_id:
+            reserved.set()
+            await release.wait()
+
+    monkeypatch.setattr(container.session_repository, "save", pause_reservation)
+    task = asyncio.create_task(container.execute_run.execute(session_id, run_id))
+    try:
+        await asyncio.wait_for(reserved.wait(), timeout=5)
+        task.cancel()
+        release.set()
+        assert await asyncio.wait_for(task, timeout=5) == "interrupted"
+
+        current = await container.run_repository.get(run_id)
+        assert current is not None and current.status == "interrupted"
+        assert current.needs_summary
+        idle = await container.session_repository.get(session_id)
+        assert idle is not None and idle.active_run_id is None
+        assert not agent.runs
+        assert any(
+            job.operation == RunSummarization(run_id)
+            for job in container.session_jobs.list(session_id)
+        )
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
     settings = Settings(tmp_path)
     original = make_container(settings, agent=RecordingAgent())
