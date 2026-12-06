@@ -57,7 +57,10 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
     <SettingsSection title="Sandbox network" icon={<Globe aria-hidden="true" />}>
       <SettingsGroup>
         {scope !== 'effective' && (
-          <SettingRow label="HTTPS hosts">
+          <SettingRow
+            label="HTTPS hosts"
+            details={policy.inherit ? 'Uses the parent allowlist.' : 'Uses only explicitly added hosts.'}
+          >
             {controls ? (
               <ConfigChoice
                 label="HTTPS host inheritance"

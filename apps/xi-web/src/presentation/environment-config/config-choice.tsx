@@ -10,6 +10,7 @@ import {
 export function ConfigChoice<T extends string>({
   label,
   value,
+  displayLabel,
   options,
   disabled,
   onChange,
@@ -18,6 +19,7 @@ export function ConfigChoice<T extends string>({
 }: {
   label: string
   value: T
+  displayLabel?: string
   options: readonly { value: T; label: string }[]
   disabled: boolean
   onChange: (value: T) => void
@@ -34,23 +36,23 @@ export function ConfigChoice<T extends string>({
         />
       )}
       <Select
-      items={[...options]}
-      value={value}
-      onValueChange={(next) => {
-        if (next !== null) onChange(next)
-      }}
-      disabled={disabled}
-    >
-      <SelectTrigger aria-label={label} size="sm">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+        items={[...options]}
+        value={value}
+        onValueChange={(next) => {
+          if (next !== null) onChange(next)
+        }}
+        disabled={disabled}
+      >
+        <SelectTrigger aria-label={label} size="sm">
+          <SelectValue>{displayLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
       </Select>
     </>
   )

@@ -55,8 +55,8 @@ export function hostList(value: string) {
   ]
 }
 
-export function decisionLabel(value: 'allow' | 'deny' | 'ask', canGrant = false) {
-  if (value === 'ask') return canGrant ? 'Ask (session grant allowed)' : 'Ask every time'
+export function decisionLabel(value: 'allow' | 'deny' | 'ask') {
+  if (value === 'ask') return 'Ask'
   return value === 'allow' ? 'Allow' : 'Deny'
 }
 

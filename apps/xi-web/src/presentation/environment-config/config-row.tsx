@@ -1,10 +1,9 @@
 import { Ban, CircleCheck, CircleHelp, MinusCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { DetailMarker, SettingRow, Stack, StatusLabel } from 'coding-agent-ui'
+import { ChangeComparison, SettingRow, Stack, StatusLabel, Text } from 'coding-agent-ui'
 import {
   hasChanged,
   sourceDescription,
-  valueDescription,
   type ConfigValue,
   type ConfigViewScope,
 } from './config-fields'
@@ -15,6 +14,25 @@ const presentation = {
   ask: { icon: CircleHelp, tone: 'neutral' },
   none: { icon: MinusCircle, tone: 'neutral' },
 } as const
+
+function ValueStatus({ value, iconOnly = false }: { value: ConfigValue; iconOnly?: boolean }) {
+  const { icon: Icon, tone } = presentation[value.kind]
+  return (
+    <StatusLabel tone={tone} icon={<Icon aria-hidden="true" />} iconOnly={iconOnly}>
+      {value.label}
+    </StatusLabel>
+  )
+}
+
+function ValueDetails({ value }: { value: ConfigValue }) {
+  return (
+    <Stack gap="xs">
+      <ValueStatus value={value} />
+      {value.detail && <Text>{value.detail}</Text>}
+      <Text tone="muted">{sourceDescription(value)}</Text>
+    </Stack>
+  )
+}
 
 export function ConfigRow({
   label,
@@ -29,38 +47,36 @@ export function ConfigRow({
   previous?: ConfigValue
   children?: ReactNode
 }) {
-  const { icon: Icon, tone } = presentation[value.kind]
   const changed = scope === 'effective' && hasChanged(value, previous)
   const source =
-    scope === 'effective'
+    scope === 'effective' || value.source === null
       ? undefined
       : value.source === scope
         ? 'Override'
-        : 'Inherited · ' + sourceDescription(value)
-  const description = [source, value.detail].filter(Boolean).join(' · ')
+        : 'Inherited'
   return (
     <SettingRow
       label={label}
-      leading={
-        <StatusLabel tone={tone} icon={<Icon aria-hidden="true" />} iconOnly>
-          {value.label}
-        </StatusLabel>
-      }
-      description={description || undefined}
+      leading={<ValueStatus value={value} iconOnly />}
       highlighted={changed}
+      details={
+        <Stack gap="sm">
+          <strong>{label}</strong>
+          {changed && previous ? (
+            <>
+              <Text tone="muted">Unsaved change</Text>
+              <ChangeComparison before={<ValueDetails value={previous} />} after={<ValueDetails value={value} />} />
+            </>
+          ) : (
+            <>
+              <ValueDetails value={value} />
+              {source && <Text tone="muted">{source}</Text>}
+            </>
+          )}
+        </Stack>
+      }
     >
-      {children ?? <StatusLabel tone={tone}>{value.label}</StatusLabel>}
-      {changed && previous && (
-        <DetailMarker label={'Change details for ' + label}>
-          <Stack gap="xs">
-            <strong>Unsaved change</strong>
-            <span>Before: {valueDescription(previous)}</span>
-            <span>Effective: {valueDescription(value)}</span>
-            <span>Previous source: {sourceDescription(previous)}</span>
-            <span>Source: {sourceDescription(value)}</span>
-          </Stack>
-        </DetailMarker>
-      )}
+      {children ?? <StatusLabel tone={presentation[value.kind].tone}>{value.label}</StatusLabel>}
     </SettingRow>
   )
 }
