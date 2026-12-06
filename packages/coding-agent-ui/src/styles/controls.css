@@ -314,7 +314,8 @@
 }
 [data-slot="form-footer-leading"] { margin-inline-end: auto; }
 [data-slot="field-message"] {
-  min-height: 1.25em;
+  min-height: 1.5em;
+  line-height: 1.5;
   color: var(--destructive);
   font-size: .8rem;
   overflow-wrap: anywhere;
