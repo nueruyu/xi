@@ -14,7 +14,7 @@ import {
   Notice,
 } from 'coding-agent-ui'
 import { useState } from 'react'
-import { usePublicationDiff } from '@/application/queries'
+import { usePublicationReview } from '@/application/publication'
 import type { PublicationProposal } from '@/domain/publication'
 
 const permissionNotice =
@@ -34,7 +34,7 @@ export function PublicationReview({
   proposal: PublicationProposal
 }) {
   const [open, setOpen] = useState(false)
-  const diff = usePublicationDiff(sessionId, proposal.id, open && Boolean(proposal.commit))
+  const { diff, loading, error: loadError, reload } = usePublicationReview(sessionId, proposal, open)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review request</DialogTrigger>
@@ -68,22 +68,22 @@ export function PublicationReview({
         )}
         {proposal.canGrant !== false && <Notice tone="muted">{permissionNotice}</Notice>}
         {proposal.commit && <h3>Changes since the prepared baseline</h3>}
-        {diff.isLoading && <Notice>Loading the proposed changes…</Notice>}
-        {diff.error && (
+        {loading && <Notice>Loading the proposed changes…</Notice>}
+        {loadError && (
           <RetryNotice
-            message={diff.error.message}
+            message={loadError}
             label="Retry preview"
-            retry={() => void diff.refetch()}
+            retry={reload}
           />
         )}
-        {diff.data && (
+        {diff && (
           <>
             <RevisionRange
-              before={shortCommit(diff.data.baseCommit)}
-              after={shortCommit(diff.data.commit)}
+              before={shortCommit(diff.baseCommit)}
+              after={shortCommit(diff.commit)}
             />
-            {diff.data.patch ? (
-              <FileDiffs patch={diff.data.patch} label="Proposed changes" />
+            {diff.patch ? (
+              <FileDiffs patch={diff.patch} label="Proposed changes" />
             ) : (
               <p>No net file changes from the prepared baseline.</p>
             )}

@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react'
-import { useSessionExportQuery } from '@/application/queries'
+import { useSessionExport } from '@/application/history'
 import { exportSession } from './session-export-markdown'
 import {
   Button,
@@ -21,17 +21,17 @@ function downloadMarkdown(filename: string, markdown: string) {
 }
 
 function ExportActions({ sessionId }: { sessionId: string }) {
-  const query = useSessionExportQuery(sessionId, exportSession)
-  if (query.isError)
+  const { snapshot, loading, error, reload } = useSessionExport(sessionId)
+  if (error)
     return (
       <RetryNotice
-        message={query.error.message}
+        message={error}
         label="Retry export"
-        retry={() => void query.refetch()}
+        retry={reload}
       />
     )
-  if (query.isFetching || !query.data) return <Notice>Preparing Markdown…</Notice>
-  const { filename, markdown } = query.data
+  if (loading || !snapshot) return <Notice>Preparing Markdown…</Notice>
+  const { filename, markdown } = exportSession(snapshot)
   return (
     <DialogFooter>
       <CopyButton label="Copy Markdown" text={markdown} showLabel />

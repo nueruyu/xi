@@ -1,7 +1,6 @@
-import { useMemo } from 'react'
 import { ActivityGroup, Notice, RetryNotice } from 'coding-agent-ui'
-import { useRunToolHistory } from '@/application/queries'
-import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
+import { useRunActivity } from '@/application/history'
+import type { RunHistory, ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
@@ -24,26 +23,20 @@ export function RunActivity({
   preview: GenerationPreview | null
 }) {
   const foldout = useHistoryFoldout(`run-${runId}`)
-  const archive = useRunToolHistory(sessionId, runId, summary, foldout.open)
-  const entries = useMemo(() => {
-    if (!summary) return records
-    const archived = archive.data && buildRunHistories(archive.data).get(runId)
-    const through = summary.throughEventId
-    const retained = records.filter((event) => event.kind === 'reasoning' || event.id > through)
-    return [...(archived ?? []), ...retained].sort((a, b) => a.id - b.id)
-  }, [archive.data, records, runId, summary])
-  const counts = archive.data ? undefined : summary?.counts
+  const { entries, counts, loading, error, reload } = useRunActivity(
+    sessionId, runId, records, summary, foldout.open,
+  )
   const label = runActivityLabel(entries, status, counts, preview)
   return (
     <>
       <ActivityGroup label={label} {...foldout}>
-        {archive.isFetching && <Notice>Loading tool activity…</Notice>}
-        {archive.error && (
+        {loading && <Notice>Loading tool activity…</Notice>}
+        {error && (
           <RetryNotice
-            message={archive.error.message}
+            message={error}
             size="xs"
             label="Retry tool activity"
-            retry={() => void archive.refetch()}
+            retry={reload}
           />
         )}
         {entries.map((event) =>

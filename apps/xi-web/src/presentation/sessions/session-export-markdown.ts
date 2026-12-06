@@ -1,12 +1,10 @@
 import { isAssistantMessage } from '@/domain/history'
 import {
-  buildSessionExportData,
   type SessionExportData,
   type SessionExportEntry,
   type SessionExportRun,
   type ExportToolDetail,
 } from '@/application/history'
-import type { FullSessionHistory } from '@/application/read-models'
 import { markdownCodeBlock } from '@/lib/markdown'
 
 function renderSessionMarkdown({ session, sessionUsage, runs }: SessionExportData) {
@@ -102,9 +100,9 @@ export interface SessionExportFile {
   readonly markdown: string
 }
 
-export function exportSession(snapshot: FullSessionHistory): SessionExportFile {
+export function exportSession(snapshot: SessionExportData): SessionExportFile {
   return {
     filename: `xi-session-${snapshot.session.id}.md`,
-    markdown: renderSessionMarkdown(buildSessionExportData(snapshot)),
+    markdown: renderSessionMarkdown(snapshot),
   }
 }

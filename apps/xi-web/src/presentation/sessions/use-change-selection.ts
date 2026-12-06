@@ -1,9 +1,7 @@
-import { useChangeIndex } from '@/application/queries'
-import { mergeRunHistoryRecords } from '@/application/session-cache'
+import { useWorkspaceChanges } from '@/application/history'
 import { useMemo, useState } from 'react'
 import type { Run } from '@/domain/run'
-import { collectChanges, type HistoryRecord } from '@/domain/history'
-
+import type { HistoryRecord } from '@/domain/history'
 import { changeScopes } from './change-scopes'
 
 export function useChangeSelection(
@@ -14,23 +12,20 @@ export function useChangeSelection(
   loadIndex: boolean,
 ) {
   const [runId, select] = useState<string | null>(null)
-  const query = useChangeIndex(sessionId, loadIndex)
-  const changes = useMemo(
-    () => collectChanges(query.data ? mergeRunHistoryRecords(events, query.data.events) : events),
-    [events, query.data],
-  )
+  const workspace = useWorkspaceChanges(sessionId, runs, events, firstRunNumber, loadIndex)
+  const { changes } = workspace
   const diffs = (runId && changes.runs.get(runId)) || changes.workspace
   const scopes = useMemo(
-    () => changeScopes(query.data?.runs ?? runs, changes, query.data ? 1 : firstRunNumber),
-    [query.data, runs, changes, firstRunNumber],
+    () => changeScopes(workspace.runs, changes, workspace.firstRunNumber),
+    [workspace.runs, changes, workspace.firstRunNumber],
   )
   return {
     runId,
     select,
     diffs,
     scopes,
-    loadingIndex: query.isLoading,
-    indexError: query.error,
-    retryIndex: () => void query.refetch(),
+    loadingIndex: workspace.loading,
+    indexError: workspace.error,
+    retryIndex: workspace.reload,
   }
 }

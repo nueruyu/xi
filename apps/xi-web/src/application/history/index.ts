@@ -8,3 +8,7 @@ export {
 export { useConversationBodies } from './use-conversation-bodies'
 export { useSessionConversation } from './use-session-conversation'
 export { useLiveHistory } from './use-live-history'
+export { useWorkspaceChanges } from './use-workspace-changes'
+export { useRunActivity } from './use-run-activity'
+export { useHistoryRecord, useRepositoryPatch } from './use-history-details'
+export { useSessionExport } from './use-session-export'

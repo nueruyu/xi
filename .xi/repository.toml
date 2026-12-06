@@ -218,6 +218,12 @@ from = [ { layer = "presentation" } ]
 to = [ { layer = "infrastructure" }, { layer = "composition" } ]
 scope = "direct"
 
+[[architecture.projects.xi-web.dependencies.forbidden]]
+name = "Presentation accesses data through application features, not queries"
+from = [{ layer = "presentation" }]
+to = [{ path = "src/application/queries" }]
+scope = "direct"
+
 [architecture.projects.xi-web.options.restricted_imports]
 message = "Keep TanStack Query operations in application/queries."
 packages = ["@tanstack/react-query", "@tanstack/query-core"]

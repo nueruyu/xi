@@ -2,12 +2,13 @@
 
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { useSessions, queryKeys } from '@/application/queries'
+import { queryKeys } from '@/application/queries'
+import { useSessionCatalog } from '@/application/session'
 import { useLiveHistory } from '@/application/history'
 import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
 import { FindSession } from '@/presentation/shell/find-session'
 import { SessionNameInput } from '@/presentation/shell/session-name-input'
-import { useSessionManagement } from '@/presentation/shell/use-session-management'
+import { useSessionMenu } from '@/presentation/shell/use-session-management'
 import { sessionTitleLimit } from '@/domain/session'
 import { toSession } from '@/application/api-mapping'
 import { queryTest, testApi } from '../../query-test'
@@ -34,7 +35,7 @@ it('finds sessions by title and repository and ignores the global shortcut in ed
       return (
         <>
           <textarea aria-label="Draft" />
-          <FindSession sessions={useSessions()} onChoose={choose} />
+          <FindSession sessions={useSessionCatalog()} onChoose={choose} />
         </>
       )
     }
@@ -85,9 +86,9 @@ it('updates the session list and open snapshot on rename without losing another 
   const { client, Wrapper } = queryTest(api)
   const { result } = renderHook(
     () => {
-      const sessions = useSessions()
+      const sessions = useSessionCatalog()
       const snapshot = useLiveHistory('s')
-      const management = useSessionManagement(toSession(wireSession), vi.fn())
+      const management = useSessionMenu(toSession(wireSession), vi.fn())
       return { sessions, snapshot, management }
     },
     { wrapper: Wrapper },
@@ -99,7 +100,7 @@ it('updates the session list and open snapshot on rename without losing another 
   await waitFor(() => expect(result.current.management.renaming).toBe(false))
   expect(rename).toHaveBeenCalledWith({ title: 'Renamed session' })
   expect(result.current.snapshot.data?.session.title).toBe('Renamed session')
-  expect(result.current.sessions.data?.[0].title).toBe('Renamed session')
+  expect(result.current.sessions.items[0]?.title).toBe('Renamed session')
   expect(client.getQueryData(queryKeys.sessions)).toEqual(
     expect.arrayContaining([expect.objectContaining({ title: 'Renamed session' })]),
   )
