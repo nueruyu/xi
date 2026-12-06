@@ -34,7 +34,12 @@ export function PublicationReview({
   proposal: PublicationProposal
 }) {
   const [open, setOpen] = useState(false)
-  const { diff, loading, error: loadError, reload } = usePublicationReview(sessionId, proposal, open)
+  const {
+    diff,
+    loading,
+    error: loadError,
+    reload,
+  } = usePublicationReview(sessionId, proposal, open)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Review request</DialogTrigger>
@@ -72,10 +77,7 @@ export function PublicationReview({
         {loadError && <RetryNotice message={loadError} label="Retry preview" retry={reload} />}
         {diff && (
           <>
-            <RevisionRange
-              before={shortCommit(diff.baseCommit)}
-              after={shortCommit(diff.commit)}
-            />
+            <RevisionRange before={shortCommit(diff.baseCommit)} after={shortCommit(diff.commit)} />
             {diff.patch ? (
               <FileDiffs patch={diff.patch} label="Proposed changes" />
             ) : (

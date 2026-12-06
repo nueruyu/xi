@@ -71,7 +71,7 @@ it('keeps separate environment edits, saves only the selected draft and restores
   expect(result.current.draft.name).toBe('Unsaved name')
   expect(result.current.policy).toBe(policy)
   await waitFor(() => expect(result.current.canSave).toBe(true))
-  act(() => result.current.submit())
+  await act(() => result.current.submit())
   await waitFor(() => expect(result.current.notice).toBe('Saved Unsaved name.'))
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({ name: 'Unsaved name', environment_policy: policy }),
