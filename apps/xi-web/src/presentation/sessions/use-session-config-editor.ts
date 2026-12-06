@@ -5,19 +5,24 @@ export function useSessionConfigEditor(sessionId: string, active: boolean) {
   const [draft, setDraft] = useState<string>()
   const { query, save } = useSessionConfigQuery(sessionId, active)
 
+  const text = draft ?? query.data?.session ?? ''
+  const changed = query.data !== undefined && text !== query.data.session
+  const canSave = changed && !save.isPending
+
   function submit() {
-    if (draft !== undefined && !save.isPending) {
-      save.mutate(draft, { onSuccess: () => setDraft(undefined) })
+    if (canSave) {
+      save.mutate(text, { onSuccess: () => setDraft(undefined) })
     }
   }
   return {
     query,
     setDraft,
-    canSave: draft !== undefined && !save.isPending,
+    canSave,
+    changed,
     submit,
     saving: save.isPending,
     saved: save.isSuccess && draft === undefined,
     error: save.error?.message,
-    text: draft ?? query.data?.session ?? '',
+    text,
   }
 }

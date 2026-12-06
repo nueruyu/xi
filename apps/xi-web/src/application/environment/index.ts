@@ -2,6 +2,10 @@ export { createEnvironmentDraftStore, type EnvironmentDrafts } from './draft'
 export {
   environmentDraft,
   environmentInput,
+  validateEnvironment,
+  sameEnvironmentInput,
+  type EnvironmentField,
+  type EnvironmentErrors,
   type EnvironmentDraft,
   type EnvironmentInput,
 } from './environment-form'
