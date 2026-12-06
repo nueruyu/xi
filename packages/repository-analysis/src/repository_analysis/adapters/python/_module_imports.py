@@ -78,7 +78,9 @@ def module_import_violations(
                 not part.isidentifier() and part not in {"*", "**"}
                 for part in pattern.split(".")
             ):
-                raise ValueError(f"{rule.name}: invalid Python module pattern {pattern!r}")
+                raise ValueError(
+                    f"{rule.name}: invalid Python module pattern {pattern!r}"
+                )
         visited: set[tuple[str, Path]] = set()
         for point in rule.sources:
             project = projects[point.project].project

@@ -213,7 +213,9 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
     ).build(
         current.session_id, current.id, instruction=current.initial_instruction.prompt
     )
-    assert [entry["reference"] for entry in json.loads(context)["entries"]] == [old.value]
+    assert [entry["reference"] for entry in json.loads(context)["entries"]] == [
+        old.value
+    ]
     assert "summary unavailable" in context
     assert "Keep this constraint" in context
     assert budget.allows(context + current.initial_instruction.prompt)

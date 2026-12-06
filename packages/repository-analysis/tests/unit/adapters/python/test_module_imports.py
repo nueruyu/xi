@@ -28,7 +28,8 @@ def _check(
                 "direct",
                 (
                     Endpoint(
-                        project.id, f"packages/example/src/{module.replace('.', '/')}/application"
+                        project.id,
+                        f"packages/example/src/{module.replace('.', '/')}/application",
                     ),
                 ),
                 (),

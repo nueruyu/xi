@@ -412,9 +412,7 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         ),
         AgentContextService(
             database,
-            SqliteRunHistory(
-                database, FileToolOutputStore(tmp_path / "outputs")
-            ),
+            SqliteRunHistory(database, FileToolOutputStore(tmp_path / "outputs")),
             ContextBudget(32768),
         ),
     )

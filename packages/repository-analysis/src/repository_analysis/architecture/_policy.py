@@ -59,8 +59,8 @@ AllowedImport = TypedDict(
         "name": NotRequired[str],
         "from": list[Selector],
         "to": list[ModuleSelector],
-        "target": Literal["external"],
-        "scope": Literal["direct"],
+        "target": str,
+        "scope": Scope,
     },
 )
 
@@ -276,7 +276,9 @@ def _resolve_allowed(
     rule: AllowedImport,
 ) -> list[DependencyRule]:
     if rule["target"] != "external" or rule["scope"] != "direct":
-        raise ValueError("Allowed dependencies require target='external' and scope='direct'")
+        raise ValueError(
+            "Allowed dependencies require target='external' and scope='direct'"
+        )
     sources = tuple(
         _endpoint(projects, adapters, selector, owner) for selector in rule["from"]
     )

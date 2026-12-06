@@ -102,10 +102,9 @@ async def test_only_required_overflow_is_an_error() -> None:
     budget = ContextBudget(100, 20, estimator=_size)
     builder = ContextBuilder()
     optional = ContextEntry("first", ("x" * 80,))
-    assert (
-        await builder.build(_Source([optional]), budget, instruction="new task")
-        == Context(omitted_count=1)
-    )
+    assert await builder.build(
+        _Source([optional]), budget, instruction="new task"
+    ) == Context(omitted_count=1)
     required = ContextEntry("first", ("x" * 80,), required=True)
     with pytest.raises(ContextBudgetError):
         await builder.build(_Source([required]), budget, instruction="new task")
