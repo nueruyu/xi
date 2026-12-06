@@ -30,15 +30,6 @@ class ToolCall:
 
 
 @dataclass(frozen=True, slots=True)
-class RecordedToolCall:
-    """The durable association between a model call and its tool execution."""
-
-    call_id: str
-    name: str
-    execution_id: ToolExecutionId
-
-
-@dataclass(frozen=True, slots=True)
 class ToolFinished:
     call_id: str
     name: str

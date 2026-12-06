@@ -21,6 +21,13 @@ class ToolExecutionId:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCallReference:
+    call_id: str
+    name: str
+    execution_id: ToolExecutionId
+
+
+@dataclass(frozen=True, slots=True)
 class ProcessOutput:
     stdout: str | None = None
     stderr: str | None = None

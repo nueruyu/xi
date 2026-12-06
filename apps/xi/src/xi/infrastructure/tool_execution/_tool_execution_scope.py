@@ -1,20 +1,20 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+from ...application import complete_before_cancellation
+from ...application.exceptions import RunToolScopeCloseError
+from ...application.run import RunToolScope
+from ...application.tool_execution import ToolExecutionRecorder
 from ...domain.run import RunId
 from ...domain.tool_execution import ToolExecutionRepository
-from .. import complete_before_cancellation
-from ..exceptions import RunToolScopeCloseError
-from ..run import RunToolScope
-from ._tool_execution_recorder import ToolExecutionRecorder
-from ._tool_task_service import ToolTaskService
+from ._tool_execution_runtime import AsyncioToolExecutionRuntime
 
 
 class ToolExecutionScope(RunToolScope):
     def __init__(
         self,
         repository: ToolExecutionRepository,
-        tasks: ToolTaskService,
+        tasks: AsyncioToolExecutionRuntime,
         recorder: ToolExecutionRecorder,
     ) -> None:
         self._repository = repository

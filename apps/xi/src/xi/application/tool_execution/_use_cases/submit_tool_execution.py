@@ -2,20 +2,21 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import TypeVar
 from uuid import uuid4
 
 from ....domain.run import RunId
 from ....domain.tool_execution import (
+    ToolCallReference,
     ToolConcurrency,
     ToolExecution,
     ToolExecutionId,
     ToolExecutionRepository,
 )
 from ..._cancellation import complete_before_cancellation
-from ...run import RecordedToolCall
 from .._tool_execution_recorder import ToolExecutionRecorder
-from .._tool_task_service import ToolTaskService
+from .._tool_execution_runtime import ToolExecutionRuntime
 
 ToolResult = TypeVar("ToolResult")
 
@@ -33,11 +34,11 @@ class SubmitToolExecution:
     def __init__(
         self,
         repository: ToolExecutionRepository,
-        tasks: ToolTaskService,
+        runtime: ToolExecutionRuntime,
         recorder: ToolExecutionRecorder,
     ) -> None:
         self._repository = repository
-        self._tasks = tasks
+        self._runtime = runtime
         self._recorder = recorder
 
     async def execute(
@@ -53,10 +54,10 @@ class SubmitToolExecution:
         execution = ToolExecution(
             ToolExecutionId(uuid4().hex), registration.name, registration.concurrency
         )
-        call = RecordedToolCall(
+        call = ToolCallReference(
             call_id=call_id, name=registration.name, execution_id=execution.id
         )
-        async with self._tasks.registration(run_id, call):
+        async with self._runtime.registration(run_id, call):
             try:
                 await complete_before_cancellation(
                     self._recorder.launch(run_id, call, arguments, execution)
@@ -69,28 +70,29 @@ class SubmitToolExecution:
                         )
                     )
                 raise
-            work = self._execute(run_id, call, execution, action, describe_result)
+            work = partial(
+                self._execute, run_id, call, execution, action, describe_result
+            )
             try:
-                task = self._tasks.submit(execution.id, work)
+                self._runtime.submit(execution.id, work)
             except Exception as error:
-                work.close()
                 await complete_before_cancellation(
                     self._recorder.finish(run_id, call, "failed", str(error))
                 )
                 raise
-        await asyncio.wait({task}, timeout=_INITIAL_WAIT_SECONDS)
+        await self._runtime.wait_first((execution.id,), _INITIAL_WAIT_SECONDS)
         return self._repository.require(execution.id)
 
     async def _execute(
         self,
         run_id: RunId,
-        call: RecordedToolCall,
+        call: ToolCallReference,
         execution: ToolExecution,
         action: Callable[[ToolExecutionId], Awaitable[ToolResult]],
         describe_result: Callable[[ToolResult], str],
     ) -> object:
         try:
-            async with self._tasks.workspace_access(run_id, execution.concurrency):
+            async with self._runtime.workspace_access(run_id, execution.concurrency):
                 await self._recorder.start(run_id, call, execution)
                 result = await action(execution.id)
         except asyncio.CancelledError as error:

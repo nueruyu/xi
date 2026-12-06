@@ -8,8 +8,7 @@ from ._output_store import (
     ToolOutputStore,
 )
 from ._tool_execution_recorder import ToolExecutionRecorder
-from ._tool_execution_scope import ToolExecutionScope
-from ._tool_task_service import ToolTaskService
+from ._tool_execution_runtime import ToolExecutionRuntime
 from ._use_cases.list_tool_executions import ListToolExecutions
 from ._use_cases.read_tool_output import ReadToolOutput
 from ._use_cases.report_tool_progress import ReportToolProgress
@@ -29,10 +28,9 @@ __all__ = [
     "SearchToolOutput",
     "ToolOutputStore",
     "ReportToolProgress",
-    "ToolExecutionScope",
     "SubmitToolExecution",
     "ToolExecutionRecorder",
     "ToolRegistration",
-    "ToolTaskService",
+    "ToolExecutionRuntime",
     "WaitForToolExecutions",
 ]

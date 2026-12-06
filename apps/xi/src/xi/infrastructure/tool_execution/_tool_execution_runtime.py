@@ -1,25 +1,31 @@
 import asyncio
-from collections.abc import AsyncGenerator, Collection, Coroutine
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from weakref import WeakValueDictionary
 
+from ...application.tool_execution import ToolExecutionRuntime
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
-from ...domain.tool_execution import ToolConcurrency, ToolExecutionId
-from ..run import RecordedToolCall
+from ...domain.tool_execution import (
+    ToolCallReference,
+    ToolConcurrency,
+    ToolExecutionId,
+    ToolExecutionRepository,
+)
 
 
 @dataclass(slots=True)
 class _RunRegistration:
     accepting: bool = True
-    calls: list[RecordedToolCall] = field(default_factory=list)
+    calls: list[ToolCallReference] = field(default_factory=list[ToolCallReference])
 
 
-class ToolTaskService:
+class AsyncioToolExecutionRuntime(ToolExecutionRuntime):
     """Live task handles and FIFO workspace access on this event loop."""
 
-    def __init__(self) -> None:
+    def __init__(self, repository: ToolExecutionRepository) -> None:
+        self._repository = repository
         self._registration: WeakValueDictionary[RunId, asyncio.Lock] = (
             WeakValueDictionary()
         )
@@ -39,39 +45,65 @@ class ToolTaskService:
 
     @asynccontextmanager
     async def registration(
-        self, run_id: RunId, call: RecordedToolCall
+        self, run_id: RunId, call: ToolCallReference
     ) -> AsyncGenerator[None]:
         async with self._registration_lock(run_id):
             registration = self._runs.get(run_id)
             if registration is None or not registration.accepting:
                 raise ConflictError("This run is not accepting tool executions.")
             registration.calls.append(call)
-            yield
+            try:
+                yield
+            finally:
+                if self._repository.get(call.execution_id) is None:
+                    registration.calls.remove(call)
 
-    async def close_registration(self, run_id: RunId) -> tuple[RecordedToolCall, ...]:
+    def calls(self, run_id: RunId) -> tuple[ToolCallReference, ...]:
+        registration = self._runs.get(run_id)
+        if registration is None:
+            return ()
+        return tuple(
+            call
+            for call in registration.calls
+            if self._repository.get(call.execution_id) is not None
+        )
+
+    async def close_registration(self, run_id: RunId) -> tuple[ToolCallReference, ...]:
         async with self._registration_lock(run_id):
             registration = self._runs[run_id]
             registration.accepting = False
             return tuple(registration.calls)
 
-    def workspace_access(
+    @asynccontextmanager
+    async def workspace_access(
         self, run_id: RunId, concurrency: ToolConcurrency
-    ) -> AbstractAsyncContextManager[object]:
-        if concurrency == ToolConcurrency.EXCLUSIVE_WORKSPACE:
-            return self._writers.setdefault(run_id, asyncio.Lock())
-        return nullcontext()
+    ) -> AsyncGenerator[None]:
+        lock = (
+            self._writers.setdefault(run_id, asyncio.Lock())
+            if concurrency == ToolConcurrency.EXCLUSIVE_WORKSPACE
+            else nullcontext()
+        )
+        async with lock:
+            yield
 
     def submit(
-        self, id: ToolExecutionId, work: Coroutine[None, None, object]
-    ) -> asyncio.Task[object]:
+        self, execution_id: ToolExecutionId, work: Callable[[], Awaitable[object]]
+    ) -> None:
+        async def invoke() -> object:
+            return await work()
+
         def observe(task: asyncio.Task[object]) -> None:
             if not task.cancelled():
                 task.exception()
 
-        task = asyncio.create_task(work, name=f"tool {id.value}")
-        self._tasks[id] = task
+        operation = invoke()
+        try:
+            task = asyncio.create_task(operation, name=f"tool {execution_id.value}")
+        except BaseException:
+            operation.close()
+            raise
+        self._tasks[execution_id] = task
         task.add_done_callback(observe)
-        return task
 
     async def take_result(self, id: ToolExecutionId) -> object:
         task = self._tasks.get(id)
