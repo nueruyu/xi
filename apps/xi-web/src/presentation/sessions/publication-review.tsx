@@ -69,9 +69,7 @@ export function PublicationReview({
         {proposal.canGrant !== false && <Notice tone="muted">{permissionNotice}</Notice>}
         {proposal.commit && <h3>Changes since the prepared baseline</h3>}
         {loading && <Notice>Loading the proposed changes…</Notice>}
-        {loadError && (
-          <RetryNotice message={loadError} label="Retry preview" retry={reload} />
-        )}
+        {loadError && <RetryNotice message={loadError} label="Retry preview" retry={reload} />}
         {diff && (
           <>
             <RevisionRange before={shortCommit(diff.baseCommit)} after={shortCommit(diff.commit)} />

@@ -48,9 +48,7 @@ export function SessionConfigEditor({
         <SettingsSection title="Configuration">
           <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
           {loading && <Notice>Loading settings…</Notice>}
-          {loadError && (
-            <RetryNotice message={loadError} label="Retry settings" retry={reload} />
-          )}
+          {loadError && <RetryNotice message={loadError} label="Retry settings" retry={reload} />}
           {inheritedText !== undefined && (
             <EnvironmentConfigEditor
               scope="session"

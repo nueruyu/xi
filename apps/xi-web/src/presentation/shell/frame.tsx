@@ -36,8 +36,7 @@ export function Frame() {
   const matchRoute = useMatchRoute()
   const current = matchRoute({ to: '/sessions/$sessionId' })
   const waitingForApproval = list.items.filter(
-    (session) =>
-      session.workState === 'approval' && (!current || current.sessionId !== session.id),
+    (session) => session.workState === 'approval' && (!current || current.sessionId !== session.id),
   )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const newSession = useRef<HTMLButtonElement>(null)

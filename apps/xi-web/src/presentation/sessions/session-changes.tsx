@@ -18,10 +18,7 @@ import { useRepositoryPatch } from '@/application/history'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
   const { patch, error, reload } = useRepositoryPatch(sessionId, eventId)
-  if (error)
-    return (
-      <RetryNotice message={error} label="Retry patch" retry={reload} />
-    )
+  if (error) return <RetryNotice message={error} label="Retry patch" retry={reload} />
   if (patch === undefined) return <Notice>Loading patch…</Notice>
   return patch ? (
     <FileDiffs patch={patch} />

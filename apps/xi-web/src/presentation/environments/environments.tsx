@@ -33,7 +33,9 @@ export function EnvironmentPage() {
           retry={catalog.reload}
         />
       )}
-      {catalog.loaded && !catalog.items.length && <Notice tone="muted">No environments yet.</Notice>}
+      {catalog.loaded && !catalog.items.length && (
+        <Notice tone="muted">No environments yet.</Notice>
+      )}
       <ResourceList>
         {catalog.items.map((env) => (
           <EnvironmentListItem key={env.id} env={env} onOpen={(trigger) => show(env.id, trigger)} />

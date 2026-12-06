@@ -24,10 +24,7 @@ function downloadMarkdown(filename: string, markdown: string) {
 function ExportActions({ sessionId }: { sessionId: string }) {
   const { snapshot, loading, error, reload } = useSessionExport(sessionId)
   const file = useMemo(() => (snapshot ? exportSession(snapshot) : undefined), [snapshot])
-  if (error)
-    return (
-      <RetryNotice message={error} label="Retry export" retry={reload} />
-    )
+  if (error) return <RetryNotice message={error} label="Retry export" retry={reload} />
   if (loading || !file) return <Notice>Preparing Markdown…</Notice>
   const { filename, markdown } = file
   return (

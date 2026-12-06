@@ -39,7 +39,11 @@ export function DeferredToolDetail({
   const { record, error, reload } = useHistoryRecord(sessionId, eventId)
   if (error)
     return (
-      <RetryNotice message={error} label={input ? 'Retry arguments' : 'Retry output'} retry={reload} />
+      <RetryNotice
+        message={error}
+        label={input ? 'Retry arguments' : 'Retry output'}
+        retry={reload}
+      />
     )
   if (!record) return <Notice>Loading {input ? 'arguments' : 'output'}…</Notice>
   if (input) {
