@@ -48,6 +48,9 @@ function ConfigLayer({
   return (
     <Stack>
       <Notice tone="muted">{description}</Notice>
+      {unavailable && resolution && (
+        <Notice tone="muted">Enter valid repositories to update the configuration preview.</Notice>
+      )}
       <Tabs
         value={format}
         onValueChange={(value) => {
@@ -75,7 +78,6 @@ function ConfigLayer({
             repositories={repositories}
             readOnly={readOnly || !onChange}
             error={error}
-            unavailable={editor.unavailable}
             onChange={onChange}
           />
         </TabsContent>
@@ -130,6 +132,7 @@ export function EnvironmentConfigEditor({
             controls={controls}
             readOnly={disabled || editor.editing}
             error={error}
+            unavailable={editor.unavailable}
             onChange={onChange}
           />
         </TabsContent>

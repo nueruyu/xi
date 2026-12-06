@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import {
   environmentDraft,
   environmentInput,
-  sameEnvironmentInput,
+  sameEnvironmentFields,
   validateEnvironment,
 } from '@/application/environment/environment-form'
 
@@ -49,7 +49,7 @@ it('validates fields independently and compares saved inputs semantically', () =
     }),
   ).toHaveProperty('repositories')
   expect(
-    sameEnvironmentInput(valid, { ...valid, repositories: ['https://github.com/Owner/Repo.git'] }),
+    sameEnvironmentFields(valid, { ...valid, repositories: ['https://github.com/Owner/Repo.git'] }),
   ).toBe(true)
-  expect(sameEnvironmentInput(valid, { ...valid, environmentPolicy: '# changed' })).toBe(false)
+  expect(sameEnvironmentFields(valid, { ...valid, environmentPolicy: '# changed' })).toBe(true)
 })

@@ -37,7 +37,7 @@ export function EnvironmentEditorDialog({
   const imageError = touched.image ? errors.image : undefined
   const repositoriesError = touched.repositories ? errors.repositories : undefined
   const busy = saving || config.editing
-  const canSave = editor.canSave && config.valid && !busy
+  const canSave = editor.canSave && !busy
   return (
     <Dialog
       open={open}

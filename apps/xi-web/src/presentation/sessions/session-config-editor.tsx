@@ -32,7 +32,7 @@ export function SessionConfigEditor({
       layout="fixed-footer"
       onSubmit={(event) => {
         event.preventDefault()
-        if (canSave && config.valid) submit()
+        if (canSave) submit()
       }}
     >
       <FormBody>
@@ -62,7 +62,7 @@ export function SessionConfigEditor({
         </SettingsSection>
       </FormBody>
       <FormFooter leading={saved && <Notice>Settings saved.</Notice>}>
-        <Button type="submit" size="sm" disabled={!canSave || !config.valid}>
+        <Button type="submit" size="sm" disabled={!canSave}>
           {saving ? 'Saving…' : 'Save changes'}
         </Button>
       </FormFooter>

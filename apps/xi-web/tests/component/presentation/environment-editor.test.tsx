@@ -48,6 +48,7 @@ it('keeps separate environment edits, saves only the selected draft and restores
   const { result, unmount } = renderHook(useEnvironmentEditor, { wrapper: Providers })
   await waitFor(() => expect(result.current.query.isSuccess).toBe(true))
   act(() => result.current.show('e'))
+  await waitFor(() => expect(result.current.config.valid).toBe(true))
   expect(result.current.canSave).toBe(false)
   act(() => result.current.edit('name', 'Updated'))
   expect(result.current.canSave).toBe(true)
@@ -64,6 +65,7 @@ it('keeps separate environment edits, saves only the selected draft and restores
   act(() => result.current.show('e'))
   expect(result.current.draft.name).toBe('Unsaved name')
   expect(result.current.policy).toBe(policy)
+  await waitFor(() => expect(result.current.canSave).toBe(true))
   act(() => result.current.submit())
   await waitFor(() => expect(result.current.notice).toBe('Saved Unsaved name.'))
   expect(save).toHaveBeenCalledWith(
@@ -78,8 +80,9 @@ it('keeps separate environment edits, saves only the selected draft and restores
   const editor = renderHook(useEnvironmentEditor, { wrapper: reloaded.Providers })
   act(() => editor.result.current.show('new'))
   expect(editor.result.current.draft.name).toBe('Separate draft')
-  act(() => editor.result.current.discardEdits())
-  expect(editor.result.current.draft.name).toBe('')
+  act(() => editor.result.current.changeOpen(false))
+  act(() => editor.result.current.show('new'))
+  expect(editor.result.current.draft.name).toBe('Separate draft')
 })
 
 it('migrates an older environment draft without losing its explicit host list', () => {
