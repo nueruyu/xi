@@ -25,6 +25,7 @@ from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
+    SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRuns,
     SqliteSessions,
@@ -47,7 +48,7 @@ class HistoryFixture:
         self.db = SqliteDatabase(path / "state.sqlite3")
         self.runs = SqliteRuns(self.db)
         self.outputs = FileToolOutputStore(path / "outputs", _LIMITS)
-        self.queries = SqliteRunHistoryQueryService(self.db, self.outputs)
+        self.queries = SqliteRunHistoryQueryService(SqliteRunHistory(self.db, self.outputs))
         self.read = ReadRunHistory(self.runs, self.queries)
         self.search = SearchHistory(self.runs, self.queries)
 

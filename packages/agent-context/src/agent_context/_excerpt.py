@@ -16,9 +16,11 @@ async def read_excerpt(
     if budget.estimate(prefix + truncated_suffix) > limit:
         return None
     parts = [prefix] if prefix else []
+    count = 0
     async for record in records:
         candidate = "\n".join([*parts, record])
         if budget.estimate(candidate + truncated_suffix) > limit:
-            return "\n".join(parts) + truncated_suffix
+            return "\n".join(parts) + truncated_suffix if count else None
         parts.append(record)
+        count += 1
     return "\n".join(parts)

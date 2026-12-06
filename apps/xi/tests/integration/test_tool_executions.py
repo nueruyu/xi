@@ -17,7 +17,7 @@ from xi.application.run import (
     RunObservation,
     ToolFinished,
 )
-from xi.application.session_job import JobControl, SessionJobService
+from xi.application.session_job import SessionJobService
 from xi.application.tool_execution import (
     ListToolExecutions,
     ReportToolProgress,
@@ -47,10 +47,11 @@ from xi.infrastructure.runtime import (
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironments,
-    SqliteRunHistoryQueryService,
+    SqliteRunHistory,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
+    SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
 )
@@ -400,7 +401,7 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
     execute = ExecuteRun(
         sessions,
         SqliteRuns(database),
-        SqliteTransactionScope(database),
+        SqliteTransactionRunner(SqliteTransactionScope(database)),
         CompletingAgent(),
         open_workspace,
         lambda _session, _run: nullcontext(),
@@ -410,15 +411,15 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
             SessionJobService(InMemorySessionJobRepository()), database.after_commit
         ),
         AgentContextService(
-            SqliteRunQueryService(database),
-            SqliteRunHistoryQueryService(
+            database,
+            SqliteRunHistory(
                 database, FileToolOutputStore(tmp_path / "outputs")
             ),
             ContextBudget(32768),
         ),
     )
     async with asyncio.timeout(5):
-        task = asyncio.create_task(execute.execute(session_id, owner, JobControl()))
+        task = asyncio.create_task(execute.execute(session_id, owner))
         try:
             await cleaning.wait()
             session = await sessions.get(SessionId("session"))
@@ -430,12 +431,12 @@ async def test_finish_settles_calls_before_releasing_workspace(tmp_path: Path) -
         finally:
             release.set()
             result = await task
-        assert result.outcome == "completed"
+        assert result == "completed"
         with pytest.raises(ConflictError):
             await late
         assert not late_started.is_set()
-    repeated = await execute.execute(session_id, owner, JobControl())
-    assert repeated.outcome == "cancelled"
+    repeated = await execute.execute(session_id, owner)
+    assert repeated == "completed"
     session = await sessions.get(session_id)
     assert session and session.active_run_id is None
     assert await tool_events(database) == [

@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 
 import pytest
 from xi.application.session_job import (
-    JobControl,
     JobResult,
     SessionJobService,
     SessionJobWorker,
@@ -71,13 +70,14 @@ async def test_worker_runs_sessions_in_parallel_and_waits_for_cleanup() -> None:
     cleaning = asyncio.Event()
     release = asyncio.Event()
 
-    async def handle(job: SessionJob, control: JobControl) -> JobResult:
+    async def handle(job: SessionJob) -> JobResult:
         if job.id == first:
             started.set()
-            await control.cancelled.wait()
-            cleaning.set()
-            await release.wait()
-            return JobResult("cancelled")
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaning.set()
+                await release.wait()
         return JobResult("completed")
 
     worker = SessionJobWorker(jobs, {RunExecution: handle}, poll_interval=0.001)
@@ -103,7 +103,7 @@ async def test_failed_job_does_not_block_following_job() -> None:
     first = jobs.enqueue(SessionId("a"), _operation("1"))
     second = jobs.enqueue(SessionId("a"), _operation("2"))
 
-    async def handle(job: SessionJob, _: JobControl) -> JobResult:
+    async def handle(job: SessionJob) -> JobResult:
         if job.id == first:
             raise RuntimeError("execution failed")
         return JobResult("completed")

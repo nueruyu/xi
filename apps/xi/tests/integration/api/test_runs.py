@@ -12,7 +12,6 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
-from xi.infrastructure.agent_context import render_context
 from xi.presentation.api.main import create_app
 
 from .support import (
@@ -151,8 +150,8 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         assert saved is not None and saved.summary is not None
         assert saved.summary.title == "Worktree inspection"
         assert saved.summary.content == "Inspected the worktree."
-        assert "Worktree inspection" in render_context(agent.runs[1].context)
-        assert "Inspected the worktree." in render_context(agent.runs[1].context)
+        assert "Worktree inspection" in agent.runs[1].context
+        assert "Inspected the worktree." in agent.runs[1].context
         detail = await container.get_session.execute(session_id)
         assert all(run.status == "completed" for run in detail.runs)
         idle = await container.session_repository.get(SessionId(session_id))
@@ -165,8 +164,11 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
             await worker
 
 
-async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
+async def test_session_jobs_retry_reservation_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import asyncio
+    import sqlite3
 
     from xi.application import environment as environment_app
     from xi.application import run as run_app
@@ -191,19 +193,25 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
         session_id.value, run_app.SendMessageRequest(prompt="Second")
     )
 
-    async with container.database.connection() as connection:
-        await connection.execute(
-            """CREATE TRIGGER reject_workspace_reservation
-               BEFORE UPDATE OF active_run_id ON sessions
-               BEGIN SELECT RAISE(ABORT, 'Test reservation write failure'); END"""
-        )
+    attempted, retrying, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    save = container.session_repository.save
+
+    async def transient_failure(value: Session) -> None:
+        if value.active_run_id == RunId(first.run.id):
+            if not attempted.is_set():
+                attempted.set()
+                error = sqlite3.OperationalError("database is busy")
+                error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+                raise error
+            retrying.set()
+            await release.wait()
+        await save(value)
+
+    monkeypatch.setattr(container.session_repository, "save", transient_failure)
 
     worker = asyncio.create_task(container.session_job_worker.run())
     try:
-        async with asyncio.timeout(5):
-            while len(container.session_jobs.list(session_id)) != 2:
-                await asyncio.sleep(0.01)
-        await asyncio.sleep(0.5)
+        await asyncio.wait_for(retrying.wait(), timeout=5)
         jobs = container.session_jobs.list(session_id)
         assert [job.operation.run_id for job in jobs] == [
             RunId(first.run.id),
@@ -215,8 +223,7 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
         assert [run.status for run in detail.runs] == ["queued", "queued"]
         assert [event.kind for event in detail.events] == ["queued", "queued"]
 
-        async with container.database.connection() as connection:
-            await connection.execute("DROP TRIGGER reject_workspace_reservation")
+        release.set()
         for job in jobs:
             result = await container.session_jobs.wait(job.id, timeout=5)
             assert result.status == "completed"
@@ -225,6 +232,7 @@ async def test_session_jobs_retry_reservation_in_order(tmp_path: Path) -> None:
             second.run.id,
         ]
     finally:
+        release.set()
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker

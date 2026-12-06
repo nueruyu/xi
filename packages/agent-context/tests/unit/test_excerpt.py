@@ -14,7 +14,7 @@ async def test_excerpt_does_not_read_beyond_budget() -> None:
     result = await read_excerpt(
         records(),
         ContextBudget(100, estimator=len),
-        max_tokens=27,
+        max_tokens=28,
         prefix="Start",
         truncated_suffix="\nMore",
     )

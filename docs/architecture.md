@@ -43,7 +43,12 @@ the committed Run remains the durable execution request. Run use cases enqueue
 and cancel jobs through the SessionJobQueue port within their transactions.
 The in-memory adapter publishes those changes after a successful commit and in
 commit order. ExecuteRun owns workspace attachment, inference, cleanup and
-durable settlement. On settlement it registers a RunSummarization job at the
+durable settlement. It and SummarizeRun are independent of JobControl and
+JobResult; the worker owns task cancellation, and composition maps Run
+outcomes to job outcomes. SQLite contention is retried only by the transaction
+runner with a bounded attempt count. Other transaction errors fail the job;
+queued or reserved durable runs remain recoverable on restart, and later
+runs cannot overtake an earlier queued or reserved run. On settlement it registers a RunSummarization job at the
 front of the pending session queue, before any later RunExecution. Startup
 recovery registers finished runs without summaries in original run order,
 then queued executions. The worker does not poll Run state.
@@ -113,36 +118,24 @@ The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
 
 A Run owns its optional RunSummary, consisting only of a title and content.
-SummarizeRun calls the RunSummarizer application port with the run identity
-and status and saves its result separately from the user-facing outcome.
-The Pydantic adapter reads original history (including references and tool
-result excerpts) and owns the prompt, source formatting and Low-profile
-inference. Read-side context uses RunSummaryView, not the domain RunSummary. Completed, failed, stopped and interrupted
-executions are eligible; cancelled-before-execution runs are excluded. No VM
-is required. Failed summary generation does not change the run's outcome.
+SummarizeRun calls the RunSummarizer port using run identity and status and
+persists its result separately from the original outcome. The infrastructure
+adapter owns history access, prompts and Low-profile inference. Completed,
+failed, stopped and interrupted executions are eligible; runs cancelled
+before execution are excluded. Summary failure does not change Run status.
 
-The independent agent-context package takes caller-supplied records, a model
-inference callback over structured batches, and a callback measuring complete
-model inputs. It uses bounded incremental batches for large inputs and has no
-knowledge of prompts, xi, SQLite, or SDKs. ContextService is an application
-port; its infrastructure implementation reads prior runs and supplies context
-entries with ordered representations (summary body, title, reference) and
-priorities increasing with recency. The application consumes only its own
-selected-context model; it does not import agent-context. If a summary is absent, it supplies
-a bounded original-history excerpt, an instruction preview, and a reference.
-Truncated excerpts are marked explicitly. The builder reserves the minimum
-representation of required entries, then chooses the richest representation
-that fits for each candidate in priority order. Selected entries remain in
-run order; optional entries may be omitted, and the model receives notice of
-omissions and instructions for retrieving their original history. Only mandatory
-context (including the current instruction) exceeding the budget is an error.
-Original records remain unchanged. The profile's optional context_window
-setting overrides the default of 32,768; the default token estimate is UTF-8
-bytes divided by three, rounded up, with reservations for output and prompt/tool
-overhead. Callers may supply a different estimator. This is an initial-context
-and summary-input safeguard, not exact provider token accounting or dynamic
-compaction of an executing run. Summary model calls are not included in
-coding-run usage counters.
+The independent agent-context package owns lazy representation selection,
+budgeting and bounded excerpts. Its ContextSource lists candidate metadata
+and loads only requested representations. xi's SqliteContextSource supplies
+run-specific history and summaries without depending on application query
+services. A shared SQLite history reader also backs agent-side history tools.
+ContextService returns rendered text, and InferenceRequest does not depend
+on library types or carry a duplicate context model. Older optional entries
+may be reduced or omitted; original records remain retrievable. Only
+mandatory context exceeding the budget is an error. Estimates use UTF-8
+bytes divided by three and reserve prompt/tool and output overhead. Rolling
+session summaries, dynamic in-run compaction and summary usage accounting
+are not implemented.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and

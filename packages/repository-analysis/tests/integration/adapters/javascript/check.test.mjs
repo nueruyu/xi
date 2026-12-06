@@ -83,3 +83,49 @@ test('the JSX policy rejects direct visual overrides and raw layout elements', (
   const accepted = run()
   assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout)
 })
+
+
+test('external module rules permit built-ins, local aliases and segment patterns', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'xi-typescript-module-rules-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'web', 'src'), { recursive: true })
+  writeFileSync(join(root, 'web', 'src', 'local.ts'), 'export const local = 1\n')
+  writeFileSync(join(root, 'web', 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { paths: { '@/*': ['./src/*'] } },
+  }))
+  const policyPath = join(root, 'policy.json')
+  writeFileSync(policyPath, JSON.stringify({
+    projects: {
+      web: { root: 'web', source: 'src', language: 'typescript', tsconfig: 'tsconfig.json' },
+    },
+    dependency_rules: [{
+      language: 'typescript',
+      name: 'External modules',
+      scope: 'direct',
+      sources: [{ project: 'web', path: 'web/src' }],
+      targets: [],
+      allowed_modules: ['@xi/shared/**', 'sdk/*/aaa'],
+    }],
+  }))
+  const file = join(root, 'web', 'src', 'example.ts')
+  const run = () =>
+    spawnSync(process.execPath, [checker, policyPath], { cwd: root, encoding: 'utf8' })
+  const allowed = [
+    "import 'node:fs'",
+    "import 'path'",
+    "import './local'",
+    "import '@/local'",
+    "import '@xi/shared'",
+    "export * from '@xi/shared/deep/path'",
+    "import 'sdk/feature/aaa'",
+  ].join('\n')
+  writeFileSync(file, allowed + "\nimport 'sdk/feature/extra/aaa'\nimport 'unknown'\n")
+  const rejected = run()
+  assert.equal(rejected.status, 1, rejected.stderr)
+  assert.match(rejected.stdout, /module 'sdk\/feature\/extra\/aaa' is not allowed/)
+  assert.match(rejected.stdout, /module 'unknown' is not allowed/)
+  assert.equal((rejected.stdout.match(/is not allowed/g) ?? []).length, 2)
+  writeFileSync(file, allowed)
+  const accepted = run()
+  assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout)
+})

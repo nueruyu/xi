@@ -100,7 +100,7 @@ from xi.domain.run import (
 )
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
-from xi.infrastructure.agent_context import AgentContextService, render_context
+from xi.infrastructure.agent_context import AgentContextService
 from xi.infrastructure.pydantic_agent import (
     DEFAULT_CODING_MODEL,
     CodingTools,
@@ -121,7 +121,7 @@ from xi.infrastructure.sqlite import (
     SqliteEnvironments,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
-    SqliteRunHistoryQueryService,
+    SqliteRunHistory,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessions,
@@ -174,8 +174,8 @@ class _Workbench:
         )
         self.history = PydanticStepHistory(path / "history")
         self.contexts = AgentContextService(
-            self.queries,
-            SqliteRunHistoryQueryService(self.db, self.outputs),
+            self.db,
+            SqliteRunHistory(self.db, self.outputs),
             ContextBudget(32768),
         )
         self.events: list[RunObservation] = []
@@ -1056,9 +1056,9 @@ async def test_continues_after_failure_before_the_first_model_checkpoint(
         if isinstance(p, UserPromptPart)
     ]
     assert prompts[-1] == "Continue from where you stopped"
-    assert "Repair the parser" in render_context(second.context)
-    assert "Run status: failed" in render_context(second.context)
-    assert "Undelivered input" in render_context(second.context)
+    assert "Repair the parser" in second.context
+    assert "Run status: failed" in second.context
+    assert "Undelivered input" in second.context
     assert any("Repair the parser" in repr(message) for message in requests[0])
 
 
@@ -1099,7 +1099,7 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
         await workbench.runs.add(cancelled)
         await workbench.runs.save(cancelled.cancel_queued())
     third = await workbench.start("third", "Continue")
-    messages = render_context(third.context)
+    messages = third.context
     assert (
         messages.index("First answer")
         < messages.index("Second task")

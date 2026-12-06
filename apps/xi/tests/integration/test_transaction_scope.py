@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,12 @@ from xi.infrastructure.runtime import (
     InMemorySessionJobQueue,
     InMemorySessionJobRepository,
 )
-from xi.infrastructure.sqlite import SqliteDatabase, SqliteEnvironments
+from xi.infrastructure.sqlite import (
+    SqliteDatabase,
+    SqliteEnvironments,
+    SqliteTransactionRunner,
+    SqliteTransactionScope,
+)
 
 
 async def test_transaction_scope_commits_and_rolls_back(tmp_path: Path) -> None:
@@ -183,3 +189,40 @@ async def test_committed_job_registration_survives_request_cancellation(
     finally:
         release.set()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_transaction_runner_retries_only_contention(tmp_path: Path) -> None:
+    db = SqliteDatabase(tmp_path / "state.sqlite3")
+    await db.initialize()
+    runner = SqliteTransactionRunner(SqliteTransactionScope(db))
+    attempts = 0
+
+    async def busy_once() -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            error = sqlite3.OperationalError("database is locked")
+            error.sqlite_errorcode = sqlite3.SQLITE_LOCKED
+            raise error
+        return "done"
+
+    assert await runner.run(busy_once) == "done"
+    assert attempts == 2
+    attempts = 0
+
+    async def invalid() -> None:
+        nonlocal attempts
+        attempts += 1
+        raise sqlite3.IntegrityError("invalid state")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        await runner.run(invalid)
+    assert attempts == 1
+
+    async def still_busy() -> None:
+        error = sqlite3.OperationalError("database is busy")
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        raise error
+
+    with pytest.raises(sqlite3.OperationalError, match="busy"):
+        await runner.run(still_busy)
