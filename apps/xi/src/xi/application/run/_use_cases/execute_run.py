@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import (
     AbstractAsyncContextManager,
     AbstractContextManager,
@@ -128,7 +128,7 @@ class ExecuteRun:
         return *reservation, interrupted
 
     @asynccontextmanager
-    async def _open_workspace(self, run: Run, session: Session) -> AsyncIterator[None]:
+    async def _open_workspace(self, run: Run, session: Session) -> AsyncGenerator[None]:
         stack = AsyncExitStack()
         try:
             with self._workspace_opening(session.id, run.id):

@@ -89,7 +89,9 @@ async def test_builder_selects_reference_before_omitting_an_optional_entry(
         ("recent", "Recent", 1),
     ]
     source = _Source(entries)
-    tiny = await ContextBuilder(strategy).build(source, ContextBudget(12, estimator=_size))
+    tiny = await ContextBuilder(strategy).build(
+        source, ContextBudget(12, estimator=_size)
+    )
     assert tiny.entries == ()
     assert tiny.omitted_count == 2
     assert tiny.text == ""
