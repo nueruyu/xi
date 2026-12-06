@@ -26,7 +26,14 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
   const options: { value: Mode; label: string }[] = [
     {
       value: 'inherit',
-      label: 'Inherit (' + (parent.mode === 'allowlist' ? 'Allowlist' : parent.mode === 'public' ? 'Public HTTPS' : 'Disabled') + ')',
+      label:
+        'Inherit (' +
+        (parent.mode === 'allowlist'
+          ? 'Allowlist'
+          : parent.mode === 'public'
+            ? 'Public HTTPS'
+            : 'Disabled') +
+        ')',
     },
     { value: 'public', label: 'Public HTTPS' },
     { value: 'allowlist', label: 'Allowlist' },
@@ -61,10 +68,7 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
     void controls.apply(
       next === 'inherit'
         ? [removeConfig(path)]
-        : [
-            setConfig([...path, 'mode'], next),
-            removeConfig([...path, 'allowed_hosts']),
-          ],
+        : [setConfig([...path, 'mode'], next), removeConfig([...path, 'allowed_hosts'])],
     )
   }
 
@@ -91,19 +95,18 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
         </ConfigRow>
         {showHosts &&
           hosts.map((host) => (
-            <ConfigRow
-              key={host}
-              label={host}
-              value={hostValue(true, value.source)}
-              scope={scope}
-            >
+            <ConfigRow key={host} label={host} value={hostValue(true, value.source)} scope={scope}>
               {controls && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
                   aria-label={'Remove ' + host}
-                  title={hosts.length === 1 ? 'Keep at least one host or change access mode.' : 'Remove ' + host}
+                  title={
+                    hosts.length === 1
+                      ? 'Keep at least one host or change access mode.'
+                      : 'Remove ' + host
+                  }
                   disabled={controls.disabled || hosts.length === 1}
                   onClick={() => void saveHosts(hosts.filter((item) => item !== host))}
                 >

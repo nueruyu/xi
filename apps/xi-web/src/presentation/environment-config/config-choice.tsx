@@ -29,11 +29,7 @@ export function ConfigChoice<T extends string>({
   return (
     <>
       {onReset && (
-        <ResetButton
-          label={resetLabel ?? 'Reset ' + label}
-          disabled={disabled}
-          onReset={onReset}
-        />
+        <ResetButton label={resetLabel ?? 'Reset ' + label} disabled={disabled} onReset={onReset} />
       )}
       <Select
         items={[...options]}

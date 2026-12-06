@@ -24,7 +24,11 @@ export function Form({
 }
 
 export function FormBody({ children }: { children: ReactNode }) {
-  return <div data-slot="form-body" className="ui-form-body">{children}</div>
+  return (
+    <div data-slot="form-body" className="ui-form-body">
+      {children}
+    </div>
+  )
 }
 
 export function FormFooter({ children, leading }: { children: ReactNode; leading?: ReactNode }) {

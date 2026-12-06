@@ -23,9 +23,15 @@ export function useEnvironmentEditor() {
   const draft = (key && drafts[key]) || environmentDraft(selected)
   const input = environmentInput(draft, selected)
   const errors = validateEnvironment(input)
-  const changed = !sameEnvironmentInput(input, environmentInput(environmentDraft(selected), selected))
+  const changed = !sameEnvironmentInput(
+    input,
+    environmentInput(environmentDraft(selected), selected),
+  )
   const canSave = Boolean(
-    key && !save.isPending && !Object.keys(errors).length && (key === 'new' || (selected && changed)),
+    key &&
+    !save.isPending &&
+    !Object.keys(errors).length &&
+    (key === 'new' || (selected && changed)),
   )
 
   function touch(field: EnvironmentField) {

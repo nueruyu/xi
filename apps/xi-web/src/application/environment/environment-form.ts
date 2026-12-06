@@ -69,7 +69,10 @@ export function sameEnvironmentInput(a: EnvironmentInput, b: EnvironmentInput): 
     a.repositories.length === b.repositories.length &&
     a.repositories.every((repo, index) => {
       const other = b.repositories[index]
-      return repo === other || (repositorySlug(repo) !== null && repositorySlug(repo) === repositorySlug(other))
+      return (
+        repo === other ||
+        (repositorySlug(repo) !== null && repositorySlug(repo) === repositorySlug(other))
+      )
     })
   )
 }

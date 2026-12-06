@@ -150,7 +150,9 @@ it('validates environment names and edits configuration through the GUI', async 
   expect(within(effective).getByText('docs.example.org', { exact: true })).toBeTruthy()
   expect(within(effective).queryByRole('switch')).toBeNull()
   expect(
-    within(effective).getByText('docs.example.org', { exact: true }).closest('[data-slot="setting-row"]')
+    within(effective)
+      .getByText('docs.example.org', { exact: true })
+      .closest('[data-slot="setting-row"]')
       ?.getAttribute('data-highlighted'),
   ).toBe('true')
 })

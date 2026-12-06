@@ -49,11 +49,15 @@ export function useConfigEditor({
     ready && edit.variables?.text === text && JSON.stringify(edit.variables.target) === targetKey
       ? edit.error?.message
       : undefined
-  const [lastValid, setLastValid] = useState<{ identity: string; preview: NonNullable<typeof preview> }>()
+  const [lastValid, setLastValid] = useState<{
+    identity: string
+    preview: NonNullable<typeof preview>
+  }>()
   useEffect(() => {
     if (preview) setLastValid({ identity, preview })
   }, [identity, preview])
-  const displayPreview = preview ?? (lastValid?.identity === identity ? lastValid.preview : undefined)
+  const displayPreview =
+    preview ?? (lastValid?.identity === identity ? lastValid.preview : undefined)
   const editing = edit.isPending
   const valid = !!preview && !editing
 

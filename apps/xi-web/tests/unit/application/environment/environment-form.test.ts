@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { environmentDraft, environmentInput, sameEnvironmentInput, validateEnvironment } from '@/application/environment/environment-form'
+import {
+  environmentDraft,
+  environmentInput,
+  sameEnvironmentInput,
+  validateEnvironment,
+} from '@/application/environment/environment-form'
 
 it('parses one repository per line and leaves the policy empty by default', () => {
   const draft = environmentDraft()
@@ -34,9 +39,14 @@ it('validates fields independently and compares saved inputs semantically', () =
   })
   const valid = { ...input, name: 'Environment', repositories: ['owner/repo'] }
   expect(validateEnvironment(valid)).toEqual({})
-  expect(validateEnvironment({ ...valid, repositories: ['invalid'] })).toHaveProperty('repositories')
+  expect(validateEnvironment({ ...valid, repositories: ['invalid'] })).toHaveProperty(
+    'repositories',
+  )
   expect(
-    validateEnvironment({ ...valid, repositories: ['owner/repo', 'https://github.com/Owner/Repo.git'] }),
+    validateEnvironment({
+      ...valid,
+      repositories: ['owner/repo', 'https://github.com/Owner/Repo.git'],
+    }),
   ).toHaveProperty('repositories')
   expect(
     sameEnvironmentInput(valid, { ...valid, repositories: ['https://github.com/Owner/Repo.git'] }),

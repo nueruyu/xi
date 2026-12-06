@@ -150,9 +150,17 @@ export function EnvironmentConfigEditor({
           {resolution ? (
             <Stack>
               <Notice tone="muted">
-                {!editor.preview ? 'Last valid configuration (not up to date)' : draftChanged ? 'Preview including unsaved changes' : 'Effective configuration'}
+                {!editor.preview
+                  ? 'Last valid configuration (not up to date)'
+                  : draftChanged
+                    ? 'Preview including unsaved changes'
+                    : 'Effective configuration'}
               </Notice>
-              <ConfigView scope="effective" resolution={resolution} saved={editor.preview ? saved : undefined} />
+              <ConfigView
+                scope="effective"
+                resolution={resolution}
+                saved={editor.preview ? saved : undefined}
+              />
             </Stack>
           ) : (
             <Notice tone="muted">
@@ -161,7 +169,9 @@ export function EnvironmentConfigEditor({
           )}
         </TabsContent>
       </Tabs>
-      {editor.unavailable && <Notice tone="muted">Enter valid repositories to edit access settings.</Notice>}
+      {editor.unavailable && (
+        <Notice tone="muted">Enter valid repositories to edit access settings.</Notice>
+      )}
       {error && (
         <Row wrap>
           <Notice tone="error">{error}</Notice>

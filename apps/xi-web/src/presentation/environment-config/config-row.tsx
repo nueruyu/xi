@@ -65,7 +65,10 @@ export function ConfigRow({
           {changed && previous ? (
             <>
               <Text tone="muted">Unsaved change</Text>
-              <ChangeComparison before={<ValueDetails value={previous} />} after={<ValueDetails value={value} />} />
+              <ChangeComparison
+                before={<ValueDetails value={previous} />}
+                after={<ValueDetails value={value} />}
+              />
             </>
           ) : (
             <>
