@@ -1,5 +1,19 @@
 # Keep the existing activity cursor and project updates in the same commit as their source.
 activity_projection = """
+CREATE TRIGGER IF NOT EXISTS session_activity_updated AFTER INSERT ON run_events
+BEGIN
+    UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = (SELECT session_id FROM runs WHERE id = NEW.run_id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS session_metadata_updated
+AFTER UPDATE OF title, session_policy ON sessions
+WHEN NEW.title != OLD.title OR NEW.session_policy != OLD.session_policy
+BEGIN
+    UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = NEW.id;
+END;
+
 CREATE TRIGGER IF NOT EXISTS activity_run_queued AFTER INSERT ON runs
 WHEN NEW.status = 'queued'
 BEGIN

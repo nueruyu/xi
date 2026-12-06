@@ -75,7 +75,8 @@ class SqliteSessionQueryService(SessionQueryService):
                            FROM runs r WHERE r.session_id = s.id) AS last_event_id
                    FROM sessions AS s
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
-                   ORDER BY s.created_at DESC, s.id DESC"""
+                   ORDER BY julianday(coalesce(s.updated_at, s.created_at)) DESC,
+                            s.created_at DESC, s.id DESC"""
             )
             return [
                 SessionListItem(

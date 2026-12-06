@@ -73,6 +73,47 @@ def test_session_rename_keeps_queued_work_and_survives_restart(tmp_path: Path) -
         assert detail["session"]["id"] == sid and detail["runs"] == [run]
 
 
+def test_session_list_is_ordered_by_latest_activity(tmp_path: Path) -> None:
+    def app():
+        return create_app(
+            make_container(Settings(tmp_path), agent=RecordingAgent()),
+            start_worker=False,
+        )
+
+    with TestClient(app(), base_url="http://localhost") as client:
+        environment = create_environment(client)
+        older = create_session(client, environment)
+        newer = create_session(client, environment)
+
+        def session_ids() -> list[str]:
+            return [
+                item["id"] for item in client.get("/api/sessions").json()["sessions"]
+            ]
+
+        assert session_ids() == [newer, older]
+        assert (
+            client.post(
+                f"/api/sessions/{older}/messages", json={"prompt": "Resume work"}
+            ).status_code
+            == 202
+        )
+        assert session_ids() == [older, newer]
+        assert client.get(f"/api/sessions/{newer}").status_code == 200
+        assert session_ids() == [older, newer]
+        assert (
+            client.patch(
+                f"/api/sessions/{newer}", json={"title": "Renamed"}
+            ).status_code
+            == 200
+        )
+        assert session_ids() == [newer, older]
+
+    with TestClient(app(), base_url="http://localhost") as client:
+        assert [
+            item["id"] for item in client.get("/api/sessions").json()["sessions"]
+        ] == [newer, older]
+
+
 def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -> None:
     agent, workspaces, history = RecordingAgent(), DeletionLog(), DeletionLog()
     container = make_container(

@@ -16,6 +16,12 @@ export class MockSessionApi implements SessionApi {
 
   async listSessions() {
     const sessions = [...this.store.all()]
+      .sort(
+        (a, b) =>
+          (b.updatedAt ?? b.session.createdAt).localeCompare(a.updatedAt ?? a.session.createdAt) ||
+          b.session.createdAt.localeCompare(a.session.createdAt) ||
+          b.session.id.localeCompare(a.session.id),
+      )
       .map((detail): ApiSchemas['SessionListItemDTO'] => {
         const current = detail.runs.find(runInProgress)
         const queued = detail.runs.filter((run) => run.status === 'queued').length
@@ -36,7 +42,6 @@ export class MockSessionApi implements SessionApi {
           work_state: workState,
         }
       })
-      .reverse()
     return { sessions }
   }
 

@@ -16,6 +16,31 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('lists sessions by latest activity and preserves the order after restart', async () => {
+  const api = createMockXiApi()
+  vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+  const { session: older } = await api.sessions.createSession({ environment_id: 'preview' })
+  vi.setSystemTime(new Date('2026-01-01T00:01:00Z'))
+  const { session: newer } = await api.sessions.createSession({ environment_id: 'preview' })
+  const sessionIds = async () => (await api.sessions.listSessions()).sessions.map(({ id }) => id)
+  expect(await sessionIds()).toEqual([newer.id, older.id])
+
+  vi.setSystemTime(new Date('2026-01-01T00:02:00Z'))
+  await api.runs.sendMessage(older.id, { prompt: 'Resume work' })
+  expect(await sessionIds()).toEqual([older.id, newer.id])
+  await api.history.getSession(newer.id)
+  expect(await sessionIds()).toEqual([older.id, newer.id])
+
+  vi.setSystemTime(new Date('2026-01-01T00:03:00Z'))
+  await api.sessions.renameSession(newer.id, { title: 'Renamed' })
+  expect(await sessionIds()).toEqual([newer.id, older.id])
+  const restarted = createMockXiApi()
+  expect((await restarted.sessions.listSessions()).sessions.map(({ id }) => id)).toEqual([
+    newer.id,
+    older.id,
+  ])
+})
+
 it('keeps a run queued while a session policy is saved', async () => {
   const api = createMockXiApi()
   const {

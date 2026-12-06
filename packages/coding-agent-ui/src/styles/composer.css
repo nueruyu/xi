@@ -48,6 +48,9 @@
       transition: opacity var(--motion-normal) ease-out;
       animation: agent-spectrum-rotate var(--motion-focus) linear infinite paused;
     }
+    .composer:has(textarea:focus:not([aria-invalid="true"])) {
+      border-color: var(--composer-spectrum-border, var(--focus-border));
+    }
     .composer:has(textarea:focus:not([aria-invalid="true"]))::after {
       opacity: 1;
       animation-play-state: running;
