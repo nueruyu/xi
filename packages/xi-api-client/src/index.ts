@@ -3,6 +3,7 @@ export { HttpError } from './http.js'
 export type {
   ApiSchemas,
   EnvironmentApi,
+  EnvironmentConfigApi,
   GetSessionQuery,
   PublicationApi,
   RunApi,

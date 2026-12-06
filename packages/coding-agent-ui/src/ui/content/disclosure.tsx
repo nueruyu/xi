@@ -10,7 +10,7 @@ export function Disclosure({
   ...props
 }: Omit<ControlProps<ComponentProps<'details'>>, 'summary'> & {
   summary: ReactNode
-  variant?: 'plain' | 'activity'
+  variant?: 'plain' | 'activity' | 'settings'
   chevron?: boolean
 }) {
   return (

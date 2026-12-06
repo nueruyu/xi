@@ -1,10 +1,8 @@
-import { allowedHttpsHosts } from '@xi/shared/network-policy'
 import type { ApiSchemas, EnvironmentApi, SessionApi } from '../api.js'
 import { HttpError } from '../http.js'
-import { runInProgress, runIsActive, policyDto, sessionDto } from './models.js'
+import { runInProgress, runIsActive, sessionDto } from './models.js'
 import type { MockSessionStore } from './store.js'
 import type { MockRepositoryAccess } from './repository-access.js'
-import { parsePolicy } from './repository-policy.js'
 
 const sessionTitleLimit = 200
 
@@ -15,19 +13,6 @@ export class MockSessionApi implements SessionApi {
     private access: MockRepositoryAccess,
     private forgetSubmissions: (id: string) => void,
   ) {}
-
-  async getSessionPolicy(id: string) {
-    return policyDto(this.store.get(id).policy)
-  }
-
-  async saveSessionPolicy(id: string, { session: text }: ApiSchemas['SaveSessionPolicyRequest']) {
-    const detail = this.store.get(id)
-    parsePolicy(text, detail.session.repositories)
-    const policy = { ...detail.policy, session: text }
-    allowedHttpsHosts(text, policy.inheritedHosts)
-    this.store.put({ ...detail, policy })
-    return policyDto(policy)
-  }
 
   async listSessions() {
     const sessions = [...this.store.all()]

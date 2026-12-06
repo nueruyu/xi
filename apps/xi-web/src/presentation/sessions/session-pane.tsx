@@ -34,6 +34,7 @@ export function SessionPane({
           label: sessionPaneTabs.settings,
           content: settings,
           keepMounted: true,
+          scroll: 'content',
         },
       ]}
     />

@@ -21,6 +21,9 @@
   --cyan: #006f88;
   --violet: #7559ad;
   --added: #126455;
+  --status-positive: #397c66;
+  --status-negative: #a24e60;
+  --status-changed: #5277a8;
   --sidebar: #e8eff9;
   --brand-blue: var(--primary);
   --brand-cyan: var(--cyan);

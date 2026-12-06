@@ -1,3 +1,4 @@
+from ._document import TomlEdit, TomlValue, edit_toml
 from ._model_profiles import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
@@ -16,5 +17,8 @@ __all__ = [
     "Policy",
     "PolicySchema",
     "ReasoningEffort",
+    "TomlEdit",
+    "TomlValue",
+    "edit_toml",
     "resolve",
 ]

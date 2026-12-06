@@ -1,5 +1,6 @@
 import type { XiApi } from '../api.js'
 import { MockEnvironmentApi } from './environment.js'
+import { MockEnvironmentConfigApi } from './environment-config.js'
 import type { MockStorage } from './models.js'
 import { MockPublicationApi } from './publication.js'
 import { MockRepositoryAccess } from './repository-access.js'
@@ -15,6 +16,7 @@ export function createMockXiApi(storage: MockStorage = globalThis.localStorage):
   const runs = new MockRunApi(store, access)
   return {
     environments,
+    environmentConfig: new MockEnvironmentConfigApi(store),
     sessions: new MockSessionApi(store, environments, access, (id) => runs.forgetSubmissions(id)),
     history: new MockSessionHistoryApi(store),
     runs,

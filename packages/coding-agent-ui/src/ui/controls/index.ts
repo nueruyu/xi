@@ -31,4 +31,6 @@ export {
 export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select.js'
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs.js'
 export { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from './tooltip.js'
-export { Input, Textarea, Field, Form } from './form.js'
+export { Input, Textarea, Field, FieldMessage, Form, FormBody, FormFooter } from './form.js'
+export { Switch } from './switch.js'
+export { ResetButton } from './reset-button.js'

@@ -22,7 +22,13 @@ export function TabbedPane<T extends string>({
   label: string
   open: boolean
   value: T
-  tabs: readonly { value: T; label: string; content: ReactNode; keepMounted?: boolean }[]
+  tabs: readonly {
+    value: T
+    label: string
+    content: ReactNode
+    keepMounted?: boolean
+    scroll?: 'pane' | 'content'
+  }[]
   onChange: (value: T) => void
   onClose: () => void
   closeRef?: Ref<HTMLButtonElement>
@@ -89,6 +95,7 @@ export function TabbedPane<T extends string>({
             key={tab.value}
             value={tab.value}
             data-slot="session-detail-content"
+            data-scroll={tab.scroll ?? 'pane'}
             keepMounted={tab.keepMounted}
           >
             {tab.content}
