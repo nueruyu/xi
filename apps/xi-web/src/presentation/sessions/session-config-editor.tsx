@@ -1,6 +1,14 @@
 import { useSessionConfigEditor } from './use-session-config-editor'
 import { EnvironmentConfigEditor, useConfigEditor } from '@/presentation/environment-config'
-import { Button, RetryNotice, Form, Notice, Stack, SettingsSection, Row } from 'coding-agent-ui'
+import {
+  Button,
+  RetryNotice,
+  Form,
+  FormBody,
+  FormFooter,
+  Notice,
+  SettingsSection,
+} from 'coding-agent-ui'
 
 export function SessionConfigEditor({
   sessionId,
@@ -27,24 +35,25 @@ export function SessionConfigEditor({
   })
 
   return (
-    <Stack>
-      <SettingsSection title="Configuration">
-        <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
-        {query.isPending && <Notice>Loading settings…</Notice>}
-        {query.error && (
-          <RetryNotice
-            message={query.error.message}
-            label="Retry settings"
-            retry={() => void query.refetch()}
-          />
-        )}
-        {query.data && (
-          <Form
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (config.valid) submit()
-            }}
-          >
+    <Form
+      layout="fixed-footer"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (canSave && config.valid) submit()
+      }}
+    >
+      <FormBody>
+        <SettingsSection title="Configuration">
+          <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
+          {query.isPending && <Notice>Loading settings…</Notice>}
+          {query.error && (
+            <RetryNotice
+              message={query.error.message}
+              label="Retry settings"
+              retry={() => void query.refetch()}
+            />
+          )}
+          {query.data && (
             <EnvironmentConfigEditor
               scope="session"
               repositories={repositories}
@@ -55,16 +64,15 @@ export function SessionConfigEditor({
               editor={config}
               disabled={saving}
             />
-            {error && <Notice tone="error">{error}</Notice>}
-            <Row>
-              <Button type="submit" size="sm" disabled={!canSave || !config.valid}>
-                Save changes
-              </Button>
-              {saved && <Notice>Settings saved.</Notice>}
-            </Row>
-          </Form>
-        )}
-      </SettingsSection>
-    </Stack>
+          )}
+          {error && <Notice tone="error">{error}</Notice>}
+        </SettingsSection>
+      </FormBody>
+      <FormFooter leading={saved && <Notice>Settings saved.</Notice>}>
+        <Button type="submit" size="sm" disabled={!canSave || !config.valid}>
+          {saving ? 'Saving…' : 'Save changes'}
+        </Button>
+      </FormFooter>
+    </Form>
   )
 }

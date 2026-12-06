@@ -101,7 +101,7 @@ export function EnvironmentConfigEditor({
   disabled: boolean
 }) {
   const [layer, setLayer] = useState<Layer>(scope)
-  const resolution = editor.preview?.resolution
+  const resolution = editor.displayPreview?.resolution
   const saved = editor.saved?.resolution
   const error = editor.error
   const controls = { disabled: disabled || !editor.valid, apply: editor.apply }
@@ -150,9 +150,9 @@ export function EnvironmentConfigEditor({
           {resolution ? (
             <Stack>
               <Notice tone="muted">
-                {draftChanged ? 'Preview including unsaved changes' : 'Effective configuration'}
+                {!editor.preview ? 'Last valid configuration (not up to date)' : draftChanged ? 'Preview including unsaved changes' : 'Effective configuration'}
               </Notice>
-              <ConfigView scope="effective" resolution={resolution} saved={saved} />
+              <ConfigView scope="effective" resolution={resolution} saved={editor.preview ? saved : undefined} />
             </Stack>
           ) : (
             <Notice tone="muted">
@@ -161,6 +161,7 @@ export function EnvironmentConfigEditor({
           )}
         </TabsContent>
       </Tabs>
+      {editor.unavailable && <Notice tone="muted">Enter valid repositories to edit access settings.</Notice>}
       {error && (
         <Row wrap>
           <Notice tone="error">{error}</Notice>

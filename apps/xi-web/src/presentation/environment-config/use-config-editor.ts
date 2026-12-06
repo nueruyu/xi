@@ -11,6 +11,7 @@ export function useConfigEditor({
   text,
   savedText,
   active,
+  validTarget = true,
   onChange,
 }: {
   identity: string
@@ -19,15 +20,18 @@ export function useConfigEditor({
   text: string
   savedText: string
   active: boolean
+  validTarget?: boolean
   onChange: (text: string) => void
 }) {
-  const [debounced, setDebounced] = useState(text)
+  const requestKey = JSON.stringify({ identity, target, text })
+  const [debounced, setDebounced] = useState(requestKey)
   useEffect(() => {
-    const timeout = setTimeout(() => setDebounced(text), previewDelayMs)
+    const timeout = setTimeout(() => setDebounced(requestKey), previewDelayMs)
     return () => clearTimeout(timeout)
-  }, [text])
+  }, [requestKey])
 
-  const current = useConfigPreview(target, debounced, active)
+  const ready = active && validTarget && debounced === requestKey
+  const current = useConfigPreview(target, text, ready)
   const saved = useConfigPreview(savedTarget, savedText, active)
   const edit = useEditConfig()
   const targetKey = JSON.stringify(target)
@@ -39,14 +43,19 @@ export function useConfigEditor({
     }
   }, [identity, targetKey, text, active, onChange])
 
-  const preview = debounced === text ? current.data : undefined
-  const error = debounced === text ? current.error?.message : undefined
+  const preview = ready && !current.error ? current.data : undefined
+  const error = ready ? current.error?.message : undefined
   const editError =
-    edit.variables?.text === text && JSON.stringify(edit.variables.target) === targetKey
+    ready && edit.variables?.text === text && JSON.stringify(edit.variables.target) === targetKey
       ? edit.error?.message
       : undefined
+  const [lastValid, setLastValid] = useState<{ identity: string; preview: NonNullable<typeof preview> }>()
+  useEffect(() => {
+    if (preview) setLastValid({ identity, preview })
+  }, [identity, preview])
+  const displayPreview = preview ?? (lastValid?.identity === identity ? lastValid.preview : undefined)
   const editing = edit.isPending
-  const valid = !!preview && !error && !editing
+  const valid = !!preview && !editing
 
   async function apply(edits: ConfigEdit[]) {
     if (!valid || !active || !edits.length) return false
@@ -60,7 +69,7 @@ export function useConfigEditor({
         next.text !== text
       )
         return false
-      setDebounced(result.text)
+      setDebounced(JSON.stringify({ identity, target, text: result.text }))
       next.onChange(result.text)
       return true
     } catch {
@@ -70,9 +79,11 @@ export function useConfigEditor({
 
   return {
     preview,
+    displayPreview,
     saved: saved.data,
     error: error ?? editError,
-    pending: active && (debounced !== text || current.isFetching),
+    pending: active && validTarget && (!ready || current.isFetching),
+    unavailable: active && !validTarget,
     editing,
     valid,
     apply,
