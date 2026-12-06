@@ -1,5 +1,5 @@
 import { GitBranch } from 'lucide-react'
-import { Disclosure, Notice, Panel, SettingsGroup, SettingsSection, Stack } from 'coding-agent-ui'
+import { Disclosure, Notice, SettingsGroup, SettingsSection, Stack } from 'coding-agent-ui'
 import { ConfigChoice } from './config-choice'
 import { ConfigRow } from './config-row'
 import {
@@ -33,8 +33,7 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
           const current = rules.filter((rule) => rule.repository === repository)
           const before = previous.filter((rule) => rule.repository === repository)
           return (
-            <Panel key={repository}>
-              <Disclosure summary={<strong>{repository}</strong>} open>
+            <Disclosure key={repository} variant="settings" summary={<strong>{repository}</strong>} open>
                 <SettingsGroup>
                   {(current.length ? current : before).map((rule) => {
                     const oldRule = before.find((item) => item.operation === rule.operation)
@@ -69,8 +68,7 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
                     )
                   })}
                 </SettingsGroup>
-              </Disclosure>
-            </Panel>
+            </Disclosure>
           )
         })}
       </Stack>

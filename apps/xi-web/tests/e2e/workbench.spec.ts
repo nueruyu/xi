@@ -40,7 +40,15 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await image.fill('my-registry.example.org/development:custom')
   await page.getByLabel('Environment name').fill('Two repos')
   await page.getByLabel('GitHub repositories').fill('example/web\nexample/api')
-  await page.getByRole('tab', { name: 'TOML', exact: true }).click()
+  const environmentLayers = page.getByRole('tablist', { name: 'Configuration layers' })
+  await expect(environmentLayers.getByRole('tab', { name: 'Environment' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(environmentLayers.locator('..')).toHaveCSS('flex-direction', 'column')
+  const environmentFormat = page.getByRole('tablist', { name: 'Configuration format' })
+  await expect(environmentFormat.locator('..')).toHaveCSS('flex-direction', 'column')
+  await environmentFormat.getByRole('tab', { name: 'TOML', exact: true }).click()
   await page.getByRole('button', { name: 'Insert template' }).click()
   const environmentEditor = page.getByRole('textbox', { name: 'Environment configuration (TOML)' })
   await expect(environmentEditor).toContainText('[repositories."example/web"]')
@@ -62,20 +70,39 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await page.getByRole('button', { name: 'Session details', exact: true }).click()
   const detailsTabs = page.getByRole('tablist', { name: 'Session details' })
   await detailsTabs.getByRole('tab', { name: 'Settings', exact: true }).click()
-  const configTabs = page.getByRole('tablist', { name: 'Configuration views' })
-  await expect(page.getByRole('button', { name: 'Deny pypi.org' })).toBeEnabled()
-  await page.getByRole('button', { name: 'Deny pypi.org' }).click()
-  await expect(page.getByRole('button', { name: 'Allow pypi.org' })).toBeEnabled()
-  await configTabs.getByRole('tab', { name: 'Effective Config' }).click()
-  await page.getByRole('button', { name: 'Changes only' }).click()
-  await expect(page.getByRole('table', { name: 'Effective configuration' })).toContainText(
-    'pypi.org',
+  const configTabs = page.getByRole('tablist', { name: 'Configuration layers' })
+  const formatTabs = page.getByRole('tablist', { name: 'Configuration format' })
+  await expect(configTabs.getByRole('tab', { name: 'Session', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
   )
-  await configTabs.getByRole('tab', { name: 'TOML' }).click()
-  await page.getByText('Environment at session creation', { exact: true }).click()
-  await expect(
-    page.getByRole('textbox', { name: 'Environment at session creation' }),
-  ).toContainText('# inherited')
+  await expect(configTabs.locator('..')).toHaveCSS('flex-direction', 'column')
+  await expect(formatTabs.locator('..')).toHaveCSS('flex-direction', 'column')
+  const hostSwitch = page.getByRole('switch', { name: 'Allow pypi.org' })
+  await expect(hostSwitch).toBeChecked()
+  await hostSwitch.click()
+  await expect(hostSwitch).not.toBeChecked()
+  await configTabs.getByRole('tab', { name: 'Effective', exact: true }).click()
+  const effective = page.getByRole('tabpanel', { name: 'Effective', exact: true })
+  const hostRow = effective.locator('[data-slot="setting-row"]').filter({ hasText: 'pypi.org' })
+  await expect(hostRow).toContainText('Denied')
+  await expect(effective.getByRole('switch')).toHaveCount(0)
+  const change = effective.getByRole('button', { name: 'Change details for pypi.org' })
+  await change.hover()
+  await expect(page.getByText('Before: Allowed', { exact: true })).toBeVisible()
+  await expect(page.getByText('Effective: Denied', { exact: true })).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Environment', exact: true }).click()
+  const snapshot = page.getByRole('tabpanel', { name: 'Environment', exact: true })
+  await expect(snapshot.getByRole('switch')).toHaveCount(0)
+  await expect(snapshot.locator('[data-slot="setting-row"]').filter({ hasText: 'pypi.org' })).toContainText(
+    'Allowed',
+  )
+  await formatTabs.getByRole('tab', { name: 'TOML', exact: true }).click()
+  const snapshotEditor = page.getByRole('textbox', { name: 'Environment at session creation' })
+  await expect(snapshotEditor).toContainText('# inherited')
+  await expect(snapshotEditor).toHaveAttribute('aria-readonly', 'true')
+  await configTabs.getByRole('tab', { name: 'Session', exact: true }).click()
+  await formatTabs.getByRole('tab', { name: 'TOML', exact: true }).click()
   const overrides = page.getByRole('textbox', { name: 'Session overrides (TOML)' })
   await expect(overrides).toContainText('pypi.org')
   await overrides.fill('')
@@ -86,13 +113,17 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(page.getByRole('alert')).toContainText('Unknown')
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   await overrides.fill('[network.allowed_https_hosts]\ninherit = false')
-  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('None (offline)')
-  await expect(page.getByText('Web research: Public HTTPS')).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Effective', exact: true }).click()
+  await expect(hostRow).toContainText('Denied')
+  await expect(effective.getByText('Public HTTPS', { exact: true }).last()).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Session', exact: true }).click()
   await overrides.fill(
     '[network.allowed_https_hosts]\ninherit = false\n[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]',
   )
-  await expect(page.getByText(/VM HTTPS hosts:/)).toContainText('None (offline)')
-  await expect(page.getByText('Web research: docs.example.org')).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Effective', exact: true }).click()
+  await expect(hostRow).toContainText('Denied')
+  await expect(effective.getByText('docs.example.org', { exact: true })).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Session', exact: true }).click()
   await overrides.fill(
     '[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]\n[repositories."example/web"]\npush.other_branches = "deny"',
   )
@@ -102,7 +133,9 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(overrides).toContainText('push.other_branches = "deny"')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Settings saved.')).toBeVisible()
-  await expect(page.getByText('Web research: docs.example.org')).toBeVisible()
+  await configTabs.getByRole('tab', { name: 'Effective', exact: true }).click()
+  await expect(effective.getByText('docs.example.org', { exact: true })).toBeVisible()
+  await expect(effective.getByRole('button', { name: /^Change details for / })).toHaveCount(0)
   await page.getByRole('button', { name: 'Close session details' }).click()
   await expect(page.locator('#session-details')).toBeHidden()
   await page.getByText('2 repos', { exact: true }).click()

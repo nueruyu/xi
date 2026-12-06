@@ -126,11 +126,14 @@ it('validates environment names and edits configuration through the GUI', async 
   const dialog = await screen.findByRole('dialog', { name: 'New environment' })
   const hosts = await within(dialog).findByLabelText('Add HTTPS hosts')
   fireEvent.change(hosts, { target: { value: 'docs.example.org' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add hosts' }))
-  await waitFor(() =>
-    expect(within(dialog).getByText(/VM HTTPS hosts:/).textContent).toContain('docs.example.org'),
-  )
-  fireEvent.click(within(dialog).getByRole('tab', { name: 'Effective Config' }))
-  const table = await within(dialog).findByRole('table', { name: 'Effective configuration' })
-  expect(within(table).getByRole('row', { name: /docs.example.org/ })).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add', exact: true }))
+  const host = await within(dialog).findByRole('switch', { name: 'Allow docs.example.org' })
+  expect(host.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'Effective', exact: true }))
+  const effective = await within(dialog).findByRole('tabpanel', { name: 'Effective' })
+  expect(within(effective).getByText('docs.example.org', { exact: true })).toBeTruthy()
+  expect(within(effective).queryByRole('switch')).toBeNull()
+  expect(
+    within(effective).getByRole('button', { name: 'Change details for docs.example.org' }),
+  ).toBeTruthy()
 })

@@ -131,3 +131,9 @@
   width: fit-content;
   max-width: 100%;
 }
+
+[data-slot="disclosure"][data-variant="settings"] > summary {
+  padding: 6px 4px;
+  margin-bottom: 4px;
+  border-radius: 5px;
+}
