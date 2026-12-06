@@ -28,19 +28,7 @@ export function SessionConfigEditor({
 
   return (
     <Stack>
-      <SettingsSection title="Environment">
-        <p>{environment}</p>
-        {repositories.length > 0 && (
-          <ul aria-label="Session repositories">
-            {repositories.map((repository) => (
-              <li key={repository}>
-                <code>{repository}</code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </SettingsSection>
-      <SettingsSection title="Environment configuration">
+      <SettingsSection title="Configuration">
         <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
         {query.isPending && <Notice>Loading settings…</Notice>}
         {query.error && (
@@ -63,6 +51,7 @@ export function SessionConfigEditor({
               text={text}
               onChange={setDraft}
               inheritedText={query.data.environment}
+              environmentName={environment}
               editor={config}
               disabled={saving}
             />

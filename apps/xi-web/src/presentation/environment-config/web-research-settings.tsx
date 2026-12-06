@@ -20,7 +20,7 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
   const parent = scope === 'session' ? (research.environment ?? research.default) : research.default
   const mode: Mode = draft !== undefined ? 'allowlist' : (policy?.mode ?? 'inherit')
   const options: { value: Mode; label: string }[] = [
-    { value: 'inherit', label: 'Inherit' },
+    { value: 'inherit', label: 'Inherit (' + (parent.mode === 'allowlist' ? 'Allowlist' : parent.mode === 'public' ? 'Public HTTPS' : 'Disabled') + ')' },
     { value: 'public', label: 'Public HTTPS' },
     { value: 'allowlist', label: 'Allowlist' },
     { value: 'disabled', label: 'Disabled' },
@@ -48,7 +48,7 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
     <SettingsSection title="Web research" icon={<Search aria-hidden="true" />}>
       <SettingsGroup>
         <ConfigRow
-          label={controls ? value.label : 'Access'}
+          label="Access"
           value={value}
           scope={scope}
           previous={saved ? researchValue(saved, 'effective') : undefined}

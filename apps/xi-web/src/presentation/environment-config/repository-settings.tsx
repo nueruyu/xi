@@ -3,6 +3,7 @@ import { Disclosure, Notice, Panel, SettingsGroup, SettingsSection, Stack } from
 import { ConfigChoice } from './config-choice'
 import { ConfigRow } from './config-row'
 import {
+  decisionLabel,
   missingValue,
   operationLabels,
   removeConfig,
@@ -39,6 +40,8 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
                     const oldRule = before.find((item) => item.operation === rule.operation)
                     const value = current.length ? repositoryValue(rule, scope) : missingValue()
                     const path = ['repositories', repository, ...rule.operation.split('.')]
+                    const parent = scope === 'session' ? (rule.environment ?? rule.default) : rule.default
+                    const choices = options.map((option) => option.value === 'inherit' ? { ...option, label: 'Inherit (' + (parent === 'ask' ? 'Ask' : decisionLabel(parent)) + ')' } : option)
                     return (
                       <ConfigRow
                         key={rule.operation}
@@ -53,7 +56,7 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
                           <ConfigChoice
                             label={repository + ': ' + operationLabels[rule.operation]}
                             value={rule[scope] ?? 'inherit'}
-                            options={options}
+                            options={choices}
                             disabled={controls.disabled}
                             onChange={(next) =>
                               void controls.apply([

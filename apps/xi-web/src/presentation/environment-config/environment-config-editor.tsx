@@ -1,37 +1,75 @@
 import { useState } from 'react'
-import {
-  Button,
-  CodeEditor,
-  Disclosure,
-  Notice,
-  PreformattedText,
-  Row,
-  Stack,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  type CodeDiagnostic,
-} from 'coding-agent-ui'
-import type { ConfigScope } from '@/application/environment-config'
-import { ConfigSettings } from './config-settings'
-import { researchLabel } from './config-fields'
-import { environmentConfigTemplate } from './config-template'
-import { EffectiveConfig } from './effective-config'
+import { Button, Notice, Row, Stack, Tabs, TabsContent, TabsList, TabsTrigger } from 'coding-agent-ui'
+import type { ConfigResolution, ConfigScope } from '@/application/environment-config'
+import { ConfigView } from './config-view'
+import { ConfigTomlEditor } from './config-toml-editor'
+import type { ConfigControls } from './config-fields'
 import type { useConfigEditor } from './use-config-editor'
 
-type View = 'settings' | 'toml' | 'effective'
+type Layer = ConfigScope | 'effective'
+type Format = 'ui' | 'toml'
 
-function diagnostics(text: string, error?: string): CodeDiagnostic[] {
-  if (!error) return []
-  const location = error.match(/line\s+(\d+)[,\s]+col(?:umn)?\s+(\d+)/i)
-  if (!location) return []
-  const lines = text.split('\n')
-  const line = Number(location[1]) - 1
-  if (line < 0 || line >= lines.length) return []
-  const column = Math.min(Math.max(0, Number(location[2]) - 1), lines[line].length)
-  const from = lines.slice(0, line).reduce((offset, value) => offset + value.length + 1, 0) + column
-  return [{ from, to: Math.min(text.length, from + 1), severity: 'error', message: error }]
+function ConfigLayer({
+  scope,
+  text,
+  label,
+  description,
+  repositories,
+  resolution,
+  controls,
+  error,
+  onChange,
+  readOnly = false,
+}: {
+  scope: ConfigScope
+  text: string
+  label: string
+  description: string
+  repositories: readonly string[]
+  resolution?: ConfigResolution
+  controls?: ConfigControls
+  error?: string
+  onChange?: (text: string) => void
+  readOnly?: boolean
+}) {
+  const [format, setFormat] = useState<Format>('ui')
+  const [tomlOpened, setTomlOpened] = useState(false)
+  return (
+    <Stack>
+      <Notice tone="muted">{description}</Notice>
+      <Tabs
+        value={format}
+        onValueChange={(value) => {
+          setFormat(value as Format)
+          if (value === 'toml') setTomlOpened(true)
+        }}
+      >
+        <TabsList aria-label="Configuration format">
+          <TabsTrigger value="ui">UI</TabsTrigger>
+          <TabsTrigger value="toml">TOML</TabsTrigger>
+        </TabsList>
+        <TabsContent value="ui" keepMounted>
+          {resolution ? (
+            <ConfigView scope={scope} resolution={resolution} controls={controls} />
+          ) : (
+            <Notice tone="muted">
+              {error ? 'Correct the configuration in the TOML view.' : 'Loading configuration…'}
+            </Notice>
+          )}
+        </TabsContent>
+        <TabsContent value="toml" keepMounted={tomlOpened}>
+          <ConfigTomlEditor
+            label={label}
+            text={text}
+            repositories={repositories}
+            readOnly={readOnly || !onChange}
+            error={error}
+            onChange={onChange}
+          />
+        </TabsContent>
+      </Tabs>
+    </Stack>
+  )
 }
 
 export function EnvironmentConfigEditor({
@@ -40,6 +78,7 @@ export function EnvironmentConfigEditor({
   text,
   onChange,
   inheritedText,
+  environmentName,
   editor,
   disabled,
 }: {
@@ -48,108 +87,60 @@ export function EnvironmentConfigEditor({
   text: string
   onChange: (text: string) => void
   inheritedText?: string
+  environmentName?: string
   editor: ReturnType<typeof useConfigEditor>
   disabled: boolean
 }) {
-  const [tab, setTab] = useState<View>('settings')
-  const [tomlOpened, setTomlOpened] = useState(false)
+  const [layer, setLayer] = useState<Layer>(scope)
   const resolution = editor.preview?.resolution
-  const example = environmentConfigTemplate(repositories)
-  const readOnly = disabled || editor.editing
+  const saved = editor.saved?.resolution
   const error = editor.error
+  const controls = { disabled: disabled || !editor.valid, apply: editor.apply }
+  const draftChanged = editor.saved?.text !== undefined && text !== editor.saved.text
   return (
     <Stack>
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          setTab(value as View)
-          if (value === 'toml') setTomlOpened(true)
-        }}
-      >
-        <TabsList aria-label="Configuration views" variant="line">
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="toml">TOML</TabsTrigger>
-          <TabsTrigger value="effective">Effective Config</TabsTrigger>
+      <Tabs value={layer} onValueChange={(value) => setLayer(value as Layer)}>
+        <TabsList aria-label="Configuration layers" variant="line">
+          {scope === 'session' && <TabsTrigger value="session">Session</TabsTrigger>}
+          <TabsTrigger value="environment">Environment</TabsTrigger>
+          <TabsTrigger value="effective">Effective</TabsTrigger>
         </TabsList>
-        <TabsContent value="settings">
-          {resolution ? (
-            <ConfigSettings
-              scope={scope}
-              resolution={resolution}
-              disabled={readOnly || !editor.valid}
-              apply={editor.apply}
-            />
-          ) : (
-            <Notice tone="muted">
-              {error ? 'Correct the configuration in the TOML tab.' : 'Loading configuration…'}
-            </Notice>
-          )}
+        <TabsContent value={scope} keepMounted>
+          <ConfigLayer
+            scope={scope}
+            text={text}
+            label={scope === 'session' ? 'Session overrides (TOML)' : 'Environment configuration (TOML)'}
+            description={scope === 'session' ? 'Session overrides' : 'Environment configuration'}
+            repositories={repositories}
+            resolution={resolution}
+            controls={controls}
+            readOnly={disabled || editor.editing}
+            error={error}
+            onChange={onChange}
+          />
         </TabsContent>
-        <TabsContent value="toml" keepMounted={tomlOpened}>
-          <Stack>
-            {inheritedText !== undefined && (
-              <Disclosure summary="Environment at session creation">
-                <CodeEditor
-                  label="Environment at session creation"
-                  value={inheritedText}
-                  language="toml"
-                  readOnly
-                  size="compact"
-                />
-              </Disclosure>
-            )}
-            <CodeEditor
-              label={
-                scope === 'session'
-                  ? 'Session overrides (TOML)'
-                  : 'Environment configuration (TOML)'
-              }
-              language="toml"
-              value={text}
-              onChange={onChange}
-              readOnly={readOnly}
-              diagnostics={diagnostics(text, error)}
+        {scope === 'session' && (
+          <TabsContent value="environment" keepMounted>
+            <ConfigLayer
+              scope="environment"
+              text={inheritedText ?? ''}
+              label="Environment at session creation"
+              description={environmentName ? environmentName + ' · Session snapshot (read only)' : 'Environment at session creation (read only)'}
+              repositories={repositories}
+              resolution={saved ?? resolution}
             />
-            {resolution && (
-              <>
-                <Notice tone="muted">
-                  VM HTTPS hosts:{' '}
-                  {resolution.network.effective_hosts.join(', ') || 'None (offline)'}
-                </Notice>
-                <Notice tone="muted">
-                  Web research: {researchLabel(resolution.web_research.effective)}
-                </Notice>
-              </>
-            )}
-            <Row wrap>
-              {!text.trim() && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={readOnly || !example.canInsert}
-                  onClick={() => onChange(example.text)}
-                >
-                  Insert template
-                </Button>
-              )}
-              <Disclosure summary="View TOML template">
-                <PreformattedText>{example.text}</PreformattedText>
-              </Disclosure>
-            </Row>
-          </Stack>
-        </TabsContent>
+          </TabsContent>
+        )}
         <TabsContent value="effective">
           {resolution ? (
-            <EffectiveConfig
-              scope={scope}
-              resolution={resolution}
-              saved={editor.saved?.resolution}
-            />
+            <Stack>
+              <Notice tone="muted">
+                {draftChanged ? 'Preview including unsaved changes' : 'Effective configuration'}
+              </Notice>
+              <ConfigView scope="effective" resolution={resolution} saved={saved} />
+            </Stack>
           ) : (
-            <Notice tone="muted">
-              A valid configuration is needed to show effective settings.
-            </Notice>
+            <Notice tone="muted">A valid configuration is needed to show effective settings.</Notice>
           )}
         </TabsContent>
       </Tabs>
@@ -165,8 +156,8 @@ export function EnvironmentConfigEditor({
         <Notice tone="muted">Applying configuration change…</Notice>
       ) : editor.pending ? (
         <Notice tone="muted">Validating configuration…</Notice>
-      ) : editor.valid ? (
-        <Notice tone="muted">Configuration is valid.</Notice>
+      ) : draftChanged ? (
+        <Notice tone="muted">Unsaved changes</Notice>
       ) : null}
     </Stack>
   )
