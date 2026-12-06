@@ -36,7 +36,6 @@ from ...application.tool_execution import (
 )
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
-from ..agent_context import render_context
 from ._generation_preview import StreamingResponsePreview
 from ._history import PydanticStepHistory
 from ._stream import observe_stream
@@ -168,14 +167,14 @@ class PydanticCodingAgent(CodingAgent):
             request.session_id, on_snapshot=meter.record_history
         )
         history: list[ModelMessage] = []
-        if request.context.entries:
+        if request.context:
             history = [
                 ModelRequest(
                     parts=[
                         UserPromptPart("Review the recorded history of earlier runs.")
                     ]
                 ),
-                ModelResponse(parts=[TextPart(render_context(request.context))]),
+                ModelResponse(parts=[TextPart(request.context)]),
             ]
         toolsets = [
             self._tools(request.run_id),
@@ -209,11 +208,6 @@ class PydanticCodingAgent(CodingAgent):
             max_concurrency=1,
         )
         repositories = ", ".join(request.repositories)
-        context_notice = (
-            f" Historical context omits {request.context.omitted_count} older entries."
-            if request.context.omitted_count
-            else ""
-        )
         try:
             result = await agent.run(
                 request.instruction,
@@ -221,7 +215,7 @@ class PydanticCodingAgent(CodingAgent):
                 run_id=request.run_id.value,
                 message_history=history,
                 event_stream_handler=stream_handler,
-                instructions=f"Session repositories: {repositories}.{context_notice}",
+                instructions=f"Session repositories: {repositories}.",
                 usage=meter.usage,
                 usage_limits=UsageLimits(
                     request_limit=None, tool_calls_limit=_TOOL_CALL_LIMIT

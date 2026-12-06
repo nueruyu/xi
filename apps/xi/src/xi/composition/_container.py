@@ -29,13 +29,16 @@ from ..domain.environment_config import WebResearchPolicy
 from ..domain.run import RunId, RunStatus
 from ..domain.session import Session, SessionId
 from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
-from ..infrastructure.agent_context import AgentContextService, context_budget
+from ..infrastructure.agent_context import (
+    AgentContextService,
+    PydanticRunSummarizer,
+    RunSummaryInference,
+    context_budget,
+)
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
-    PydanticRunSummarizer,
     PydanticStepHistory,
-    RunSummaryInference,
     coding_model_settings,
 )
 from ..infrastructure.python_tools import package_trust_environment
@@ -50,6 +53,7 @@ from ..infrastructure.sqlite import (
     SqliteEnvironments,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRunQueryService,
     SqliteRuns,
@@ -180,8 +184,12 @@ class AppContainer:
         return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
 
     @cached_property
+    def run_history(self) -> SqliteRunHistory:
+        return SqliteRunHistory(self.database, self.tool_output)
+
+    @cached_property
     def run_history_query_service(self) -> SqliteRunHistoryQueryService:
-        return SqliteRunHistoryQueryService(self.database, self.tool_output)
+        return SqliteRunHistoryQueryService(self.run_history)
 
     @cached_property
     def run_query_service(self) -> SqliteRunQueryService:
@@ -343,7 +351,7 @@ class AppContainer:
                 max_tokens=profile.max_tokens,
             ),
             context_budget(profile),
-            self.run_history_query_service,
+            self.run_history,
             infer=self._summary_inference,
         )
 
@@ -351,8 +359,8 @@ class AppContainer:
     def context_service(self) -> run.ContextService:
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
         return AgentContextService(
-            self.run_query_service,
-            self.run_history_query_service,
+            self.database,
+            self.run_history,
             context_budget(profile),
         )
 

@@ -4,7 +4,6 @@ from typing import Literal
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._context import Context
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,7 +12,7 @@ class InferenceRequest:
     session_id: SessionId
     instruction: str
     repositories: tuple[str, ...]
-    context: Context = Context()
+    context: str = ""
 
 
 @dataclass(frozen=True, slots=True)

@@ -17,7 +17,6 @@ from ... import TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError
 from ...session_job import SessionJobQueue
 from .._agent import CodingAgent, InferenceRequest
-from .._context import Context
 from .._context_service import ContextService
 
 _logger = logging.getLogger(__name__)
@@ -112,7 +111,7 @@ class ExecuteRun:
         return running, reserved
 
     async def _execute_in_workspace(
-        self, run: Run, session: Session, context: Context
+        self, run: Run, session: Session, context: str
     ) -> str:
         stack = AsyncExitStack()
         try:

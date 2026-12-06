@@ -47,16 +47,3 @@ def run_view(run: Run) -> RunView:
 class SessionRunPage:
     runs: tuple[RunView, ...]
     session_usage: SessionUsage | None
-
-
-@dataclass(frozen=True, slots=True)
-class RunSummaryView:
-    title: str
-    content: str
-
-
-@dataclass(frozen=True, slots=True)
-class RunContextSource:
-    run_id: RunId
-    status: RunStatus
-    summary: RunSummaryView | None

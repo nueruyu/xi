@@ -8,10 +8,11 @@ from pydantic_ai import Agent
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
-from ...application.history import RunHistoryQueryService, history_record_text
 from ...application.run import RunSummarizer, RunSummaryResult
 from ...domain.run import RunId, RunStatus
 from ...domain.session import SessionId
+from ..sqlite import SqliteRunHistory
+from ._history import history_records
 
 RunSummaryInference = Callable[[str, str], Awaitable[Summary]]
 _SUMMARY_ATTEMPTS = 2
@@ -58,7 +59,7 @@ class PydanticRunSummarizer(RunSummarizer):
         model: str | Model,
         model_settings: ModelSettings,
         budget: ContextBudget,
-        history: RunHistoryQueryService,
+        history: SqliteRunHistory,
         *,
         infer: RunSummaryInference | None = None,
     ) -> None:
@@ -95,8 +96,8 @@ class PydanticRunSummarizer(RunSummarizer):
         self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> AsyncIterator[str]:
         yield f"Run ID: {run_id.value}\nFinal status: {status}"
-        async for entry in self._history.records(session_id, run_id):
-            yield history_record_text(entry)
+        async for record in history_records(self._history, session_id, run_id):
+            yield record
 
     def _measure_input(self, batch: SummaryBatch) -> int:
         content, instructions = _request(batch)
