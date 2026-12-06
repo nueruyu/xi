@@ -35,6 +35,7 @@ from ..infrastructure.agent_context import (
     RunSummaryInference,
     context_budget,
 )
+from ..infrastructure.environment_config import TomlConfigDocumentEditor
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -418,14 +419,21 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
+    def config_document_editor(self) -> environment_config.ConfigDocumentEditor:
+        return TomlConfigDocumentEditor()
+
+    @cached_property
     def preview_environment_config(self) -> environment_config.PreviewEnvironmentConfig:
         return environment_config.PreviewEnvironmentConfig(
-            lambda value: RepositorySource(parse_repository(value))
+            lambda value: RepositorySource(parse_repository(value)),
+            self.config_document_editor,
         )
 
     @cached_property
     def preview_session_config(self) -> environment_config.PreviewSessionConfig:
-        return environment_config.PreviewSessionConfig(self.session_repository)
+        return environment_config.PreviewSessionConfig(
+            self.session_repository, self.config_document_editor
+        )
 
     @cached_property
     def get_session_config(self) -> environment_config.GetSessionConfig:
