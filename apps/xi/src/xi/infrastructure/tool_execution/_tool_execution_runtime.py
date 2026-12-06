@@ -105,27 +105,31 @@ class AsyncioToolExecutionRuntime(ToolExecutionRuntime):
         self._tasks[execution_id] = task
         task.add_done_callback(observe)
 
-    async def take_result(self, id: ToolExecutionId) -> object:
-        task = self._tasks.get(id)
-        if task is None or id in self._claimed:
+    async def take_result(self, execution_id: ToolExecutionId) -> object:
+        task = self._tasks.get(execution_id)
+        if task is None or execution_id in self._claimed:
             raise ConflictError("No undelivered result for this execution.")
-        self._claimed.add(id)
+        self._claimed.add(execution_id)
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             if not task.cancelled():
-                self._claimed.discard(id)
+                self._claimed.discard(execution_id)
             raise
         finally:
-            if task.done() and id in self._claimed:
-                self._tasks.pop(id, None)
-                self._claimed.discard(id)
+            if task.done() and execution_id in self._claimed:
+                self._tasks.pop(execution_id, None)
+                self._claimed.discard(execution_id)
 
     async def wait_first(
-        self, ids: Collection[ToolExecutionId], timeout: float | None
+        self, execution_ids: Collection[ToolExecutionId], timeout: float | None
     ) -> None:
-        tasks = [self._tasks[id] for id in ids if id in self._tasks]
-        if tasks and len(tasks) == len(ids):
+        tasks = [
+            self._tasks[execution_id]
+            for execution_id in execution_ids
+            if execution_id in self._tasks
+        ]
+        if tasks and len(tasks) == len(execution_ids):
             await asyncio.wait(
                 tasks, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
             )

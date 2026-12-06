@@ -34,9 +34,7 @@ class WaitForToolExecutions:
         if execution_ids is None:
             ids = [
                 tool.id
-                for tool in live_run_executions(
-                    run_id, self._runtime, self._repository
-                )
+                for tool in live_run_executions(run_id, self._runtime, self._repository)
                 if tool.pending
             ]
         else:
