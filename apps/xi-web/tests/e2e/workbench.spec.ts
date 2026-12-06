@@ -90,6 +90,7 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(environmentItem).toBeVisible()
   await environmentItem.click()
   const editDialog = page.getByRole('dialog', { name: 'Edit environment' })
+  await expect(editDialog.getByRole('tablist', { name: 'Configuration layers' })).toBeHidden()
   const saveEnvironment = editDialog.getByRole('button', { name: 'Save changes' })
   await expect(saveEnvironment).toBeDisabled()
   await editDialog.getByLabel('Environment name').fill('Renamed')

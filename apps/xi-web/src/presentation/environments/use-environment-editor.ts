@@ -55,7 +55,7 @@ export function useEnvironmentEditor() {
     setOpen(true)
     setNotice('')
     setTouched({})
-    setAdvancedOpen(id !== 'new')
+    setAdvancedOpen(false)
     save.reset()
   }
   function changeOpen(next: boolean) {
