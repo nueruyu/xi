@@ -1,68 +1,75 @@
-import { Notice, Panel, SettingsSection, Stack } from 'coding-agent-ui'
+import { GitBranch } from 'lucide-react'
+import { Disclosure, Notice, Panel, SettingsGroup, SettingsSection, Stack } from 'coding-agent-ui'
 import { ConfigChoice } from './config-choice'
+import { ConfigRow } from './config-row'
 import {
-  decisionLabel,
+  missingValue,
   operationLabels,
   removeConfig,
+  repositoryValue,
   setConfig,
-  sourceLabels,
-  type ConfigSettingsProps,
+  type ConfigViewProps,
 } from './config-fields'
 
 type Decision = 'inherit' | 'allow' | 'ask' | 'deny'
 
-export function RepositorySettings({ scope, resolution, disabled, apply }: ConfigSettingsProps) {
-  const repositories = [...new Set(resolution.repositories.map((rule) => rule.repository))]
+const options: { value: Decision; label: string }[] = [
+  { value: 'inherit', label: 'Inherit' },
+  { value: 'allow', label: 'Allow' },
+  { value: 'ask', label: 'Ask every time' },
+  { value: 'deny', label: 'Deny' },
+]
+
+export function RepositorySettings({ scope, resolution, saved, controls }: ConfigViewProps) {
+  const rules = resolution.repositories
+  const previous = saved?.repositories ?? []
+  const repositories = [...new Set([...rules, ...previous].map((rule) => rule.repository))]
   return (
-    <SettingsSection title="Repository permissions">
-      {!repositories.length && (
-        <Notice tone="muted">Add a repository to configure permissions.</Notice>
-      )}
+    <SettingsSection title="Repository permissions" icon={<GitBranch aria-hidden="true" />}>
+      {!repositories.length && <Notice tone="muted">No repositories configured.</Notice>}
       <Stack>
-        {repositories.map((repository) => (
-          <Panel key={repository}>
-            <Stack>
-              <strong>{repository}</strong>
-              {resolution.repositories
-                .filter((rule) => rule.repository === repository)
-                .map((rule) => {
-                  const parent =
-                    scope === 'session' ? (rule.environment ?? rule.default) : rule.default
-                  const parentCanGrant =
-                    parent === 'ask' && (scope === 'environment' || rule.environment === null)
-                  const options: { value: Decision; label: string }[] = [
-                    {
-                      value: 'inherit',
-                      label: 'Inherit (' + decisionLabel(parent, parentCanGrant) + ')',
-                    },
-                    { value: 'allow', label: 'Allow' },
-                    { value: 'ask', label: 'Ask every time' },
-                    { value: 'deny', label: 'Deny' },
-                  ]
-                  const path = ['repositories', repository, ...rule.operation.split('.')]
-                  return (
-                    <ConfigChoice
-                      key={rule.operation}
-                      label={operationLabels[rule.operation]}
-                      description={
-                        decisionLabel(rule.effective, rule.can_grant) +
-                        ' · ' +
-                        sourceLabels[rule.source]
-                      }
-                      value={rule[scope] ?? 'inherit'}
-                      options={options}
-                      disabled={disabled}
-                      onChange={(value) =>
-                        void apply([
-                          value === 'inherit' ? removeConfig(path) : setConfig(path, value),
-                        ])
-                      }
-                    />
-                  )
-                })}
-            </Stack>
-          </Panel>
-        ))}
+        {repositories.map((repository) => {
+          const current = rules.filter((rule) => rule.repository === repository)
+          const before = previous.filter((rule) => rule.repository === repository)
+          return (
+            <Panel key={repository}>
+              <Disclosure summary={<strong>{repository}</strong>} open>
+                <SettingsGroup>
+                  {(current.length ? current : before).map((rule) => {
+                    const oldRule = before.find((item) => item.operation === rule.operation)
+                    const value = current.length ? repositoryValue(rule, scope) : missingValue()
+                    const path = ['repositories', repository, ...rule.operation.split('.')]
+                    return (
+                      <ConfigRow
+                        key={rule.operation}
+                        label={operationLabels[rule.operation]}
+                        value={value}
+                        scope={scope}
+                        previous={
+                          saved ? (oldRule ? repositoryValue(oldRule, 'effective') : missingValue()) : undefined
+                        }
+                      >
+                        {controls && scope !== 'effective' && (
+                          <ConfigChoice
+                            label={repository + ': ' + operationLabels[rule.operation]}
+                            value={rule[scope] ?? 'inherit'}
+                            options={options}
+                            disabled={controls.disabled}
+                            onChange={(next) =>
+                              void controls.apply([
+                                next === 'inherit' ? removeConfig(path) : setConfig(path, next),
+                              ])
+                            }
+                          />
+                        )}
+                      </ConfigRow>
+                    )
+                  })}
+                </SettingsGroup>
+              </Disclosure>
+            </Panel>
+          )
+        })}
       </Stack>
     </SettingsSection>
   )

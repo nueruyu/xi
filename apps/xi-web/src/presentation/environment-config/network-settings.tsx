@@ -1,13 +1,16 @@
 import { useState } from 'react'
-import { Button, Field, Input, Notice, Row, SettingsSection, Stack, Text } from 'coding-agent-ui'
+import { Globe, Plus, RotateCcw } from 'lucide-react'
+import { Button, Input, SettingsGroup, SettingsSection, SettingRow, Switch } from 'coding-agent-ui'
 import type { ConfigEdit } from '@/application/environment-config'
 import { ConfigChoice } from './config-choice'
+import { ConfigRow } from './config-row'
 import {
   hostList,
+  hostValue,
+  networkValues,
   removeConfig,
   setConfig,
-  sourceLabels,
-  type ConfigSettingsProps,
+  type ConfigViewProps,
 } from './config-fields'
 
 const path = ['network', 'allowed_https_hosts']
@@ -20,115 +23,145 @@ function listEdit(key: string, hosts: string[]): ConfigEdit {
   return hosts.length ? setConfig([...path, key], hosts) : removeConfig([...path, key])
 }
 
-export function NetworkSettings({ scope, resolution, disabled, apply }: ConfigSettingsProps) {
+export function NetworkSettings({ scope, resolution, saved, controls }: ConfigViewProps) {
   const [input, setInput] = useState('')
   const network = resolution.network
-  const policy = network[scope] ?? { inherit: true, add: [], remove: [] }
+  const policy =
+    (scope === 'effective' ? null : network[scope]) ?? { inherit: true, add: [], remove: [] }
   const parent = scope === 'environment' ? network.default_hosts : network.environment_hosts
+  const hosts = networkValues(resolution, scope)
+  const previous = new Map(
+    saved ? networkValues(saved, 'effective').map(({ host, value }) => [host, value]) : [],
+  )
+  for (const host of previous.keys()) {
+    if (!hosts.some((entry) => entry.host === host)) {
+      hosts.push({ host, value: hostValue(false, null) })
+    }
+  }
+  const overridden = !policy.inherit || policy.add.length > 0 || policy.remove.length > 0
 
-  function access(hosts: string[], allowed: boolean | null) {
-    const selected = new Set(hosts)
+  function access(selectedHosts: string[], allowed: boolean | null) {
+    if (!controls || controls.disabled) return Promise.resolve(false)
+    const selected = new Set(selectedHosts)
     const add = policy.add.filter((host) => !selected.has(host))
     const remove = policy.remove.filter((host) => !selected.has(host))
     for (const host of selected) {
       if (allowed === true && (!policy.inherit || !parent.includes(host))) add.push(host)
       if (allowed === false && policy.inherit && parent.includes(host)) remove.push(host)
     }
-    return apply([listEdit('add', add), listEdit('remove', remove)])
+    return controls.apply([listEdit('add', add), listEdit('remove', remove)])
   }
 
   function addHosts() {
-    if (disabled || !hostList(input).length) return
+    if (controls?.disabled || !hostList(input).length) return
     void access(hostList(input), true).then((ok) => {
       if (ok) setInput('')
     })
   }
 
   return (
-    <SettingsSection title="Sandbox network">
-      <Stack>
-        <ConfigChoice
-          label="HTTPS host inheritance"
-          description="Inherit the parent allowlist or replace it with explicit hosts."
-          value={policy.inherit ? 'inherit' : 'replace'}
-          options={inheritOptions}
-          disabled={disabled}
-          onChange={(value) => void apply([setConfig([...path, 'inherit'], value === 'inherit')])}
-        />
-        <Notice tone="muted">
-          VM HTTPS hosts: {network.effective_hosts.join(', ') || 'None (offline)'}
-        </Notice>
-        {network.hosts.map((host) => {
-          const overridden = policy.add.includes(host.host) || policy.remove.includes(host.host)
-          return (
-            <Row key={host.host} wrap justify="between">
-              <Stack gap="xs">
-                <code>{host.host}</code>
-                <Text tone="muted">
-                  {host.allowed ? 'Allowed' : 'Denied'} · {sourceLabels[host.source]}
-                </Text>
-              </Stack>
-              <Row>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={disabled}
-                  aria-label={(host.allowed ? 'Deny ' : 'Allow ') + host.host}
-                  onClick={() => void access([host.host], !host.allowed)}
-                >
-                  {host.allowed ? 'Deny' : 'Allow'}
-                </Button>
+    <SettingsSection title="Sandbox network" icon={<Globe aria-hidden="true" />}>
+      <SettingsGroup>
+        {scope !== 'effective' && (
+          <SettingRow label="HTTPS hosts">
+            {controls ? (
+              <>
+                <ConfigChoice
+                  label="HTTPS host inheritance"
+                  value={policy.inherit ? 'inherit' : 'replace'}
+                  options={inheritOptions}
+                  disabled={controls.disabled}
+                  onChange={(value) =>
+                    void controls.apply([setConfig([...path, 'inherit'], value === 'inherit')])
+                  }
+                />
                 {overridden && (
                   <Button
                     type="button"
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
-                    disabled={disabled}
-                    aria-label={'Reset ' + host.host}
-                    onClick={() => void access([host.host], null)}
+                    aria-label="Reset network settings"
+                    title="Reset network settings"
+                    disabled={controls.disabled}
+                    onClick={() => void controls.apply([removeConfig(path)])}
                   >
-                    Reset
+                    <RotateCcw />
                   </Button>
                 )}
-              </Row>
-            </Row>
+              </>
+            ) : (
+              <span>{policy.inherit ? 'Inherit' : 'Replace'}</span>
+            )}
+          </SettingRow>
+        )}
+        {hosts.map(({ host, value }) => {
+          const allowed = value.kind === 'allow'
+          const overridden = policy.add.includes(host) || policy.remove.includes(host)
+          return (
+            <ConfigRow
+              key={host}
+              label={host}
+              value={value}
+              scope={scope}
+              previous={saved ? (previous.get(host) ?? hostValue(false, null)) : undefined}
+            >
+              {controls && (
+                <>
+                  <Switch
+                    label={'Allow ' + host}
+                    checked={allowed}
+                    disabled={controls.disabled}
+                    onChange={(next) => void access([host], next)}
+                  />
+                  {overridden && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      disabled={controls.disabled}
+                      aria-label={'Reset ' + host}
+                      title={'Reset ' + host}
+                      onClick={() => void access([host], null)}
+                    >
+                      <RotateCcw />
+                    </Button>
+                  )}
+                </>
+              )}
+            </ConfigRow>
           )
         })}
-        <Field>
-          Add HTTPS hosts
-          <Input
-            value={input}
-            disabled={disabled}
-            placeholder="docs.example.org"
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                addHosts()
-              }
-            }}
-          />
-        </Field>
-        <Row>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled || !hostList(input).length}
-            onClick={addHosts}
+        {!hosts.length && <SettingRow label="No HTTPS hosts configured" />}
+        {controls && (
+          <SettingRow
+            label={
+              <Input
+                aria-label="Add HTTPS hosts"
+                value={input}
+                disabled={controls.disabled}
+                placeholder="Hostname"
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    addHosts()
+                  }
+                }}
+              />
+            }
           >
-            Add hosts
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => void apply([removeConfig(path)])}
-          >
-            Reset network settings
-          </Button>
-        </Row>
-      </Stack>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={controls.disabled || !hostList(input).length}
+              onClick={addHosts}
+            >
+              <Plus /> Add
+            </Button>
+          </SettingRow>
+        )}
+      </SettingsGroup>
     </SettingsSection>
   )
 }

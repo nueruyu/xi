@@ -1,77 +1,91 @@
 import { useState } from 'react'
-import { Button, Field, Notice, Row, SettingsSection, Stack, Textarea } from 'coding-agent-ui'
+import { Search } from 'lucide-react'
+import { Button, Field, Row, SettingsGroup, SettingsSection, SettingRow, Textarea } from 'coding-agent-ui'
 import { ConfigChoice } from './config-choice'
+import { ConfigRow } from './config-row'
 import {
   hostList,
   removeConfig,
-  researchLabel,
+  researchValue,
   setConfig,
-  sourceLabels,
-  type ConfigSettingsProps,
+  type ConfigViewProps,
 } from './config-fields'
 
 type Mode = 'inherit' | 'public' | 'allowlist' | 'disabled'
 
-export function WebResearchSettings({ scope, resolution, disabled, apply }: ConfigSettingsProps) {
+export function WebResearchSettings({ scope, resolution, saved, controls }: ConfigViewProps) {
   const [draft, setDraft] = useState<string>()
   const research = resolution.web_research
-  const policy = research[scope]
+  const policy = scope === 'effective' ? null : research[scope]
   const parent = scope === 'session' ? (research.environment ?? research.default) : research.default
   const mode: Mode = draft !== undefined ? 'allowlist' : (policy?.mode ?? 'inherit')
   const options: { value: Mode; label: string }[] = [
-    { value: 'inherit', label: 'Inherit (' + researchLabel(parent) + ')' },
+    { value: 'inherit', label: 'Inherit' },
     { value: 'public', label: 'Public HTTPS' },
     { value: 'allowlist', label: 'Allowlist' },
     { value: 'disabled', label: 'Disabled' },
   ]
+  const value = researchValue(resolution, scope)
 
-  function changeMode(value: Mode) {
-    if (value === 'allowlist') {
+  function changeMode(next: Mode) {
+    if (!controls) return
+    if (next === 'allowlist') {
       setDraft((policy?.allowed_hosts ?? parent.allowed_hosts).join('\n'))
       return
     }
     setDraft(undefined)
-    void apply(
-      value === 'inherit'
+    void controls.apply(
+      next === 'inherit'
         ? [removeConfig(['web_research'])]
         : [
-            setConfig(['web_research', 'mode'], value),
+            setConfig(['web_research', 'mode'], next),
             removeConfig(['web_research', 'allowed_hosts']),
           ],
     )
   }
 
   return (
-    <SettingsSection title="Web research">
-      <Stack>
-        <ConfigChoice
-          label="Web research access"
-          value={mode}
-          options={options}
-          description={'Effective source: ' + sourceLabels[research.source]}
-          disabled={disabled}
-          onChange={changeMode}
-        />
-        <Notice tone="muted">Web research: {researchLabel(research.effective)}</Notice>
-        {mode === 'allowlist' && (
-          <>
-            <Field>
-              Web research hosts
-              <Textarea
-                rows={3}
-                value={draft ?? policy?.allowed_hosts.join('\n') ?? ''}
-                disabled={disabled}
-                onChange={(event) => setDraft(event.target.value)}
-              />
-            </Field>
-            <Row>
+    <SettingsSection title="Web research" icon={<Search aria-hidden="true" />}>
+      <SettingsGroup>
+        <ConfigRow
+          label={controls ? value.label : 'Access'}
+          value={value}
+          scope={scope}
+          previous={saved ? researchValue(saved, 'effective') : undefined}
+        >
+          {controls && (
+            <ConfigChoice
+              label="Web research access"
+              value={mode}
+              options={options}
+              disabled={controls.disabled}
+              onChange={changeMode}
+            />
+          )}
+        </ConfigRow>
+        {controls && mode === 'allowlist' && (
+          <SettingRow
+            label={
+              <Field>
+                Web research hosts
+                <Textarea
+                  rows={3}
+                  value={draft ?? policy?.allowed_hosts.join('\n') ?? ''}
+                  disabled={controls.disabled}
+                  onChange={(event) => setDraft(event.target.value)}
+                />
+              </Field>
+            }
+          >
+            <Row wrap>
               <Button
                 type="button"
                 variant="outline"
-                disabled={disabled || draft === undefined || !hostList(draft).length}
+                size="sm"
+                disabled={controls.disabled || draft === undefined || !hostList(draft).length}
                 onClick={() => {
                   if (draft === undefined) return
-                  void apply([
+                  void controls.apply([
                     setConfig(['web_research', 'mode'], 'allowlist'),
                     setConfig(['web_research', 'allowed_hosts'], hostList(draft)),
                   ]).then((ok) => {
@@ -85,16 +99,17 @@ export function WebResearchSettings({ scope, resolution, disabled, apply }: Conf
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={disabled}
+                  size="sm"
+                  disabled={controls.disabled}
                   onClick={() => setDraft(undefined)}
                 >
                   Cancel edit
                 </Button>
               )}
             </Row>
-          </>
+          </SettingRow>
         )}
-      </Stack>
+      </SettingsGroup>
     </SettingsSection>
   )
 }
