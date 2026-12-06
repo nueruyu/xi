@@ -46,7 +46,7 @@ function editorTest() {
 it('keeps separate environment edits, saves only the selected draft and restores the other', async () => {
   const { Providers, store, save } = editorTest()
   const { result, unmount } = renderHook(useEnvironmentEditor, { wrapper: Providers })
-  await waitFor(() => expect(result.current.query.isSuccess).toBe(true))
+  await waitFor(() => expect(result.current.catalog.loaded).toBe(true))
   act(() => result.current.show('e'))
   expect(result.current.advancedOpen).toBe(false)
   act(() => result.current.setAdvancedOpen(true))

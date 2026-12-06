@@ -1,4 +1,4 @@
-import { useSessionConfigEditor } from './use-session-config-editor'
+import { useSessionConfigEditor } from '@/application/environment-config'
 import { EnvironmentConfigEditor } from '@/presentation/environment-config'
 import {
   Button,
@@ -21,8 +21,9 @@ export function SessionConfigEditor({
   environment: string
   repositories: readonly string[]
 }) {
-  const { query, config, setDraft, canSave, submit, saving, saved, error, text } =
-    useSessionConfigEditor(sessionId, active)
+  const {
+    inheritedText, loading, loadError, reload, config, setDraft, canSave, submit, saving, saved, error, text,
+  } = useSessionConfigEditor(sessionId, active)
 
   return (
     <Form
@@ -35,21 +36,21 @@ export function SessionConfigEditor({
       <FormBody>
         <SettingsSection title="Configuration">
           <Notice tone="muted">Configuration changes take effect on the next run.</Notice>
-          {query.isPending && <Notice>Loading settings…</Notice>}
-          {query.error && (
+          {loading && <Notice>Loading settings…</Notice>}
+          {loadError && (
             <RetryNotice
-              message={query.error.message}
+              message={loadError}
               label="Retry settings"
-              retry={() => void query.refetch()}
+              retry={reload}
             />
           )}
-          {query.data && (
+          {inheritedText !== undefined && (
             <EnvironmentConfigEditor
               scope="session"
               repositories={repositories}
               text={text}
               onChange={setDraft}
-              inheritedText={query.data.environment}
+              inheritedText={inheritedText}
               environmentName={environment}
               editor={config}
               disabled={saving}
