@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass
 
 @dataclass(frozen=True, slots=True)
 class ContextEntry:
-    """Alternatives ordered from most to least detailed."""
+    """Representation keys ordered from most to least detailed."""
 
     reference: str
     representations: tuple[str, ...]
@@ -34,4 +34,10 @@ class Context:
     def text(self) -> str:
         if not self.entries:
             return ""
-        return json.dumps([asdict(entry) for entry in self.entries], ensure_ascii=False)
+        return json.dumps(
+            {
+                "entries": [asdict(entry) for entry in self.entries],
+                "omitted_count": self.omitted_count,
+            },
+            ensure_ascii=False,
+        )
