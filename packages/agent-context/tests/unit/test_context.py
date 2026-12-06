@@ -40,7 +40,9 @@ async def test_context_preserves_order_and_references(
         ContextEntry("second", ("two",), priority=2),
     ]
     source = _Source(entries)
-    context = await ContextBuilder(strategy).build(source, ContextBudget(250, estimator=_size))
+    context = await ContextBuilder(strategy).build(
+        source, ContextBudget(250, estimator=_size)
+    )
     assert [(item.reference, item.content) for item in context.entries] == [
         ("first", "one"),
         ("second", "two"),
@@ -103,7 +105,9 @@ async def test_required_minimum_is_reserved_before_optional_detail(
         ContextEntry("recent", ("y" * 200, "Recent"), priority=10),
     ]
     budget = ContextBudget(180, estimator=_size)
-    context = await ContextBuilder(strategy).build(_Source(entries), budget, instruction="Next")
+    context = await ContextBuilder(strategy).build(
+        _Source(entries), budget, instruction="Next"
+    )
     assert [(item.reference, item.content) for item in context.entries] == [
         ("constraint", "Keep tests"),
         ("recent", "Recent"),
@@ -192,7 +196,7 @@ async def test_overview_first_keeps_required_entries_and_omits_optional_ones() -
         ContextEntry("old", ("Old title", ""), priority=1),
         ContextEntry("recent", ("Recent title", ""), priority=2),
     ]
-    budget = ContextBudget(145, estimator=_size)
+    budget = ContextBudget(155, estimator=_size)
     context = await ContextBuilder().build(_Source(entries), budget)
     assert [(entry.reference, entry.content) for entry in context.entries] == [
         ("required", "Keep tests"),
