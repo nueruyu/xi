@@ -1,4 +1,4 @@
-from agent_context import ContextBudget, ContextBuilder
+from agent_context import ContextBudget, ContextBuilder, ContextSelectionStrategy
 from agent_context.exceptions import ContextBudgetError
 
 from ...application.run import ContextService
@@ -10,12 +10,17 @@ from ._context_source import SqliteContextSource
 
 class AgentContextService(ContextService):
     def __init__(
-        self, database: SqliteDatabase, history: SqliteRunHistory, budget: ContextBudget
+        self,
+        database: SqliteDatabase,
+        history: SqliteRunHistory,
+        budget: ContextBudget,
+        *,
+        strategy: ContextSelectionStrategy = ContextSelectionStrategy.OVERVIEW_FIRST,
     ) -> None:
         self._database = database
         self._history = history
         self._budget = budget
-        self._builder = ContextBuilder()
+        self._builder = ContextBuilder(strategy)
 
     async def build(
         self, session_id: SessionId, run_id: RunId, *, instruction: str

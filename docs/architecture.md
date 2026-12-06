@@ -133,8 +133,12 @@ and loads only requested representations. xi's SqliteContextSource supplies
 run-specific history and summaries without depending on application query
 services. A shared SQLite history reader also backs agent-side history tools.
 ContextService returns rendered text, and InferenceRequest does not depend
-on library types or carry a duplicate context model. Older optional entries
-may be reduced or omitted; original records remain retrievable. Only
+on library types or carry a duplicate context model. The default selection
+strategy covers entries at their compact levels first and upgrades them in
+priority order within each detail round. The detail-first strategy remains
+available to maximize each higher-priority entry before the next one. Older
+optional entries may be reduced or omitted; original records remain
+retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
 bytes divided by three and reserve prompt/tool and output overhead. Rolling
 session summaries, dynamic in-run compaction and summary usage accounting

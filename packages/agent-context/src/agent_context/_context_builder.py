@@ -1,10 +1,23 @@
+from enum import StrEnum
+
 from ._context import Context, ContextEntry, SelectedContextEntry
 from ._context_budget import ContextBudget
 from ._context_source import ContextSource
 from .exceptions import ContextBudgetError
 
 
+class ContextSelectionStrategy(StrEnum):
+    DETAIL_FIRST = "detail_first"
+    OVERVIEW_FIRST = "overview_first"
+
+
 class ContextBuilder:
+    def __init__(
+        self,
+        strategy: ContextSelectionStrategy = ContextSelectionStrategy.OVERVIEW_FIRST,
+    ) -> None:
+        self._strategy = strategy
+
     async def build(
         self,
         source: ContextSource,
@@ -54,13 +67,19 @@ class ContextBuilder:
                 )
 
         order = sorted(range(len(entries)), key=lambda i: -entries[i].priority)
-        for index in order:
-            entry = entries[index]
-            previous = selected.get(index)
-            levels = (
-                previous.level if previous is not None else len(entry.representations)
+        candidates = [
+            (index, level)
+            for index in order
+            for level in range(len(entries[index].representations))
+        ]
+        if self._strategy == ContextSelectionStrategy.OVERVIEW_FIRST:
+            # Stable ordering: compact forms across all entries before upgrades.
+            candidates.sort(
+                key=lambda item: len(entries[item[0]].representations) - 1 - item[1]
             )
-            for level in range(levels):
-                if await select(index, entry, level):
-                    break
+
+        for index, level in candidates:
+            previous = selected.get(index)
+            if previous is None or level < previous.level:
+                await select(index, entries[index], level)
         return context()
