@@ -75,15 +75,11 @@ export function NewSession({
               </SelectContent>
             </Select>
           </Grid>
-          {environments.isLoading && <Notice>Loading environments…</Notice>}
+          {environments.loading && <Notice>Loading environments…</Notice>}
           {environments.error && (
-            <RetryNotice
-              message={environments.error.message}
-              label="Retry"
-              retry={() => void environments.refetch()}
-            />
+            <RetryNotice message={environments.error} label="Retry" retry={environments.reload} />
           )}
-          {environments.isSuccess && !items.length && (
+          {environments.loaded && !items.length && (
             <Link
               to="/environments"
               onClick={() => {

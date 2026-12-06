@@ -1,42 +1,33 @@
 import { useState } from 'react'
 import type { Session } from '@/domain/session'
-import {
-  useCreateSession,
-  useDeleteSession,
-  useEnvironments,
-  useRenameSession,
-} from '@/application/queries'
+import { useEnvironmentCatalog } from '@/application/environment'
+import { useSessionCreation, useSessionManagement } from '@/application/session'
 
 export function useNewSession(onCreated: (id: string) => void) {
   const [open, setOpen] = useState(false)
   const [selection, setSelection] = useState<string | null>(null)
-  const environments = useEnvironments()
-  const create = useCreateSession()
-  const items = (environments.data ?? []).map((env) => ({ value: env.id, label: env.name }))
+  const environments = useEnvironmentCatalog()
+  const creation = useSessionCreation()
+  const items = environments.items.map((env) => ({ value: env.id, label: env.name }))
   const id =
     items.find((item) => item.value === selection)?.value ??
     (items.length === 1 ? items[0].value : null)
 
   function changeOpen(next: boolean) {
-    if (create.isPending) return
+    if (creation.creating) return
     if (next) {
-      create.reset()
+      creation.reset()
       setSelection(null)
     }
     setOpen(next)
   }
 
   function submit(title: string) {
-    if (!id || create.isPending) return
-    create.mutate(
-      { environmentId: id, title },
-      {
-        onSuccess: (session) => {
-          setOpen(false)
-          onCreated(session.id)
-        },
-      },
-    )
+    if (!id) return
+    creation.create(id, title, (sessionId) => {
+      setOpen(false)
+      onCreated(sessionId)
+    })
   }
 
   return {
@@ -47,59 +38,47 @@ export function useNewSession(onCreated: (id: string) => void) {
     setSelection,
     environments,
     submit,
-    pending: create.isPending,
-    error: create.error?.message,
+    pending: creation.creating,
+    error: creation.error,
   }
 }
 
-export function useSessionManagement(session: Session, onDeleted: (id: string) => void) {
-  const remove = useDeleteSession()
-  const rename = useRenameSession()
+export function useSessionMenu(session: Session, onDeleted: (id: string) => void) {
+  const management = useSessionManagement(session.id)
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [title, setTitle] = useState('')
-  const canRename = Boolean(title.trim()) && !rename.isPending
 
   return {
     renaming,
     confirming,
     title,
     setTitle,
-    canRename,
-    renamingPending: rename.isPending,
-    renameError: rename.error?.message,
-    deletingPending: remove.isPending,
-    deleteError: remove.error?.message,
+    canRename: management.canRename(title),
+    renamingPending: management.renaming,
+    renameError: management.renameError,
+    deletingPending: management.deleting,
+    deleteError: management.deleteError,
     changeRenaming: (open: boolean) => {
-      if (!rename.isPending) setRenaming(open)
+      if (!management.renaming) setRenaming(open)
     },
     changeConfirming: (open: boolean) => {
-      if (!remove.isPending) setConfirming(open)
+      if (!management.deleting) setConfirming(open)
     },
     startRename: () => {
-      rename.reset()
+      management.resetRename()
       setTitle(session.title)
       setRenaming(true)
     },
     startDelete: () => {
-      remove.reset()
+      management.resetDelete()
       setConfirming(true)
     },
-    submitRename: () => {
-      if (canRename)
-        rename.mutate({ id: session.id, title }, { onSuccess: () => setRenaming(false) })
-    },
-    submitDelete: () => {
-      if (remove.isPending) return
-      void remove
-        .mutateAsync(session.id)
-        .then(() => {
-          setConfirming(false)
-          onDeleted(session.id)
-        })
-        .catch(() => {
-          /* The dialog shows the mutation error. */
-        })
+    submitRename: () => management.renameSession(title, () => setRenaming(false)),
+    submitDelete: async () => {
+      if (!(await management.deleteSession())) return
+      setConfirming(false)
+      onDeleted(session.id)
     },
   }
 }

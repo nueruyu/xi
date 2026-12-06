@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { sameConfig, type ConfigEdit, type ConfigTarget } from '@/application/environment-config'
+import type { ConfigEdit, ConfigTarget } from './index'
+import { sameConfig } from './config-comparison'
 import { useConfigPreview, useEditConfig } from '@/application/queries'
 
 const previewDelayMs = 250

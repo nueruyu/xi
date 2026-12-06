@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { buildSessionExportData } from '@/application/history'
 import { exportSession } from '@/presentation/sessions/session-export-markdown'
 import { activity, run, session } from '../../session-fixtures'
 
@@ -35,7 +36,7 @@ it('keeps interleaved tool outcomes and follow-ups in the order recorded', () =>
     ],
     events,
   }
-  const { filename, markdown } = exportSession(snapshot)
+  const { filename, markdown } = exportSession(buildSessionExportData(snapshot))
   expect(filename).toBe(`xi-session-${session.id}.md`)
   const passages = [
     'old argument format',
@@ -79,7 +80,7 @@ it('renders shell output and repository patches as literal blocks in the export'
     ],
   }
 
-  const { markdown } = exportSession(snapshot)
+  const { markdown } = exportSession(buildSessionExportData(snapshot))
   expect(markdown).toBe(`# Session
 
 - Session: s

@@ -9,11 +9,14 @@ import {
   TabsList,
   TabsTrigger,
 } from 'coding-agent-ui'
-import type { ConfigResolution, ConfigScope } from '@/application/environment-config'
+import type {
+  ConfigResolution,
+  ConfigScope,
+  useConfigEditor,
+} from '@/application/environment-config'
 import { ConfigView } from './config-view'
 import { ConfigTomlEditor } from './config-toml-editor'
 import type { ConfigControls } from './config-fields'
-import type { useConfigEditor } from './use-config-editor'
 
 type Layer = ConfigScope | 'effective'
 type Format = 'ui' | 'toml'

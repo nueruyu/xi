@@ -11,3 +11,6 @@ export {
 } from './environment-form'
 
 export { EnvironmentDraftProvider, useEnvironmentDrafts } from './draft-context'
+
+export { useEnvironmentCatalog } from './use-environment-catalog'
+export { useEnvironmentEditing } from './use-environment-editing'

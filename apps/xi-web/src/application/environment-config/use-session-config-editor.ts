@@ -1,5 +1,5 @@
 import { useSessionConfigQuery } from '@/application/queries'
-import { useConfigEditor } from '@/presentation/environment-config'
+import { useConfigEditor } from './use-config-editor'
 import { useState } from 'react'
 
 export function useSessionConfigEditor(sessionId: string, active: boolean) {
@@ -24,7 +24,10 @@ export function useSessionConfigEditor(sessionId: string, active: boolean) {
     }
   }
   return {
-    query,
+    inheritedText: query.data?.environment,
+    loading: query.isPending,
+    loadError: query.error?.message,
+    reload: () => void query.refetch(),
     config,
     setDraft,
     canSave,

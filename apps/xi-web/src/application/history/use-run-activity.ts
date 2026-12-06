@@ -1,0 +1,27 @@
+import { useMemo } from 'react'
+import { useRunToolHistory } from '@/application/queries'
+import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
+
+export function useRunActivity(
+  sessionId: string,
+  runId: string,
+  records: RunHistory,
+  summary: ToolHistorySummary | undefined,
+  open: boolean,
+) {
+  const archive = useRunToolHistory(sessionId, runId, summary, open)
+  const entries = useMemo(() => {
+    if (!summary) return records
+    const archived = archive.data && buildRunHistories(archive.data).get(runId)
+    const through = summary.throughEventId
+    const retained = records.filter((event) => event.kind === 'reasoning' || event.id > through)
+    return [...(archived ?? []), ...retained].sort((a, b) => a.id - b.id)
+  }, [archive.data, records, runId, summary])
+  return {
+    entries,
+    counts: archive.data ? undefined : summary?.counts,
+    loading: archive.isFetching,
+    error: archive.error?.message,
+    reload: () => void archive.refetch(),
+  }
+}

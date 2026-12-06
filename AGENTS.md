@@ -16,7 +16,9 @@ package boundaries.
   or shared application contracts over adding new exceptions.
 - In TypeScript, use filenames without leading underscores.
 - In xi-web, keep TanStack Query imports, options, and cache operations in
-  `application/queries`. Feature hooks consume its feature-specific operations.
+  `application/queries`. Application feature hooks consume its operations and
+  expose intent-specific data and actions, not TanStack Query results.
+  Presentation must not import `application/queries` directly.
   The composition root sets up the query provider.
 - In xi-web, use ordinary functions for calculations, decisions, transformations,
   and application operations that do not need React. Use hooks only for React

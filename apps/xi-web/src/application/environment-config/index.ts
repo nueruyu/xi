@@ -9,3 +9,5 @@ export type ConfigTarget =
   | { scope: 'session'; sessionId: string }
 
 export { sameConfig } from './config-comparison'
+export { useConfigEditor } from './use-config-editor'
+export { useSessionConfigEditor } from './use-session-config-editor'
