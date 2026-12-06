@@ -57,12 +57,7 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
     <SettingsSection title="Sandbox network" icon={<Globe aria-hidden="true" />}>
       <SettingsGroup>
         {scope !== 'effective' && (
-          <SettingRow
-            label="HTTPS hosts"
-            details={
-              policy.inherit ? 'Uses the parent allowlist.' : 'Uses only explicitly added hosts.'
-            }
-          >
+          <SettingRow label="HTTPS hosts">
             {controls ? (
               <ConfigChoice
                 label="HTTPS host inheritance"
@@ -70,7 +65,11 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
                 options={inheritOptions}
                 disabled={controls.disabled}
                 onChange={(value) =>
-                  void controls.apply([setConfig([...path, 'inherit'], value === 'inherit')])
+                  void controls.apply([
+                    value === 'inherit'
+                      ? removeConfig([...path, 'inherit'])
+                      : setConfig([...path, 'inherit'], false),
+                  ])
                 }
                 resetLabel="Reset network settings"
                 onReset={overridden ? () => void controls.apply([removeConfig(path)]) : undefined}

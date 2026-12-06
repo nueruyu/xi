@@ -74,7 +74,6 @@ export function RepositorySettings({ scope, resolution, saved, controls }: Confi
                           label={repository + ': ' + operationLabels[rule.operation]}
                           value={rule[scope] ?? 'inherit'}
                           options={choices}
-                          displayLabel={value.label}
                           disabled={controls.disabled}
                           onReset={
                             rule[scope] === null

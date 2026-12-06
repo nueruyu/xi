@@ -10,7 +10,6 @@ import {
 export function ConfigChoice<T extends string>({
   label,
   value,
-  displayLabel,
   options,
   disabled,
   onChange,
@@ -19,7 +18,6 @@ export function ConfigChoice<T extends string>({
 }: {
   label: string
   value: T
-  displayLabel?: string
   options: readonly { value: T; label: string }[]
   disabled: boolean
   onChange: (value: T) => void
@@ -40,7 +38,7 @@ export function ConfigChoice<T extends string>({
         disabled={disabled}
       >
         <SelectTrigger aria-label={label} size="sm">
-          <SelectValue>{displayLabel}</SelectValue>
+          <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (

@@ -43,11 +43,16 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
   const showHosts = effective.mode === 'allowlist' || selectingAllowlist
 
   async function saveHosts(next: string[]) {
-    if (!controls || controls.disabled || !next.length) return false
-    const ok = await controls.apply([
-      setConfig([...path, 'mode'], 'allowlist'),
-      setConfig([...path, 'allowed_hosts'], [...new Set(next)]),
-    ])
+    if (!controls || controls.disabled) return false
+    // An empty allowlist is not a valid policy. Removing its final host disables
+    // web research rather than silently widening access.
+    const edits = next.length
+      ? [
+          setConfig([...path, 'mode'], 'allowlist'),
+          setConfig([...path, 'allowed_hosts'], [...new Set(next)]),
+        ]
+      : [setConfig([...path, 'mode'], 'disabled'), removeConfig([...path, 'allowed_hosts'])]
+    const ok = await controls.apply(edits)
     if (ok) setSelectingAllowlist(false)
     return ok
   }
@@ -85,7 +90,6 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
             <ConfigChoice
               label="Web research access"
               value={mode}
-              displayLabel={selectingAllowlist ? 'Allowlist' : value.label}
               options={options}
               disabled={controls.disabled}
               onChange={changeMode}
@@ -104,10 +108,10 @@ export function WebResearchSettings({ scope, resolution, saved, controls }: Conf
                   aria-label={'Remove ' + host}
                   title={
                     hosts.length === 1
-                      ? 'Keep at least one host or change access mode.'
+                      ? 'Remove last host and disable web research.'
                       : 'Remove ' + host
                   }
-                  disabled={controls.disabled || hosts.length === 1}
+                  disabled={controls.disabled}
                   onClick={() => void saveHosts(hosts.filter((item) => item !== host))}
                 >
                   <X aria-hidden="true" />
