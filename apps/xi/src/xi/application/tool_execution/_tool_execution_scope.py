@@ -50,7 +50,10 @@ class ToolExecutionScope(RunToolScope):
                     else:
                         # The action may have taken effect before its outcome could be recorded.
                         await self._recorder.finish(
-                            run_id, call, "interrupted", "Tool execution was interrupted."
+                            run_id,
+                            call,
+                            "interrupted",
+                            "Tool execution was interrupted.",
                         )
         finally:
             for id in ids:

@@ -159,9 +159,7 @@ class ExecuteRun:
         self, run_id: RunId, operation: Callable[[], Awaitable[RunStatus]]
     ) -> RunStatus:
         try:
-            return await complete_before_cancellation(
-                self._transactions.run(operation)
-            )
+            return await complete_before_cancellation(self._transactions.run(operation))
         except asyncio.CancelledError:
             # The transaction may have committed before cancellation was delivered.
             run = await self._runs.get(run_id)
