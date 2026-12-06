@@ -17,7 +17,7 @@ type Decision = 'inherit' | 'allow' | 'ask' | 'deny'
 const options: { value: Decision; label: string }[] = [
   { value: 'inherit', label: 'Inherit' },
   { value: 'allow', label: 'Allow' },
-  { value: 'ask', label: 'Ask every time' },
+  { value: 'ask', label: 'Ask' },
   { value: 'deny', label: 'Deny' },
 ]
 

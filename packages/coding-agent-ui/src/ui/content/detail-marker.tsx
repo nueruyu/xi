@@ -4,7 +4,14 @@ import type { ReactNode } from 'react'
 export function DetailMarker({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Popover.Root>
-      <Popover.Trigger type="button" aria-label={label} openOnHover data-slot="detail-marker">
+      <Popover.Trigger
+        type="button"
+        aria-label={label}
+        openOnHover
+        delay={0}
+        closeDelay={120}
+        data-slot="detail-marker"
+      >
         <span aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>

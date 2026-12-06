@@ -1,11 +1,10 @@
-import { useState } from 'react'
-import { Globe, Plus, RotateCcw } from 'lucide-react'
-import { Button, Input, SettingsGroup, SettingsSection, SettingRow, Switch } from 'coding-agent-ui'
+import { Globe } from 'lucide-react'
+import { ResetButton, SettingsGroup, SettingsSection, SettingRow, Switch } from 'coding-agent-ui'
 import type { ConfigEdit } from '@/application/environment-config'
 import { ConfigChoice } from './config-choice'
 import { ConfigRow } from './config-row'
+import { HostAddRow } from './host-add-row'
 import {
-  hostList,
   hostValue,
   networkValues,
   removeConfig,
@@ -24,7 +23,6 @@ function listEdit(key: string, hosts: string[]): ConfigEdit {
 }
 
 export function NetworkSettings({ scope, resolution, saved, controls }: ConfigViewProps) {
-  const [input, setInput] = useState('')
   const network = resolution.network
   const policy = (scope === 'effective' ? null : network[scope]) ?? {
     inherit: true,
@@ -55,43 +53,23 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
     return controls.apply([listEdit('add', add), listEdit('remove', remove)])
   }
 
-  function addHosts() {
-    if (controls?.disabled || !hostList(input).length) return
-    void access(hostList(input), true).then((ok) => {
-      if (ok) setInput('')
-    })
-  }
-
   return (
     <SettingsSection title="Sandbox network" icon={<Globe aria-hidden="true" />}>
       <SettingsGroup>
         {scope !== 'effective' && (
           <SettingRow label="HTTPS hosts">
             {controls ? (
-              <>
-                <ConfigChoice
-                  label="HTTPS host inheritance"
-                  value={policy.inherit ? 'inherit' : 'replace'}
-                  options={inheritOptions}
-                  disabled={controls.disabled}
-                  onChange={(value) =>
-                    void controls.apply([setConfig([...path, 'inherit'], value === 'inherit')])
-                  }
-                />
-                {overridden && (
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Reset network settings"
-                    title="Reset network settings"
-                    disabled={controls.disabled}
-                    onClick={() => void controls.apply([removeConfig(path)])}
-                  >
-                    <RotateCcw />
-                  </Button>
-                )}
-              </>
+              <ConfigChoice
+                label="HTTPS host inheritance"
+                value={policy.inherit ? 'inherit' : 'replace'}
+                options={inheritOptions}
+                disabled={controls.disabled}
+                onChange={(value) =>
+                  void controls.apply([setConfig([...path, 'inherit'], value === 'inherit')])
+                }
+                resetLabel="Reset network settings"
+                onReset={overridden ? () => void controls.apply([removeConfig(path)]) : undefined}
+              />
             ) : (
               <span>{policy.inherit ? 'Inherit' : 'Replace'}</span>
             )}
@@ -110,25 +88,19 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
             >
               {controls && (
                 <>
+                  {overridden && (
+                    <ResetButton
+                      label={'Reset ' + host}
+                      disabled={controls.disabled}
+                      onReset={() => void access([host], null)}
+                    />
+                  )}
                   <Switch
                     label={'Allow ' + host}
                     checked={allowed}
                     disabled={controls.disabled}
                     onChange={(next) => void access([host], next)}
                   />
-                  {overridden && (
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      disabled={controls.disabled}
-                      aria-label={'Reset ' + host}
-                      title={'Reset ' + host}
-                      onClick={() => void access([host], null)}
-                    >
-                      <RotateCcw />
-                    </Button>
-                  )}
                 </>
               )}
             </ConfigRow>
@@ -136,33 +108,12 @@ export function NetworkSettings({ scope, resolution, saved, controls }: ConfigVi
         })}
         {!hosts.length && <SettingRow label="No HTTPS hosts configured" />}
         {controls && (
-          <SettingRow
-            label={
-              <Input
-                aria-label="Add HTTPS hosts"
-                value={input}
-                disabled={controls.disabled}
-                placeholder="Hostname"
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    addHosts()
-                  }
-                }}
-              />
-            }
-          >
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={controls.disabled || !hostList(input).length}
-              onClick={addHosts}
-            >
-              <Plus /> Add
-            </Button>
-          </SettingRow>
+          <HostAddRow
+            label="Add HTTPS hosts"
+            actionLabel="Add sandbox hosts"
+            disabled={controls.disabled}
+            onAdd={(hosts) => access(hosts, true)}
+          />
         )}
       </SettingsGroup>
     </SettingsSection>
