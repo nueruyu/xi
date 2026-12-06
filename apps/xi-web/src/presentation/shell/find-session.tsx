@@ -2,7 +2,7 @@ import { isComposing } from 'coding-agent-ui/text'
 import { Search } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { matchingSessions } from '@/domain/session'
-import type { useSessions } from '@/application/queries'
+import type { useSessionCatalog } from '@/application/session'
 import {
   Button,
   Dialog,
@@ -23,7 +23,7 @@ export function FindSession({
   sessions,
   onChoose,
 }: {
-  sessions: ReturnType<typeof useSessions>
+  sessions: ReturnType<typeof useSessionCatalog>
   onChoose: (id: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -33,8 +33,8 @@ export function FindSession({
   const resultList = useRef<HTMLDivElement>(null)
   const listId = useId()
   const results = useMemo(
-    () => matchingSessions(sessions.data ?? [], query),
-    [query, sessions.data],
+    () => matchingSessions(sessions.items, query),
+    [query, sessions.items],
   )
   const index = Math.max(
     0,
@@ -136,9 +136,9 @@ export function FindSession({
             }
           }}
         />
-        {sessions.isLoading && <Notice>Loading sessions…</Notice>}
-        {sessions.isError && <Notice tone="error">{sessions.error.message}</Notice>}
-        {sessions.isSuccess && !results.length && (
+        {sessions.loading && <Notice>Loading sessions…</Notice>}
+        {sessions.error && <Notice tone="error">{sessions.error}</Notice>}
+        {sessions.loaded && !results.length && (
           <Notice>{query.trim() ? 'No matching sessions.' : 'No sessions yet.'}</Notice>
         )}
         <SearchResultList
