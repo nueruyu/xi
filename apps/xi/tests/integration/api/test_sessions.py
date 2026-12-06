@@ -86,7 +86,9 @@ def test_session_list_is_ordered_by_latest_activity(tmp_path: Path) -> None:
         newer = create_session(client, environment)
 
         def session_ids() -> list[str]:
-            return [item["id"] for item in client.get("/api/sessions").json()["sessions"]]
+            return [
+                item["id"] for item in client.get("/api/sessions").json()["sessions"]
+            ]
 
         assert session_ids() == [newer, older]
         assert (
@@ -99,7 +101,9 @@ def test_session_list_is_ordered_by_latest_activity(tmp_path: Path) -> None:
         assert client.get(f"/api/sessions/{newer}").status_code == 200
         assert session_ids() == [older, newer]
         assert (
-            client.patch(f"/api/sessions/{newer}", json={"title": "Renamed"}).status_code
+            client.patch(
+                f"/api/sessions/{newer}", json={"title": "Renamed"}
+            ).status_code
             == 200
         )
         assert session_ids() == [newer, older]
