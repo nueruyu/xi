@@ -72,7 +72,10 @@ export function PublicationReview({
         {loadError && <RetryNotice message={loadError} label="Retry preview" retry={reload} />}
         {diff && (
           <>
-            <RevisionRange before={shortCommit(diff.baseCommit)} after={shortCommit(diff.commit)} />
+            <RevisionRange
+              before={shortCommit(diff.baseCommit)}
+              after={shortCommit(diff.commit)}
+            />
             {diff.patch ? (
               <FileDiffs patch={diff.patch} label="Proposed changes" />
             ) : (
