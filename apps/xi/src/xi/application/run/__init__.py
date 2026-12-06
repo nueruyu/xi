@@ -1,4 +1,5 @@
 from ._agent import CodingAgent, GenerationPreview, InferenceRequest
+from ._context_service import ContextService
 from ._dto import (
     ListSessionRunsResponse,
     RunDTO,
@@ -17,7 +18,6 @@ from ._observations import (
     ExecutionObservation,
     LocalCommit,
     ModelToolResponse,
-    RecordedToolCall,
     RecordObservation,
     RunDiff,
     RunObservation,
@@ -30,6 +30,8 @@ from ._observations import (
 )
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
+from ._run_summarizer import RunSummarizer, RunSummaryResult
+from ._run_tool_scope import RunToolScope
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.cancel_queued_run import CancelQueuedRun
@@ -41,6 +43,7 @@ from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
+from ._use_cases.summarize_run import SummarizeRun
 from ._view import (
     InstructionDeliveryView,
     RunView,
@@ -48,7 +51,11 @@ from ._view import (
 )
 
 __all__ = [
-    "RecordedToolCall",
+    "ContextService",
+    "RunSummarizer",
+    "RunToolScope",
+    "RunSummaryResult",
+    "SummarizeRun",
     "ToolFinished",
     "ModelUsage",
     "SessionRunPage",

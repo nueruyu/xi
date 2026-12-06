@@ -2,9 +2,9 @@ from collections.abc import Awaitable, Callable
 
 from ....domain.run import RunId, RunRepository
 from ....domain.session import SessionRepository
+from ....domain.tool_execution import ToolCallReference
 from ... import TransactionScope
 from .._observations import (
-    RecordedToolCall,
     RecordObservation,
     RunObservation,
     ToolFinished,
@@ -18,7 +18,7 @@ class RecoverInterruptedRuns:
         runs: RunRepository,
         transaction_scope: TransactionScope,
         record: RecordObservation,
-        unfinished_tool_calls: Callable[[RunId], Awaitable[list[RecordedToolCall]]],
+        unfinished_tool_calls: Callable[[RunId], Awaitable[list[ToolCallReference]]],
     ) -> None:
         self._sessions = sessions
         self._runs = runs

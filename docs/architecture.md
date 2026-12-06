@@ -37,20 +37,46 @@
   of the worktree snapshot captured at the end of the run.
 
 Session jobs are transient execution records scoped to a session. The application
-worker selects jobs in insertion order, at most one per session, and runs
+worker selects queued jobs in session order, at most one per session, and runs
 different sessions independently. The in-memory repository stores job state;
 the committed Run remains the durable execution request. Run use cases enqueue
 and cancel jobs through the SessionJobQueue port within their transactions.
 The in-memory adapter publishes those changes after a successful commit and in
-commit order. Startup recovery reconstructs missing queued execution jobs from
-durable runs; the worker does not poll Run state. ExecuteRun owns workspace
-attachment, inference, cleanup and durable settlement before releasing the job.
+commit order. ExecuteRun expresses workspace reservation, context construction,
+inference, outcome recording, workspace release and summary registration in
+its execution flow. Its private operations protect reservation, workspace
+cleanup and outcome persistence from cancellation. Run use cases are
+independent of job control and job results; the worker owns task cancellation,
+and composition maps Run outcomes to job outcomes. SQLite contention is retried only by the transaction
+runner with a bounded attempt count. Other transaction errors fail the job;
+queued or reserved durable runs remain recoverable on restart, and later
+runs cannot overtake an earlier queued or reserved run. Outcome persistence
+releases the workspace and registers RunSummarization in the same transaction,
+placing it ahead of later RunExecution jobs. Startup
+recovery registers finished runs without summaries in original run order,
+then queued executions. The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked
 by queued or running work. It removes the local workspace, step history, and
 application records. It does not remove remote branches or PRs.
+
+RunToolScope defines the lifetime of tool execution admission. ExecuteRun
+opens it inside the workspace context, immediately around inference. The
+infrastructure ToolExecutionScope implementation closes admission under the same run-local
+lock used by registration, stops and drains the accepted tasks, records any
+unsettled outcomes, and forgets their live state before workspace teardown.
+The application tool_execution feature depends only on its own runtime and
+recorder ports and the domain. AsyncioToolExecutionRuntime manages admitted
+calls, task lifetimes, workspace access, waits, and result delivery without
+exposing asyncio tasks to the use cases. Live listing, waiting and progress
+use the runtime's admitted call references rather than rescanning history.
+RunHistoryToolExecutionRecorder coordinates domain transitions, durable run
+history and in-memory execution state. It checks Run eligibility through the
+domain repository. All three concrete adapters live in infrastructure/tool_execution.
+Submission outside an open scope is rejected even if the durable Run is
+still running. A failed cleanup leaves the Run recoverable on restart.
 
 Each accepted tool execution records one terminal outcome. Model-only responses, including rejected
 calls and waits, record a separate exchange. They cannot finish an execution
@@ -71,7 +97,8 @@ when a non-blank thinking part ends, independently of preview subscriptions.
 The API requests readable reasoning through the SDK. Server-side model profiles
 are defined in `xi-config` and configured in `xi.toml`. The composition root
 currently resolves the Medium profile, and the Pydantic AI adapter translates
-its settings. Environment and session authorization policies remain separate.
+its settings; Low is used for run summaries. Environment and session
+authorization policies remain separate.
 Without a configuration file, legacy model and reasoning variables configure
 all profiles uniformly. The built-in GPT-5.4 model uses low reasoning by default;
 other models keep their provider defaults. Previews display only reasoning
@@ -85,8 +112,9 @@ tool calls and workspace diffs. A run ID ties each entry to its source. The
 cursor orders entries for SSE reconnects and is not part of an observation.
 SQLite projects durable facts in the same transaction as the source change.
 A failed run does not erase a successful push or PR. The Pydantic step history
-is separate. It supplies model context for later runs and never checkpoints
-the workspace.
+is separate. It retains model checkpoints and supports usage estimates, but is
+not read to construct the context of later runs. Existing checkpoints remain
+available on disk until the session is deleted.
 
 The agent can read original recorded Run history through `xic history-read --run RUN_ID`
 and find case-sensitive literal UTF-8 text with `xic history-search QUERY`.
@@ -107,6 +135,30 @@ Use the same search filters with the cursor. Continuations retain the initial
 run/event high-water marks, so new history does not extend a search indefinitely.
 The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
+
+A Run owns its optional RunSummary, consisting only of a title and content.
+SummarizeRun calls the RunSummarizer port using run identity and status and
+persists its result separately from the original outcome. The infrastructure
+adapter owns history access, prompts and Low-profile inference. Completed,
+failed, stopped and interrupted executions are eligible; runs cancelled
+before execution are excluded. Summary failure does not change Run status.
+
+The independent agent-context package owns lazy representation selection,
+budgeting and bounded excerpts. Its ContextSource lists candidate metadata
+and loads only requested representations. xi's SqliteContextSource supplies
+run-specific history and summaries without depending on application query
+services. A shared SQLite history reader also backs agent-side history tools.
+ContextService returns rendered text, and InferenceRequest does not depend
+on library types or carry a duplicate context model. The default selection
+strategy covers entries at their compact levels first and upgrades them in
+priority order within each detail round. The detail-first strategy remains
+available to maximize each higher-priority entry before the next one. Older
+optional entries may be reduced or omitted; original records remain
+retrievable. Only
+mandatory context exceeding the budget is an error. Estimates use UTF-8
+bytes divided by three and reserve prompt/tool and output overhead. Rolling
+session summaries, dynamic in-run compaction and summary usage accounting
+are not implemented.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and

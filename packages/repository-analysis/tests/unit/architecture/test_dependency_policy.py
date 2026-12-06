@@ -275,3 +275,52 @@ def test_workspace_forbidden_exceptions_accept_project_selectors(
             (Endpoint("lib", "packages/lib/src"),),
         )
     ]
+
+
+def test_external_allowlists_resolve_sources_and_keep_empty_targets(
+    tmp_path: Path,
+) -> None:
+    core = project("core", "packages/core", "python", module="core")
+    resolved = ResolvedProject(
+        core,
+        {
+            "layers": {"domain": {"path": "src/core/domain"}},
+            "dependencies": {
+                "allowed": [
+                    {
+                        "name": "External modules",
+                        "from": [{"layer": "domain"}],
+                        "to": [{"module": "xi_config.*.aaa"}],
+                        "target": "external",
+                        "scope": "direct",
+                    },
+                    {
+                        "from": [{"layer": "domain"}],
+                        "to": [],
+                        "target": "external",
+                        "scope": "direct",
+                    },
+                ]
+            },
+        },
+    )
+    assert resolve_dependencies(
+        tmp_path, Policy({"core": resolved}, {}), ARCHITECTURE_ADAPTERS
+    ) == [
+        DependencyRule(
+            "python",
+            "External modules",
+            "direct",
+            (Endpoint("core", "packages/core/src/core/domain"),),
+            (),
+            ("xi_config.*.aaa",),
+        ),
+        DependencyRule(
+            "python",
+            "Allowed external dependencies",
+            "direct",
+            (Endpoint("core", "packages/core/src/core/domain"),),
+            (),
+            (),
+        ),
+    ]

@@ -15,6 +15,7 @@ Microsandbox VM and keeps its edited files between turns.
 - `packages/xi-shared` — shared web policy helpers and generated environment defaults.
 - `packages/coding-agent-ui` — independent React controls and coding-agent content views.
 - `packages/xi-config` — server configuration, model profiles, and scoped TOML policies.
+- `packages/agent-context` — provider-independent summarization and context construction.
 
 ## Setup
 
@@ -62,9 +63,13 @@ npm run web
 Copy `xi.example.toml` to `xi.toml` in the server working directory to
 configure the Low, Medium, and High model profiles, then restart the API server.
 Set `XI_CONFIG_FILE` to use a different file. Each profile can specify a model
-identifier, reasoning effort, and optional temperature and maximum output tokens.
-All three profiles must be present. The coding agent uses Medium until automatic
-profile routing is introduced. Provider credentials remain in environment variables.
+identifier, reasoning effort, optional temperature, maximum output tokens, and
+`context_window` (the model context budget). All three profiles must be present.
+The coding agent uses Medium and run summarization uses Low. Provider credentials
+remain in environment variables. Without a context_window override, the context
+builder uses a 32,768-token budget and estimates tokens from UTF-8 bytes divided
+by three. Older run summaries can be reduced to titles or references, or omitted
+from context when necessary; the original history remains retrievable.
 
 If no configuration file is present, `XI_MODEL` and `XI_REASONING_EFFORT`
 continue to configure all three profiles identically. A configuration file takes

@@ -9,7 +9,9 @@ DEFAULT_CODING_MODEL = "openai:gpt-5.4"
 ReasoningEffort: TypeAlias = Literal[
     "none", "minimal", "low", "medium", "high", "xhigh", "max"
 ]
-_PROFILE_KEYS = frozenset({"model", "reasoning_effort", "temperature", "max_tokens"})
+_PROFILE_KEYS = frozenset(
+    {"model", "reasoning_effort", "temperature", "max_tokens", "context_window"}
+)
 
 
 class ModelProfile(StrEnum):
@@ -24,6 +26,7 @@ class ModelProfileSettings:
     reasoning_effort: ReasoningEffort | None = None
     temperature: float | None = None
     max_tokens: int | None = None
+    context_window: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,9 +130,17 @@ def _parse_profile(table: Mapping[str, object], location: str) -> ModelProfileSe
         or max_tokens <= 0
     ):
         raise ValueError(f"{location}.max_tokens: expected a positive integer.")
+    context_window = table.get("context_window")
+    if context_window is not None and (
+        isinstance(context_window, bool)
+        or not isinstance(context_window, int)
+        or context_window <= 0
+    ):
+        raise ValueError(f"{location}.context_window: expected a positive integer.")
     return ModelProfileSettings(
         model,
         cast(ReasoningEffort | None, effort),
         float(temperature) if temperature is not None else None,
         max_tokens,
+        context_window,
     )

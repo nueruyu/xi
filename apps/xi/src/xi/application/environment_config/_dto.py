@@ -1,7 +1,6 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from xi_config import TomlEdit, TomlValue, edit_toml
 
 from ...domain.environment_config import ConfigSource, WebResearchMode
 from ...domain.repository_access import Decision, RepositoryRule
@@ -10,18 +9,12 @@ from ...domain.repository_access import Decision, RepositoryRule
 class TomlEditDTO(BaseModel):
     op: Literal["set", "remove"]
     path: tuple[str, ...]
-    value: TomlValue | None = None
+    value: str | bool | list[str] | None = None
 
 
 class PreviewSessionConfigRequest(BaseModel):
     text: str
     edits: list[TomlEditDTO] = Field(default_factory=list[TomlEditDTO])
-
-    def edited_text(self) -> str:
-        return edit_toml(
-            self.text,
-            [TomlEdit(edit.op, edit.path, edit.value) for edit in self.edits],
-        )
 
 
 class PreviewEnvironmentConfigRequest(PreviewSessionConfigRequest):

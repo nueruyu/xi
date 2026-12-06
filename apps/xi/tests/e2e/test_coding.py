@@ -19,11 +19,8 @@ from xi.application.tool_execution import (
     ListToolExecutions,
     ReadToolOutput,
     ReportToolProgress,
-    RunToolCleanup,
     SearchToolOutput,
     SubmitToolExecution,
-    ToolExecutionRecorder,
-    ToolTaskService,
     WaitForToolExecutions,
 )
 from xi.application.workspace import (
@@ -64,6 +61,11 @@ from xi.infrastructure.sqlite import (
     SqliteSessions,
     SqliteTransactionScope,
     record_observation,
+)
+from xi.infrastructure.tool_execution import (
+    AsyncioToolExecutionRuntime,
+    RunHistoryToolExecutionRecorder,
+    ToolExecutionScope,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
@@ -189,15 +191,15 @@ async def test_llm_creates_and_verifies_calculator(
     host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     repository = InMemoryToolExecutionRepository()
-    tool_tasks = ToolTaskService()
-    recorder = ToolExecutionRecorder(repository, transaction, record, queries)
-    cleanup = RunToolCleanup(queries, repository, tool_tasks, recorder)
+    tool_tasks = AsyncioToolExecutionRuntime(repository)
+    recorder = RunHistoryToolExecutionRecorder(repository, transaction, record, runs)
+    tool_scope = ToolExecutionScope(repository, tool_tasks, recorder)
     submit_tool = SubmitToolExecution(repository, tool_tasks, recorder)
-    list_tools = ListToolExecutions(queries, repository)
-    wait_tools = WaitForToolExecutions(queries, repository, tool_tasks)
-    report_progress = ReportToolProgress(queries, recorder)
+    list_tools = ListToolExecutions(tool_tasks, repository)
+    wait_tools = WaitForToolExecutions(tool_tasks, repository)
+    report_progress = ReportToolProgress(tool_tasks, recorder)
     agent = PydanticCodingAgent(
-        PydanticStepHistory(tmp_path / "history", runs),
+        PydanticStepHistory(tmp_path / "history"),
         model,
         CodingTools(
             ExecuteWorkspaceCommand(
@@ -215,13 +217,11 @@ async def test_llm_creates_and_verifies_calculator(
     )
     try:
         async with host.open(run.id, session):
-            try:
+            async with tool_scope.open(run.id):
                 answer = await agent.infer(
                     InferenceRequest(run.id, session.id, _task, (source.slug,))
                 )
                 assert answer.strip()
-            finally:
-                await cleanup.stop(run.id)
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch

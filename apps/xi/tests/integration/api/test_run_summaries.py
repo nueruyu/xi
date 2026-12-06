@@ -1,0 +1,227 @@
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+from agent_context import ContextBudget, Summary
+from xi.application.environment import SaveEnvironmentRequest
+from xi.application.run import (
+    AgentText,
+    SendMessageRequest,
+)
+from xi.application.session import CreateSessionRequest
+from xi.composition import AppContainer, Settings
+from xi.domain.run import RunId, RunSummary
+from xi.domain.session import SessionId
+from xi.domain.session_job import RunExecution, RunSummarization
+from xi.infrastructure.agent_context import AgentContextService
+
+from .support import RecordingAgent, make_container
+
+
+async def _session(container: AppContainer) -> SessionId:
+    environment = await container.save_environment.execute(
+        SaveEnvironmentRequest(name="Test", repositories=["example/repo"])
+    )
+    session = await container.create_session.execute(
+        CreateSessionRequest(environment_id=environment.environment.id)
+    )
+    return SessionId(session.session.id)
+
+
+async def _queue(container: AppContainer, session: SessionId, prompt: str) -> RunId:
+    result = await container.send_message.execute(
+        session.value, SendMessageRequest(prompt=prompt)
+    )
+    return RunId(result.run.id)
+
+
+async def _complete(container: AppContainer, run_id: RunId) -> None:
+    async with container.transaction_scope():
+        run = await container.run_repository.get(run_id)
+        assert run is not None
+        await container.run_repository.save(run.start().finish("completed", "Done"))
+
+
+async def test_recovery_schedules_unsummarized_runs_before_queued_work(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(tmp_path)
+    original = make_container(settings, agent=RecordingAgent())
+    await original.database.initialize()
+    session = await _session(original)
+    first = await _queue(original, session, "First task")
+    await _complete(original, first)
+    second = await _queue(original, session, "Second task")
+    await _complete(original, second)
+    cancelled = await _queue(original, session, "Withdrawn")
+    await original.cancel_queued_run.execute(session.value, cancelled.value)
+    third = await _queue(original, session, "Next task")
+
+    restarted = make_container(settings, agent=RecordingAgent())
+    await restarted.database.initialize()
+    await restarted.recover_session_jobs.execute()
+    await restarted.recover_session_jobs.execute()
+    assert [job.operation for job in restarted.session_jobs.list(session)] == [
+        RunSummarization(first),
+        RunSummarization(second),
+        RunExecution(third),
+    ]
+
+
+async def test_summary_uses_original_records_and_is_persisted_once(
+    tmp_path: Path,
+) -> None:
+    prompts: list[str] = []
+
+    async def infer(content: str, instructions: str) -> Summary:
+        prompts.append(content)
+        assert "references" in instructions
+        return Summary("Repair parser", "Parser repaired; verification pending.")
+
+    container = make_container(
+        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    run_id = await _queue(container, session, "Repair parser")
+    await container.run_observations.record(run_id, AgentText("Changed parser.py"))
+    await _complete(container, run_id)
+    before = await container.run_history_query_service.read(session, run_id, None, 20)
+
+    await container.summarize_run.execute(session, run_id)
+    await container.summarize_run.execute(session, run_id)
+    assert len(prompts) == 1
+    assert "Repair parser" in prompts[0] and "Changed parser.py" in prompts[0]
+    assert "Final status: completed" in prompts[0]
+    source = json.loads(prompts[0])
+    assert source["previous_summary"] is None
+
+    restarted = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await restarted.database.initialize()
+    run = await restarted.run_repository.get(run_id)
+    assert run is not None
+    assert run.summary == RunSummary(
+        "Repair parser", "Parser repaired; verification pending."
+    )
+    assert run.status == "completed"
+    after = await restarted.run_history_query_service.read(session, run_id, None, 20)
+    assert after == before
+    await restarted.recover_session_jobs.execute()
+    assert restarted.session_jobs.list() == ()
+
+
+async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
+    tmp_path: Path,
+) -> None:
+    async def unavailable(content: str, instructions: str) -> Summary:
+        raise RuntimeError("Provider unavailable")
+
+    agent = RecordingAgent()
+    container = make_container(
+        Settings(tmp_path), agent=agent, summary_inference=unavailable
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    first = await _queue(container, session, "Keep this constraint")
+    second = await _queue(container, session, "Continue")
+    worker = asyncio.create_task(container.session_job_worker.run())
+    try:
+        second_job = next(
+            job
+            for job in container.session_jobs.list(session)
+            if job.operation == RunExecution(second)
+        )
+        result = await container.session_jobs.wait(second_job.id, timeout=8)
+        assert result.status == "completed"
+        saved = await container.run_repository.get(first)
+        assert saved is not None and saved.status == "completed"
+        assert saved.summary is None
+        assert len(agent.runs) == 2
+        assert "Keep this constraint" in agent.runs[1].context
+        assert "summary unavailable" in agent.runs[1].context
+        assert any(
+            job.operation == RunSummarization(first) and job.status == "failed"
+            for job in container.session_jobs.list(session)
+        )
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+
+
+async def test_context_prioritizes_recent_detail(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    old = await _queue(container, session, "Old work")
+    recent = await _queue(container, session, "Recent work")
+    for run_id, title, content in (
+        (old, "Old title", "x" * 2000),
+        (recent, "Recent title", "Detailed recent outcome"),
+    ):
+        await _complete(container, run_id)
+        async with container.transaction_scope():
+            run = await container.run_repository.get(run_id)
+            assert run is not None
+            await container.run_repository.save(
+                run.with_summary(RunSummary(title, content))
+            )
+    current_id = await _queue(container, session, "Continue")
+    current = await container.run_repository.get(current_id)
+    assert current is not None
+    budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
+    contexts = AgentContextService(
+        container.database,
+        container.run_history,
+        budget,
+    )
+    context = await contexts.build(
+        current.session_id, current.id, instruction=current.initial_instruction.prompt
+    )
+    entries = json.loads(context)["entries"]
+    assert [(entry["reference"], entry["level"]) for entry in entries] == [
+        (old.value, 1),
+        (recent.value, 0),
+    ]
+    assert "Old title" in context
+    assert "Detailed recent outcome" in context
+    assert "x" * 2000 not in context
+    assert budget.allows(context + current.initial_instruction.prompt)
+
+
+async def test_large_unsummarized_run_falls_back_without_context_overflow(
+    tmp_path: Path,
+) -> None:
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    old = await _queue(container, session, "Keep this constraint")
+    original = "x" * 30000 + " tail of original"
+    await container.run_observations.record(old, AgentText(original))
+    await _complete(container, old)
+    current_id = await _queue(container, session, "Continue")
+    current = await container.run_repository.get(current_id)
+    assert current is not None
+    budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
+    context = await AgentContextService(
+        container.database,
+        container.run_history,
+        budget,
+    ).build(
+        current.session_id, current.id, instruction=current.initial_instruction.prompt
+    )
+    assert [entry["reference"] for entry in json.loads(context)["entries"]] == [
+        old.value
+    ]
+    assert "summary unavailable" in context
+    assert "Keep this constraint" in context
+    assert budget.allows(context + current.initial_instruction.prompt)
+    recorded = [
+        entry.text
+        async for entry in container.run_history.records(session, old)
+        if entry.kind == "text" and entry.field == "text"
+    ]
+    assert "".join(recorded) == original

@@ -4,6 +4,7 @@ from typing import Literal
 from .._ids import InstructionId, RunId, SessionId
 from ..exceptions import ConflictError
 from ._instruction import Instruction
+from ._run_summary import RunSummary
 
 ExecutionResult = Literal["completed", "failed", "interrupted"]
 RunStatus = Literal[
@@ -18,6 +19,12 @@ RunStatus = Literal[
 ]
 
 RunClosureReason = ExecutionResult | Literal["process_lost"]
+_FINISHED_EXECUTION_STATUSES: tuple[RunStatus, ...] = (
+    "completed",
+    "failed",
+    "stopped",
+    "interrupted",
+)
 _FINAL_STATUS: dict[tuple[RunStatus, RunClosureReason], RunStatus] = {
     ("running", "completed"): "completed",
     ("running", "failed"): "failed",
@@ -47,6 +54,7 @@ class Run:
     created_at: str
     live_inputs: tuple[RunInput, ...] = ()
     outcome_text: str | None = None
+    summary: RunSummary | None = None
 
     @classmethod
     def queue(
@@ -121,6 +129,23 @@ class Run:
         status = _FINAL_STATUS[self.status, result]
         outcome = self.outcome_text if status == "stopped" else text
         return replace(self, status=status, outcome_text=outcome)
+
+    @property
+    def has_finished_execution(self) -> bool:
+        return self.status in _FINISHED_EXECUTION_STATUSES
+
+    @property
+    def terminal(self) -> bool:
+        return self.has_finished_execution or self.status == "cancelled"
+
+    @property
+    def needs_summary(self) -> bool:
+        return self.has_finished_execution and self.summary is None
+
+    def with_summary(self, summary: RunSummary) -> "Run":
+        if not self.has_finished_execution:
+            raise ConflictError("Only a finished execution can be summarized.")
+        return replace(self, summary=summary)
 
     def _require_executing(self) -> None:
         if self.status not in {"running", "stopping"}:

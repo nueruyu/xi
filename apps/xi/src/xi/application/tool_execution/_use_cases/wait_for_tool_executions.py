@@ -8,21 +8,18 @@ from ....domain.tool_execution import (
     ToolExecutionId,
     ToolExecutionRepository,
 )
-from ...run import RunQueryService
 from .._queries import live_run_executions
-from .._tool_task_service import ToolTaskService
+from .._tool_execution_runtime import ToolExecutionRuntime
 
 
 class WaitForToolExecutions:
     def __init__(
         self,
-        queries: RunQueryService,
+        runtime: ToolExecutionRuntime,
         repository: ToolExecutionRepository,
-        tasks: ToolTaskService,
     ) -> None:
-        self._queries = queries
+        self._runtime = runtime
         self._repository = repository
-        self._tasks = tasks
 
     async def execute(
         self,
@@ -37,17 +34,15 @@ class WaitForToolExecutions:
         if execution_ids is None:
             ids = [
                 tool.id
-                for tool in await live_run_executions(
-                    run_id, self._queries, self._repository
-                )
+                for tool in live_run_executions(run_id, self._runtime, self._repository)
                 if tool.pending
             ]
         else:
             ids = list(dict.fromkeys(ToolExecutionId(value) for value in execution_ids))
-            calls = await self._queries.tool_calls(run_id, execution_ids=ids)
-            if len(calls) != len(ids):
+            owned = {call.execution_id for call in self._runtime.calls(run_id)}
+            if not owned.issuperset(ids):
                 raise ConflictError("Unknown tool execution ID in this run.")
         selected = [self._repository.require(id) for id in ids]
         if selected and timeout_seconds != 0 and all(tool.pending for tool in selected):
-            await self._tasks.wait_first(ids, timeout_seconds)
+            await self._runtime.wait_first(ids, timeout_seconds)
         return [self._repository.require(id) for id in ids]

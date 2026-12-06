@@ -5,7 +5,11 @@ from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
-from xi_config import DEFAULT_CODING_MODEL, ModelProfile, ModelProfiles
+from xi_config import (
+    DEFAULT_CODING_MODEL,
+    ModelProfile,
+    ModelProfiles,
+)
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
@@ -22,9 +26,16 @@ from ..application import (
 )
 from ..domain.environment import RepositorySource
 from ..domain.environment_config import WebResearchPolicy
-from ..domain.run import RunId
+from ..domain.run import RunId, RunStatus
 from ..domain.session import Session, SessionId
-from ..domain.session_job import RunExecution, SessionJob
+from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
+from ..infrastructure.agent_context import (
+    AgentContextService,
+    PydanticRunSummarizer,
+    RunSummaryInference,
+    context_budget,
+)
+from ..infrastructure.environment_config import TomlConfigDocumentEditor
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
@@ -43,14 +54,21 @@ from ..infrastructure.sqlite import (
     SqliteEnvironments,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
+    SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRunQueryService,
     SqliteRuns,
     SqliteSessionQueryService,
     SqliteSessions,
+    SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
     record_publication,
+)
+from ..infrastructure.tool_execution import (
+    AsyncioToolExecutionRuntime,
+    RunHistoryToolExecutionRecorder,
+    ToolExecutionScope,
 )
 from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
@@ -66,6 +84,13 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
+_RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
+    "completed": "completed",
+    "failed": "failed",
+    "stopped": "cancelled",
+    "cancelled": "cancelled",
+    "interrupted": "interrupted",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +132,7 @@ class AppContainer:
         *,
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
+        summary_inference: RunSummaryInference | None = None,
         delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
@@ -115,6 +141,7 @@ class AppContainer:
         self.settings = settings
         self._delete_workspace = delete_workspace
         self._agent = agent
+        self._summary_inference = summary_inference
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
         self._delete_model_history = delete_model_history
@@ -163,8 +190,12 @@ class AppContainer:
         return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
 
     @cached_property
+    def run_history(self) -> SqliteRunHistory:
+        return SqliteRunHistory(self.database, self.tool_output)
+
+    @cached_property
     def run_history_query_service(self) -> SqliteRunHistoryQueryService:
-        return SqliteRunHistoryQueryService(self.database, self.tool_output)
+        return SqliteRunHistoryQueryService(self.run_history)
 
     @cached_property
     def run_query_service(self) -> SqliteRunQueryService:
@@ -189,7 +220,7 @@ class AppContainer:
 
     @cached_property
     def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history", self.run_repository)
+        return PydanticStepHistory(self.settings.data / "history")
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:
@@ -315,6 +346,39 @@ class AppContainer:
         ).handle
 
     @cached_property
+    def run_summarizer(self) -> run.RunSummarizer:
+        profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        return PydanticRunSummarizer(
+            profile.model,
+            coding_model_settings(
+                profile.model,
+                profile.reasoning_effort,
+                temperature=profile.temperature,
+                max_tokens=profile.max_tokens,
+            ),
+            context_budget(profile),
+            self.run_history,
+            infer=self._summary_inference,
+        )
+
+    @cached_property
+    def context_service(self) -> run.ContextService:
+        profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
+        return AgentContextService(
+            self.database,
+            self.run_history,
+            context_budget(profile),
+        )
+
+    @cached_property
+    def summarize_run(self) -> run.SummarizeRun:
+        return run.SummarizeRun(
+            self.run_repository,
+            self.run_summarizer,
+            self.transaction_scope,
+        )
+
+    @cached_property
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
@@ -339,7 +403,7 @@ class AppContainer:
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,
-            tasks=self.tool_tasks,
+            tasks=self.tool_runtime,
         )
 
     @cached_property
@@ -355,14 +419,21 @@ class AppContainer:
         return environment.ListEnvironments(self.environment_repository)
 
     @cached_property
+    def config_document_editor(self) -> environment_config.ConfigDocumentEditor:
+        return TomlConfigDocumentEditor()
+
+    @cached_property
     def preview_environment_config(self) -> environment_config.PreviewEnvironmentConfig:
         return environment_config.PreviewEnvironmentConfig(
-            lambda value: RepositorySource(parse_repository(value))
+            lambda value: RepositorySource(parse_repository(value)),
+            self.config_document_editor,
         )
 
     @cached_property
     def preview_session_config(self) -> environment_config.PreviewSessionConfig:
-        return environment_config.PreviewSessionConfig(self.session_repository)
+        return environment_config.PreviewSessionConfig(
+            self.session_repository, self.config_document_editor
+        )
 
     @cached_property
     def get_session_config(self) -> environment_config.GetSessionConfig:
@@ -508,15 +579,19 @@ class AppContainer:
 
     @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
-        async def execute_run(
-            job: SessionJob, control: session_job.JobControl
-        ) -> session_job.JobResult:
-            return await self.execute_run.execute(
-                job.session_id, job.operation.run_id, control
+        async def execute_run(job: SessionJob) -> session_job.JobResult:
+            status = await self.execute_run.execute(
+                job.session_id, job.operation.run_id
             )
+            return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
+
+        async def summarize_run(job: SessionJob) -> session_job.JobResult:
+            await self.summarize_run.execute(job.session_id, job.operation.run_id)
+            return session_job.JobResult("completed")
 
         return session_job.SessionJobWorker(
-            self.session_jobs, {RunExecution: execute_run}
+            self.session_jobs,
+            {RunExecution: execute_run, RunSummarization: summarize_run},
         )
 
     @cached_property
@@ -524,24 +599,23 @@ class AppContainer:
         return InMemoryToolExecutionRepository()
 
     @cached_property
-    def tool_tasks(self) -> tool_execution.ToolTaskService:
-        return tool_execution.ToolTaskService()
+    def tool_runtime(self) -> AsyncioToolExecutionRuntime:
+        return AsyncioToolExecutionRuntime(self.tool_execution_repository)
 
     @cached_property
     def tool_execution_recorder(self) -> tool_execution.ToolExecutionRecorder:
-        return tool_execution.ToolExecutionRecorder(
+        return RunHistoryToolExecutionRecorder(
             self.tool_execution_repository,
             self.transaction_scope,
             self.record_observation,
-            self.run_query_service,
+            self.run_repository,
         )
 
     @cached_property
-    def run_tool_cleanup(self) -> tool_execution.RunToolCleanup:
-        return tool_execution.RunToolCleanup(
-            self.run_query_service,
+    def run_tool_scope(self) -> run.RunToolScope:
+        return ToolExecutionScope(
             self.tool_execution_repository,
-            self.tool_tasks,
+            self.tool_runtime,
             self.tool_execution_recorder,
         )
 
@@ -549,26 +623,26 @@ class AppContainer:
     def submit_tool(self) -> tool_execution.SubmitToolExecution:
         return tool_execution.SubmitToolExecution(
             self.tool_execution_repository,
-            self.tool_tasks,
+            self.tool_runtime,
             self.tool_execution_recorder,
         )
 
     @cached_property
     def list_tools(self) -> tool_execution.ListToolExecutions:
         return tool_execution.ListToolExecutions(
-            self.run_query_service, self.tool_execution_repository
+            self.tool_runtime, self.tool_execution_repository
         )
 
     @cached_property
     def wait_tools(self) -> tool_execution.WaitForToolExecutions:
         return tool_execution.WaitForToolExecutions(
-            self.run_query_service, self.tool_execution_repository, self.tool_tasks
+            self.tool_runtime, self.tool_execution_repository
         )
 
     @cached_property
     def report_tool_progress(self) -> tool_execution.ReportToolProgress:
         return tool_execution.ReportToolProgress(
-            self.run_query_service, self.tool_execution_recorder
+            self.tool_runtime, self.tool_execution_recorder
         )
 
     @cached_property
@@ -576,10 +650,11 @@ class AppContainer:
         return run.ExecuteRun(
             self.session_repository,
             self.run_repository,
-            self.transaction_scope,
+            SqliteTransactionRunner(self.transaction_scope),
             self.coding_agent,
             self.open_workspace,
             self.event_feed.workspace_opening,
-            self.run_tool_cleanup.stop,
-            self.run_tool_cleanup.after_stopping_tools,
+            self.run_tool_scope,
+            self.session_job_queue,
+            self.context_service,
         )

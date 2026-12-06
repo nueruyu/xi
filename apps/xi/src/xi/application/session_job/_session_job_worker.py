@@ -16,23 +16,7 @@ class JobResult:
     error: str | None = None
 
 
-class JobControl:
-    def __init__(self) -> None:
-        self.cancelled = asyncio.Event()
-        self.shutting_down = False
-
-    def cancel(self, *, shutdown: bool = False) -> None:
-        self.shutting_down = self.shutting_down or shutdown
-        self.cancelled.set()
-
-
-JobHandler = Callable[[SessionJob, JobControl], Awaitable[JobResult]]
-
-
-@dataclass(frozen=True, slots=True)
-class _RunningJob:
-    task: asyncio.Task[JobResult]
-    control: JobControl
+JobHandler = Callable[[SessionJob], Awaitable[JobResult]]
 
 
 class SessionJobWorker:
@@ -48,41 +32,46 @@ class SessionJobWorker:
         self._poll_interval = poll_interval
 
     async def run(self) -> None:
-        active: dict[SessionJobId, _RunningJob] = {}
+        active: dict[SessionJobId, asyncio.Task[JobResult]] = {}
         try:
             while True:
                 self._settle(active)
                 for job in self._jobs.claim_ready():
-                    control = JobControl()
-                    active[job.id] = _RunningJob(
-                        asyncio.create_task(self._execute(job, control)), control
-                    )
-                for job_id, running in active.items():
+                    active[job.id] = asyncio.create_task(self._execute(job))
+                for job_id, task in active.items():
                     if self._jobs.get(job_id).status == "cancelling":
-                        running.control.cancel()
+                        self._cancel(task)
                 await asyncio.sleep(self._poll_interval)
         finally:
-            for running in active.values():
-                running.control.cancel(shutdown=True)
-            await asyncio.gather(
-                *(running.task for running in active.values()), return_exceptions=True
-            )
+            for task in active.values():
+                self._cancel(task)
+            await asyncio.gather(*active.values(), return_exceptions=True)
             self._settle(active)
 
-    async def _execute(self, job: SessionJob, control: JobControl) -> JobResult:
+    @staticmethod
+    def _cancel(task: asyncio.Task[JobResult]) -> None:
+        if not task.done() and not task.cancelling():
+            task.cancel()
+
+    async def _execute(self, job: SessionJob) -> JobResult:
         handler = self._handlers.get(type(job.operation))
         if handler is None:
             raise RuntimeError(f"No handler for {type(job.operation).__name__}.")
-        return await handler(job, control)
+        return await handler(job)
 
-    def _settle(self, active: dict[SessionJobId, _RunningJob]) -> None:
-        for job_id, running in tuple(active.items()):
-            if not running.task.done():
+    def _settle(self, active: dict[SessionJobId, asyncio.Task[JobResult]]) -> None:
+        for job_id, task in tuple(active.items()):
+            if not task.done():
                 continue
             try:
-                result = running.task.result()
+                result = task.result()
             except asyncio.CancelledError:
-                result = JobResult("interrupted", "Job execution was interrupted.")
+                outcome: JobOutcome = (
+                    "cancelled"
+                    if self._jobs.get(job_id).status == "cancelling"
+                    else "interrupted"
+                )
+                result = JobResult(outcome)
             except Exception as error:
                 _logger.exception("Session job %s failed", job_id.value)
                 result = JobResult("failed", str(error))

@@ -6,7 +6,6 @@ from aiosqlite import Connection
 
 from ...application.run import (
     InstructionDeliveryView,
-    RecordedToolCall,
     RunQueryService,
     RunView,
     SessionRunPage,
@@ -19,7 +18,7 @@ from ...domain.run import (
     RunStatus,
 )
 from ...domain.session import SessionId
-from ...domain.tool_execution import ToolExecutionId
+from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import usage_json
 from ._rows import instruction_from_row, session_exists
@@ -141,7 +140,7 @@ class SqliteRunQueryService(RunQueryService):
         run_id: RunId,
         execution_ids: Collection[ToolExecutionId] | None = None,
         call_id: str | None = None,
-    ) -> list[RecordedToolCall]:
+    ) -> list[ToolCallReference]:
         selection = ""
         values: list[str] = []
         if execution_ids is not None:
@@ -160,7 +159,7 @@ class SqliteRunQueryService(RunQueryService):
             run_id, selection, values, by_execution_id=execution_ids is not None
         )
 
-    async def unfinished_tool_calls(self, run_id: RunId) -> list[RecordedToolCall]:
+    async def unfinished_tool_calls(self, run_id: RunId) -> list[ToolCallReference]:
         return await self._tool_calls(
             run_id,
             """ AND NOT EXISTS (
@@ -178,7 +177,7 @@ class SqliteRunQueryService(RunQueryService):
         values: list[str],
         *,
         by_execution_id: bool = False,
-    ) -> list[RecordedToolCall]:
+    ) -> list[ToolCallReference]:
         # Ordering by cursor would otherwise favor scanning every event in the run.
         index = "tool_launch_by_execution" if by_execution_id else "tool_launch_by_call"
         async with self._db.connection() as connection:
@@ -191,7 +190,7 @@ class SqliteRunQueryService(RunQueryService):
                 (run_id.value, *values),
             )
         return [
-            RecordedToolCall(
+            ToolCallReference(
                 row["tool_call_id"],
                 row["text"],
                 ToolExecutionId(row["tool_execution_id"]),

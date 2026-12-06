@@ -1,14 +1,13 @@
 from ...domain.run import RunId
 from ...domain.tool_execution import ToolExecution, ToolExecutionRepository
-from ..run import RunQueryService
+from ._tool_execution_runtime import ToolExecutionRuntime
 
 
-async def live_run_executions(
-    run_id: RunId, queries: RunQueryService, repository: ToolExecutionRepository
+def live_run_executions(
+    run_id: RunId, runtime: ToolExecutionRuntime, repository: ToolExecutionRepository
 ) -> list[ToolExecution]:
-    calls = await queries.tool_calls(run_id)
     return [
         tool
-        for call in calls
+        for call in runtime.calls(run_id)
         if (tool := repository.get(call.execution_id)) is not None
     ]

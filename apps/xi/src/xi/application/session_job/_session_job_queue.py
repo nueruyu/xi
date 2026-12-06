@@ -11,4 +11,9 @@ class SessionJobQueue(ABC):
     async def enqueue(self, session_id: SessionId, operation: JobOperation) -> None: ...
 
     @abstractmethod
+    async def enqueue_next(
+        self, session_id: SessionId, operation: JobOperation
+    ) -> None: ...
+
+    @abstractmethod
     async def cancel(self, session_id: SessionId, operation: JobOperation) -> None: ...

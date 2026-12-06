@@ -115,3 +115,24 @@ def test_new_ecosystem_requires_only_adapter_registration(tmp_path: Path) -> Non
         check_architecture(
             tmp_path, graph.catalog, invalid_policy, adapters={"example": architecture}
         )
+
+    library_policy: ArchitecturePolicy = {
+        "projects": {
+            "example": {
+                "dependencies": {
+                    "allowed": [
+                        {
+                            "from": [{}],
+                            "to": [],
+                            "target": "external",
+                            "scope": "direct",
+                        }
+                    ]
+                }
+            }
+        }
+    }
+    with pytest.raises(ValueError, match="does not support external module rules"):
+        check_architecture(
+            tmp_path, graph.catalog, library_policy, adapters={"example": architecture}
+        )

@@ -8,6 +8,7 @@ from ._run import (
     RunStatus,
 )
 from ._run_repository import RunRepository
+from ._run_summary import RunSummary
 
 __all__ = [
     "ExecutionResult",
@@ -19,4 +20,5 @@ __all__ = [
     "RunInput",
     "RunRepository",
     "RunStatus",
+    "RunSummary",
 ]

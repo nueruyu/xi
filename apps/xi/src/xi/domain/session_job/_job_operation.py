@@ -9,4 +9,9 @@ class RunExecution:
     run_id: RunId
 
 
-JobOperation: TypeAlias = RunExecution
+@dataclass(frozen=True, slots=True)
+class RunSummarization:
+    run_id: RunId
+
+
+JobOperation: TypeAlias = RunExecution | RunSummarization

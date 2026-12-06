@@ -20,16 +20,30 @@ class SessionJobService:
         self._repository = repository
         self._changed = asyncio.Event()
 
+    def enqueue_next(
+        self, session_id: SessionId, operation: JobOperation
+    ) -> SessionJobId:
+        return self._enqueue(session_id, operation, next_job=True)
+
     def enqueue(self, session_id: SessionId, operation: JobOperation) -> SessionJobId:
-        for job in self.list(session_id):
+        return self._enqueue(session_id, operation, next_job=False)
+
+    def _enqueue(
+        self, session_id: SessionId, operation: JobOperation, *, next_job: bool
+    ) -> SessionJobId:
+        jobs = self.list(session_id)
+        for job in jobs:
             if job.operation == operation and not job.terminal:
                 return job.id
+        orders = [job.queue_order for job in jobs if job.status == "queued"]
+        order = min(orders, default=0) - 1 if next_job else max(orders, default=0) + 1
         job = SessionJob(
             SessionJobId(uuid4().hex),
             session_id,
             operation,
             "queued",
             datetime.now(UTC),
+            queue_order=order,
         )
         self._save(job)
         return job.id
@@ -64,7 +78,7 @@ class SessionJobService:
         jobs = self.list()
         occupied = {job.session_id for job in jobs if job.executing}
         claimed: list[SessionJob] = []
-        for job in jobs:
+        for job in sorted(jobs, key=lambda item: item.queue_order):
             if job.status != "queued" or job.session_id in occupied:
                 continue
             started = job.start(datetime.now(UTC))

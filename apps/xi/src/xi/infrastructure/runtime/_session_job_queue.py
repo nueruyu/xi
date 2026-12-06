@@ -20,6 +20,14 @@ class InMemorySessionJobQueue(SessionJobQueue):
 
         self._after_commit(register)
 
+    async def enqueue_next(
+        self, session_id: SessionId, operation: JobOperation
+    ) -> None:
+        def register() -> None:
+            self._jobs.enqueue_next(session_id, operation)
+
+        self._after_commit(register)
+
     async def cancel(self, session_id: SessionId, operation: JobOperation) -> None:
         def cancel() -> None:
             for job in self._jobs.list(session_id):

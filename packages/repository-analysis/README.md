@@ -83,3 +83,45 @@ of endpoints selected by the enclosing rule. Exception endpoints accept the
 same selectors, with a project-relative string as shorthand for a path selector
 in a project-local rule. Exceptions remove endpoint pairs from that rule only. Excluding A to B does not
 exempt A to C through B under a transitive rule.
+
+### External module allowlists
+
+Define external dependencies in the same policy as internal dependency rules:
+
+```toml
+[[architecture.projects.example.dependencies.allowed]]
+name = "Domain external dependencies"
+from = [{ layer = "domain" }]
+to = []
+target = "external"
+scope = "direct"
+
+[[architecture.projects.example.dependencies.allowed]]
+name = "Application external dependencies"
+from = [{ layer = "application" }]
+to = [{ module = "pydantic.**" }]
+target = "external"
+scope = "direct"
+```
+
+The source selectors have the same meaning as forbidden dependency selectors.
+The target selects module names rather than file paths. No rule means no
+external restriction; an empty target list permits only standard-library
+and own-project imports. Every applicable rule must permit an import.
+Internal dependency rules still apply independently.
+
+Python patterns use dotted import names (not distribution names). TypeScript
+patterns use module specifiers separated by slashes, e.g. `@scope/package/**`.
+An exact name matches itself, `*` matches one segment, and `**` matches zero
+or more segments. For example, `xi_config.*.aaa` matches `xi_config.rules.aaa`
+but not `xi_config.rules.extra.aaa`. Python's `from package import name`
+checks both the module and qualified name, without importing packages to
+distinguish submodules from symbols.
+
+The Python adapter automatically permits modules recognized by the running
+interpreter as standard-library or built-in. The TypeScript adapter permits
+Node built-ins and resolves local aliases using the project's TypeScript
+resolver. Other workspace packages are external to the importing project.
+The rules check statically named direct imports, including type imports;
+computed dynamic imports are not analyzed. Adapters without external-module
+support reject these rules rather than ignoring them.

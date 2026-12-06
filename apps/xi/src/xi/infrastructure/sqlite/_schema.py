@@ -15,6 +15,8 @@ RUN_COLUMNS = """
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
     outcome_text TEXT,
+    summary_title TEXT,
+    summary TEXT,
     FOREIGN KEY (initial_instruction_id, session_id)
         REFERENCES instructions(id, session_id) ON DELETE CASCADE
 """

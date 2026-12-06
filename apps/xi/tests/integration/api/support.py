@@ -1,12 +1,16 @@
+import json
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from time import monotonic, sleep
+from typing import cast
 
+from agent_context import Summary
 from fastapi.testclient import TestClient
 from xi.application.run import CodingAgent, InferenceRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
+from xi.infrastructure.agent_context import RunSummaryInference
 
 
 class RecordingAgent(CodingAgent):
@@ -15,13 +19,23 @@ class RecordingAgent(CodingAgent):
 
     async def infer(self, request: InferenceRequest) -> str:
         self.runs.append(request)
-        return f"Completed with {len(request.previous_runs)} previous runs."
+        entries = (
+            cast(list[object], json.loads(request.context)["entries"])
+            if request.context
+            else []
+        )
+        return f"Completed with {len(entries)} previous runs."
+
+
+async def summarize_history(content: str, instructions: str) -> Summary:
+    return Summary("Recorded work", "Summary of recorded work.")
 
 
 def make_container(
     settings: Settings,
     *,
     agent: CodingAgent,
+    summary_inference: RunSummaryInference = summarize_history,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
     delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[
@@ -31,6 +45,7 @@ def make_container(
     return AppContainer(
         settings,
         agent=agent,
+        summary_inference=summary_inference,
         delete_workspace=delete_workspace,
         delete_model_history=delete_model_history,
         open_workspace=open_workspace,

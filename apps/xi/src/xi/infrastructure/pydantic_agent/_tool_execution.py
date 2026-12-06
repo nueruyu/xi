@@ -14,8 +14,8 @@ from pydantic_ai_harness.background_tools import BackgroundTools
 from ...application.tool_execution import (
     ListToolExecutions,
     SubmitToolExecution,
+    ToolExecutionRuntime,
     ToolRegistration,
-    ToolTaskService,
     WaitForToolExecutions,
 )
 from ...domain.exceptions import ConflictError
@@ -99,7 +99,7 @@ def execution_controls(
 class TimedToolExecution(BackgroundTools[object]):
     run_id: RunId
     submit: SubmitToolExecution
-    tasks: ToolTaskService
+    tasks: ToolExecutionRuntime
     accepted: set[str]
 
     def get_instructions(self) -> str:

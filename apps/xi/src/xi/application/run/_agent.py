@@ -12,7 +12,7 @@ class InferenceRequest:
     session_id: SessionId
     instruction: str
     repositories: tuple[str, ...]
-    previous_runs: tuple[RunId, ...] = ()
+    context: str = ""
 
 
 @dataclass(frozen=True, slots=True)

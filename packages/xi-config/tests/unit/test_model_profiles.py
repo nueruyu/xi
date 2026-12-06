@@ -12,6 +12,7 @@ reasoning_effort = "none"
 model = "openai:standard"
 temperature = 0.5
 max_tokens = 1024
+context_window = 64000
 
 [models.high]
 model = "openrouter:provider/large"
@@ -25,7 +26,7 @@ def test_profiles_are_resolved_independently() -> None:
         "openai:small", "none"
     )
     assert profiles.resolve(ModelProfile.MEDIUM) == ModelProfileSettings(
-        "openai:standard", temperature=0.5, max_tokens=1024
+        "openai:standard", temperature=0.5, max_tokens=1024, context_window=64000
     )
     assert profiles.resolve(ModelProfile.HIGH) == ModelProfileSettings(
         "openrouter:provider/large", "xhigh"
@@ -57,6 +58,10 @@ def test_legacy_model_applies_to_every_profile() -> None:
         (_CONFIG.replace("temperature = 0.5", "temperature = true"), "temperature"),
         (_CONFIG.replace("temperature = 0.5", "temperature = 3"), "temperature"),
         (_CONFIG.replace("max_tokens = 1024", "max_tokens = 0"), "max_tokens"),
+        (
+            _CONFIG.replace("context_window = 64000", "context_window = 0"),
+            "context_window",
+        ),
         (_CONFIG.replace("max_tokens = 1024", "max_tokens = 1.5"), "max_tokens"),
         (_CONFIG.replace("max_tokens = 1024", "max_token = 1024"), "max_token"),
         (_CONFIG + "\n[unknown]\n", "configuration.unknown"),

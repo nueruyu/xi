@@ -30,14 +30,16 @@ class SqliteRuns(RunRepository):
                 ),
             )
             await connection.execute(
-                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at, summary_title, summary)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     run.id.value,
                     run.session_id.value,
                     initial.id.value,
                     run.status,
                     run.created_at,
+                    run.summary.title if run.summary is not None else None,
+                    run.summary.content if run.summary is not None else None,
                 ),
             )
 
@@ -57,6 +59,15 @@ class SqliteRuns(RunRepository):
             await connection.execute(
                 "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
                 (run.status, run.outcome_text, run.id.value),
+            )
+        if previous is None or run.summary != previous.summary:
+            await connection.execute(
+                "UPDATE runs SET summary_title = ?, summary = ? WHERE id = ?",
+                (
+                    run.summary.title if run.summary is not None else None,
+                    run.summary.content if run.summary is not None else None,
+                    run.id.value,
+                ),
             )
         if not run.live_inputs or (
             previous is not None and previous.live_inputs is run.live_inputs
@@ -123,6 +134,15 @@ class SqliteRuns(RunRepository):
             )
             return bool(rows)
 
+    async def has_queued_before(self, run: Run) -> bool:
+        async with self._db.connection() as connection:
+            rows = await connection.execute_fetchall(
+                """SELECT 1 FROM runs WHERE session_id = ? AND status = 'queued'
+                   AND rowid < (SELECT rowid FROM runs WHERE id = ?) LIMIT 1""",
+                (run.session_id.value, run.id.value),
+            )
+            return bool(rows)
+
     async def queued(self) -> list[Run]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
@@ -134,15 +154,16 @@ class SqliteRuns(RunRepository):
             )
             return [run_from_row(row) for row in rows]
 
-    async def previous(self, run: Run) -> list[RunId]:
+    async def unsummarized(self) -> list[Run]:
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
-                """SELECT id FROM runs WHERE session_id = ?
-                   AND rowid < (SELECT rowid FROM runs WHERE id = ?)
-                   ORDER BY rowid DESC""",
-                (run.session_id.value, run.id.value),
+                run_details
+                + """ JOIN sessions AS s ON s.id = r.session_id
+                WHERE r.status IN ('completed', 'failed', 'stopped', 'interrupted')
+                  AND (r.summary IS NULL OR r.summary_title IS NULL)
+                  AND s.deleting = 0 ORDER BY r.rowid""",
             )
-            return [RunId(row["id"]) for row in rows]
+            return [run for row in rows if (run := run_from_row(row)).needs_summary]
 
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:

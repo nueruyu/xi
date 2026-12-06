@@ -1,0 +1,2 @@
+class ContextBudgetError(ValueError):
+    pass

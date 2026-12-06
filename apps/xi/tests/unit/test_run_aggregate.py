@@ -1,7 +1,7 @@
 import pytest
 from xi.domain.environment import EnvironmentId
 from xi.domain.exceptions import ConflictError
-from xi.domain.run import Instruction, InstructionId, Run, RunId
+from xi.domain.run import Instruction, InstructionId, Run, RunId, RunSummary
 from xi.domain.session import SessionId
 
 
@@ -66,3 +66,19 @@ def test_stop_is_a_request_until_execution_has_settled() -> None:
     assert running.finish("completed").status == "completed"
     with pytest.raises(ConflictError, match="queued"):
         stopped.start()
+
+
+def test_run_owns_summary_only_after_execution() -> None:
+    queued = _queued()
+    summary = RunSummary("Task title", "Recorded outcome.")
+    for run in (queued, queued.start(), queued.cancel_queued()):
+        assert not run.needs_summary
+        with pytest.raises(ConflictError):
+            run.with_summary(summary)
+    finished = queued.start().finish("failed", "Provider unavailable")
+    assert finished.needs_summary
+    summarized = finished.with_summary(summary)
+    assert summarized.summary == summary
+    assert summarized.status == "failed"
+    assert summarized.outcome_text == "Provider unavailable"
+    assert not summarized.needs_summary
