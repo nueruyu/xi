@@ -63,9 +63,6 @@ from xi.application.tool_execution import (
     ReportToolProgress,
     SearchToolOutput,
     SubmitToolExecution,
-    ToolExecutionRecorder,
-    ToolExecutionScope,
-    ToolTaskService,
     WaitForToolExecutions,
 )
 from xi.application.workspace import (
@@ -128,6 +125,11 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
+from xi.infrastructure.tool_execution import (
+    AsyncioToolExecutionRuntime,
+    RunHistoryToolExecutionRecorder,
+    ToolExecutionScope,
+)
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     GitHubPublicationGateway,
@@ -151,17 +153,15 @@ class _Workbench:
         self.runs = SqliteRuns(self.db)
         self.queries = SqliteRunQueryService(self.db)
         repository = InMemoryToolExecutionRepository()
-        self.tool_tasks = ToolTaskService()
-        recorder = ToolExecutionRecorder(
-            repository, self.transaction, self.record, self.queries
+        self.tool_tasks = AsyncioToolExecutionRuntime(repository)
+        recorder = RunHistoryToolExecutionRecorder(
+            repository, self.transaction, self.record, self.runs
         )
         self.tool_scope = ToolExecutionScope(repository, self.tool_tasks, recorder)
         self.submit_tool = SubmitToolExecution(repository, self.tool_tasks, recorder)
-        self.list_tools = ListToolExecutions(self.queries, repository)
-        self.wait_tools = WaitForToolExecutions(
-            self.queries, repository, self.tool_tasks
-        )
-        self.report_progress = ReportToolProgress(self.queries, recorder)
+        self.list_tools = ListToolExecutions(self.tool_tasks, repository)
+        self.wait_tools = WaitForToolExecutions(self.tool_tasks, repository)
+        self.report_progress = ReportToolProgress(self.tool_tasks, recorder)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
             WorkbenchSetup(author_name="xi", author_email="xi@example.test").open,

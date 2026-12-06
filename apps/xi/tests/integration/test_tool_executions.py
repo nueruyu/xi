@@ -22,10 +22,7 @@ from xi.application.tool_execution import (
     ListToolExecutions,
     ReportToolProgress,
     SubmitToolExecution,
-    ToolExecutionRecorder,
-    ToolExecutionScope,
     ToolRegistration,
-    ToolTaskService,
     WaitForToolExecutions,
 )
 from xi.domain.environment import (
@@ -54,6 +51,11 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
+)
+from xi.infrastructure.tool_execution import (
+    AsyncioToolExecutionRuntime,
+    RunHistoryToolExecutionRecorder,
+    ToolExecutionScope,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
 
@@ -99,19 +101,18 @@ class ToolFixture:
         record: RecordObservation | None = None,
         transaction: TransactionScope | None = None,
     ) -> None:
-        queries = SqliteRunQueryService(db)
         repository = InMemoryToolExecutionRepository()
-        self.tasks = ToolTaskService()
-        recorder = ToolExecutionRecorder(
+        self.tasks = AsyncioToolExecutionRuntime(repository)
+        recorder = RunHistoryToolExecutionRecorder(
             repository,
             transaction or SqliteTransactionScope(db),
             record or partial(record_observation, db),
-            queries,
+            SqliteRuns(db),
         )
         self.submit = SubmitToolExecution(repository, self.tasks, recorder)
-        self.wait = WaitForToolExecutions(queries, repository, self.tasks)
-        self.listing = ListToolExecutions(queries, repository)
-        self.progress = ReportToolProgress(queries, recorder)
+        self.wait = WaitForToolExecutions(self.tasks, repository)
+        self.listing = ListToolExecutions(self.tasks, repository)
+        self.progress = ReportToolProgress(self.tasks, recorder)
         self.scope = ToolExecutionScope(repository, self.tasks, recorder)
 
 

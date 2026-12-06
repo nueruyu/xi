@@ -146,7 +146,6 @@ except = [
     { from = "src/xi/application/run", to = "src/xi/application/session_job" },
     { from = "src/xi/application/session", to = "src/xi/application/history" },
     { from = "src/xi/application/session", to = "src/xi/application/run" },
-    { from = "src/xi/application/tool_execution", to = "src/xi/application/run" },
     { from = "src/xi/application/workspace", to = "src/xi/application/run" },
     { from = "src/xi/application/workspace", to = "src/xi/application/tool_execution" },
 ]

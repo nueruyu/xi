@@ -31,7 +31,7 @@ from ...application.run import (
 from ...application.tool_execution import (
     ListToolExecutions,
     SubmitToolExecution,
-    ToolTaskService,
+    ToolExecutionRuntime,
     WaitForToolExecutions,
 )
 from ...domain.run import InstructionId, RunId
@@ -113,7 +113,7 @@ class PydanticCodingAgent(CodingAgent):
         submit_tool: SubmitToolExecution,
         list_tools: ListToolExecutions,
         wait_tools: WaitForToolExecutions,
-        tasks: ToolTaskService,
+        tasks: ToolExecutionRuntime,
     ) -> None:
         self._history = history
         self._model = model

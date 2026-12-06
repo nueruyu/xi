@@ -64,6 +64,11 @@ from ..infrastructure.sqlite import (
     record_observation,
     record_publication,
 )
+from ..infrastructure.tool_execution import (
+    AsyncioToolExecutionRuntime,
+    RunHistoryToolExecutionRecorder,
+    ToolExecutionScope,
+)
 from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
     GitHubPublicationGateway,
@@ -397,7 +402,7 @@ class AppContainer:
             submit_tool=self.submit_tool,
             list_tools=self.list_tools,
             wait_tools=self.wait_tools,
-            tasks=self.tool_tasks,
+            tasks=self.tool_runtime,
         )
 
     @cached_property
@@ -586,23 +591,23 @@ class AppContainer:
         return InMemoryToolExecutionRepository()
 
     @cached_property
-    def tool_tasks(self) -> tool_execution.ToolTaskService:
-        return tool_execution.ToolTaskService()
+    def tool_runtime(self) -> AsyncioToolExecutionRuntime:
+        return AsyncioToolExecutionRuntime(self.tool_execution_repository)
 
     @cached_property
     def tool_execution_recorder(self) -> tool_execution.ToolExecutionRecorder:
-        return tool_execution.ToolExecutionRecorder(
+        return RunHistoryToolExecutionRecorder(
             self.tool_execution_repository,
             self.transaction_scope,
             self.record_observation,
-            self.run_query_service,
+            self.run_repository,
         )
 
     @cached_property
     def run_tool_scope(self) -> run.RunToolScope:
-        return tool_execution.ToolExecutionScope(
+        return ToolExecutionScope(
             self.tool_execution_repository,
-            self.tool_tasks,
+            self.tool_runtime,
             self.tool_execution_recorder,
         )
 
@@ -610,26 +615,26 @@ class AppContainer:
     def submit_tool(self) -> tool_execution.SubmitToolExecution:
         return tool_execution.SubmitToolExecution(
             self.tool_execution_repository,
-            self.tool_tasks,
+            self.tool_runtime,
             self.tool_execution_recorder,
         )
 
     @cached_property
     def list_tools(self) -> tool_execution.ListToolExecutions:
         return tool_execution.ListToolExecutions(
-            self.run_query_service, self.tool_execution_repository
+            self.tool_runtime, self.tool_execution_repository
         )
 
     @cached_property
     def wait_tools(self) -> tool_execution.WaitForToolExecutions:
         return tool_execution.WaitForToolExecutions(
-            self.run_query_service, self.tool_execution_repository, self.tool_tasks
+            self.tool_runtime, self.tool_execution_repository
         )
 
     @cached_property
     def report_tool_progress(self) -> tool_execution.ReportToolProgress:
         return tool_execution.ReportToolProgress(
-            self.run_query_service, self.tool_execution_recorder
+            self.tool_runtime, self.tool_execution_recorder
         )
 
     @cached_property

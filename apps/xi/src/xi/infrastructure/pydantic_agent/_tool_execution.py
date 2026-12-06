@@ -15,7 +15,7 @@ from ...application.tool_execution import (
     ListToolExecutions,
     SubmitToolExecution,
     ToolRegistration,
-    ToolTaskService,
+    ToolExecutionRuntime,
     WaitForToolExecutions,
 )
 from ...domain.exceptions import ConflictError
@@ -99,7 +99,7 @@ def execution_controls(
 class TimedToolExecution(BackgroundTools[object]):
     run_id: RunId
     submit: SubmitToolExecution
-    tasks: ToolTaskService
+    tasks: ToolExecutionRuntime
     accepted: set[str]
 
     def get_instructions(self) -> str:

@@ -64,10 +64,17 @@ application records. It does not remove remote branches or PRs.
 
 RunToolScope defines the lifetime of tool execution admission. ExecuteRun
 opens it inside the workspace context, immediately around inference. The
-ToolExecutionScope implementation closes admission under the same run-local
+infrastructure ToolExecutionScope implementation closes admission under the same run-local
 lock used by registration, stops and drains the accepted tasks, records any
 unsettled outcomes, and forgets their live state before workspace teardown.
-It tracks the admitted calls in memory rather than rescanning history.
+The application tool_execution feature depends only on its own runtime and
+recorder ports and the domain. AsyncioToolExecutionRuntime manages admitted
+calls, task lifetimes, workspace access, waits, and result delivery without
+exposing asyncio tasks to the use cases. Live listing, waiting and progress
+use the runtime's admitted call references rather than rescanning history.
+RunHistoryToolExecutionRecorder coordinates domain transitions, durable run
+history and in-memory execution state. It checks Run eligibility through the
+domain repository. All three concrete adapters live in infrastructure/tool_execution.
 Submission outside an open scope is rejected even if the durable Run is
 still running. A failed cleanup leaves the Run recoverable on restart.
 
