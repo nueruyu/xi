@@ -15,7 +15,7 @@ export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
   Partial<Pick<StoredEvent, 'repository' | 'detail' | 'toolCallId' | 'toolState'>>
 
 type Listener = (event: StoredEvent) => void
-type StoredSessionSnapshot = StoredSnapshot & MockRepositoryContext
+type StoredSessionSnapshot = StoredSnapshot & MockRepositoryContext & { updatedAt?: string }
 
 type SavedSession = Omit<StoredSessionSnapshot, 'policy'> & { policy?: Partial<StoredPolicy> }
 
@@ -42,7 +42,17 @@ export class MockSessionStore {
         followUps: run.followUps ?? [],
         status: runInProgress(run) ? 'interrupted' : run.status,
       }))
-      this.details.set(detail.session.id, { ...detail, policy: restorePolicy(detail.policy), runs })
+      const updatedAt =
+        detail.updatedAt ??
+        detail.events.at(-1)?.observedAt ??
+        runs.at(-1)?.createdAt ??
+        detail.session.createdAt
+      this.details.set(detail.session.id, {
+        ...detail,
+        policy: restorePolicy(detail.policy),
+        runs,
+        updatedAt,
+      })
     }
     this.save()
   }
@@ -60,7 +70,14 @@ export class MockSessionStore {
   }
 
   put(detail: StoredSessionSnapshot) {
-    this.details.set(detail.session.id, detail)
+    const previous = this.details.get(detail.session.id)
+    const changed =
+      !previous ||
+      previous.session.title !== detail.session.title ||
+      previous.policy.session !== detail.policy.session ||
+      previous.events !== detail.events
+    const updatedAt = changed ? new Date().toISOString() : previous.updatedAt
+    this.details.set(detail.session.id, { ...detail, updatedAt })
     this.save()
   }
 

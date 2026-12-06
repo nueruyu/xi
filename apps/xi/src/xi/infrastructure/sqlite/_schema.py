@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     active_run_id TEXT REFERENCES runs(id),
     environment_policy TEXT NOT NULL DEFAULT '',
     session_policy TEXT NOT NULL DEFAULT '',
-    default_https_hosts TEXT NOT NULL DEFAULT '[]'
+    default_https_hosts TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT
 );
 {INSTRUCTION_TABLE}
 CREATE TABLE IF NOT EXISTS runs ({RUN_COLUMNS});

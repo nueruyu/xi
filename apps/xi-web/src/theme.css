@@ -32,14 +32,14 @@
   --status-negative: light-dark(#a24e60, #ce8995);
   --status-changed: light-dark(#5277a8, #86a5d4);
   --sidebar: light-dark(#edf0f5, #131b28);
-  --brand-blue: light-dark(#4264bf, #83a5f9);
-  --brand-cyan: light-dark(#147b92, #60d5dc);
-  --brand-violet: light-dark(#8050b7, #b29af1);
-  --brand-rose: light-dark(#a54b85, #e09ac8);
-  --composer-blue: light-dark(#566a99, #8198c6);
-  --composer-cyan: light-dark(#437683, #79afb9);
-  --composer-violet: light-dark(#78668f, #a195c8);
-  --composer-rose: light-dark(#865d7d, #bc95b6);
+  --brand-blue: light-dark(#6b88d5, #83a5f9);
+  --brand-cyan: light-dark(#4aa9bc, #60d5dc);
+  --brand-violet: light-dark(#a27bd1, #b29af1);
+  --brand-rose: light-dark(#ca76ad, #e09ac8);
+  --composer-blue: light-dark(#8195c4, #8198c6);
+  --composer-cyan: light-dark(#71a3b0, #79afb9);
+  --composer-violet: light-dark(#a08dbc, #a195c8);
+  --composer-rose: light-dark(#b38aac, #bc95b6);
   color: var(--foreground);
   background: var(--canvas);
 }
