@@ -119,7 +119,9 @@ class XiAgentObserver(AgentObserver):
 
     async def on_event(self, event: AgentEvent) -> None:
         if isinstance(event, UserPromptDelivered):
-            await self._acknowledge.execute(self._run_id, InstructionId(event.prompt_id))
+            await self._acknowledge.execute(
+                self._run_id, InstructionId(event.prompt_id)
+            )
             return
         async with self._transaction():
             if isinstance(event, (ToolExecutionQueued, ToolExecutionStarted)):

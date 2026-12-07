@@ -137,7 +137,9 @@ async def test_result_waiter_cancellation_preserves_execution_and_progress() -> 
             assert manager.get(slow).state == "completed"
             assert manager.get(slow).progress is None
             assert sum(isinstance(e, ToolExecutionQueued) for e in observer.events) == 1
-            assert sum(isinstance(e, ToolExecutionProgress) for e in observer.events) == 2
+            assert (
+                sum(isinstance(e, ToolExecutionProgress) for e in observer.events) == 2
+            )
             assert [
                 e.outcome
                 for e in observer.events

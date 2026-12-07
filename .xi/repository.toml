@@ -357,6 +357,12 @@ from = [{ project = "agent-context" }]
 to = [{ project = "xi" }, { project = "xi-config" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "persistent-storage" }, { project = "repository-analysis" }]
 scope = "transitive"
 
+[[architecture.workspace.dependencies.forbidden]]
+name = "Agent runtime is independent of xi"
+from = [{ project = "agent" }]
+to = [{ project = "xi" }, { project = "xi-config" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "persistent-storage" }, { project = "repository-analysis" }]
+scope = "transitive"
+
 [impact]
 full_on = ["Cargo.toml", "**/Cargo.toml", "go.mod", "**/go.mod"]
 ignore = ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md"]
@@ -376,8 +382,3 @@ projects = ["@xi/shared"]
 [[impact.rules]]
 paths = ["packages/repository-analysis/**"]
 ecosystems = ["python", "npm"]
-
-[[architecture.workspace.dependencies.forbidden]]
-name = "Agent runtime is independent of xi"
-from = [{ project = "agent" }]
-to = [{ project = "xi" }, { project = "xi-config" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "persistent-storage" }, { project = "repository-analysis" }]

@@ -41,9 +41,7 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
         assert isinstance(config, AgentConfig)
         assert config.model == model
         reasoning = expected.get("thinking")
-        assert config.reasoning_effort == (
-            "none" if reasoning is False else reasoning
-        )
+        assert config.reasoning_effort == ("none" if reasoning is False else reasoning)
 
 
 def test_invalid_reasoning_effort_is_rejected(
