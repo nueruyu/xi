@@ -271,7 +271,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     await _complete(container, run_id)
     async with container.database.connection() as connection:
         rows = await connection.execute_fetchall("SELECT max(id) FROM run_events")
-        cursor = int(rows[0][0])
+        cursor = int(next(iter(rows))[0])
 
     summarizer = RunHistorySummarizer(
         AgentConfig("openai:test"),
