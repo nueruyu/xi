@@ -102,6 +102,17 @@ source = "src"
 [projects.agent.options]
 module = "agent"
 
+[architecture.projects.agent.layers.runtime]
+path = "src/agent"
+allowed_entries = ["*.py", "py.typed", "_tools/", "_pydantic/"]
+
+[[architecture.projects.agent.dependencies.allowed]]
+name = "Agent core uses only standard library and internal modules"
+from = [{ path = "src/agent/*.py" }, { path = "src/agent/_tools" }]
+to = []
+target = "external"
+scope = "direct"
+
 [architecture.projects.xi]
 additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 

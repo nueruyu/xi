@@ -88,4 +88,4 @@ class PydanticAgentRunner:
             )
             return result.output
         finally:
-            await meter.persist()
+            await meter.finish()

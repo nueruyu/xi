@@ -67,20 +67,23 @@ class PydanticUsageMeter:
         self, ctx: RunContext, *, node: AgentNode, result: NodeResult
     ) -> NodeResult:
         self._latest_context = ctx
-        await self.persist()
+        await self.publish()
         return result
 
     def _measure_history(self, messages: list[ModelMessage]) -> None:
         size = len(ModelMessagesTypeAdapter.dump_json(messages)) if messages else 0
         self._history_tokens_estimate = (size + 2) // 3
 
-    async def persist(self) -> None:
+    async def finish(self) -> None:
+        if self._latest_context is not None:
+            self._measure_history(self._latest_context.messages)
+        await self.publish()
+
+    async def publish(self) -> None:
         usage = self.usage
         if not usage.requests and not usage.has_values():
             return
         self._update_context_window()
-        if self._latest_context is not None:
-            self._measure_history(self._latest_context.messages)
         # The SDK finalizes response prices by the end of the graph node.
         for response in self._pending_prices:
             price = _price(response)

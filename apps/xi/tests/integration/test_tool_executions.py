@@ -462,3 +462,53 @@ async def test_progress_commit_cannot_overwrite_a_concurrent_completion(
     finally:
         transaction.resume.set()
         await executions.close()
+
+
+@pytest.mark.parametrize("stop_before_admission", [True, False])
+async def test_stop_request_racing_tool_admission_is_normal_cancellation(
+    database: SqliteDatabase, stop_before_admission: bool
+) -> None:
+    transaction = PauseNextCommit(database)
+    executions = manager_for(database, transaction=transaction)
+    calls = 0
+
+    async def stop() -> None:
+        runs = SqliteRuns(database)
+        async with database.transaction_scope():
+            run = await runs.get(owner)
+            assert run is not None
+            await runs.save(run.request_stop())
+
+    async def action() -> None:
+        nonlocal calls
+        calls += 1
+
+    async with asyncio.timeout(5):
+        try:
+            if stop_before_admission:
+                await stop()
+                with pytest.raises(asyncio.CancelledError):
+                    await executions.submit("shell", "call", {}, action)
+                assert await tool_events(database) == []
+            else:
+                transaction.pause = True
+                task = asyncio.create_task(
+                    executions.submit("shell", "call", {}, action)
+                )
+                await transaction.committed.wait()
+                try:
+                    await stop()
+                finally:
+                    transaction.resume.set()
+                execution_id = await task
+                with pytest.raises(asyncio.CancelledError):
+                    await executions.result(execution_id)
+                assert [kind for _, kind, _ in await tool_events(database)] == [
+                    "tool_call",
+                    "tool_cancelled",
+                ]
+        finally:
+            transaction.resume.set()
+            await executions.close()
+    assert calls == 0
+    assert await SqliteRunQueryService(database).unfinished_tool_calls(owner) == []

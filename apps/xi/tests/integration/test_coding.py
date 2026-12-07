@@ -1096,12 +1096,10 @@ async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
-    assert any(
-        isinstance(e.observed, ModelUsage)
-        and e.observed.history_tokens_estimate is not None
-        and e.observed.history_tokens_estimate >= 10_000
-        for e in workbench.events
-    )
+    usage = [e.observed for e in workbench.events if isinstance(e.observed, ModelUsage)]
+    assert usage[-1].history_tokens_estimate is not None
+    assert usage[-1].history_tokens_estimate >= 10_000
+    assert all(item.history_tokens_estimate is None for item in usage[:-1])
     assert not (tmp_path / "history").exists()
 
 
@@ -1234,7 +1232,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     from pydantic_ai.messages import TextContent
 
     monkeypatch.setattr(
-        "agent._pydantic._tools._INITIAL_WAIT_SECONDS",
+        "agent._tools._execution_manager._INITIAL_WAIT_SECONDS",
         0.02,
     )
     workbench = _Workbench(tmp_path)
@@ -1363,7 +1361,7 @@ async def test_stop_cancels_both_running_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "agent._pydantic._tools._INITIAL_WAIT_SECONDS",
+        "agent._tools._execution_manager._INITIAL_WAIT_SECONDS",
         0.1,
     )
     workbench = _Workbench(tmp_path)

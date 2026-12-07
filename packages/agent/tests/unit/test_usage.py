@@ -31,8 +31,8 @@ async def test_meter_retains_totals_after_the_sdk_prices_each_response() -> None
         # The SDK may finish pricing after the response hook and before the node completes.
         response.usage.cost = price
         meter.usage.requests += 1
-        await meter.persist()
-        await meter.persist()
+        await meter.publish()
+        await meter.publish()
         del response
         assert ref() is None
     assert [item.cost_usd for item in summaries] == [
@@ -64,7 +64,7 @@ async def test_context_window_uses_current_sdk_response_on_completion_or_interru
     )
     await meter._before_model_request(ctx, Mock(spec=ModelRequestContext))
     meter.usage.requests = 1
-    await meter.persist()
+    await meter.publish()
     assert summaries[-1].peak_context_window_used is None
 
     response = ModelResponse(
@@ -82,7 +82,11 @@ async def test_context_window_uses_current_sdk_response_on_completion_or_interru
     meter.usage.input_tokens = 125
     meter.usage.output_tokens = 10
     if interrupted:
-        await meter.persist()
+        await meter.publish()
     else:
         await meter._step(ctx, node=Mock(), result=Mock())
     assert summaries[-1].peak_context_window_used == pytest.approx(0.7)
+    assert all(item.history_tokens_estimate is None for item in summaries)
+    await meter.finish()
+    assert summaries[-1].history_tokens_estimate is not None
+    assert summaries[-1].history_tokens_estimate > 0

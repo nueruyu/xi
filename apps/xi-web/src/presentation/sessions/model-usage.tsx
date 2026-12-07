@@ -108,8 +108,8 @@ function UsageBreakdown({
       )}
       {usage && historyTokensEstimate != null && (
         <p>
-          History tokens are a rough size-based estimate of saved conversation messages, distinct
-          from cumulative input tokens.
+          History tokens are a rough size-based estimate of model messages at the end of a run,
+          distinct from cumulative input tokens.
         </p>
       )}
       {missing > 0 && (

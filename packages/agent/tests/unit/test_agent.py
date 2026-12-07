@@ -60,3 +60,28 @@ async def test_plain_function_schema_and_execution() -> None:
     [finished] = [e for e in observer.events if isinstance(e, ToolExecutionFinished)]
     assert queued.execution_id == finished.execution_id
     assert finished.outcome == "completed" and finished.result == "file"
+
+
+async def test_preview_notification_failure_does_not_fail_inference() -> None:
+    class FailingPreviewObserver(Observer):
+        notifications = 0
+
+        def on_preview(self, preview: GenerationPreview | None) -> None:
+            self.notifications += 1
+            raise RuntimeError("preview sink unavailable")
+
+    agent = Agent(AgentConfig("openai:test"))
+    agent._runner._model = AgentTestModel(
+        call_tools=[], custom_output_text="Done"
+    )
+    observer = FailingPreviewObserver()
+    assert (
+        await agent.run(
+            AgentRequest("run", "conversation", "Answer"),
+            tools=(),
+            observer=observer,
+            prompt_receiver=Receiver(),
+        )
+        == "Done"
+    )
+    assert observer.notifications > 0
