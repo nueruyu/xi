@@ -699,8 +699,20 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
             and marker["text"] == "103"
             and marker["id"] == full[-1]["id"]
         )
-        assert json.loads(marker["detail"]) == {
+        detail = json.loads(marker["detail"])
+        groups = detail.pop("groups")
+        assert detail == {
             "calls": 102,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+        }
+        note = next(event for event in full if event["text"] == "Conversation note")
+        assert len(groups) == 2
+        assert groups[0]["calls"] == 102
+        assert groups[1] == {
+            "after_event_id": note["id"],
+            "calls": 0,
             "failed": 0,
             "cancelled": 0,
             "interrupted": 0,
@@ -1048,12 +1060,23 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
         ]
         (summary,) = tools
         assert summary["kind"] == "tool_history" and summary["text"] == "7"
-        assert json.loads(summary["detail"]) == {
+        detail = json.loads(summary["detail"])
+        groups = detail.pop("groups")
+        assert detail == {
             "calls": 3,
             "failed": 1,
             "cancelled": 0,
             "interrupted": 1,
         }
+        assert groups == [
+            {
+                "after_event_id": 0,
+                "calls": 3,
+                "failed": 1,
+                "cancelled": 0,
+                "interrupted": 1,
+            }
+        ]
         archived = client.get(
             path + f"/runs/{run_id}/tools", params={"through": summary["id"]}
         ).json()["events"]

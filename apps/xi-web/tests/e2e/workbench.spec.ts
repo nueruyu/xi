@@ -339,7 +339,8 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.clock.runFor(600)
   await expect(toolActivity).toHaveText('Activity · 1 tool call')
   await expect(page.locator('[data-activity-kind="tool"] .tool-state').first()).toHaveText('Exit 0')
-  await expect(page.getByText('You · Delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Follow-up', { exact: true })).toBeVisible()
+  await expect(page.getByText('Follow-up delivered', { exact: true })).toBeVisible()
   await expect(page.getByText('completed', { exact: true })).toHaveCount(1)
 
   await input.fill('Stop this task')
@@ -364,6 +365,7 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   // can finish booting after reload without a frozen browser clock.
   await page.clock.resume()
   await page.reload()
-  await expect(page.getByText('You · Delivered', { exact: true })).toBeVisible()
+  await expect(page.getByText('You · Follow-up', { exact: true })).toBeVisible()
+  await expect(page.getByText('Follow-up delivered', { exact: true })).toBeVisible()
   await expect(page.getByText('You · Not delivered', { exact: true })).toBeVisible()
 })

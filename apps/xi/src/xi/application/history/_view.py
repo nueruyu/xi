@@ -25,6 +25,15 @@ class RunHistoryPage:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolHistoryGroup:
+    after_event_id: int
+    calls: int
+    failed: int
+    cancelled: int
+    interrupted: int
+
+
+@dataclass(frozen=True, slots=True)
 class ToolHistorySummary:
     run_id: RunId
     through_event_id: int
@@ -33,3 +42,4 @@ class ToolHistorySummary:
     failed: int
     cancelled: int
     interrupted: int
+    groups: tuple[ToolHistoryGroup, ...] = ()

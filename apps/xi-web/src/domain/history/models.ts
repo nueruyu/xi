@@ -25,6 +25,12 @@ export interface ToolHistorySummary {
   throughEventId: number
   eventCount: number
   counts?: ToolHistoryCounts
+  groups?: readonly ToolHistoryGroup[]
+}
+
+export interface ToolHistoryGroup {
+  afterEventId: number
+  counts: ToolHistoryCounts
 }
 
 export interface ToolHistoryCounts {

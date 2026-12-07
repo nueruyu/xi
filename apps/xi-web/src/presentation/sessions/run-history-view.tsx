@@ -1,6 +1,6 @@
 import {
   acceptedFollowUp,
-  isRunActivity,
+  buildRunTimeline,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
@@ -12,7 +12,7 @@ import {
   RunChangesButton,
   CancelRunButton,
 } from 'coding-agent-ui'
-import type { useConversationBodies } from '@/application/history'
+import { useRunActivity, type useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview } from '@/domain/run'
 import { StreamingPreview } from './streaming-preview'
 import { UsageDetails } from './model-usage'
@@ -22,6 +22,7 @@ import { ReuseInstruction } from './reuse-instruction'
 import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
 import { RunStatusIndicator } from './run-status'
+import { useOpenRunActivity } from './history-foldouts'
 
 export function RunHistoryView({
   sessionId,
@@ -59,8 +60,17 @@ export function RunHistoryView({
     !preview &&
     !answer &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
-  const activityRecords = useMemo(() => records.filter(isRunActivity), [records])
+  const activityOpen = useOpenRunActivity(run.id)
+  const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
   const activityPreview = preview && preview.kind !== 'text' ? preview : null
+  const hasActivityPreview = activityPreview !== null
+  const timeline = useMemo(
+    () => buildRunTimeline(activity.entries, activity.summary, hasActivityPreview),
+    [activity.entries, activity.summary, hasActivityPreview],
+  )
+  const delivered = new Set(
+    records.filter((event) => event.kind === 'follow_up_delivered').map((event) => event.detail),
+  )
   return (
     <RunView
       id={run.id}
@@ -97,18 +107,22 @@ export function RunHistoryView({
         </>
       }
     >
-      {(toolSummary || activityRecords.length > 0 || activityPreview) && (
-        <RunActivity
-          sessionId={sessionId}
-          runId={run.id}
-          status={run.status}
-          records={activityRecords}
-          summary={toolSummary}
-          preview={activityPreview}
-        />
-      )}
-      {records.map((event) => {
-        if (isRunActivity(event)) return null
+      {timeline.map((item, index) => {
+        if (item.kind === 'activity')
+          return (
+            <RunActivity
+              key={`activity-${item.afterEventId}`}
+              sessionId={sessionId}
+              runId={run.id}
+              status={run.status}
+              afterEventId={item.afterEventId}
+              records={item.records}
+              counts={item.counts}
+              archive={item.archived ? activity : undefined}
+              preview={index === timeline.length - 1 ? activityPreview : null}
+            />
+          )
+        const event = item.event
         if (event.kind !== 'follow_up_accepted')
           return (
             <HistoryRecordRow
@@ -126,7 +140,7 @@ export function RunHistoryView({
             id={eventMessageId(event.id)}
             input={instruction}
             followUp
-            label={`You · ${instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`}
+            label={`You · ${delivered.has(instruction.id) ? 'Follow-up' : instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`}
             copyLabel="Copy follow-up"
             request={bodies.request}
           >
