@@ -16,6 +16,7 @@ from ...application.run import (
     ModelUsage,
     RunDiff,
     RunObservation,
+    RunSummaryUsage,
     ToolCall,
     ToolFinished,
     ToolProgress,
@@ -34,7 +35,7 @@ def _activity_columns(
     observed: ExecutionObservation,
 ) -> tuple[str, str, str | None, str | None]:
     match observed:
-        case ModelUsage():
+        case ModelUsage() | RunSummaryUsage():
             return "usage_updated", "", None, None
         case AgentText(text):
             return "text", text, None, None
@@ -109,16 +110,28 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
         else None
     )
     async with db.write_connection() as connection:
-        if isinstance(observed, ModelUsage):
+        if isinstance(observed, (ModelUsage, RunSummaryUsage)):
             # Only the latest cursor is needed to refresh the cumulative snapshot.
             await connection.execute(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'usage_updated'",
                 (observation.run_id.value,),
             )
-            await connection.execute(
-                "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
-                (observation.run_id.value, usage_json.dump_json(observed).decode()),
-            )
+            if isinstance(observed, RunSummaryUsage):
+                await connection.execute(
+                    """INSERT INTO run_summary_usage (run_id, inference_id, summary)
+                       VALUES (?, ?, ?)
+                       ON CONFLICT(run_id, inference_id) DO UPDATE SET summary=excluded.summary""",
+                    (
+                        observation.run_id.value,
+                        observed.inference_id,
+                        usage_json.dump_json(observed.usage).decode(),
+                    ),
+                )
+            else:
+                await connection.execute(
+                    "INSERT INTO run_usage (run_id,summary) VALUES (?,?) ON CONFLICT(run_id) DO UPDATE SET summary=excluded.summary",
+                    (observation.run_id.value, usage_json.dump_json(observed).decode()),
+                )
         if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
             await connection.execute(

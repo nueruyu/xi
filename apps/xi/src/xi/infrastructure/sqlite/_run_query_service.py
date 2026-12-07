@@ -2,10 +2,13 @@ import json
 from collections.abc import Collection
 from typing import cast
 
-from aiosqlite import Connection
+from aiosqlite import Connection, Row
+from pydantic import TypeAdapter
 
 from ...application.run import (
     InstructionDeliveryView,
+    ModelUsage,
+    RunUsage,
     RunQueryService,
     RunView,
     SessionRunPage,
@@ -22,6 +25,23 @@ from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import usage_json
 from ._rows import instruction_from_row, session_exists
+
+_summary_usage_json = TypeAdapter(list[ModelUsage])
+_USAGE_COLUMNS = """u.summary AS execution_usage,
+    (SELECT json_group_array(json(s.summary)) FROM run_summary_usage s
+     WHERE s.run_id = r.id) AS summary_usage"""
+
+
+def _read_usage(row: Row) -> RunUsage | None:
+    execution = (
+        usage_json.validate_json(row["execution_usage"])
+        if row["execution_usage"]
+        else None
+    )
+    summaries = _summary_usage_json.validate_json(row["summary_usage"])
+    if execution is None and not summaries:
+        return None
+    return RunUsage(execution, ModelUsage.total(summaries) if summaries else None)
 
 
 async def read_run_views(
@@ -84,7 +104,7 @@ async def read_run_views(
                 )
             )
     async with connection.execute(
-        f"""SELECT r.id, {columns}, r.status, r.created_at, u.summary
+        f"""SELECT r.id, {columns}, r.status, r.created_at, {_USAGE_COLUMNS}
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
            LEFT JOIN run_usage u ON u.run_id=r.id
            WHERE r.session_id = ?"""
@@ -100,7 +120,7 @@ async def read_run_views(
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
                 InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
-                usage_json.validate_json(row["summary"]) if row["summary"] else None,
+                _read_usage(row),
             )
             async for row in cursor
         ]
@@ -111,13 +131,15 @@ async def read_session_usage(
     connection: Connection, session_id: str
 ) -> SessionUsage | None:
     rows = await connection.execute_fetchall(
-        "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ? ORDER BY r.rowid",
+        f"""SELECT r.status, {_USAGE_COLUMNS} FROM runs r
+            LEFT JOIN run_usage u ON u.run_id = r.id
+            WHERE r.session_id = ? ORDER BY r.rowid""",
         (session_id,),
     )
     return SessionUsage.from_runs(
         (
             cast(RunStatus, row["status"]),
-            usage_json.validate_json(row["summary"]) if row["summary"] else None,
+            _read_usage(row),
         )
         for row in rows
     )

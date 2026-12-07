@@ -100,3 +100,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call
 CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_execution
     ON run_events(tool_execution_id) WHERE tool_execution_id IS NOT NULL;
 """
+
+RUN_SUMMARY_USAGE_TABLE = """
+CREATE TABLE IF NOT EXISTS run_summary_usage (
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    inference_id TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    PRIMARY KEY (run_id, inference_id)
+)
+"""
