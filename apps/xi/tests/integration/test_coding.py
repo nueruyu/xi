@@ -1,21 +1,21 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import httpx2
 import pytest
+from agent import Agent, AgentConfig
+from agent.exceptions import ToolError
 from agent_context import ContextBudget
 from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
-from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
 from pydantic_ai.messages import (
     ModelMessage,
-    ModelMessagesTypeAdapter,
     ModelRequest,
     ToolReturnPart,
     UserPromptPart,
@@ -31,7 +31,6 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
-from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi.application.publication import (
     PublicationAuthorizationService,
     PublishChanges,
@@ -40,7 +39,6 @@ from xi.application.run import (
     AcknowledgeInstructionDelivery,
     AgentReasoning,
     AgentText,
-    ExecutionObservation,
     GenerationPreview,
     InferenceRequest,
     ListPendingInstructions,
@@ -57,14 +55,7 @@ from xi.application.run import (
     WorkspaceDiff,
 )
 from xi.application.session_job import SessionJobService
-from xi.application.tool_execution import (
-    ListToolExecutions,
-    ReadToolOutput,
-    ReportToolProgress,
-    SearchToolOutput,
-    SubmitToolExecution,
-    WaitForToolExecutions,
-)
+from xi.application.tool_execution import ReadToolOutput, SearchToolOutput
 from xi.application.workspace import (
     ApplyWorkspacePatch,
     CommandResult,
@@ -96,22 +87,14 @@ from xi.domain.run import (
     RunSummary,
 )
 from xi.domain.session import Session, SessionId
-from xi.domain.tool_execution import ProcessOutput, ToolConcurrency, ToolExecutionId
+from xi.domain.tool_execution import ProcessOutput, ToolExecutionId
 from xi.infrastructure.agent_context import AgentContextService
-from xi.infrastructure.pydantic_agent import (
-    DEFAULT_CODING_MODEL,
-    CodingTools,
-    PydanticCodingAgent,
-    PydanticStepHistory,
-    coding_model_settings,
-)
-from xi.infrastructure.pydantic_agent._tool_execution import register_tool
+from xi.infrastructure.coding_agent import CodingTools, XiCodingAgent
 from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
     InMemorySessionJobQueue,
     InMemorySessionJobRepository,
-    InMemoryToolExecutionRepository,
 )
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
@@ -125,11 +108,6 @@ from xi.infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
 )
-from xi.infrastructure.tool_execution import (
-    AsyncioToolExecutionRuntime,
-    RunHistoryToolExecutionRecorder,
-    ToolExecutionScope,
-)
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import (
     GitHubPublicationGateway,
@@ -142,6 +120,7 @@ from xi.infrastructure.workbench import (
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
+from xi_config import DEFAULT_CODING_MODEL
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
 from xi_sandbox import Environment
 
@@ -152,16 +131,6 @@ class _Workbench:
         self.transaction = SqliteTransactionScope(self.db)
         self.runs = SqliteRuns(self.db)
         self.queries = SqliteRunQueryService(self.db)
-        repository = InMemoryToolExecutionRepository()
-        self.tool_tasks = AsyncioToolExecutionRuntime(repository)
-        recorder = RunHistoryToolExecutionRecorder(
-            repository, self.transaction, self.record, self.runs
-        )
-        self.tool_scope = ToolExecutionScope(repository, self.tool_tasks, recorder)
-        self.submit_tool = SubmitToolExecution(repository, self.tool_tasks, recorder)
-        self.list_tools = ListToolExecutions(self.tool_tasks, repository)
-        self.wait_tools = WaitForToolExecutions(self.tool_tasks, repository)
-        self.report_progress = ReportToolProgress(self.tool_tasks, recorder)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
             WorkbenchSetup(author_name="xi", author_email="xi@example.test").open,
@@ -170,7 +139,6 @@ class _Workbench:
         self.outputs = FileToolOutputStore(
             path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
         )
-        self.history = PydanticStepHistory(path / "history")
         self.contexts = AgentContextService(
             self.db,
             SqliteRunHistory(self.db, self.outputs),
@@ -220,9 +188,8 @@ class _Workbench:
             await self.contexts.build(run.session_id, run.id, instruction=prompt),
         )
 
-    async def infer(self, agent: PydanticCodingAgent, request: InferenceRequest) -> str:
-        async with self.tool_scope.open(request.run_id):
-            return await agent.infer(request)
+    async def infer(self, agent: XiCodingAgent, request: InferenceRequest) -> str:
+        return await agent.infer(request)
 
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
@@ -246,29 +213,28 @@ class _Workbench:
         self,
         model: Model,
         *,
-        model_settings: ModelSettings | None = None,
+        config: AgentConfig | None = None,
         publish_preview: Callable[[SessionId, GenerationPreview | None], None]
         | None = None,
-    ) -> PydanticCodingAgent:
-        return PydanticCodingAgent(
-            self.history,
-            model,
-            CodingTools(
+        tools: Callable[[RunId], Sequence[Callable[..., Any]]] | None = None,
+    ) -> XiCodingAgent:
+        runtime = Agent(config or AgentConfig(DEFAULT_CODING_MODEL))
+        runtime._runner._model = model
+        return XiCodingAgent(
+            runtime,
+            tools
+            or CodingTools(
                 ExecuteWorkspaceCommand(
                     self.runs,
                     WorkspaceCommandExecutor(self.workspace.attached, self.outputs),
-                ),
-                self.report_progress,
+                )
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
             AcknowledgeInstructionDelivery(self.runs, self.transaction),
-            self.observations.record,
-            model_settings=model_settings,
+            self.runs,
+            self.transaction,
+            self.record,
             publish_preview=publish_preview,
-            submit_tool=self.submit_tool,
-            list_tools=self.list_tools,
-            wait_tools=self.wait_tools,
-            tasks=self.tool_tasks,
         )
 
 
@@ -367,39 +333,44 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
 
 
 @pytest.mark.parametrize(
-    ("model_name", "model_settings", "agent_settings", "expected"),
+    ("model_name", "model_settings", "reasoning_effort", "expected"),
     [
         (
             "gpt-5.4",
             {},
-            coding_model_settings(DEFAULT_CODING_MODEL, None),
+            "low",
             {"effort": "low", "summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", None),
+            None,
             {"summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", "high"),
+            "high",
             {"effort": "high", "summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", "none"),
+            "none",
             {"effort": "none"},
         ),
         (
             "gpt-4o-mini",
             {},
-            coding_model_settings("openai:gpt-4o-mini", None),
+            None,
             None,
         ),
-        ("gpt-5.4", {"thinking": "high"}, None, {"effort": "high"}),
+        (
+            "gpt-5.4",
+            {"thinking": "high"},
+            None,
+            {"effort": "high", "summary": "auto"},
+        ),
         ("gpt-5.4", {"thinking": False}, None, {"effort": "none"}),
     ],
 )
@@ -407,7 +378,7 @@ async def test_generation_preview_respects_model_settings(
     tmp_path: Path,
     model_name: str,
     model_settings: ModelSettings,
-    agent_settings: ModelSettings | None,
+    reasoning_effort: str | None,
     expected: dict[str, str] | None,
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -438,7 +409,7 @@ async def test_generation_preview_respects_model_settings(
         )
         agent = workbench.agent(
             model,
-            model_settings=agent_settings,
+            config=AgentConfig(f"openai:{model_name}", reasoning_effort),
             publish_preview=lambda _session, _preview: None,
         )
         with pytest.raises(ModelRequestRejectedError):
@@ -472,10 +443,6 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         "wait_tools": {"execution_ids", "timeout_seconds"},
     }
 
-    store = SqliteStepStore(
-        database=tmp_path / "history" / workbench.session.id.value / "steps.sqlite3"
-    )
-    assert await store.latest_snapshot(run_id=first.run_id.value) is not None
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
@@ -486,16 +453,24 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         )
     second = await workbench.start("second", "Run two")
     workbench.events.clear()
-    assert await workbench.infer(agent, second) == "Done"
+    requests_seen: list[list[ModelMessage]] = []
+
+    async def stream(messages: list[ModelMessage], _: AgentInfo) -> AsyncIterator[str]:
+        requests_seen.append(messages.copy())
+        yield "Done"
+
+    assert (
+        await workbench.infer(
+            workbench.agent(FunctionModel(stream_function=stream)), second
+        )
+        == "Done"
+    )
     assert {event.run_id for event in workbench.events} == {second.run_id}
-    snapshot = await store.latest_snapshot(run_id=second.run_id.value)
-    assert snapshot is not None
-    assert "Run one" not in repr(snapshot.messages)
-    assert "Earlier work" in repr(snapshot.messages)
-    assert "The earlier task was completed." in repr(snapshot.messages)
-    assert "Run two" in repr(snapshot.messages)
-    await workbench.history.delete(workbench.session.id)
-    assert not (tmp_path / "history" / workbench.session.id.value).exists()
+    assert "Run one" not in repr(requests_seen[0])
+    assert "Earlier work" in repr(requests_seen[0])
+    assert "The earlier task was completed." in repr(requests_seen[0])
+    assert "Run two" in repr(requests_seen[0])
+    assert not (tmp_path / "history").exists()
 
 
 async def test_inference_can_finish_after_more_than_sixty_model_turns(
@@ -793,12 +768,7 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
     if len(requests) == 2:
         assert requests[0] == ["Run one"]
 
-    store = SqliteStepStore(
-        database=tmp_path / "history" / request.session_id.value / "steps.sqlite3"
-    )
-    snapshot = await store.latest_snapshot(run_id=request.run_id.value)
-    assert snapshot is not None
-    assert all(prompt in repr(snapshot.messages) for prompt in prompts)
+    assert not (tmp_path / "history").exists()
 
 
 async def test_cancelling_inference_releases_the_workspace(
@@ -1006,7 +976,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     assert task.exception() is None or isinstance(task.exception(), ToolFailed)
 
 
-async def test_continues_after_failure_before_the_first_model_checkpoint(
+async def test_continues_after_failure_before_the_first_model_response(
     tmp_path: Path,
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -1104,39 +1074,22 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
     assert "Withdrawn task" not in messages
 
 
-async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
+async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("run", "Check the fixture")
     called: list[RunId] = []
 
-    def for_run(run_id: RunId) -> FunctionToolset[object]:
+    def for_run(run_id: RunId) -> Sequence[Callable[..., Any]]:
         def inspect_fixture() -> str:
             called.append(run_id)
             return "x" * 30_000
 
-        toolset: FunctionToolset[object] = FunctionToolset(
-            instructions="Use inspect_fixture."
-        )
-        register_tool(
-            toolset,
-            "inspect_fixture",
-            inspect_fixture,
-            concurrency=ToolConcurrency.INDEPENDENT,
-        )
-        return toolset
+        return (inspect_fixture,)
 
-    agent = PydanticCodingAgent(
-        workbench.history,
+    agent = workbench.agent(
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
-        for_run,
-        ListPendingInstructions(workbench.queries.pending_instructions),
-        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.record,
-        submit_tool=workbench.submit_tool,
-        list_tools=workbench.list_tools,
-        wait_tools=workbench.wait_tools,
-        tasks=workbench.tool_tasks,
+        tools=for_run,
     )
     assert await workbench.infer(agent, request) == "Done"
     assert called == [request.run_id]
@@ -1146,16 +1099,11 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
-    store = SqliteStepStore(database=tmp_path / "history" / "session" / "steps.sqlite3")
-    snapshots = await store.list_snapshots(run_id=request.run_id.value)
-    tool_history_size = len(ModelMessagesTypeAdapter.dump_json(snapshots[0].messages))
-    assert tool_history_size >= 30_000
-    assert any(
-        isinstance(e.observed, ModelUsage)
-        and e.observed.requests == 1
-        and e.observed.history_tokens_estimate == (tool_history_size + 2) // 3
-        for e in workbench.events
-    )
+    usage = [e.observed for e in workbench.events if isinstance(e.observed, ModelUsage)]
+    assert usage[-1].history_tokens_estimate is not None
+    assert usage[-1].history_tokens_estimate >= 10_000
+    assert all(item.history_tokens_estimate is None for item in usage[:-1])
+    assert not (tmp_path / "history").exists()
 
 
 async def test_streamed_model_usage_records_current_run_and_estimated_cost(
@@ -1203,17 +1151,15 @@ async def test_interrupted_stream_records_partial_context_window_usage(
     model._system = "openai"
     request = await workbench.start("interrupted", "Stream and stop")
     task: asyncio.Task[str] | None = None
-    record = workbench.observations.record
+    record = workbench.record
 
-    async def cancel_after_text(
-        run_id: RunId, observation: ExecutionObservation
-    ) -> None:
-        await record(run_id, observation)
-        if isinstance(observation, AgentText) and task is not None:
+    async def cancel_after_text(event: RunObservation) -> None:
+        await record(event)
+        if isinstance(event.observed, AgentText) and task is not None:
             task.cancel()
             await asyncio.sleep(0)
 
-    monkeypatch.setattr(workbench.observations, "record", cancel_after_text)
+    monkeypatch.setattr(workbench, "record", cancel_after_text)
     task = asyncio.create_task(workbench.infer(workbench.agent(model), request))
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -1286,11 +1232,10 @@ def _execution_id(receipt: object) -> str:
 async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: bool
 ) -> None:
-    from pydantic_ai.exceptions import ToolFailed
     from pydantic_ai.messages import TextContent
 
     monkeypatch.setattr(
-        "xi.application.tool_execution._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
+        "agent._tools._execution_manager._INITIAL_WAIT_SECONDS",
         0.02,
     )
     workbench = _Workbench(tmp_path)
@@ -1304,7 +1249,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
         entered.set()
         await release.wait()
         if fails:
-            raise ToolFailed("search failed")
+            raise ToolError("search failed")
         return "search complete"
 
     async def inspect_fixture() -> str:
@@ -1388,26 +1333,9 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             assert 'tool_call_id="lookup"' in framed[framed.index(expected) - 1]
             yield "Done"
 
-    toolset: FunctionToolset[object] = FunctionToolset()
-    register_tool(toolset, "search", search, concurrency=ToolConcurrency.INDEPENDENT)
-    register_tool(
-        toolset,
-        "inspect_fixture",
-        inspect_fixture,
-        concurrency=ToolConcurrency.INDEPENDENT,
-    )
-
-    agent = PydanticCodingAgent(
-        workbench.history,
+    agent = workbench.agent(
         FunctionModel(stream_function=stream),
-        lambda _: toolset,
-        ListPendingInstructions(workbench.queries.pending_instructions),
-        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.record,
-        submit_tool=workbench.submit_tool,
-        list_tools=workbench.list_tools,
-        wait_tools=workbench.wait_tools,
-        tasks=workbench.tool_tasks,
+        tools=lambda _: (search, inspect_fixture),
     )
     async with asyncio.timeout(5):
         assert await workbench.infer(agent, request) == "Done"
@@ -1427,7 +1355,8 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     assert {
         e.observed.name
         for e in workbench.events
-        if isinstance(e.observed, ModelToolResponse)
+        if isinstance(e.observed, ToolFinished)
+        and e.observed.name in {"wait_tools", "get_tool_status", "list_tool_executions"}
     } == {"wait_tools", "get_tool_status", "list_tool_executions"}
 
 
@@ -1435,7 +1364,7 @@ async def test_stop_cancels_both_running_shell_invocations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        "xi.application.tool_execution._use_cases.submit_tool_execution._INITIAL_WAIT_SECONDS",
+        "agent._tools._execution_manager._INITIAL_WAIT_SECONDS",
         0.1,
     )
     workbench = _Workbench(tmp_path)
@@ -1566,22 +1495,8 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
                 )
             }
 
-    toolset: FunctionToolset[object] = FunctionToolset()
-    register_tool(
-        toolset, "inspect_file", inspect_file, concurrency=ToolConcurrency.INDEPENDENT
-    )
-
-    agent = PydanticCodingAgent(
-        workbench.history,
-        FunctionModel(stream_function=stream),
-        lambda _: toolset,
-        ListPendingInstructions(workbench.queries.pending_instructions),
-        AcknowledgeInstructionDelivery(workbench.runs, workbench.transaction),
-        workbench.observations.record,
-        submit_tool=workbench.submit_tool,
-        list_tools=workbench.list_tools,
-        wait_tools=workbench.wait_tools,
-        tasks=workbench.tool_tasks,
+    agent = workbench.agent(
+        FunctionModel(stream_function=stream), tools=lambda _: (inspect_file,)
     )
     assert await workbench.infer(agent, request) == "Done"
     assert executed == [0]

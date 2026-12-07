@@ -37,7 +37,6 @@ def make_container(
     agent: CodingAgent,
     summary_inference: RunSummaryInference = summarize_history,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
-    delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[
         [RunId, Session], AbstractAsyncContextManager[None]
     ] = lambda _run, create_session: nullcontext(),
@@ -47,7 +46,6 @@ def make_container(
         agent=agent,
         summary_inference=summary_inference,
         delete_workspace=delete_workspace,
-        delete_model_history=delete_model_history,
         open_workspace=open_workspace,
     )
 

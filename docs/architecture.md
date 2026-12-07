@@ -16,12 +16,10 @@
   cleanup. Runs in the same session execute in order. A queued run can be
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
-- **Tool execution** is an independent aggregate with an ID issued by xi. Its
-  repository holds live state in memory for the lifetime of the workspace attachment.
-  The run history records which SDK tool call launched each execution, its
-  arguments and its outcome. At teardown the application looks up that run's
-  launches and stops any unfinished work. After a worker restart, recovery marks
-  launches without an outcome interrupted and releases the workspace.
+- **Tool execution** is owned by the independent agent package. Each execution
+  has a stable ID and model call reference. xi records its lifecycle events
+  and saves the original command output. Recovery marks launches without an
+  outcome interrupted and releases the workspace.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
@@ -59,30 +57,25 @@ Composition wires and starts the worker; it does not implement scheduling.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked
-by queued or running work. It removes the local workspace, step history, and
+by queued or running work. It removes the local workspace, tool output, and
 application records. It does not remove remote branches or PRs.
 
-RunToolScope defines the lifetime of tool execution admission. ExecuteRun
-opens it inside the workspace context, immediately around inference. The
-infrastructure ToolExecutionScope implementation closes admission under the same run-local
-lock used by registration, stops and drains the accepted tasks, records any
-unsettled outcomes, and forgets their live state before workspace teardown.
-The application tool_execution feature depends only on its own runtime and
-recorder ports and the domain. AsyncioToolExecutionRuntime manages admitted
-calls, task lifetimes, workspace access, waits, and result delivery without
-exposing asyncio tasks to the use cases. Live listing, waiting and progress
-use the runtime's admitted call references rather than rescanning history.
-RunHistoryToolExecutionRecorder coordinates domain transitions, durable run
-history and in-memory execution state. It checks Run eligibility through the
-domain repository. All three concrete adapters live in infrastructure/tool_execution.
-Submission outside an open scope is rejected even if the durable Run is
-still running. A failed cleanup leaves the Run recoverable on restart.
+The `agent` package owns the inference run, tool task admission, execution
+state, waiting, background result delivery and cleanup. It receives ordinary
+tool functions and exposes an SDK-independent observer and prompt receiver.
+Pydantic AI and Harness imports are confined to its internal adapter.
+The agent records acceptance before invoking the function, records lifecycle
+events, and stops and drains its own tasks before returning to ExecuteRun.
+xi's observer records those events in the Run history; workspace operations
+own workspace-specific locking. A cleanup or lifecycle observation failure
+leaves the Run recoverable on restart. User prompt delivery is reported as
+an event and persisted by xi on the Run.
 
-Each accepted tool execution records one terminal outcome. Model-only responses, including rejected
-calls and waits, record a separate exchange. They cannot finish an execution
-even when the model reuses a call ID. Tool acceptance and actual start have
-distinct timeline entries. The history API includes the typed execution state
-on lifecycle entries and retains the event kind for existing clients.
+Control tools are executed and recorded like other tools, but excluded from
+their own listing and waiting targets. A rejected call that did not execute
+is recorded separately and cannot settle a previously accepted execution
+even if the model reuses a call ID. Tool acceptance and actual start have
+distinct timeline entries. The history API retains the existing event kinds.
 
 While a model response is streaming, the live session feed shows the latest
 text, reasoning or tool arguments being generated. Clients opt in to reasoning
@@ -96,8 +89,8 @@ follow the usual timeline and replay paths. Reasoning is stored as a run event
 when a non-blank thinking part ends, independently of preview subscriptions.
 The API requests readable reasoning through the SDK. Server-side model profiles
 are defined in `xi-config` and configured in `xi.toml`. The composition root
-currently resolves the Medium profile, and the Pydantic AI adapter translates
-its settings; Low is used for run summaries. Environment and session
+currently resolves the Medium profile and supplies the agent configuration;
+Low is used for run summaries. Environment and session
 authorization policies remain separate.
 Without a configuration file, legacy model and reasoning variables configure
 all profiles uniformly. The built-in GPT-5.4 model uses low reasoning by default;
@@ -111,10 +104,10 @@ instruction delivery and publication alongside execution observations such as
 tool calls and workspace diffs. A run ID ties each entry to its source. The
 cursor orders entries for SSE reconnects and is not part of an observation.
 SQLite projects durable facts in the same transaction as the source change.
-A failed run does not erase a successful push or PR. The Pydantic step history
-is separate. It retains model checkpoints and supports usage estimates, but is
-not read to construct the context of later runs. Existing checkpoints remain
-available on disk until the session is deleted.
+A failed run does not erase a successful push or PR. The agent estimates
+history tokens directly from live model messages. It does not persist SDK
+checkpoints; previously created checkpoint files are left untouched. Restart
+recovery uses the application's durable run records, without replaying work.
 
 The agent can read original recorded Run history through `xic history-read --run RUN_ID`
 and find case-sensitive literal UTF-8 text with `xic history-search QUERY`.

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from functools import cached_property, partial
 from pathlib import Path
 
+from agent import Agent, AgentConfig
 from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
@@ -33,21 +34,16 @@ from ..infrastructure.agent_context import (
     AgentContextService,
     PydanticRunSummarizer,
     RunSummaryInference,
+    coding_model_settings,
     context_budget,
 )
+from ..infrastructure.coding_agent import CodingTools, XiCodingAgent
 from ..infrastructure.environment_config import TomlConfigDocumentEditor
-from ..infrastructure.pydantic_agent import (
-    CodingTools,
-    PydanticCodingAgent,
-    PydanticStepHistory,
-    coding_model_settings,
-)
 from ..infrastructure.python_tools import package_trust_environment
 from ..infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
     InMemorySessionJobQueue,
     InMemorySessionJobRepository,
-    InMemoryToolExecutionRepository,
 )
 from ..infrastructure.sqlite import (
     SqliteDatabase,
@@ -64,11 +60,6 @@ from ..infrastructure.sqlite import (
     SqliteTransactionScope,
     record_observation,
     record_publication,
-)
-from ..infrastructure.tool_execution import (
-    AsyncioToolExecutionRuntime,
-    RunHistoryToolExecutionRecorder,
-    ToolExecutionScope,
 )
 from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
@@ -133,7 +124,6 @@ class AppContainer:
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
         summary_inference: RunSummaryInference | None = None,
-        delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
@@ -144,7 +134,6 @@ class AppContainer:
         self._summary_inference = summary_inference
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
-        self._delete_model_history = delete_model_history
 
     @cached_property
     def event_feed(self) -> SessionEventFeed:
@@ -217,10 +206,6 @@ class AppContainer:
             ).open,
             https_environment=package_trust_environment,
         )
-
-    @cached_property
-    def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history")
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:
@@ -383,27 +368,25 @@ class AppContainer:
         if self._agent is not None:
             return self._agent
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
-        return PydanticCodingAgent(
-            self.step_history,
-            profile.model,
-            CodingTools(
-                self.execute_workspace_command,
-                self.report_tool_progress,
-            ).for_run,
+        effort = profile.reasoning_effort
+        if effort is None and profile.model == DEFAULT_CODING_MODEL:
+            effort = "low"
+        return XiCodingAgent(
+            Agent(
+                AgentConfig(
+                    profile.model,
+                    effort,
+                    profile.temperature,
+                    profile.max_tokens,
+                )
+            ),
+            CodingTools(self.execute_workspace_command).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,
-            self.run_observations.record,
-            model_settings=coding_model_settings(
-                profile.model,
-                profile.reasoning_effort,
-                temperature=profile.temperature,
-                max_tokens=profile.max_tokens,
-            ),
+            self.run_repository,
+            self.transaction_scope,
+            self.record_observation,
             publish_preview=self.event_feed.publish,
-            submit_tool=self.submit_tool,
-            list_tools=self.list_tools,
-            wait_tools=self.wait_tools,
-            tasks=self.tool_runtime,
         )
 
     @cached_property
@@ -543,7 +526,6 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self._delete_workspace or self.workspaces.delete,
-            self._delete_model_history or self.step_history.delete,
             self.publication_authorization.forget_session_grants,
             self.transaction_scope,
             delete_tool_output=self.tool_output.delete,
@@ -595,57 +577,6 @@ class AppContainer:
         )
 
     @cached_property
-    def tool_execution_repository(self) -> InMemoryToolExecutionRepository:
-        return InMemoryToolExecutionRepository()
-
-    @cached_property
-    def tool_runtime(self) -> AsyncioToolExecutionRuntime:
-        return AsyncioToolExecutionRuntime(self.tool_execution_repository)
-
-    @cached_property
-    def tool_execution_recorder(self) -> tool_execution.ToolExecutionRecorder:
-        return RunHistoryToolExecutionRecorder(
-            self.tool_execution_repository,
-            self.transaction_scope,
-            self.record_observation,
-            self.run_repository,
-        )
-
-    @cached_property
-    def run_tool_scope(self) -> run.RunToolScope:
-        return ToolExecutionScope(
-            self.tool_execution_repository,
-            self.tool_runtime,
-            self.tool_execution_recorder,
-        )
-
-    @cached_property
-    def submit_tool(self) -> tool_execution.SubmitToolExecution:
-        return tool_execution.SubmitToolExecution(
-            self.tool_execution_repository,
-            self.tool_runtime,
-            self.tool_execution_recorder,
-        )
-
-    @cached_property
-    def list_tools(self) -> tool_execution.ListToolExecutions:
-        return tool_execution.ListToolExecutions(
-            self.tool_runtime, self.tool_execution_repository
-        )
-
-    @cached_property
-    def wait_tools(self) -> tool_execution.WaitForToolExecutions:
-        return tool_execution.WaitForToolExecutions(
-            self.tool_runtime, self.tool_execution_repository
-        )
-
-    @cached_property
-    def report_tool_progress(self) -> tool_execution.ReportToolProgress:
-        return tool_execution.ReportToolProgress(
-            self.tool_runtime, self.tool_execution_recorder
-        )
-
-    @cached_property
     def execute_run(self) -> run.ExecuteRun:
         return run.ExecuteRun(
             self.session_repository,
@@ -654,7 +585,6 @@ class AppContainer:
             self.coding_agent,
             self.open_workspace,
             self.event_feed.workspace_opening,
-            self.run_tool_scope,
             self.session_job_queue,
             self.context_service,
         )

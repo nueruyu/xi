@@ -12,7 +12,7 @@ from xi.application.workspace import ExecuteWorkspaceCommand
 from xi.domain.run import Instruction, InstructionId, Run, RunId, RunRepository
 from xi.domain.session import SessionId
 from xi.domain.tool_execution import ToolExecutionId
-from xi.infrastructure.pydantic_agent._command_output import CommandOutputExcerpt
+from xi.infrastructure.coding_agent._command_output import CommandOutputExcerpt
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import GitWorkspace, WorkspaceCommandExecutor
 from xi_sandbox import AsyncOutputChunk, Environment

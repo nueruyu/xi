@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from agent import AgentConfig
 from xi.composition import AppContainer, Settings
 from xi_config import ModelProfile
 
@@ -34,10 +35,13 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
         monkeypatch.delenv("XI_REASONING_EFFORT", raising=False)
     else:
         monkeypatch.setenv("XI_REASONING_EFFORT", effort)
-    with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
+    with patch("xi.composition._container.Agent", autospec=True) as agent:
         _ = AppContainer(Settings.from_environment()).coding_agent
-        assert agent.call_args.args[1] == model
-        assert agent.call_args.kwargs["model_settings"] == expected
+        config = agent.call_args.args[0]
+        assert isinstance(config, AgentConfig)
+        assert config.model == model
+        reasoning = expected.get("thinking")
+        assert config.reasoning_effort == ("none" if reasoning is False else reasoning)
 
 
 def test_invalid_reasoning_effort_is_rejected(
@@ -81,15 +85,11 @@ reasoning_effort = "high"
         settings.model_profiles.resolve(ModelProfile.HIGH).model
         == "openrouter:provider/large"
     )
-    with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
+    with patch("xi.composition._container.Agent", autospec=True) as agent:
         _ = AppContainer(settings).coding_agent
-        assert agent.call_args.args[1] == "openai:standard"
-        assert agent.call_args.kwargs["model_settings"] == {
-            "thinking_summary": True,
-            "thinking": "medium",
-            "temperature": 0.4,
-            "max_tokens": 2048,
-        }
+        assert agent.call_args.args[0] == AgentConfig(
+            "openai:standard", "medium", 0.4, 2048
+        )
 
 
 def test_explicit_config_path_is_required(
