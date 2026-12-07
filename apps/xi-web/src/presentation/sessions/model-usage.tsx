@@ -81,11 +81,11 @@ function UsageBreakdown({
       ['Reasoning tokens', usage.reasoningTokens],
       ['Model requests', usage.requests],
       ...(summaryUsage
-        ? [
+        ? ([
             ['Summary tokens (included)', summaryUsage.inputTokens + summaryUsage.outputTokens],
             ['Summary requests (included)', summaryUsage.requests],
             ['Summary cost (included)', formatCost(summaryUsage.costUsd)],
-          ] as const
+          ] as const)
         : []),
       ['Successful tool calls', usage.toolCalls],
       ...(peakContextWindowPercent === undefined

@@ -57,11 +57,26 @@ def test_session_usage_keeps_peak_context_window_instead_of_summing() -> None:
 
 def test_run_usage_keeps_execution_context_and_summary_cost_separate() -> None:
     execution = ModelUsage(
-        2, 1, 40, 10, 0, 0, 0, Decimal("0.04"),
-        peak_context_window_used=0.2, history_tokens_estimate=300,
+        2,
+        1,
+        40,
+        10,
+        0,
+        0,
+        0,
+        Decimal("0.04"),
+        peak_context_window_used=0.2,
+        history_tokens_estimate=300,
     )
     summary = ModelUsage(
-        3, 2, 20, 5, 0, 0, 0, Decimal("0.01"),
+        3,
+        2,
+        20,
+        5,
+        0,
+        0,
+        0,
+        Decimal("0.01"),
         peak_context_window_used=0.8,
     )
     usage = RunUsage(execution, summary)

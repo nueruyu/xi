@@ -12,8 +12,8 @@ from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     AgentText,
     ModelUsage,
-    SummarizeRun,
     SendMessageRequest,
+    SummarizeRun,
 )
 from xi.application.session import CreateSessionRequest
 from xi.composition import AppContainer, Settings
@@ -300,7 +300,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(tmp_path: Path)
     assert restored.summary_usage == run.summary_usage
 
 
-async def test_failed_summary_retains_measured_and_unknown_attempts(tmp_path: Path) -> None:
+async def test_failed_summary_retains_measured_and_unknown_attempts(
+    tmp_path: Path,
+) -> None:
     calls = 0
 
     async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:

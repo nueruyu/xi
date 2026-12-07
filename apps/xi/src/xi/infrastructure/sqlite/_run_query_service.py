@@ -8,8 +8,8 @@ from pydantic import TypeAdapter
 from ...application.run import (
     InstructionDeliveryView,
     ModelUsage,
-    RunUsage,
     RunQueryService,
+    RunUsage,
     RunView,
     SessionRunPage,
     SessionUsage,
@@ -34,9 +34,7 @@ _USAGE_COLUMNS = """u.summary AS execution_usage,
 
 def _read_usage(row: Row) -> RunUsage | None:
     execution = (
-        usage_json.validate_json(row["execution_usage"])
-        if row["execution_usage"]
-        else None
+        usage_json.validate_json(row["execution_usage"]) if row["execution_usage"] else None
     )
     summaries = _summary_usage_json.validate_json(row["summary_usage"])
     if execution is None and not summaries:
