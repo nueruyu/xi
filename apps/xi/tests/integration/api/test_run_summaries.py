@@ -239,7 +239,9 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
     assert "".join(recorded) == original
 
 
-async def test_summary_usage_survives_retries_batches_and_reload(tmp_path: Path) -> None:
+async def test_summary_usage_survives_retries_batches_and_reload(
+    tmp_path: Path,
+) -> None:
     calls = 0
     measured = AgentUsage(1, 0, 100, 20, 0, 0, 0, Decimal("0.02"))
 
@@ -254,7 +256,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(tmp_path: Path)
         return Summary("Work", "Recorded work.")
 
     settings = Settings(tmp_path)
-    container = make_container(settings, agent=RecordingAgent(), summary_inference=infer)
+    container = make_container(
+        settings, agent=RecordingAgent(), summary_inference=infer
+    )
     await container.database.initialize()
     session = await _session(container)
     run_id = await _queue(container, session, "Do the work")

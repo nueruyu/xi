@@ -95,9 +95,9 @@ class SessionUsage:
                     measured.append(total)
                 if usage.summarization is not None:
                     summaries.append(usage.summarization)
-            if (
-                (usage is None or usage.execution is None)
-                and status not in ("queued", "cancelled")
+            if (usage is None or usage.execution is None) and status not in (
+                "queued",
+                "cancelled",
             ):
                 missing += 1
         if not measured and not missing:

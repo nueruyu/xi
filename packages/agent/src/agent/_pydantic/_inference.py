@@ -40,7 +40,9 @@ class StructuredInference:
         # An attempted inference with no reported measurements is not free.
         await observe(_UNMEASURED_USAGE)
         try:
-            result = await agent.run(prompt, instructions=instructions, usage=meter.usage)
+            result = await agent.run(
+                prompt, instructions=instructions, usage=meter.usage
+            )
             return result.output
         finally:
             await complete_before_cancellation(meter.finish(measure_history=False))

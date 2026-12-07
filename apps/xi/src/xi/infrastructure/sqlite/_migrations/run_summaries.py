@@ -14,9 +14,11 @@ async def migrate_run_summaries(connection: Connection) -> None:
 
     if not await column_names(connection, "run_summary_usage"):
         # Existing summaries predate metering. Their cost cannot be reconstructed.
-        unknown = TypeAdapter(ModelUsage).dump_json(
-            ModelUsage(0, 0, 0, 0, 0, 0, 0, None)
-        ).decode()
+        unknown = (
+            TypeAdapter(ModelUsage)
+            .dump_json(ModelUsage(0, 0, 0, 0, 0, 0, 0, None))
+            .decode()
+        )
         await connection.execute("BEGIN")
         try:
             await connection.execute(RUN_SUMMARY_USAGE_TABLE)
