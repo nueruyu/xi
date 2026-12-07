@@ -1,5 +1,9 @@
+import json
 from collections.abc import Sequence
+from typing import cast
 
+import httpx2
+import pytest
 from agent import (
     Agent,
     AgentConfig,
@@ -10,7 +14,13 @@ from agent import (
     UserPromptReceiver,
 )
 from agent.events import AgentEvent, ToolExecutionFinished, ToolExecutionQueued
+from openai import AsyncOpenAI
+from pydantic_ai.exceptions import ModelRequestRejectedError
+from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
+from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 
 class Receiver(UserPromptReceiver):
@@ -83,3 +93,64 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
         == "Done"
     )
     assert observer.notifications > 0
+
+
+@pytest.mark.parametrize("provider", ["openai", "openrouter"])
+@pytest.mark.parametrize("context", ["", "Previous decision: use blue."])
+async def test_historical_context_preserves_provider_message_roles(
+    provider: str, context: str
+) -> None:
+    requests: list[dict[str, object]] = []
+    prompt = "Change the color to red."
+
+    def capture(request: httpx2.Request) -> httpx2.Response:
+        requests.append(json.loads(request.content))
+        return httpx2.Response(
+            400,
+            json={"error": {"message": "Captured", "type": "invalid_request_error"}},
+        )
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(capture)) as client:
+        sdk_client = AsyncOpenAI(api_key="test", http_client=client)
+        model = (
+            OpenAIResponsesModel(
+                "gpt-5.4", provider=OpenAIProvider(openai_client=sdk_client)
+            )
+            if provider == "openai"
+            else OpenRouterModel(
+                "openai/gpt-5.4", provider=OpenRouterProvider(openai_client=sdk_client)
+            )
+        )
+        agent = Agent(AgentConfig(f"{provider}:{model.model_name}"))
+        agent._runner._model = model
+        with pytest.raises(ModelRequestRejectedError):
+            await agent.run(
+                AgentRequest("run", "session", prompt, "Work on the task.", context),
+                tools=(),
+                observer=Observer(),
+                prompt_receiver=Receiver(),
+            )
+    assert len(requests) == 1
+    payload = requests[0]
+    messages = cast(
+        list[dict[str, object]],
+        payload["input" if provider == "openai" else "messages"],
+    )
+    turns = [
+        message for message in messages if message.get("role") in ("user", "assistant")
+    ]
+    assert [turn["role"] for turn in turns] == (
+        ["assistant", "user"] if context else ["user"]
+    )
+    assert turns[-1]["content"] == prompt
+    if context:
+        historical = str(turns[0]["content"])
+        assert historical.startswith("Historical context (automatically")
+        assert context in historical
+        assert "Current user instructions supersede" in str(payload)
+        assert context not in str(payload.get("instructions", ""))
+        assert not any(
+            context in str(message.get("content"))
+            for message in messages
+            if message.get("role") in ("system", "developer")
+        )

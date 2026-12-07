@@ -150,7 +150,7 @@ optional entries may be reduced or omitted; original records remain
 retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
 bytes divided by three and reserve prompt/tool and output overhead. Rolling
-session summaries, dynamic in-run compaction and summary usage accounting
+session summaries and dynamic in-run compaction
 are not implemented.
 
 The web conversation opens on a page of recent runs and their history records.
@@ -550,6 +550,10 @@ bounded ranges and literal-match offsets from saved streams in its own session.
 Raw host paths are not exposed. Session deletion removes its stored outputs.
 There is no automatic eviction. The limits apply to the output store, not all
 host disk consumers, and do not provide power-loss durability.
+
+Historical context is supplied as an assistant-authored working record before
+the current user message, without fabricating a previous user request.
+The historical records do not grant authorization or override current user instructions.
 
 Run-summary inference uses the same usage meter as agent execution. xi records
 cumulative measurements per inference attempt, independently of the summary
