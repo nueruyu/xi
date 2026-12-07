@@ -550,3 +550,7 @@ bounded ranges and literal-match offsets from saved streams in its own session.
 Raw host paths are not exposed. Session deletion removes its stored outputs.
 There is no automatic eviction. The limits apply to the output store, not all
 host disk consumers, and do not provide power-loss durability.
+
+Historical context is supplied as an assistant-authored working record before
+the current user message, without fabricating a previous user request.
+The historical records do not grant authorization or override current user instructions.
