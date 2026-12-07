@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from time import monotonic
@@ -14,7 +14,7 @@ ActiveProcesses = Callable[[], tuple[tuple[str, ...], tuple[str, ...]]]
 
 
 @contextmanager
-def execution_context(correlation_id: str) -> Iterator[None]:
+def execution_context(correlation_id: str) -> Generator[None]:
     """Correlate guest operations with an opaque caller-owned identifier."""
     token = _correlation.set(correlation_id)
     try:
