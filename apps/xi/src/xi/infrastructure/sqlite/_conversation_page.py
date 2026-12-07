@@ -15,9 +15,9 @@ from ...application.session import (
     SessionView,
 )
 from ...domain.run import RunId
+from ._activity_grouping import TOOL_EVENTS
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
-    TOOL_EVENTS,
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     timeline_entry,
