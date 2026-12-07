@@ -16,7 +16,7 @@ class SessionTimelineEntry:
     detail_deferred: bool = False
     text_deferred: bool = False
     diff_lines: int | None = None
-    activity_after_event_id: int | None = None
+    activity_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +27,8 @@ class RunHistoryPage:
 
 @dataclass(frozen=True, slots=True)
 class ToolHistoryGroup:
-    after_event_id: int
+    id: int
+    first_event_id: int
     calls: int
     failed: int
     cancelled: int

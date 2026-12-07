@@ -16,7 +16,7 @@ from ._rows import session_exists
 from ._timeline_projection import (
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
-    timeline_entry,
+    timeline_entries,
     timeline_sql,
 )
 
@@ -88,11 +88,12 @@ class SqliteHistoryQueryService(HistoryQueryService):
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None:
         async with self._db.connection() as connection:
+            await connection.execute("BEGIN")
             rows = await connection.execute_fetchall(
                 timeline_sql(False) + " WHERE runs.session_id = ? AND e.id = ?",
                 (session_id.value, event_id),
             )
-            return next((timeline_entry(row) for row in rows), None)
+            return next(iter(await timeline_entries(connection, rows)), None)
 
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:
@@ -154,7 +155,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 + " ORDER BY e.id LIMIT :limit",
                 {**values, "limit": _timeline_page_size},
             )
-            return [timeline_entry(row) for row in rows]
+            return list(await timeline_entries(connection, rows))
 
     async def read_run_history_page(
         self,
@@ -185,7 +186,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 },
             )
             batch = tuple(rows)
-            entries = tuple(timeline_entry(row) for row in batch[:_timeline_page_size])
+            entries = await timeline_entries(connection, batch[:_timeline_page_size])
             next_cursor = (
                 entries[-1].cursor if len(batch) > _timeline_page_size else None
             )

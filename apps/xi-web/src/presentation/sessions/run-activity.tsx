@@ -10,7 +10,7 @@ export function RunActivity({
   sessionId,
   runId,
   status,
-  afterEventId,
+  activityId,
   records,
   counts,
   archive,
@@ -19,13 +19,13 @@ export function RunActivity({
   sessionId: string
   runId: string
   status: RunStatus
-  afterEventId: number
+  activityId: number
   records: RunHistory
   counts?: ToolHistoryCounts
   archive?: { loading: boolean; error?: string; reload: () => void }
   preview: GenerationPreview | null
 }) {
-  const groupId = `${runId}-${afterEventId}`
+  const groupId = `${runId}-${activityId}`
   const foldout = useHistoryFoldout(`run-activity-${groupId}`)
   const label = runActivityLabel(records, status, counts, preview)
   let reasoningIndex = 0

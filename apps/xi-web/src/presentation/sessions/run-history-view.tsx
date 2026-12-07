@@ -138,15 +138,15 @@ export function RunHistoryView({
         if (item.kind === 'activity')
           return (
             <RunActivity
-              key={`activity-${item.afterEventId}`}
+              key={`activity-${item.id}`}
               sessionId={sessionId}
               runId={run.id}
               status={run.status}
-              afterEventId={item.afterEventId}
+              activityId={item.id}
               records={item.records}
               counts={item.counts}
               archive={item.archived ? activity : undefined}
-              preview={item.afterEventId === timeline.previewAfterEventId ? activityPreview : null}
+              preview={item.id === timeline.previewActivityId ? activityPreview : null}
             />
           )
         if (item.kind === 'follow-up') return followUp(item, true)

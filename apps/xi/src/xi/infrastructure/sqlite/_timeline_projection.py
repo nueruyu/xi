@@ -1,10 +1,15 @@
+from collections.abc import Iterable
 from typing import Literal
 
 from aiosqlite import Connection, Row
 
 from ...application.history import SessionTimelineEntry, ToolHistorySummary
 from ...domain.run import RunId
-from ._activity_grouping import ACTIVITY_AFTER_EVENT_ID, TOOL_EVENTS
+from ._activity_grouping import (
+    ACTIVITY_BOUNDARY,
+    TOOL_EVENTS,
+    read_activity_positions,
+)
 from ._observations import patch_line_count
 
 RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"
@@ -39,7 +44,7 @@ def timeline_sql(
 ) -> str:
     if not (defer_patches or compact):
         return (
-            f"SELECT e.*, {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id "
+            f"SELECT e.*, {ACTIVITY_BOUNDARY} AS activity_boundary "
             "FROM run_events e JOIN runs ON runs.id = e.run_id"
         )
     source = _compact_events(defer_patch_inputs) if compact else "run_events"
@@ -66,7 +71,7 @@ def timeline_sql(
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag},
-        {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id
+        {ACTIVITY_BOUNDARY} AS activity_boundary
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -79,7 +84,7 @@ async def summarized_timeline_sql(connection: Connection) -> str:
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
         CASE WHEN {patch} THEN '' ELSE e.text END AS text,
         CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines,
-        {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id
+        {ACTIVITY_BOUNDARY} AS activity_boundary
         FROM run_events e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -113,7 +118,7 @@ def tool_history_summary(row: Row) -> ToolHistorySummary:
     )
 
 
-def timeline_entry(row: Row) -> SessionTimelineEntry:
+def _timeline_entry(row: Row, activity_id: int | None) -> SessionTimelineEntry:
     return SessionTimelineEntry(
         row["id"],
         RunId(row["run_id"]),
@@ -126,7 +131,20 @@ def timeline_entry(row: Row) -> SessionTimelineEntry:
         "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
         "text_deferred" in row.keys() and bool(row["text_deferred"]),
         row["summary_lines"] if "summary_lines" in row.keys() else None,
-        row["activity_after_event_id"]
-        if "activity_after_event_id" in row.keys()
-        else None,
+        activity_id,
     )
+
+
+async def timeline_entries(
+    connection: Connection, rows: Iterable[Row]
+) -> tuple[SessionTimelineEntry, ...]:
+    batch = tuple(rows)
+    positions = await read_activity_positions(
+        connection,
+        {str(row["run_id"]) for row in batch if row["activity_boundary"] is not None},
+    )
+    entries: list[SessionTimelineEntry] = []
+    for row in batch:
+        position = positions.get((str(row["run_id"]), row["activity_boundary"]))
+        entries.append(_timeline_entry(row, position.id if position else None))
+    return tuple(entries)

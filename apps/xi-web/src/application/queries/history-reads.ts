@@ -51,10 +51,10 @@ function readToolHistoryDetail(
     const parsed = []
     for (const group of groups as unknown[]) {
       if (group === null || typeof group !== 'object') return { counts }
-      const { after_event_id: afterEventId } = group as Record<string, unknown>
+      const { id, first_event_id: firstEventId } = group as Record<string, unknown>
       const groupCounts = readToolHistoryCounts(group)
-      if (!isCount(afterEventId) || !groupCounts) return { counts }
-      parsed.push({ afterEventId, counts: groupCounts })
+      if (!isCount(id) || id === 0 || !isCount(firstEventId) || !groupCounts) return { counts }
+      parsed.push({ id, firstEventId, counts: groupCounts })
     }
     return { counts, groups: parsed }
   } catch {

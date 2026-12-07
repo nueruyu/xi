@@ -61,7 +61,7 @@ export function toRun(dto: ApiSchemas['RunDTO']): Run {
 export function toHistoryRecord(dto: ApiSchemas['SessionTimelineEntryDTO']): HistoryRecord {
   return {
     id: dto.id,
-    activityAfterEventId: dto.activity_after_event_id ?? undefined,
+    activityId: dto.activity_id ?? undefined,
     runId: dto.run_id,
     kind: dto.kind,
     text: dto.text,

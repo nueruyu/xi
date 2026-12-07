@@ -3,7 +3,7 @@ export type ToolExecutionState = 'queued' | 'running' | ToolOutcome
 
 export interface HistoryRecord {
   readonly id: number
-  readonly activityAfterEventId?: number
+  readonly activityId?: number
   readonly runId: string
   readonly kind: string
   readonly text: string
@@ -30,7 +30,8 @@ export interface ToolHistorySummary {
 }
 
 export interface ToolHistoryGroup {
-  afterEventId: number
+  id: number
+  firstEventId: number
   counts: ToolHistoryCounts
 }
 

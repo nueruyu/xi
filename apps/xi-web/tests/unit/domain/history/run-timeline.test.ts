@@ -5,7 +5,7 @@ import type { Run } from '@/domain/run'
 function event(
   id: number,
   kind: string,
-  activityAfterEventId?: number,
+  activityId?: number,
   toolCallId?: string,
   detail: string | null = null,
 ): HistoryRecord {
@@ -14,7 +14,7 @@ function event(
     kind,
     runId: 'r',
     text: 'shell',
-    activityAfterEventId,
+    activityId,
     toolCallId,
     detail,
     repository: null,
@@ -31,21 +31,21 @@ const run: Run = {
 
 it('uses server group IDs and places the follow-up only at delivery', () => {
   const before = [
-    event(1, 'tool_call', 0, 'a'),
+    event(1, 'tool_call', 1, 'a'),
     event(2, 'follow_up_accepted', undefined, undefined, 'f'),
-    event(3, 'reasoning', 0),
+    event(3, 'reasoning', 1),
   ]
   const pending = buildRunTimeline(run, buildRunHistories(before).get('r')!, undefined, true)
-  expect(pending.items).toMatchObject([{ kind: 'activity', afterEventId: 0 }])
+  expect(pending.items).toMatchObject([{ kind: 'activity', id: 1, firstEventId: 1 }])
   expect(pending.pendingFollowUps).toMatchObject([{ input: { id: 'f' }, eventId: 2 }])
-  expect(pending.previewAfterEventId).toBe(0)
+  expect(pending.previewActivityId).toBe(1)
 
   const records = buildRunHistories([
     ...before,
-    event(4, 'follow_up_delivered', 4, undefined, 'f'),
-    event(5, 'tool_error', 0, 'a'),
-    event(6, 'tool_call', 4, 'b'),
-    event(7, 'text', 7),
+    event(4, 'follow_up_delivered', undefined, undefined, 'f'),
+    event(5, 'tool_error', 1, 'a'),
+    event(6, 'tool_call', 2, 'b'),
+    event(7, 'text'),
     event(8, 'usage_updated'),
   ]).get('r')!
   // Delivery can arrive before the separate run metadata refresh.
@@ -53,14 +53,18 @@ it('uses server group IDs and places the follow-up only at delivery', () => {
   expect(
     timeline.items.map((item) => {
       if (item.kind === 'activity')
-        return [item.afterEventId, item.records.map((record) => record.id)]
+        return [item.id, item.firstEventId, item.records.map((record) => record.id)]
       return item.kind === 'follow-up' ? item.deliveryEventId : item.event.id
     }),
-  ).toEqual([[0, [1, 3]], 4, [4, [6]], 7, [7, []]])
+  ).toEqual([[1, 1, [1, 3]], 4, [2, 6, [6]], 7, [3, 8, []]])
   expect(timeline.pendingFollowUps).toEqual([])
   expect(timeline.items[0]).toMatchObject({ records: [{ id: 1, result: { id: 5 } }, { id: 3 }] })
   expect(timeline.items[1]).toMatchObject({ kind: 'follow-up', eventId: 2, deliveryEventId: 4 })
 
-  const committed = buildRunTimeline(run, [...records, event(9, 'reasoning', 7)], undefined, false)
-  expect(committed.items.at(-1)).toMatchObject({ afterEventId: 7, records: [{ id: 9 }] })
+  const committed = buildRunTimeline(run, [...records, event(9, 'reasoning', 3)], undefined, false)
+  expect(committed.items.at(-1)).toMatchObject({
+    id: 3,
+    firstEventId: 9,
+    records: [{ id: 9 }],
+  })
 })

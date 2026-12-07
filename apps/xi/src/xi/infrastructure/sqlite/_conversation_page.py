@@ -20,7 +20,7 @@ from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
-    timeline_entry,
+    timeline_entries,
     timeline_sql,
     tool_history_summary,
 )
@@ -174,7 +174,7 @@ async def read_conversation_page(
     return SessionDetail(
         session,
         tuple(runs[id] for id in ids),
-        tuple(timeline_entry(record) for record in records),
+        await timeline_entries(connection, records),
         conversation_start=ConversationStart(tuple(RunId(id) for id in ids), cursor),
         tool_history_summaries=tuple(summaries),
         conversation_page=ConversationPage(

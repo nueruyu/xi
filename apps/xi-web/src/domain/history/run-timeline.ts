@@ -23,7 +23,8 @@ export interface FollowUpMessage {
 
 type ActivityItem = {
   kind: 'activity'
-  afterEventId: number
+  id: number
+  firstEventId: number
   records: RunHistoryRecord[]
   counts?: ToolHistoryCounts
   archived: boolean
@@ -35,7 +36,7 @@ export type RunTimelineItem =
   | (FollowUpMessage & { kind: 'follow-up'; deliveryEventId: number })
 
 function itemPosition(item: RunTimelineItem) {
-  if (item.kind === 'activity') return item.afterEventId
+  if (item.kind === 'activity') return item.firstEventId
   if (item.kind === 'follow-up') return item.deliveryEventId
   return item.event.id
 }
@@ -47,20 +48,23 @@ export function buildRunTimeline(
   hasActivityPreview: boolean,
 ) {
   const activities = new Map<number, ActivityItem>()
-  function group(afterEventId: number) {
-    const existing = activities.get(afterEventId)
-    if (existing) return existing
-    const item: ActivityItem = { kind: 'activity', afterEventId, records: [], archived: false }
-    activities.set(afterEventId, item)
+  function group(id: number, firstEventId: number) {
+    const existing = activities.get(id)
+    if (existing) {
+      existing.firstEventId = Math.min(existing.firstEventId, firstEventId)
+      return existing
+    }
+    const item: ActivityItem = { kind: 'activity', id, firstEventId, records: [], archived: false }
+    activities.set(id, item)
     return item
   }
 
   // Deferred summaries and live/loaded entries share the server's group IDs.
   if (summary) {
-    for (const { afterEventId, counts } of summary.groups ?? [
-      { afterEventId: 0, counts: summary.counts },
+    for (const { id, firstEventId, counts } of summary.groups ?? [
+      { id: 1, firstEventId: 0, counts: summary.counts },
     ]) {
-      Object.assign(group(afterEventId), { archived: true, counts })
+      Object.assign(group(id, firstEventId), { archived: true, counts })
     }
   }
 
@@ -74,12 +78,9 @@ export function buildRunTimeline(
     }
   }
 
-  let current = 0
   for (const record of records) {
-    const anchor = record.activityAfterEventId ?? 0
-    current = Math.max(current, anchor)
     if (isRunActivity(record)) {
-      group(anchor).records.push(record)
+      group(record.activityId ?? 1, record.id).records.push(record)
     } else if (record.kind === 'follow_up_delivered') {
       const id = record.detail
       if (!id || delivered.has(id)) continue
@@ -97,16 +98,22 @@ export function buildRunTimeline(
     }
   }
 
-  if (hasActivityPreview) group(current)
   items.push(...activities.values())
-  items.sort(
-    (a, b) =>
-      itemPosition(a) - itemPosition(b) ||
-      Number(a.kind === 'activity') - Number(b.kind === 'activity'),
-  )
+  items.sort((a, b) => itemPosition(a) - itemPosition(b))
+
+  let previewActivityId: number | null = null
+  if (hasActivityPreview) {
+    const last = items.at(-1)
+    if (last?.kind === 'activity') {
+      previewActivityId = last.id
+    } else {
+      previewActivityId = Math.max(0, ...activities.keys()) + 1
+      items.push(group(previewActivityId, last ? itemPosition(last) + 1 : 0))
+    }
+  }
   const pendingFollowUps = run.followUps
     .filter((input) => !delivered.has(input.id))
     .map((input) => ({ input, eventId: accepted.get(input.id) }))
 
-  return { items, pendingFollowUps, previewAfterEventId: hasActivityPreview ? current : null }
+  return { items, pendingFollowUps, previewActivityId }
 }

@@ -1,6 +1,6 @@
 import type { StoredEvent } from './models.js'
 
-// The simulator substitutes for the server and supplies the same boundary IDs.
+// The simulator substitutes for the server and supplies the same Run-local Activity IDs.
 const boundaries = new Set([
   'text',
   'completed',
@@ -25,22 +25,21 @@ const updates = new Set([
   'tool_interrupted',
 ])
 
-export function activityAfterEventId(event: StoredEvent, previous: readonly StoredEvent[]) {
-  if (boundaries.has(event.kind)) return event.id
+export function activityId(event: StoredEvent, previous: readonly StoredEvent[]) {
   if (event.kind !== 'reasoning' && !event.kind.startsWith('tool_')) return undefined
+  const run = previous.filter((item) => item.runId === event.runId)
   if (updates.has(event.kind) && event.toolCallId) {
-    const call = previous.find(
+    const call = [...run].reverse().find(
       (item) =>
-        item.runId === event.runId &&
         item.kind === 'tool_call' &&
         item.toolCallId === event.toolCallId &&
         item.text === event.text,
     )
-    if (call) return call.activityAfterEventId ?? 0
+    if (call?.activityId !== undefined) return call.activityId
   }
-  for (let i = previous.length - 1; i >= 0; i--) {
-    const item = previous[i]
-    if (item.runId === event.runId && boundaries.has(item.kind)) return item.id
-  }
-  return 0
+
+  const lastBoundary = run.reduce((id, item) => (boundaries.has(item.kind) ? item.id : id), 0)
+  const latestId = run.reduce((id, item) => Math.max(id, item.activityId ?? 0), 0)
+  const first = run.find((item) => item.activityId === latestId)
+  return first && first.id > lastBoundary ? latestId : latestId + 1
 }

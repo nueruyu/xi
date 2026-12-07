@@ -28,7 +28,7 @@ class SessionTimelineEntryDTO(BaseModel):
     diff_lines: int | None = Field(default=None, exclude_if=lambda value: value is None)
     text_deferred: bool = Field(default=False, exclude_if=lambda value: not value)
     detail_deferred: bool = Field(default=False, exclude_if=lambda value: not value)
-    activity_after_event_id: int | None = Field(
+    activity_id: int | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 

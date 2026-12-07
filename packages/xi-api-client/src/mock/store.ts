@@ -9,7 +9,7 @@ import {
   type MockStorage,
 } from './models.js'
 import type { MockRepositoryContext } from './repository-access.js'
-import { activityAfterEventId } from './activity-grouping.js'
+import { activityId } from './activity-grouping.js'
 
 const storageKey = 'xi.mock.sessions'
 export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
@@ -47,7 +47,7 @@ export class MockSessionStore {
       for (const event of detail.events) {
         events.push({
           ...event,
-          activityAfterEventId: activityAfterEventId(event, events),
+          activityId: activityId(event, events),
         })
       }
       const updatedAt =
@@ -110,7 +110,7 @@ export class MockSessionStore {
       id: (state.events.at(-1)?.id ?? 0) + 1,
       observedAt: new Date().toISOString(),
     }
-    event.activityAfterEventId = activityAfterEventId(event, state.events)
+    event.activityId = activityId(event, state.events)
     this.put({ ...state, runs: runs ?? state.runs, events: [...state.events, event] })
     for (const listener of this.listeners.get(id) ?? []) listener(event)
   }

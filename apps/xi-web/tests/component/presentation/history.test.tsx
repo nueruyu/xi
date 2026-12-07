@@ -355,20 +355,20 @@ it('renders the follow-up at delivery without splitting activity on acceptance',
   const followUp = { id: 'f', prompt: 'Also test it', delivered: true }
   const run = toRun({ ...wireRun('r', 'completed'), follow_ups: [followUp] })
   const events = [
-    { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'c', activity_after_event_id: 0 },
+    { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'c', activity_id: 1 },
     { ...wireEvent(2, 'follow_up_accepted'), detail: 'f' },
-    { ...wireEvent(3, 'reasoning'), text: 'Before delivery', activity_after_event_id: 0 },
-    { ...wireEvent(4, 'follow_up_delivered'), detail: 'f', activity_after_event_id: 4 },
+    { ...wireEvent(3, 'reasoning'), text: 'Before delivery', activity_id: 1 },
+    { ...wireEvent(4, 'follow_up_delivered'), detail: 'f' },
     {
       ...wireEvent(5, 'tool_result'),
       text: 'shell',
       tool_call_id: 'c',
-      activity_after_event_id: 0,
+      activity_id: 1,
     },
-    { ...wireEvent(6, 'reasoning'), text: 'After delivery', activity_after_event_id: 4 },
-    { ...wireEvent(7, 'text'), text: 'Progress report', activity_after_event_id: 7 },
-    { ...wireEvent(8, 'tool_call'), text: 'shell', activity_after_event_id: 7 },
-    { ...wireEvent(9, 'completed'), text: 'Done', activity_after_event_id: 9 },
+    { ...wireEvent(6, 'reasoning'), text: 'After delivery', activity_id: 2 },
+    { ...wireEvent(7, 'text'), text: 'Progress report' },
+    { ...wireEvent(8, 'tool_call'), text: 'shell', activity_id: 3 },
+    { ...wireEvent(9, 'completed'), text: 'Done' },
   ]
   const records = buildRunHistories(events.map(toHistoryRecord)).get('r')!
   const { Wrapper } = queryTest(
@@ -419,14 +419,14 @@ it('keeps deferred groups in order and loads tools on expansion', async () => {
     ...wireEvent(1, 'tool_call'),
     text: 'shell',
     tool_call_id: 'a',
-    activity_after_event_id: 0,
+    activity_id: 1,
   }
-  const note = { ...wireEvent(2, 'text'), text: 'Progress report', activity_after_event_id: 2 }
+  const note = { ...wireEvent(2, 'text'), text: 'Progress report' }
   const second = {
     ...wireEvent(3, 'tool_call'),
     text: 'shell',
     tool_call_id: 'b',
-    activity_after_event_id: 2,
+    activity_id: 2,
   }
   const result = { ...first, id: 4, kind: 'tool_error', detail: 'First failed' }
   const counts = { calls: 1, failed: 0, cancelled: 0, interrupted: 0 }
@@ -436,8 +436,8 @@ it('keeps deferred groups in order and loads tools on expansion', async () => {
     eventCount: 3,
     counts: { ...counts, calls: 2, failed: 1 },
     groups: [
-      { afterEventId: 0, counts: { ...counts, failed: 1 } },
-      { afterEventId: 2, counts },
+      { id: 1, firstEventId: 1, counts: { ...counts, failed: 1 } },
+      { id: 2, firstEventId: 3, counts },
     ],
   }
   const read = vi.fn(() => Response.json({ events: [first, second, result] }))

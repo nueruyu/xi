@@ -707,11 +707,12 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
             "cancelled": 0,
             "interrupted": 0,
         }
-        note = next(event for event in full if event["text"] == "Conversation note")
         assert len(groups) == 2
         assert groups[0]["calls"] == 102
+        assert groups[0]["id"] == 1 and groups[0]["first_event_id"] == tools[0]["id"]
         assert groups[1] == {
-            "after_event_id": note["id"],
+            "id": 2,
+            "first_event_id": tools[-1]["id"],
             "calls": 0,
             "failed": 0,
             "cancelled": 0,
@@ -1070,7 +1071,12 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
         }
         assert groups == [
             {
-                "after_event_id": 0,
+                "id": 1,
+                "first_event_id": next(
+                    event["id"]
+                    for event in active["events"]
+                    if event["kind"] == "tool_call"
+                ),
                 "calls": 3,
                 "failed": 1,
                 "cancelled": 0,
@@ -1183,6 +1189,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
                     (run_id, "reasoning", "Before delivery", None, None),
                     (run_id, "tool_call", "shell", "args", "b"),
                     (run_id, "follow_up_delivered", "", "f", None),
+                    (run_id, "text", "Another message before any activity", None, None),
                     (run_id, "tool_error", "shell", "failed", "a"),
                     (run_id, "reasoning", "After delivery", None, None),
                     (run_id, "tool_call", "shell", "args", "c"),
@@ -1194,20 +1201,22 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         active = client.get(path, params={"run_page": "latest"}).json()["events"]
         by_kind = {event["kind"]: event for event in active}
         delivery_id = by_kind["follow_up_delivered"]["id"]
-        text_id = by_kind["text"]["id"]
-        assert "activity_after_event_id" not in by_kind["follow_up_accepted"]
+        assert all(
+            "activity_id" not in by_kind[kind]
+            for kind in ("follow_up_accepted", "follow_up_delivered", "text")
+        )
         assert [
-            event["activity_after_event_id"]
+            event["activity_id"]
             for event in active
             if event["kind"] == "tool_call"
-        ] == [0, 0, delivery_id, text_id]
-        assert by_kind["tool_error"]["activity_after_event_id"] == 0
-        assert by_kind["tool_result"]["activity_after_event_id"] == 0
+        ] == [1, 1, 2, 3]
+        assert by_kind["tool_error"]["activity_id"] == 1
+        assert by_kind["tool_result"]["activity_id"] == 1
         assert [
-            event["activity_after_event_id"]
+            event["activity_id"]
             for event in active
             if event["kind"] == "reasoning"
-        ] == [0, delivery_id]
+        ] == [1, 2]
         assert client.get(path + "/activity", params={"cursor": delivery_id}).json()[
             "events"
         ] == [event for event in active if event["id"] > delivery_id]
@@ -1215,10 +1224,16 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (run_id,))
         snapshot = client.get(path, params={"run_page": "latest"}).json()["events"]
         marker = next(event for event in snapshot if event["kind"] == "tool_history")
+        first_ids = {
+            activity_id: min(
+                event["id"] for event in active if event.get("activity_id") == activity_id
+            )
+            for activity_id in (1, 2, 3)
+        }
         assert [
-            (group["after_event_id"], group["calls"], group["failed"])
+            (group["id"], group["first_event_id"], group["calls"], group["failed"])
             for group in json.loads(marker["detail"])["groups"]
-        ] == [(0, 2, 1), (delivery_id, 1, 0), (text_id, 1, 0)]
+        ] == [(1, first_ids[1], 2, 1), (2, first_ids[2], 1, 0), (3, first_ids[3], 1, 0)]
         archived = client.get(
             path + f"/runs/{run_id}/tools", params={"through": marker["id"]}
         ).json()["events"]
