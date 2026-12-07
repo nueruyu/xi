@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
 from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
-from ._sandbox import Sandbox
 from ._process_executor import OutputChunk
+from ._sandbox import Sandbox
 
 
 @dataclass(frozen=True, slots=True)
