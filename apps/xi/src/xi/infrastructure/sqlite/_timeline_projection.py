@@ -126,5 +126,7 @@ def timeline_entry(row: Row) -> SessionTimelineEntry:
         "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
         "text_deferred" in row.keys() and bool(row["text_deferred"]),
         row["summary_lines"] if "summary_lines" in row.keys() else None,
-        row["activity_after_event_id"] if "activity_after_event_id" in row.keys() else None,
+        row["activity_after_event_id"]
+        if "activity_after_event_id" in row.keys()
+        else None,
     )

@@ -1208,9 +1208,9 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
             for event in active
             if event["kind"] == "reasoning"
         ] == [0, delivery_id]
-        assert client.get(
-            path + "/activity", params={"cursor": delivery_id}
-        ).json()["events"] == [event for event in active if event["id"] > delivery_id]
+        assert client.get(path + "/activity", params={"cursor": delivery_id}).json()[
+            "events"
+        ] == [event for event in active if event["id"] > delivery_id]
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (run_id,))
         snapshot = client.get(path, params={"run_page": "latest"}).json()["events"]
