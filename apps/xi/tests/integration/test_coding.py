@@ -88,7 +88,7 @@ from xi.domain.run import (
 )
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolExecutionId
-from xi.infrastructure.agent_context import AgentContextService, coding_model_settings
+from xi.infrastructure.agent_context import AgentContextService
 from xi.infrastructure.coding_agent import CodingTools, XiCodingAgent
 from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.runtime import (
@@ -213,15 +213,13 @@ class _Workbench:
         self,
         model: Model,
         *,
-        model_settings: ModelSettings | None = None,
+        config: AgentConfig | None = None,
         publish_preview: Callable[[SessionId, GenerationPreview | None], None]
         | None = None,
         tools: Callable[[RunId], Sequence[Callable[..., Any]]] | None = None,
     ) -> XiCodingAgent:
-        runtime = Agent(AgentConfig(DEFAULT_CODING_MODEL))
+        runtime = Agent(config or AgentConfig(DEFAULT_CODING_MODEL))
         runtime._runner._model = model
-        if model_settings is not None:
-            runtime._runner._model_settings = model_settings
         return XiCodingAgent(
             runtime,
             tools
@@ -335,39 +333,44 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
 
 
 @pytest.mark.parametrize(
-    ("model_name", "model_settings", "agent_settings", "expected"),
+    ("model_name", "model_settings", "reasoning_effort", "expected"),
     [
         (
             "gpt-5.4",
             {},
-            coding_model_settings(DEFAULT_CODING_MODEL, None),
+            "low",
             {"effort": "low", "summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", None),
+            None,
             {"summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", "high"),
+            "high",
             {"effort": "high", "summary": "auto"},
         ),
         (
             "gpt-6-luna",
             {},
-            coding_model_settings("openai:gpt-6-luna", "none"),
+            "none",
             {"effort": "none"},
         ),
         (
             "gpt-4o-mini",
             {},
-            coding_model_settings("openai:gpt-4o-mini", None),
+            None,
             None,
         ),
-        ("gpt-5.4", {"thinking": "high"}, None, {"effort": "high"}),
+        (
+            "gpt-5.4",
+            {"thinking": "high"},
+            None,
+            {"effort": "high", "summary": "auto"},
+        ),
         ("gpt-5.4", {"thinking": False}, None, {"effort": "none"}),
     ],
 )
@@ -375,7 +378,7 @@ async def test_generation_preview_respects_model_settings(
     tmp_path: Path,
     model_name: str,
     model_settings: ModelSettings,
-    agent_settings: ModelSettings | None,
+    reasoning_effort: str | None,
     expected: dict[str, str] | None,
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -406,7 +409,7 @@ async def test_generation_preview_respects_model_settings(
         )
         agent = workbench.agent(
             model,
-            model_settings=agent_settings,
+            config=AgentConfig(f"openai:{model_name}", reasoning_effort),
             publish_preview=lambda _session, _preview: None,
         )
         with pytest.raises(ModelRequestRejectedError):
