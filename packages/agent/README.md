@@ -18,3 +18,8 @@ and generation preview notifications are best-effort. Usage is published as
 the run progresses; the history size estimate is calculated only when it ends.
 A run drains its tool tasks before returning or propagating an error. Tools
 must support cancellation and must not leave detached work behind.
+
+`StructuredInference` supplies typed model output for supporting inference
+without tools, using the same usage meter as agent runs. Each invocation
+publishes cumulative measurements, including on failure. Consumers can keep
+separate usage records for each logical inference attempt.

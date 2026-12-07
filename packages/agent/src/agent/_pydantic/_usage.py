@@ -74,8 +74,8 @@ class PydanticUsageMeter:
         size = len(ModelMessagesTypeAdapter.dump_json(messages)) if messages else 0
         self._history_tokens_estimate = (size + 2) // 3
 
-    async def finish(self) -> None:
-        if self._latest_context is not None:
+    async def finish(self, *, measure_history: bool = True) -> None:
+        if measure_history and self._latest_context is not None:
             self._measure_history(self._latest_context.messages)
         await self.publish()
 
