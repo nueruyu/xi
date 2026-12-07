@@ -70,9 +70,7 @@ class WorkspaceCommandExecutor(CommandExecutor):
             except CommandTimeoutError:
                 status, error = "timed_out", "Command timed out."
             except asyncio.CancelledError as exc:
-                _logger.debug(
-                    "tool.command.cancelled execution=%s", execution_id.value
-                )
+                _logger.debug("tool.command.cancelled execution=%s", execution_id.value)
                 output = capture.summary()
                 raise asyncio.CancelledError(
                     f"Command cancelled. Output reference: {execution_id.value}. "

@@ -116,9 +116,7 @@ async def test_command_output_limit_kills_and_waits(
     sdk = MagicMock(spec=NativeSandbox)
     handle = command_handle(stdout, stderr)
     sdk.exec_stream = AsyncMock(return_value=handle)
-    with pytest.raises(
-        SandboxOperationError, match="command output exceeds 1048576"
-    ):
+    with pytest.raises(SandboxOperationError, match="command output exceeds 1048576"):
         await Sandbox(sdk).execute(["noisy"])
     handle.kill.assert_awaited_once()
     handle.wait.assert_awaited_once()
@@ -313,9 +311,7 @@ async def test_late_admission_handle_is_terminated() -> None:
 
     sdk.exec_stream = AsyncMock(side_effect=admit)
     with pytest.raises(CommandTimeoutError, match="guest command exceeded"):
-        await asyncio.wait_for(
-            Sandbox(sdk).execute(["sleep"], timeout=0.01), timeout=1
-        )
+        await asyncio.wait_for(Sandbox(sdk).execute(["sleep"], timeout=0.01), timeout=1)
     handle.kill.assert_awaited_once()
     handle.wait.assert_awaited_once()
 
@@ -392,9 +388,7 @@ async def test_binary_command_result_and_custom_output_limit() -> None:
     payload = b"\x00\xff" * (1024 * 1024)
     handle = command_handle(payload, b"\x80")
     sdk.exec_stream = AsyncMock(side_effect=[command_handle(payload, b"\x80"), handle])
-    result = await Sandbox(sdk).execute(
-        ["binary"], max_output_bytes=len(payload) + 1
-    )
+    result = await Sandbox(sdk).execute(["binary"], max_output_bytes=len(payload) + 1)
     assert result == CommandResult(0, payload, b"\x80")
     with pytest.raises(SandboxOperationError, match="2097152 byte limit"):
         await Sandbox(sdk).execute(["binary"], max_output_bytes=len(payload))
@@ -643,9 +637,7 @@ async def test_parallel_commands_keep_their_own_diagnostics(
         "second": make_handle("handle-two", 42),
     }
 
-    async def admit(
-        name: str, _args: list[str], **_kwargs: object
-    ) -> MagicMock:
+    async def admit(name: str, _args: list[str], **_kwargs: object) -> MagicMock:
         return handles[name]
 
     sdk.exec_stream = AsyncMock(side_effect=admit)

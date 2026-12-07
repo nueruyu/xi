@@ -179,7 +179,9 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
     api = "xi_sandbox._sandbox_manager.NativeSandbox"
     monkeypatch.setattr(api, SimpleNamespace(get=lookup, connect_or_create=create))
     monkeypatch.setattr(PersistentDisk, "capture", capture)
-    monkeypatch.setattr(PersistentDisk, "image", Mock(return_value="saved-session-disk"))
+    monkeypatch.setattr(
+        PersistentDisk, "image", Mock(return_value="saved-session-disk")
+    )
     config = SandboxConfig(spec.image, https_hosts=session.https_hosts)
     with pytest.raises(RuntimeError, match="Boot failed"):
         async with manager.open(

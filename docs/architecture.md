@@ -406,9 +406,7 @@ registry_network = Network(
 
 # Use a reviewed image containing the project toolchain and preparation tools.
 async def run_task(image: str) -> None:
-    config = SandboxConfig(
-        image, cpus=4, memory_mib=2048, network=registry_network
-    )
+    config = SandboxConfig(image, cpus=4, memory_mib=2048, network=registry_network)
     async with SandboxManager.temporary(config) as sandbox:
         result = await sandbox.execute(["git", "--version"])
         assert result.exit_code == 0

@@ -49,9 +49,7 @@ async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> 
         assert repo == "example/one"
         return Reply(200, "text/plain", b"github")
 
-    bridge = guest_tools_bridge(
-        Mock(spec=Sandbox), {"xic": xic.handle, "api": github}
-    )
+    bridge = guest_tools_bridge(Mock(spec=Sandbox), {"xic": xic.handle, "api": github})
 
     async def call(key: str, file: str | None = None) -> web.Response:
         body = f"2\n4:read{len(file)}:{file}".encode() if file else b""

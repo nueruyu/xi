@@ -27,9 +27,7 @@ class FileSystem:
         data = bytearray()
         async for chunk in await self._sandbox.fs.read_stream(path):
             if len(data) + len(chunk) > max_bytes:
-                raise SandboxOperationError(
-                    "guest file exceeds configured read limit"
-                )
+                raise SandboxOperationError("guest file exceeds configured read limit")
             data.extend(chunk)
         return bytes(data)
 

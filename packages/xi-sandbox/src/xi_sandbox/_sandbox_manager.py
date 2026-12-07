@@ -181,7 +181,9 @@ class SandboxManager:
         try:
             started = monotonic()
             _logger.info("sandbox.starting sandbox=%s", storage.original_name)
-            boot = asyncio.create_task(self._start(storage, config, initial_https_hosts))
+            boot = asyncio.create_task(
+                self._start(storage, config, initial_https_hosts)
+            )
             try:
                 native, record = await asyncio.shield(boot)
             except asyncio.CancelledError:

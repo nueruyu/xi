@@ -194,9 +194,7 @@ class GitWorkspace:
         )
         if current != repo.branch:
             raise ValueError(f"Switch to the session branch {repo.branch} first.")
-        await run_guest_command(
-            self.sandbox, ("git", "add", "-A"), cwd=repo.guest_path
-        )
+        await run_guest_command(self.sandbox, ("git", "add", "-A"), cwd=repo.guest_path)
         if await run_guest_command(
             self.sandbox,
             ("git", "diff", "--cached", "--name-only"),
@@ -250,9 +248,7 @@ class GitWorkspace:
                 return await push_bundle(repo, bundle, expected_head=expected_commit)
         finally:
             with suppress(Exception):
-                await run_guest_command(
-                    self.sandbox, ("rm", "-f", "--", guest_bundle)
-                )
+                await run_guest_command(self.sandbox, ("rm", "-f", "--", guest_bundle))
 
     @property
     def baselines(self) -> dict[str, str]:

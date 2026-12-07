@@ -111,9 +111,7 @@ async def test_vm_edit_test_diff_and_isolation(
         )
         workspace = repository.path
         shell = Shell(sandbox, workspace)
-        assert (
-            await sandbox.read(f"{workspace}/calculator.py")
-        ).decode() == _BROKEN
+        assert (await sandbox.read(f"{workspace}/calculator.py")).decode() == _BROKEN
         assert await sandbox.read(f"{workspace}/metadata.txt") == b"$Format:%H$\n"
         metadata = await sandbox.execute(
             [
@@ -414,7 +412,9 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
         directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
         env = await stack.enter_async_context(
             SandboxManager.temporary(
-                SandboxConfig("python:3.11", bridge_socket=Path(directory) / "host.sock")
+                SandboxConfig(
+                    "python:3.11", bridge_socket=Path(directory) / "host.sock"
+                )
             )
         )
         git_repo, base = await prepare_repository(SandboxGitExecution(env), repo)
@@ -914,7 +914,9 @@ async def test_xic_disconnect_and_parallel_shells_without_guest_python() -> None
         directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
         env = await stack.enter_async_context(
             SandboxManager.temporary(
-                SandboxConfig("alpine:3.21", bridge_socket=Path(directory) / "host.sock")
+                SandboxConfig(
+                    "alpine:3.21", bridge_socket=Path(directory) / "host.sock"
+                )
             )
         )
         bridge = await stack.enter_async_context(open_guest_tools(env, {"xic": handle}))
