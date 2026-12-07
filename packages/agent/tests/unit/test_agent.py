@@ -4,7 +4,6 @@ from typing import cast
 
 import httpx2
 import pytest
-
 from agent import (
     Agent,
     AgentConfig,
