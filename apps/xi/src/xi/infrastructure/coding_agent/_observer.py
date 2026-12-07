@@ -26,7 +26,6 @@ from ...application.run import (
     ExecutionObservation,
     GenerationPreview,
     ModelToolResponse,
-    ModelUsage,
     RecordObservation,
     RunObservation,
     ToolCall,
@@ -38,6 +37,7 @@ from ...domain.exceptions import ConflictError
 from ...domain.run import InstructionId, RunId, RunRepository
 from ...domain.session import SessionId
 from ...domain.tool_execution import ProcessOutput, ToolExecutionId
+from ..agent_usage import model_usage
 from ._tool_detail import tool_detail
 
 _log = logging.getLogger(__name__)
@@ -58,19 +58,7 @@ def _observation(event: AgentEvent) -> ExecutionObservation:
         case ReasoningGenerated(text):
             return AgentReasoning(text)
         case AgentUsage():
-            return ModelUsage(
-                event.requests,
-                event.tool_calls,
-                event.input_tokens,
-                event.output_tokens,
-                event.cache_read_tokens,
-                event.cache_write_tokens,
-                event.reasoning_tokens,
-                event.cost_usd,
-                event.unmeasured_requests,
-                event.peak_context_window_used,
-                event.history_tokens_estimate,
-            )
+            return model_usage(event)
         case ToolExecutionQueued(id, call_id, name, arguments):
             return ToolCall(name, tool_detail(arguments), call_id, ToolExecutionId(id))
         case ToolExecutionStarted(_, call_id, name):

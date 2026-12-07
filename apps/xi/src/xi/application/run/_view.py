@@ -6,7 +6,7 @@ from ...domain.run import (
     RunId,
     RunStatus,
 )
-from ._usage import ModelUsage, SessionUsage
+from ._usage import RunUsage, SessionUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,7 +25,7 @@ class RunView:
     created_at: str
     follow_ups: tuple[InstructionDeliveryView, ...]
     prompt_ref: InstructionId | None = None
-    usage: ModelUsage | None = None
+    usage: RunUsage | None = None
 
 
 def run_view(run: Run) -> RunView:

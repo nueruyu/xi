@@ -21,6 +21,7 @@ from ._observations import (
     RecordObservation,
     RunDiff,
     RunObservation,
+    RunSummaryUsage,
     ToolCall,
     ToolFinished,
     ToolProgress,
@@ -31,7 +32,7 @@ from ._observations import (
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
 from ._run_summarizer import RunSummarizer, RunSummaryResult
-from ._usage import ModelUsage, SessionUsage
+from ._usage import ModelUsage, RunUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.execute_run import ExecuteRun
@@ -53,6 +54,8 @@ __all__ = [
     "ContextService",
     "RunSummarizer",
     "RunSummaryResult",
+    "RunSummaryUsage",
+    "RunUsage",
     "SummarizeRun",
     "ToolFinished",
     "ModelUsage",

@@ -100,6 +100,12 @@ class DiffUnavailable:
     run_only: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class RunSummaryUsage:
+    inference_id: str
+    usage: ModelUsage
+
+
 WorkspaceObservation = WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
 
 ExecutionObservation = (
@@ -114,6 +120,7 @@ ExecutionObservation = (
     | ModelToolResponse
     | LocalCommit
     | ModelUsage
+    | RunSummaryUsage
 )
 
 

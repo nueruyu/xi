@@ -30,6 +30,7 @@ class FollowUpDTO(BaseModel):
 
 class RunDTO(BaseModel):
     usage: ModelUsage | None = Field(default=None, exclude_if=lambda v: v is None)
+    summary_usage: ModelUsage | None = Field(default=None, exclude_if=lambda v: v is None)
     prompt_ref: str | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     prompt: str
@@ -44,7 +45,8 @@ class SendMessageResponse(BaseModel):
 
 def run_dto(run: RunView) -> RunDTO:
     return RunDTO(
-        usage=run.usage,
+        usage=run.usage.total if run.usage else None,
+        summary_usage=run.usage.summarization if run.usage else None,
         id=run.id.value,
         prompt=run.prompt,
         prompt_ref=run.prompt_ref.value if run.prompt_ref else None,

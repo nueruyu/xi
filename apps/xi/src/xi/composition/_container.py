@@ -32,9 +32,8 @@ from ..domain.session import Session, SessionId
 from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
 from ..infrastructure.agent_context import (
     AgentContextService,
-    PydanticRunSummarizer,
+    RunHistorySummarizer,
     RunSummaryInference,
-    coding_model_settings,
     context_budget,
 )
 from ..infrastructure.coding_agent import CodingTools, XiCodingAgent
@@ -333,16 +332,19 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        return PydanticRunSummarizer(
-            profile.model,
-            coding_model_settings(
+        effort = profile.reasoning_effort
+        if effort is None and profile.model == DEFAULT_CODING_MODEL:
+            effort = "low"
+        return RunHistorySummarizer(
+            AgentConfig(
                 profile.model,
-                profile.reasoning_effort,
-                temperature=profile.temperature,
-                max_tokens=profile.max_tokens,
+                effort,
+                profile.temperature,
+                profile.max_tokens,
             ),
             context_budget(profile),
             self.run_history,
+            self.run_observations.record,
             infer=self._summary_inference,
         )
 
