@@ -183,7 +183,9 @@ async def test_control_tools_hide_their_own_executions() -> None:
     try:
         async with asyncio.timeout(5):
             regular = await manager.submit("shell", "shell", {}, block)
-            control = await manager.submit("wait_tools", "wait", {}, block, control=True)
+            control = await manager.submit(
+                "wait_tools", "wait", {}, block, control=True
+            )
             assert await controls.wait_tools([regular, regular], 0) == [
                 await controls.get_tool_status(regular)
             ]
@@ -284,7 +286,9 @@ async def test_initial_wait_budget_only_applies_to_regular_tools(
         async with asyncio.timeout(5):
             regular = await manager.submit("shell", "shell", {}, block)
             assert not await manager.wait_for_initial_result(regular)
-            control = await manager.submit("wait_tools", "wait", {}, block, control=True)
+            control = await manager.submit(
+                "wait_tools", "wait", {}, block, control=True
+            )
             waiter = asyncio.create_task(manager.wait_for_initial_result(control))
             await waiting.wait()
             await asyncio.sleep(0)

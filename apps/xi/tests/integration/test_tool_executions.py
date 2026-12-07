@@ -492,7 +492,9 @@ async def test_stop_request_racing_tool_admission_is_normal_cancellation(
                 assert await tool_events(database) == []
             else:
                 transaction.pause = True
-                task = asyncio.create_task(executions.submit("shell", "call", {}, action))
+                task = asyncio.create_task(
+                    executions.submit("shell", "call", {}, action)
+                )
                 await transaction.committed.wait()
                 try:
                     await stop()
