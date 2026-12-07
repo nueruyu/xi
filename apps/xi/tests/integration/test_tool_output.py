@@ -5,7 +5,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from microsandbox import ExecTimeoutError
 from persistent_storage import StorageLimits
 from xi.application.tool_execution import ReadToolOutput, SearchToolOutput
 from xi.application.workspace import ExecuteWorkspaceCommand
@@ -16,6 +15,7 @@ from xi.infrastructure.coding_agent._command_output import CommandOutputExcerpt
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import GitWorkspace, WorkspaceCommandExecutor
 from xi_sandbox import AsyncOutputChunk, Environment
+from xi_sandbox.exceptions import CommandTimeoutError
 
 _RUN = RunId("run")
 _SESSION = SessionId("session")
@@ -213,7 +213,7 @@ async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
         on_output: AsyncOutputChunk,
     ) -> int:
         await on_output("stderr", b"last diagnostic")
-        raise ExecTimeoutError("timed out")
+        raise CommandTimeoutError("timed out")
 
     environment.execute_stream = AsyncMock(side_effect=stream)
     command = ExecuteWorkspaceCommand(

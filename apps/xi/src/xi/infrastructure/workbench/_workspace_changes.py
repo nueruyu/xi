@@ -62,7 +62,9 @@ class WorkspaceChangeObserver:
                     # A repository first opened during the run started at its baseline.
                     started = monotonic()
                     _logger.debug(
-                        "workspace.diff.started run=%s repository=%s", run_id.value, slug
+                        "workspace.diff.started run=%s repository=%s",
+                        run_id.value,
+                        slug,
                     )
                     try:
                         await self._record_changes(
@@ -71,7 +73,9 @@ class WorkspaceChangeObserver:
                     finally:
                         _logger.debug(
                             "workspace.diff.finished run=%s repository=%s elapsed=%.3fs",
-                            run_id.value, slug, monotonic() - started,
+                            run_id.value,
+                            slug,
+                            monotonic() - started,
                         )
 
     async def _record_changes(

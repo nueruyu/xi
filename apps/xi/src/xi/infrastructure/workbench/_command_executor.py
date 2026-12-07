@@ -20,7 +20,6 @@ from ...domain.tool_execution import ToolExecutionId
 from ..tool_output import FileToolOutputStore
 from ._workspace import GitWorkspace
 
-
 _logger = logging.getLogger(__name__)
 
 
@@ -46,7 +45,9 @@ class WorkspaceCommandExecutor(CommandExecutor):
         started = monotonic()
         _logger.debug(
             "tool.command.started session=%s run=%s execution=%s",
-            session_id.value, run_id.value, execution_id.value,
+            session_id.value,
+            run_id.value,
+            execution_id.value,
         )
         async with self._outputs.capture(session_id, execution_id) as capture:
 
@@ -86,7 +87,11 @@ class WorkspaceCommandExecutor(CommandExecutor):
             logging.DEBUG if status == "exited" else logging.WARNING,
             "tool.command.finished session=%s run=%s execution=%s status=%s "
             "exit_code=%s elapsed=%.3fs",
-            session_id.value, run_id.value, execution_id.value, status, exit_code,
+            session_id.value,
+            run_id.value,
+            execution_id.value,
+            status,
+            exit_code,
             monotonic() - started,
         )
         return CommandResult(execution_id, exit_code, storage, status, error)

@@ -7,7 +7,14 @@ from microsandbox import Sandbox
 from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
 from ._environment_state import EnvironmentState
 from ._filesystem import DEFAULT_FILE_READ_BYTES, FileSystem
-from ._process import DEFAULT_OUTPUT_BYTES, AsyncOutputChunk, CommandResult, GuestProcess, OutputChunk, ProcessExecutor
+from ._process import (
+    DEFAULT_OUTPUT_BYTES,
+    AsyncOutputChunk,
+    CommandResult,
+    GuestProcess,
+    OutputChunk,
+    ProcessExecutor,
+)
 
 
 class Environment:

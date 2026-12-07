@@ -27,9 +27,9 @@ def error_trace(error: BaseException) -> str:
     current: BaseException | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
-        frames = extract_tb(current.__traceback__) if current.__traceback__ else []
         locations = " > ".join(
-            f"{frame.filename}:{frame.lineno}:{frame.name}" for frame in frames
+            f"{frame.filename}:{frame.lineno}:{frame.name}"
+            for frame in extract_tb(current.__traceback__)
         )
         causes.append(f"{type(current).__name__} [{locations}]")
         current = current.__cause__ or current.__context__
@@ -53,16 +53,12 @@ class ProcessTrace:
         self.stdout_bytes = 0
         self.stderr_bytes = 0
 
-    def log(
-        self, event: str, level: int = logging.DEBUG, **details: object
-    ) -> None:
+    def log(self, event: str, level: int = logging.DEBUG, **details: object) -> None:
         if not _logger.isEnabledFor(level):
             return
         now = monotonic()
         idle = (
-            None
-            if self.last_event_at is None
-            else round(now - self.last_event_at, 3)
+            None if self.last_event_at is None else round(now - self.last_event_at, 3)
         )
         _logger.log(
             level,

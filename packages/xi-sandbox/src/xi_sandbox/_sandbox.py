@@ -30,7 +30,9 @@ async def open_environment(
     started = monotonic()
     _logger.info(
         "sandbox.starting sandbox=%s cpus=%d memory_mib=%d",
-        name, config.cpus, config.memory_mib,
+        name,
+        config.cpus,
+        config.memory_mib,
     )
     try:
         async with await Sandbox.create(
@@ -49,7 +51,9 @@ async def open_environment(
             finally:
                 _logger.info("sandbox.closing sandbox=%s", name)
     except BaseException as exc:
-        _logger.debug("sandbox.context.failed sandbox=%s error=%s", name, error_trace(exc))
+        _logger.debug(
+            "sandbox.context.failed sandbox=%s error=%s", name, error_trace(exc)
+        )
         raise
     finally:
         _logger.debug("sandbox.context.finished sandbox=%s", name)

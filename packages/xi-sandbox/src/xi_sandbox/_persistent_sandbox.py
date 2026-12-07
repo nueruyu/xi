@@ -81,12 +81,15 @@ class PersistentSandbox:
         except Exception as exc:
             _logger.error(
                 "sandbox.start.failed sandbox=%s elapsed=%.3fs error=%s",
-                self._original, monotonic() - started, error_trace(exc),
+                self._original,
+                monotonic() - started,
+                error_trace(exc),
             )
             raise
         _logger.info(
             "sandbox.started sandbox=%s elapsed=%.3fs",
-            self._original, monotonic() - started,
+            self._original,
+            monotonic() - started,
         )
         try:
             yield Environment(sandbox, self.bridge_socket, sandbox_name=self._original)
@@ -112,13 +115,16 @@ class PersistentSandbox:
         except Exception as exc:
             _logger.error(
                 "sandbox.stop.failed sandbox=%s elapsed=%.3fs error=%s",
-                self._original, monotonic() - started, error_trace(exc),
+                self._original,
+                monotonic() - started,
+                error_trace(exc),
             )
             raise
         else:
             _logger.info(
                 "sandbox.stopped sandbox=%s elapsed=%.3fs",
-                self._original, monotonic() - started,
+                self._original,
+                monotonic() - started,
             )
 
     async def _start(
@@ -146,7 +152,9 @@ class PersistentSandbox:
             config = SandboxConfig(image)
             _logger.info(
                 "sandbox.creating sandbox=%s cpus=%d memory_mib=%d",
-                name, config.cpus, config.memory_mib,
+                name,
+                config.cpus,
+                config.memory_mib,
             )
             sandbox = await Sandbox.connect_or_create(
                 name,
@@ -164,7 +172,14 @@ class PersistentSandbox:
         try:
             if record.sandbox_id is None:
                 handle = await Sandbox.get(record.name)
-                record._replace(sandbox_id=handle.id).save(self.directory)
+                record = record._replace(sandbox_id=handle.id)
+                record.save(self.directory)
+            _logger.debug(
+                "sandbox.ready sandbox=%s physical_name=%s id=%s",
+                self._original,
+                record.name,
+                record.sandbox_id,
+            )
             await self._retire_original()
         except BaseException:
             await sandbox.stop(timeout=_STOP_TIMEOUT_SECONDS)

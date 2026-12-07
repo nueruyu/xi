@@ -388,7 +388,9 @@ async def test_stalled_shell_reports_its_last_output() -> None:
     async with open_environment(image="python:3.11") as environment:
         shell = Shell(environment, "/tmp", timeout=2)
         async with asyncio.timeout(12):
-            with pytest.raises(CommandTimeoutError, match="stderr: waiting for response"):
+            with pytest.raises(
+                CommandTimeoutError, match="stderr: waiting for response"
+            ):
                 await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
             assert (await shell.execute("echo ready")).stdout.strip() == "ready"
 

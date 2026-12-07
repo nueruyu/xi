@@ -3,7 +3,13 @@ import logging
 from collections.abc import AsyncIterator
 from time import monotonic
 
-from microsandbox import ExecEvent, ExecEventType, ExecHandle, ExecTimeoutError, MicrosandboxError
+from microsandbox import (
+    ExecEvent,
+    ExecEventType,
+    ExecHandle,
+    ExecTimeoutError,
+    MicrosandboxError,
+)
 
 from ._diagnostics import ProcessTrace, error_trace
 from .exceptions import CommandTerminationError
@@ -27,7 +33,7 @@ class Process:
         if event is None:
             trace.log("process.stream.closed")
             return
-        trace.last_event = event.event_type.value
+        trace.last_event = str(event.event_type.value)
         trace.last_event_at = monotonic()
         if event.event_type == ExecEventType.STARTED:
             trace.pid = event.pid

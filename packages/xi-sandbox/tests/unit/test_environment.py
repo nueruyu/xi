@@ -17,10 +17,11 @@ from microsandbox import (
 from xi_sandbox import (
     CommandResult,
     Environment,
+    _process_stream,
     execution_context,
     open_environment,
 )
-from xi_sandbox import _process_stream, _sandbox as module
+from xi_sandbox import _sandbox as module
 from xi_sandbox.exceptions import (
     CommandTerminationError,
     CommandTimeoutError,
@@ -606,11 +607,69 @@ async def test_termination_diagnostics_preserve_original_failure(
     assert "sandbox=test-sandbox" in caplog.text
     assert "TimeoutError" in caplog.text
     assert "environment.invalidated" in caplog.text
-    assert (
-        "process.failed" if phase == "wait" else "process.cancelled"
-    ) in caplog.text
+    assert ("process.failed" if phase == "wait" else "process.cancelled") in caplog.text
     assert "private-command" not in caplog.text
     assert "private-output" not in caplog.text
     assert "private-error" not in caplog.text
     with pytest.raises(EnvironmentOperationError, match="state unknown"):
         await environment.read("/file")
+
+
+async def test_parallel_commands_keep_their_own_diagnostics(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="xi_sandbox")
+    sdk = MagicMock(spec=Sandbox)
+    barrier = asyncio.Barrier(2)
+
+    def make_handle(name: str, pid: int) -> MagicMock:
+        handle = command_handle()
+        handle.id = name
+
+        async def events() -> AsyncIterator[SimpleNamespace]:
+            yield SimpleNamespace(event_type=ExecEventType.STARTED, pid=pid)
+            await barrier.wait()
+            yield SimpleNamespace(event_type=ExecEventType.EXITED, code=0)
+
+        set_command_events(handle, events())
+        return handle
+
+    handles = {
+        "first": make_handle("handle-one", 41),
+        "second": make_handle("handle-two", 42),
+    }
+
+    async def admit(
+        name: str, _args: list[str], **_kwargs: object
+    ) -> MagicMock:
+        return handles[name]
+
+    sdk.exec_stream = AsyncMock(side_effect=admit)
+    env = Environment(sdk, sandbox_name="shared-vm")
+
+    async def execute(name: str) -> CommandResult:
+        with execution_context(name):
+            return await env.execute([name])
+
+    async with asyncio.timeout(3):
+        assert await asyncio.gather(execute("first"), execute("second")) == [
+            CommandResult(0, b"", b""),
+            CommandResult(0, b"", b""),
+        ]
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "process.exited" in line
+        and "correlation=first" in line
+        and "handle=handle-one" in line
+        and "pid=41" in line
+        for line in messages
+    )
+    assert any(
+        "process.exited" in line
+        and "correlation=second" in line
+        and "handle=handle-two" in line
+        and "pid=42" in line
+        for line in messages
+    )
+    assert any("active_at_start=2" in line for line in messages)

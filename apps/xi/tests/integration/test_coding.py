@@ -10,7 +10,6 @@ import pytest
 from agent import Agent, AgentConfig
 from agent.exceptions import ToolError
 from agent_context import ContextBudget
-from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
 from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
@@ -123,6 +122,7 @@ from xi.infrastructure.xic import XicRequestHandler
 from xi_config import DEFAULT_CODING_MODEL
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
 from xi_sandbox import Environment
+from xi_sandbox.exceptions import CommandTimeoutError
 
 
 class _Workbench:
@@ -940,7 +940,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         report_output: ReportCommandOutput | None = None,
     ) -> int:
         await receive_output("stderr", b"last diagnostic")
-        raise ExecTimeoutError("guest command exceeded 120 seconds")
+        raise CommandTimeoutError("guest command exceeded 120 seconds")
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
     monkeypatch.setattr(GitWorkspace, "stream_command", timeout)

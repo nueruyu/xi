@@ -133,9 +133,7 @@ class ProcessExecutor:
                     "command stream ended without an exit status"
                 )
         except (TimeoutError, ExecTimeoutError) as exc:
-            trace.log(
-                "process.deadline", logging.WARNING, error=error_trace(exc)
-            )
+            trace.log("process.deadline", logging.WARNING, error=error_trace(exc))
             if stream is None:
                 raise CommandTimeoutError(
                     "command admission timed out; guest execution state unknown; "
@@ -150,9 +148,7 @@ class ProcessExecutor:
             trace.log("process.cancelled", logging.DEBUG)
             raise
         except Exception as exc:
-            trace.log(
-                "process.failed", logging.WARNING, error=error_trace(exc)
-            )
+            trace.log("process.failed", logging.WARNING, error=error_trace(exc))
             raise
         finally:
             try:
@@ -207,9 +203,7 @@ class ProcessExecutor:
             trace.log("process.cancelled", logging.DEBUG)
             raise
         except Exception as exc:
-            trace.log(
-                "process.failed", logging.WARNING, error=error_trace(exc)
-            )
+            trace.log("process.failed", logging.WARNING, error=error_trace(exc))
             raise
         finally:
             try:

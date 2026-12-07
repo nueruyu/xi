@@ -260,7 +260,7 @@ termination logs distinguish kill, pending receive, and exit wait. The last
 event age, guest PID when available, output byte counts, and concurrent operation
 count at admission are included without logging command arguments, output, bridge
 keys, or exception messages. Error traces retain exception classes and stack
-locations. The configuration writes to stderr; redirect it to a private log
+locations. The new diagnostic messages write to stderr with this configuration; redirect it to a private log
 file when collecting evidence. It does not issue extra commands inside a stuck
 guest. Collect host and VM resource metrics separately when reproducing CPU
 saturation.

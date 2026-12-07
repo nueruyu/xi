@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from aiohttp import web
 
-from .._environment import Environment
 from .._diagnostics import error_trace
+from .._environment import Environment
 from ._protocol import Reply, Request
 from ._transport import open_transport
 
