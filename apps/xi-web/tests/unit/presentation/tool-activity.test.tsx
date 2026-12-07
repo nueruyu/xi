@@ -120,7 +120,9 @@ it('counts reasoning separately from tools and shows an excerpt when collapsed',
     'Activity · 1 reasoning step · 1 tool call',
   )
   expect(runActivityLabel([reasoning], 'completed')).toBe('Activity · 1 reasoning step')
-  const html = renderToStaticMarkup(<ReasoningActivityRow text={reasoning.text} disclosureId="r-reasoning-0" />)
+  const html = renderToStaticMarkup(
+    <ReasoningActivityRow text={reasoning.text} disclosureId="r-reasoning-0" />,
+  )
   expect(html).toContain('Inspect the workspace. More details.')
   expect(html).not.toContain('tool-details')
 })

@@ -212,9 +212,7 @@ it('retains a reasoning preview until its delayed committed event arrives', asyn
   const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
   act(() => handlers.onGenerationPreview?.(next))
   expect(result.current.preview?.text).toBe(reasoning.text)
-  act(() =>
-    handlers.onActivity({ ...wireEvent(2, 'reasoning'), text: 'Inspect files first.' }),
-  )
+  act(() => handlers.onActivity({ ...wireEvent(2, 'reasoning'), text: 'Inspect files first.' }))
   await advance(50)
   expect(result.current.preview?.text).toBe(next.text)
   expect(result.current.data?.events.at(-1)?.kind).toBe('reasoning')
