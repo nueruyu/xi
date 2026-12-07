@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 
 from pydantic import TypeAdapter, ValidationError
@@ -11,6 +12,7 @@ from .._observer import GenerationPreview
 _PREVIEW_CHARACTERS = 4096
 _PREVIEW_INTERVAL_SECONDS = 0.05
 _arguments = TypeAdapter(dict[str, object])
+_log = logging.getLogger(__name__)
 
 
 def _tail(text: str) -> str:
@@ -89,10 +91,16 @@ class GenerationPreviewPublisher:
             self._pending = None
         if self._index is not None:
             self._index = None
-            self._publish(None)
+            try:
+                self._publish(None)
+            except Exception:
+                _log.exception("Could not clear generation preview")
 
     def _emit(self) -> None:
         self._pending = None
         if self._index is not None:
-            self._publish(_generation_preview(self._stream, self._index))
+            try:
+                self._publish(_generation_preview(self._stream, self._index))
+            except Exception:
+                _log.exception("Could not publish generation preview")
             self._next_update_at = self._loop.time() + _PREVIEW_INTERVAL_SECONDS

@@ -7,7 +7,7 @@ from ._observer import AgentObserver
 from ._prompt import UserPromptReceiver
 from ._pydantic import PydanticAgentRunner
 from ._request import AgentRequest
-from ._tools import ToolExecutionManager
+from ._tools import ToolExecutionControls, ToolExecutionManager
 
 
 class Agent:
@@ -25,9 +25,10 @@ class Agent:
         prompt_receiver: UserPromptReceiver,
     ) -> str:
         executions = ToolExecutionManager(observer)
+        controls = ToolExecutionControls(executions)
         try:
             return await self._runner.run(
-                request, tools, observer, prompt_receiver, executions
+                request, tools, controls.functions(), observer, prompt_receiver, executions
             )
         finally:
             await complete_before_cancellation(executions.close())

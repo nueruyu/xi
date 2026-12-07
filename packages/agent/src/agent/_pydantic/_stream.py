@@ -38,16 +38,21 @@ class PydanticStreamHandler:
     async def observe(
         self, _context: RunContext, events: AsyncIterable[AgentStreamEvent]
     ) -> None:
-        preview = None
-        if isinstance(events, AgentStream):
-            preview = GenerationPreviewPublisher(
-                cast(AgentStream[object, object], events), self._observer.on_preview
-            )
+        preview = self._preview_for(events)
         try:
             await self._consume(events, preview)
         finally:
             if preview is not None:
                 preview.clear()
+
+    def _preview_for(
+        self, events: AsyncIterable[AgentStreamEvent]
+    ) -> GenerationPreviewPublisher | None:
+        if isinstance(events, AgentStream):
+            return GenerationPreviewPublisher(
+                cast(AgentStream[object, object], events), self._observer.on_preview
+            )
+        return None
 
     async def _consume(
         self,

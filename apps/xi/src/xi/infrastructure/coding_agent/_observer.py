@@ -126,9 +126,9 @@ class XiAgentObserver(AgentObserver):
         async with self._transaction():
             if isinstance(event, (ToolExecutionQueued, ToolExecutionStarted)):
                 run = await self._runs.get(self._run_id)
+                if run is not None and run.stop_requested:
+                    raise asyncio.CancelledError
                 if run is None or run.status != "running":
-                    if isinstance(event, ToolExecutionStarted):
-                        raise asyncio.CancelledError
                     raise ConflictError("Tools can only be launched by a running run.")
             await self._record(RunObservation(self._run_id, _observation(event)))
 

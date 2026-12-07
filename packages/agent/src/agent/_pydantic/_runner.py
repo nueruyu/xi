@@ -2,7 +2,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from pydantic_ai import Agent as PydanticAgent
-from pydantic_ai import UsageLimits
+from pydantic_ai import FunctionToolset, UsageLimits
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -20,7 +20,7 @@ from .._tools import ToolExecutionManager
 from ._prompts import PromptDeliveryTracker
 from ._settings import model_settings
 from ._stream import PydanticStreamHandler
-from ._tools import PydanticToolAdapter, toolsets
+from ._tools import PydanticToolAdapter
 from ._usage import PydanticUsageMeter
 
 _TOOL_CALL_LIMIT = 200
@@ -46,6 +46,7 @@ class PydanticAgentRunner:
         self,
         request: AgentRequest,
         tools: Sequence[Callable[..., Any]],
+        controls: Sequence[Callable[..., Any]],
         observer: AgentObserver,
         receiver: UserPromptReceiver,
         executions: ToolExecutionManager,
@@ -58,10 +59,15 @@ class PydanticAgentRunner:
             self._model,
             instructions=request.instructions,
             model_settings=self._model_settings,
-            toolsets=toolsets(tools, executions),
+            toolsets=[FunctionToolset(tools), FunctionToolset(controls)],
             name="agent",
             capabilities=[
-                PydanticToolAdapter(manager=executions, accepted=accepted, tools="all"),
+                PydanticToolAdapter(
+                    manager=executions,
+                    accepted=accepted,
+                    control_names=frozenset(tool.__name__ for tool in controls),
+                    tools="all",
+                ),
                 prompts.hooks(),
                 meter.hooks(),
             ],

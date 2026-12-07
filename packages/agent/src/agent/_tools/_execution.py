@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
+
+from ..exceptions import ToolError
 
 ToolExecutionOutcome = Literal["completed", "failed", "cancelled"]
 ToolExecutionState = Literal["queued", "running"] | ToolExecutionOutcome
@@ -19,12 +21,19 @@ class ToolExecution:
     def pending(self) -> bool:
         return self.state in {"queued", "running"}
 
-    def receipt(self) -> dict[str, object]:
-        value: dict[str, object] = {
-            "execution_id": self.id,
-            "tool": self.name,
-            "status": self.state,
-        }
-        if self.progress is not None:
-            value["progress"] = self.progress
-        return value
+    def start(self) -> "ToolExecution":
+        if self.state != "queued":
+            raise ToolError("Only a queued tool can start.")
+        return replace(self, state="running")
+
+    def report_progress(self, data: dict[str, object]) -> "ToolExecution":
+        if self.state != "running":
+            raise ToolError("Only a running tool can report progress.")
+        return replace(self, progress=data.copy())
+
+    def finish(self, outcome: ToolExecutionOutcome) -> "ToolExecution":
+        if not self.pending:
+            raise ToolError("This tool execution already finished.")
+        if self.state == "queued" and outcome == "completed":
+            raise ToolError("A tool must start before completing.")
+        return replace(self, state=outcome, progress=None)

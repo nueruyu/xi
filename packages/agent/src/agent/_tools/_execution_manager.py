@@ -1,7 +1,7 @@
 import asyncio
+import logging
 import math
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import replace
 from uuid import uuid4
 
 from .._cancellation import complete_before_cancellation
@@ -16,6 +16,9 @@ from ..events import (
 from ..exceptions import AgentCleanupError, AgentObservationError, ToolError
 from ._execution import ToolExecution, ToolExecutionOutcome
 from ._execution_context import ToolExecutionContext, current_execution
+
+_INITIAL_WAIT_SECONDS = 10.0
+_log = logging.getLogger(__name__)
 
 
 class ToolExecutionManager:
@@ -82,29 +85,23 @@ class ToolExecutionManager:
 
     async def _start(self, id: str) -> None:
         async with self._transitions[id]:
-            execution = self._executions[id]
-            if execution.state != "queued":
-                raise RuntimeError("Only a queued tool can start.")
+            execution = self._executions[id].start()
             await self._publish(
                 ToolExecutionStarted(id, execution.call_id, execution.name)
             )
-            self._executions[id] = replace(execution, state="running")
+            self._executions[id] = execution
 
     async def _finish(
         self, id: str, outcome: ToolExecutionOutcome, result: object
     ) -> None:
         async with self._transitions[id]:
-            execution = self._executions[id]
-            if not execution.pending:
-                return
-            if execution.state == "queued" and outcome == "completed":
-                raise RuntimeError("A tool must start before completing.")
+            execution = self._executions[id].finish(outcome)
             await self._publish(
                 ToolExecutionFinished(
                     id, execution.call_id, execution.name, outcome, result
                 )
             )
-            self._executions[id] = replace(execution, state=outcome, progress=None)
+            self._executions[id] = execution
 
     async def _execute(
         self, execution: ToolExecution, invoke: Callable[[], Awaitable[object]]
@@ -137,15 +134,16 @@ class ToolExecutionManager:
     async def report_progress(self, id: str, data: dict[str, object]) -> None:
         async def publish() -> None:
             async with self._transitions[id]:
-                execution = self._executions[id]
-                if execution.state != "running":
-                    raise ToolError("Only a running tool can report progress.")
-                await self._publish(
-                    ToolExecutionProgress(
-                        id, execution.call_id, execution.name, data.copy()
+                execution = self._executions[id].report_progress(data)
+                self._executions[id] = execution
+                try:
+                    await self._observer.on_event(
+                        ToolExecutionProgress(
+                            id, execution.call_id, execution.name, data.copy()
+                        )
                     )
-                )
-                self._executions[id] = replace(execution, progress=data.copy())
+                except Exception:
+                    _log.exception("Could not publish progress for tool %s", id)
 
         await complete_before_cancellation(publish())
 
@@ -158,7 +156,15 @@ class ToolExecutionManager:
     def list_executions(self) -> tuple[ToolExecution, ...]:
         return tuple(e for e in self._executions.values() if not e.control)
 
-    async def wait(self, ids: Collection[str], timeout: float | None) -> None:
+    async def wait_for_initial_result(self, id: str) -> bool:
+        """Return whether the task settled within its initial wait budget."""
+        execution = self.get(id)
+        timeout = None if execution.control else _INITIAL_WAIT_SECONDS
+        await self.wait_first((id,), timeout)
+        task = self._tasks.get(id)
+        return task.done() if task is not None else not self.get(id).pending
+
+    async def wait_first(self, ids: Collection[str], timeout: float | None) -> None:
         if timeout is not None and (not math.isfinite(timeout) or timeout < 0):
             raise ToolError("Wait timeout must be finite and nonnegative.")
         executions = [self.get(id) for id in ids]
