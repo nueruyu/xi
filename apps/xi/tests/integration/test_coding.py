@@ -17,6 +17,8 @@ from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
+    ModelResponse,
+    TextPart,
     ToolReturnPart,
     UserPromptPart,
 )
@@ -466,6 +468,15 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         == "Done"
     )
     assert {event.run_id for event in workbench.events} == {second.run_id}
+    historical, current = requests_seen[0]
+    assert isinstance(historical, ModelResponse)
+    assert isinstance(current, ModelRequest)
+    assert [
+        part.content for part in current.parts if isinstance(part, UserPromptPart)
+    ] == ["Run two"]
+    assert len(historical.parts) == 1
+    assert isinstance(historical.parts[0], TextPart)
+    assert historical.parts[0].content.startswith("Historical context (automatically")
     assert "Run one" not in repr(requests_seen[0])
     assert "Earlier work" in repr(requests_seen[0])
     assert "The earlier task was completed." in repr(requests_seen[0])
