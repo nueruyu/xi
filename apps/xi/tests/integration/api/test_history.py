@@ -1158,3 +1158,70 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
         assert target["runs"][0]["id"] == runs[8]
         assert target["conversation_page"]["first_run_number"] == 9
         assert len(client.get(path).json()["runs"]) == len(runs)
+
+
+def test_activity_group_ids_match_deferred_history_and_cursor_reads(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        run_id = client.post(path + "/messages", json={"prompt": "Task"}).json()["run"][
+            "id"
+        ]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                """INSERT INTO run_events(run_id, kind, text, detail, tool_call_id)
+                   VALUES (?, ?, ?, ?, ?)""",
+                [
+                    (run_id, "tool_call", "shell", "x" * 70000, "a"),
+                    (run_id, "follow_up_accepted", "", "f", None),
+                    (run_id, "reasoning", "Before delivery", None, None),
+                    (run_id, "tool_call", "shell", "args", "b"),
+                    (run_id, "follow_up_delivered", "", "f", None),
+                    (run_id, "tool_error", "shell", "failed", "a"),
+                    (run_id, "reasoning", "After delivery", None, None),
+                    (run_id, "tool_call", "shell", "args", "c"),
+                    (run_id, "text", "Progress", None, None),
+                    (run_id, "tool_result", "shell", "result", "b"),
+                    (run_id, "tool_call", "shell", "args", "d"),
+                ],
+            )
+        active = client.get(path, params={"run_page": "latest"}).json()["events"]
+        by_kind = {event["kind"]: event for event in active}
+        delivery_id = by_kind["follow_up_delivered"]["id"]
+        text_id = by_kind["text"]["id"]
+        assert "activity_after_event_id" not in by_kind["follow_up_accepted"]
+        assert [
+            event["activity_after_event_id"]
+            for event in active
+            if event["kind"] == "tool_call"
+        ] == [0, 0, delivery_id, text_id]
+        assert by_kind["tool_error"]["activity_after_event_id"] == 0
+        assert by_kind["tool_result"]["activity_after_event_id"] == 0
+        assert [
+            event["activity_after_event_id"]
+            for event in active
+            if event["kind"] == "reasoning"
+        ] == [0, delivery_id]
+        assert client.get(
+            path + "/activity", params={"cursor": delivery_id}
+        ).json()["events"] == [event for event in active if event["id"] > delivery_id]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.execute("UPDATE runs SET status='completed' WHERE id=?", (run_id,))
+        snapshot = client.get(path, params={"run_page": "latest"}).json()["events"]
+        marker = next(event for event in snapshot if event["kind"] == "tool_history")
+        assert [
+            (group["after_event_id"], group["calls"], group["failed"])
+            for group in json.loads(marker["detail"])["groups"]
+        ] == [(0, 2, 1), (delivery_id, 1, 0), (text_id, 1, 0)]
+        archived = client.get(
+            path + f"/runs/{run_id}/tools", params={"through": marker["id"]}
+        ).json()["events"]
+        assert archived == [
+            event for event in active if event["kind"].startswith("tool_")
+        ]

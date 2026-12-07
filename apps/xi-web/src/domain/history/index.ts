@@ -5,7 +5,7 @@ export {
   isWorkspaceChange,
 } from './history-record'
 export { collectChanges } from './changes'
-export { buildRunTimeline, type RunTimelineItem } from './run-timeline'
+export { buildRunTimeline, type RunTimelineItem, type FollowUpMessage } from './run-timeline'
 export {
   acceptedFollowUp,
   isAssistantMessage,

@@ -2,12 +2,9 @@ from typing import Literal
 
 from aiosqlite import Connection, Row
 
-from ...application.history import (
-    TOOL_EVENT_STATES,
-    SessionTimelineEntry,
-    ToolHistorySummary,
-)
+from ...application.history import SessionTimelineEntry, ToolHistorySummary
 from ...domain.run import RunId
+from ._activity_grouping import ACTIVITY_AFTER_EVENT_ID, TOOL_EVENTS
 from ._observations import patch_line_count
 
 RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"
@@ -41,7 +38,10 @@ def timeline_sql(
     defer_message_bodies: Literal["older", "all"] | None = None,
 ) -> str:
     if not (defer_patches or compact):
-        return "SELECT e.* FROM run_events e JOIN runs ON runs.id = e.run_id"
+        return (
+            f"SELECT e.*, {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id "
+            "FROM run_events e JOIN runs ON runs.id = e.run_id"
+        )
     source = _compact_events(defer_patch_inputs) if compact else "run_events"
     result_detail = (
         """WHEN e.detail_deferred THEN CASE
@@ -65,7 +65,8 @@ def timeline_sql(
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
-             {result_detail} ELSE e.detail END AS detail{flag}
+             {result_detail} ELSE e.detail END AS detail{flag},
+        {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -77,7 +78,8 @@ async def summarized_timeline_sql(connection: Connection) -> str:
     patch = "e.kind IN ('diff', 'run_diff') AND e.detail IS NULL"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
         CASE WHEN {patch} THEN '' ELSE e.text END AS text,
-        CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines
+        CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines,
+        {ACTIVITY_AFTER_EVENT_ID} AS activity_after_event_id
         FROM run_events e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -89,8 +91,6 @@ VISIBLE_MESSAGES = """(e.kind != 'text' OR NOT EXISTS (
 ))"""
 
 
-_TOOL_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
-TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in _TOOL_KINDS) + ")"
 OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
     AND runs.rowid < {RECENT_RUN_ROWID}"""
 
@@ -126,4 +126,5 @@ def timeline_entry(row: Row) -> SessionTimelineEntry:
         "detail_deferred" in row.keys() and bool(row["detail_deferred"]),
         "text_deferred" in row.keys() and bool(row["text_deferred"]),
         row["summary_lines"] if "summary_lines" in row.keys() else None,
+        row["activity_after_event_id"] if "activity_after_event_id" in row.keys() else None,
     )

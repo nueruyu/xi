@@ -16,6 +16,7 @@ class SessionTimelineEntry:
     detail_deferred: bool = False
     text_deferred: bool = False
     diff_lines: int | None = None
+    activity_after_event_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

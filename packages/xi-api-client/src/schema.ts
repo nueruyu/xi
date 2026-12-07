@@ -930,6 +930,8 @@ export interface components {
              * @default false
              */
             detail_deferred?: boolean;
+            /** Activity After Event Id */
+            activity_after_event_id?: number | null;
         };
         /** SessionUsage */
         SessionUsage: {

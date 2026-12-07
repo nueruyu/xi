@@ -1,30 +1,66 @@
 import { expect, it } from 'vitest'
 import { buildRunHistories, buildRunTimeline, type HistoryRecord } from '@/domain/history'
+import type { Run } from '@/domain/run'
 
-function event(id: number, kind: string, toolCallId?: string): HistoryRecord {
-  return { id, kind, runId: 'r', text: 'shell', toolCallId, detail: null, repository: null }
+function event(
+  id: number,
+  kind: string,
+  activityAfterEventId?: number,
+  toolCallId?: string,
+  detail: string | null = null,
+): HistoryRecord {
+  return {
+    id,
+    kind,
+    runId: 'r',
+    text: 'shell',
+    activityAfterEventId,
+    toolCallId,
+    detail,
+    repository: null,
+  }
 }
 
-it('keeps chronological activity boundaries while associating tool outcomes across them', () => {
+const run: Run = {
+  id: 'r',
+  prompt: 'Task',
+  status: 'running',
+  createdAt: '',
+  followUps: [{ id: 'f', prompt: 'Also test it', delivered: false }],
+}
+
+it('uses server group IDs and places the follow-up only at delivery', () => {
+  const before = [
+    event(1, 'tool_call', 0, 'a'),
+    event(2, 'follow_up_accepted', undefined, undefined, 'f'),
+    event(3, 'reasoning', 0),
+  ]
+  const pending = buildRunTimeline(run, buildRunHistories(before).get('r')!, undefined, true)
+  expect(pending.items).toMatchObject([{ kind: 'activity', afterEventId: 0 }])
+  expect(pending.pendingFollowUps).toMatchObject([{ input: { id: 'f' }, eventId: 2 }])
+  expect(pending.previewAfterEventId).toBe(0)
+
   const records = buildRunHistories([
-    event(1, 'tool_call', 'a'),
-    event(2, 'follow_up_accepted'),
-    event(3, 'reasoning'),
-    event(4, 'follow_up_delivered'),
-    event(5, 'tool_error', 'a'),
-    event(6, 'tool_call', 'b'),
-    event(7, 'text'),
+    ...before,
+    event(4, 'follow_up_delivered', 4, undefined, 'f'),
+    event(5, 'tool_error', 0, 'a'),
+    event(6, 'tool_call', 4, 'b'),
+    event(7, 'text', 7),
     event(8, 'usage_updated'),
   ]).get('r')!
-  const timeline = buildRunTimeline(records, undefined, true)
+  // Delivery can arrive before the separate run metadata refresh.
+  const timeline = buildRunTimeline(run, records, undefined, true)
   expect(
-    timeline.map((item) =>
-      item.kind === 'activity'
-        ? [item.afterEventId, item.records.map((record) => record.id)]
-        : item.event.id,
-    ),
-  ).toEqual([[0, [1]], 2, [2, [3]], 4, [4, [6]], 7, [7, []]])
-  expect(timeline[0]).toMatchObject({ records: [{ id: 1, result: { id: 5 } }] })
-  const committed = buildRunTimeline([...records, event(9, 'reasoning')], undefined, false)
-  expect(committed.at(-1)).toMatchObject({ afterEventId: 7, records: [{ id: 9 }] })
+    timeline.items.map((item) => {
+      if (item.kind === 'activity')
+        return [item.afterEventId, item.records.map((record) => record.id)]
+      return item.kind === 'follow-up' ? item.deliveryEventId : item.event.id
+    }),
+  ).toEqual([[0, [1, 3]], 4, [4, [6]], 7, [7, []]])
+  expect(timeline.pendingFollowUps).toEqual([])
+  expect(timeline.items[0]).toMatchObject({ records: [{ id: 1, result: { id: 5 } }, { id: 3 }] })
+  expect(timeline.items[1]).toMatchObject({ kind: 'follow-up', eventId: 2, deliveryEventId: 4 })
+
+  const committed = buildRunTimeline(run, [...records, event(9, 'reasoning', 7)], undefined, false)
+  expect(committed.items.at(-1)).toMatchObject({ afterEventId: 7, records: [{ id: 9 }] })
 })

@@ -140,8 +140,6 @@ export function HistoryRecordRow({
     ].includes(event.kind)
   )
     return null
-  if (event.kind === 'follow_up_delivered')
-    return <ActivityEntry announce>Follow-up delivered</ActivityEntry>
   if (isAssistantMessage(event)) {
     return (
       <AssistantMessage

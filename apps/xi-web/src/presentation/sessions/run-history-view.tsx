@@ -1,6 +1,6 @@
 import {
-  acceptedFollowUp,
   buildRunTimeline,
+  type FollowUpMessage,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
@@ -65,12 +65,39 @@ export function RunHistoryView({
   const activityPreview = preview && preview.kind !== 'text' ? preview : null
   const hasActivityPreview = activityPreview !== null
   const timeline = useMemo(
-    () => buildRunTimeline(activity.entries, activity.summary, hasActivityPreview),
-    [activity.entries, activity.summary, hasActivityPreview],
+    () => buildRunTimeline(run, activity.entries, activity.summary, hasActivityPreview),
+    [run, activity.entries, activity.summary, hasActivityPreview],
   )
-  const delivered = new Set(
-    records.filter((event) => event.kind === 'follow_up_delivered').map((event) => event.detail),
-  )
+
+  function followUp({ input, eventId }: FollowUpMessage, delivered: boolean) {
+    const label = delivered
+      ? 'You'
+      : active
+        ? 'You · Awaiting delivery'
+        : input.delivered
+          ? 'You · Delivered'
+          : 'You · Not delivered'
+    return (
+      <InstructionMessage
+        key={input.id}
+        id={eventId === undefined ? promptMessageId(input.id) : eventMessageId(eventId)}
+        input={input}
+        followUp
+        label={label}
+        copyLabel="Copy follow-up"
+        request={bodies.request}
+      >
+        {!delivered && !input.delivered && !active && !input.promptRef && (
+          <ReuseInstruction
+            sessionId={sessionId}
+            prompt={input.prompt}
+            deleting={actions.deleting}
+            onReuse={actions.focusComposer}
+          />
+        )}
+      </InstructionMessage>
+    )
+  }
   return (
     <RunView
       id={run.id}
@@ -107,7 +134,7 @@ export function RunHistoryView({
         </>
       }
     >
-      {timeline.map((item, index) => {
+      {timeline.items.map((item) => {
         if (item.kind === 'activity')
           return (
             <RunActivity
@@ -119,43 +146,22 @@ export function RunHistoryView({
               records={item.records}
               counts={item.counts}
               archive={item.archived ? activity : undefined}
-              preview={index === timeline.length - 1 ? activityPreview : null}
+              preview={item.afterEventId === timeline.previewAfterEventId ? activityPreview : null}
             />
           )
+        if (item.kind === 'follow-up') return followUp(item, true)
         const event = item.event
-        if (event.kind !== 'follow_up_accepted')
-          return (
-            <HistoryRecordRow
-              key={event.id}
-              event={event}
-              loading={bodies.isLoading(event.id)}
-              requestMessage={bodies.request}
-            />
-          )
-        const instruction = acceptedFollowUp(run, event)
-        if (!instruction) return null
         return (
-          <InstructionMessage
+          <HistoryRecordRow
             key={event.id}
-            id={eventMessageId(event.id)}
-            input={instruction}
-            followUp
-            label={`You · ${delivered.has(instruction.id) ? 'Follow-up' : instruction.delivered ? 'Delivered' : active ? 'Awaiting delivery' : 'Not delivered'}`}
-            copyLabel="Copy follow-up"
-            request={bodies.request}
-          >
-            {!instruction.delivered && !active && !instruction.promptRef && (
-              <ReuseInstruction
-                sessionId={sessionId}
-                prompt={instruction.prompt}
-                deleting={actions.deleting}
-                onReuse={actions.focusComposer}
-              />
-            )}
-          </InstructionMessage>
+            event={event}
+            loading={bodies.isLoading(event.id)}
+            requestMessage={bodies.request}
+          />
         )
       })}
       {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
+      {timeline.pendingFollowUps.map((item) => followUp(item, false))}
     </RunView>
   )
 }

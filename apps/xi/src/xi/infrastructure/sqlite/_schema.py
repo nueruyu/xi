@@ -1,3 +1,5 @@
+from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
+
 INSTRUCTION_TABLE = """
 CREATE TABLE IF NOT EXISTS instructions (
     id TEXT PRIMARY KEY,
@@ -92,7 +94,9 @@ CREATE TABLE IF NOT EXISTS run_publications (
 );
 """
 
-EVENT_INDEXES = """
+EVENT_INDEXES = f"""
+CREATE INDEX IF NOT EXISTS activity_boundaries_by_run
+    ON run_events(run_id, id) WHERE kind IN {ACTIVITY_BOUNDARY_KINDS};
 CREATE INDEX IF NOT EXISTS tool_events_by_call
     ON run_events(run_id,tool_call_id,kind) WHERE tool_call_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call

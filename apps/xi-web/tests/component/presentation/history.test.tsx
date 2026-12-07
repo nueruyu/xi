@@ -351,19 +351,19 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
   expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(0)
 })
 
-it('splits activity at follow-up acceptance, delivery, and assistant messages', () => {
+it('renders the follow-up at delivery without splitting activity on acceptance', () => {
   const followUp = { id: 'f', prompt: 'Also test it', delivered: true }
   const run = toRun({ ...wireRun('r', 'completed'), follow_ups: [followUp] })
   const events = [
-    { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'c' },
+    { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'c', activity_after_event_id: 0 },
     { ...wireEvent(2, 'follow_up_accepted'), detail: 'f' },
-    { ...wireEvent(3, 'reasoning'), text: 'Before delivery' },
-    { ...wireEvent(4, 'follow_up_delivered'), detail: 'f' },
-    { ...wireEvent(5, 'tool_result'), text: 'shell', tool_call_id: 'c' },
-    { ...wireEvent(6, 'reasoning'), text: 'After delivery' },
-    { ...wireEvent(7, 'text'), text: 'Progress report' },
-    { ...wireEvent(8, 'tool_call'), text: 'shell' },
-    { ...wireEvent(9, 'completed'), text: 'Done' },
+    { ...wireEvent(3, 'reasoning'), text: 'Before delivery', activity_after_event_id: 0 },
+    { ...wireEvent(4, 'follow_up_delivered'), detail: 'f', activity_after_event_id: 4 },
+    { ...wireEvent(5, 'tool_result'), text: 'shell', tool_call_id: 'c', activity_after_event_id: 0 },
+    { ...wireEvent(6, 'reasoning'), text: 'After delivery', activity_after_event_id: 4 },
+    { ...wireEvent(7, 'text'), text: 'Progress report', activity_after_event_id: 7 },
+    { ...wireEvent(8, 'tool_call'), text: 'shell', activity_after_event_id: 7 },
+    { ...wireEvent(9, 'completed'), text: 'Done', activity_after_event_id: 9 },
   ]
   const records = buildRunHistories(events.map(toHistoryRecord)).get('r')!
   const { Wrapper } = queryTest(
@@ -391,29 +391,38 @@ it('splits activity at follow-up acceptance, delivery, and assistant messages', 
   )
   const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
   expect([...groups].map((group) => group.textContent)).toEqual([
-    'Activity · 1 tool call',
-    'Activity · 1 reasoning step',
+    'Activity · 1 reasoning step · 1 tool call',
     'Activity · 1 reasoning step',
     'Activity · 1 tool call',
   ])
   const before = Node.DOCUMENT_POSITION_FOLLOWING
   const instruction = screen.getByText('Also test it')
-  const delivery = screen.getByText('Follow-up delivered')
   const progress = screen.getByText('Progress report')
   expect(groups[0].compareDocumentPosition(instruction) & before).toBeTruthy()
   expect(instruction.compareDocumentPosition(groups[1]) & before).toBeTruthy()
-  expect(groups[1].compareDocumentPosition(delivery) & before).toBeTruthy()
-  expect(delivery.compareDocumentPosition(groups[2]) & before).toBeTruthy()
-  expect(groups[2].compareDocumentPosition(progress) & before).toBeTruthy()
-  expect(progress.compareDocumentPosition(groups[3]) & before).toBeTruthy()
+  expect(groups[1].compareDocumentPosition(progress) & before).toBeTruthy()
+  expect(progress.compareDocumentPosition(groups[2]) & before).toBeTruthy()
+  expect(screen.getAllByText('Also test it')).toHaveLength(1)
+  expect(screen.queryByText('Follow-up delivered')).toBeNull()
+  expect(instruction.closest('#event-2')).toBeTruthy()
   toggle(groups[0])
   expect(screen.getByText('Done', { exact: true, selector: 'span' })).toBeTruthy()
 })
 
 it('keeps deferred groups in order and loads tools on expansion', async () => {
-  const first = { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'a' }
-  const note = { ...wireEvent(2, 'text'), text: 'Progress report' }
-  const second = { ...wireEvent(3, 'tool_call'), text: 'shell', tool_call_id: 'b' }
+  const first = {
+    ...wireEvent(1, 'tool_call'),
+    text: 'shell',
+    tool_call_id: 'a',
+    activity_after_event_id: 0,
+  }
+  const note = { ...wireEvent(2, 'text'), text: 'Progress report', activity_after_event_id: 2 }
+  const second = {
+    ...wireEvent(3, 'tool_call'),
+    text: 'shell',
+    tool_call_id: 'b',
+    activity_after_event_id: 2,
+  }
   const result = { ...first, id: 4, kind: 'tool_error', detail: 'First failed' }
   const counts = { calls: 1, failed: 0, cancelled: 0, interrupted: 0 }
   const summary = {
