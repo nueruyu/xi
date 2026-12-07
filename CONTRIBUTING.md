@@ -232,7 +232,8 @@ Git returns raw patch bytes. Resource failures raise `EnvironmentOperationError`
 repository setup/Git failures raise `GitError`, without truncated success results.
 On output overflow, cancellation, or timeout, xi requests command termination
 and waits up to five seconds for confirmation; a cleanup failure is reported.
-Command deadlines include admission and output and use `ExecTimeoutError`.
+Command deadlines include admission and output and use `CommandTimeoutError`.
+Failed termination raises `CommandTerminationError` and invalidates the environment.
 If admission fails, times out, or is cancelled without a handle, execution state
 is unknown. The Environment rejects all subsequent operations: leave its context
 to request SDK teardown, rather than assuming a command was never started.
@@ -241,6 +242,33 @@ A late handle is terminated; cleanup still has its separate five-second budget.
 These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
+
+## Sandbox diagnostics
+
+The sandbox package uses standard Python logging. For a reproduction with
+command and VM lifecycle diagnostics, start the server from the repository root:
+
+```sh
+uv run --locked --env-file .env uvicorn xi.presentation.api.main:app --host 127.0.0.1 --port 8000 --log-config .xi/sandbox-logging.json
+```
+
+The diagnostic configuration enables debug logs only for the sandbox,
+workspace, run, and tool cleanup modules. Match the tool's execution ID with
+`correlation`, then follow the operation and SDK handle IDs. The command
+deadline, cancellation or original error is logged before termination;
+termination logs distinguish kill, pending receive, and exit wait. The last
+event age, guest PID when available, output byte counts, and concurrent operation
+count at admission are included without logging command arguments, output, bridge
+keys, or exception messages. Error traces retain exception classes and stack
+locations. The configuration writes to stderr; redirect it to a private log
+file when collecting evidence. It does not issue extra commands inside a stuck
+guest. Collect host and VM resource metrics separately when reproducing CPU
+saturation.
+
+`Environment` remains the trusted guest operation facade. Process execution
+and filesystem access share its validity state; the persistent VM owner and
+temporary VM factory handle lifecycle separately. The guest bridge owns request
+routing and uses a separate transport for the HTTP/vsock listener lifecycle.
 
 ## Concept eval (opt-in)
 

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,10 +17,15 @@ from microsandbox import (
 from xi_sandbox import (
     CommandResult,
     Environment,
+    execution_context,
     open_environment,
 )
-from xi_sandbox import _environment as module
-from xi_sandbox.exceptions import EnvironmentOperationError
+from xi_sandbox import _process_stream, _sandbox as module
+from xi_sandbox.exceptions import (
+    CommandTerminationError,
+    CommandTimeoutError,
+    EnvironmentOperationError,
+)
 
 
 def set_command_events(
@@ -35,6 +41,7 @@ def command_handle(
     stdout: bytes = b"", stderr: bytes = b"", code: int = 0
 ) -> MagicMock:
     handle = MagicMock(spec=ExecHandle)
+    handle.id = "test-handle"
 
     async def events() -> AsyncIterator[SimpleNamespace]:
         yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=stdout, code=None)
@@ -177,7 +184,7 @@ async def test_stream_failure_and_cleanup(mode: str) -> None:
     environment = Environment(sdk)
     if mode == "timeout":
         handle.wait.side_effect = ExecTimeoutError("native deadline")
-        with pytest.raises(ExecTimeoutError, match="stderr: waiting for index"):
+        with pytest.raises(CommandTimeoutError, match="stderr: waiting for index"):
             await environment.execute(["sleep"], timeout=0.01)
     elif mode == "cancel":
         task = asyncio.create_task(environment.execute(["sleep"]))
@@ -302,7 +309,7 @@ async def test_late_admission_handle_is_terminated() -> None:
         raise AssertionError("unreachable")
 
     sdk.exec_stream = AsyncMock(side_effect=admit)
-    with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
+    with pytest.raises(CommandTimeoutError, match="guest command exceeded"):
         await asyncio.wait_for(
             Environment(sdk).execute(["sleep"], timeout=0.01), timeout=1
         )
@@ -327,7 +334,7 @@ async def test_admission_failure_invalidates_environment(
     sdk.exec_stream = AsyncMock(side_effect=admit)
     environment = Environment(sdk)
     if operation == "timeout":
-        with pytest.raises(ExecTimeoutError, match="admission.*state unknown"):
+        with pytest.raises(CommandTimeoutError, match="admission.*state unknown"):
             await asyncio.wait_for(
                 environment.execute(["sleep"], timeout=0.01), timeout=1
             )
@@ -369,7 +376,7 @@ async def test_admission_timeout_still_exits_sdk_context(
     factory = MagicMock()
     factory.create = AsyncMock(return_value=sdk)
     monkeypatch.setattr(module, "Sandbox", factory)
-    with pytest.raises(ExecTimeoutError, match="admission"):
+    with pytest.raises(CommandTimeoutError, match="admission"):
         async with open_environment(image="test-image") as environment:
             await asyncio.wait_for(
                 environment.execute(["sleep"], timeout=0.01), timeout=1
@@ -501,7 +508,7 @@ async def test_in_flight_exit_is_not_lost_when_the_caller_stops_waiting(
         await next_read.wait()
 
         if interrupt == "deadline":
-            with pytest.raises(ExecTimeoutError, match="stderr: waiting"):
+            with pytest.raises(CommandTimeoutError, match="stderr: waiting"):
                 await task
         else:
             task.cancel()
@@ -538,3 +545,72 @@ async def test_streamed_command_has_no_in_memory_output_limit() -> None:
     output.assert_any_await("stdout", stdout)
     output.assert_any_await("stderr", b"diagnostic")
     handle.kill.assert_not_awaited()
+
+
+@pytest.mark.parametrize("phase", ["kill", "pending_recv", "wait"])
+async def test_termination_diagnostics_preserve_original_failure(
+    phase: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="xi_sandbox")
+    monkeypatch.setattr(_process_stream, "_TERMINATION_TIMEOUT_SECONDS", 0.05)
+    sdk = MagicMock(spec=Sandbox)
+    handle = command_handle()
+    sdk.exec_stream = AsyncMock(return_value=handle)
+    entered = asyncio.Event()
+
+    async def blocked() -> None:
+        await asyncio.Event().wait()
+
+    async def events() -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(
+            event_type=ExecEventType.STARTED, pid=42, data=None, code=None
+        )
+        yield SimpleNamespace(event_type=ExecEventType.STDOUT, data=b"private-output")
+        entered.set()
+        await asyncio.Event().wait()
+
+    if phase == "wait":
+        handle = command_handle(b"private-output")
+        sdk.exec_stream = AsyncMock(return_value=handle)
+        handle.wait.side_effect = blocked
+    else:
+        set_command_events(handle, events())
+        if phase == "kill":
+            handle.kill.side_effect = blocked
+
+    async def receive(_name: str, _data: bytes) -> None:
+        if phase == "wait":
+            raise ValueError("private-error")
+
+    environment = Environment(sdk, sandbox_name="test-sandbox")
+    with execution_context("caller-execution"):
+        if phase == "wait":
+            with pytest.raises(CommandTerminationError):
+                await environment.execute_stream(
+                    ["sh", "-c", "private-command"], on_output=receive
+                )
+        else:
+            task = asyncio.create_task(
+                environment.execute_stream(
+                    ["sh", "-c", "private-command"], on_output=receive
+                )
+            )
+            await entered.wait()
+            task.cancel()
+            with pytest.raises(CommandTerminationError):
+                await task
+
+    assert "process.termination.failed" in caplog.text
+    assert f"phase={phase}" in caplog.text
+    assert "correlation=caller-execution" in caplog.text
+    assert "sandbox=test-sandbox" in caplog.text
+    assert "TimeoutError" in caplog.text
+    assert "environment.invalidated" in caplog.text
+    assert (
+        "process.failed" if phase == "wait" else "process.cancelled"
+    ) in caplog.text
+    assert "private-command" not in caplog.text
+    assert "private-output" not in caplog.text
+    assert "private-error" not in caplog.text
+    with pytest.raises(EnvironmentOperationError, match="state unknown"):
+        await environment.read("/file")

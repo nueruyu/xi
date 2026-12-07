@@ -133,7 +133,9 @@ class ExecuteRun:
                 await stack.enter_async_context(self._workspace(run.id, session))
             yield
         finally:
+            _logger.debug("workspace.closing run=%s", run.id.value)
             await complete_before_cancellation(stack.aclose())
+            _logger.debug("workspace.closed run=%s", run.id.value)
 
     async def _infer(self, run: Run, session: Session, context: str) -> str:
         current = await self._runs.get(run.id)

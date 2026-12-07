@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
+from microsandbox import Sandbox, SandboxNotFoundError
 from persistent_storage import StorageLimits
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi.domain.environment_config import DEFAULT_IMAGE
@@ -27,8 +27,8 @@ from xi.infrastructure.workbench._guest_tools import open_guest_tools
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi_git import collect_diff, prepare_repository
 from xi_sandbox import Shell, open_environment
-from xi_sandbox import _environment as module
-from xi_sandbox.exceptions import EnvironmentOperationError
+from xi_sandbox import _sandbox as module
+from xi_sandbox.exceptions import CommandTimeoutError, EnvironmentOperationError
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"
@@ -243,7 +243,7 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace,
         )
         assert secrets.exit_code == 0
-        with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
+        with pytest.raises(CommandTimeoutError, match="guest command exceeded"):
             await asyncio.wait_for(
                 environment.execute(
                     ["python3", "-c", "import time; time.sleep(30)"],
@@ -388,7 +388,7 @@ async def test_stalled_shell_reports_its_last_output() -> None:
     async with open_environment(image="python:3.11") as environment:
         shell = Shell(environment, "/tmp", timeout=2)
         async with asyncio.timeout(12):
-            with pytest.raises(ExecTimeoutError, match="stderr: waiting for response"):
+            with pytest.raises(CommandTimeoutError, match="stderr: waiting for response"):
                 await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
             assert (await shell.execute("echo ready")).stdout.strip() == "ready"
 

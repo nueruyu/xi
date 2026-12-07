@@ -1,26 +1,26 @@
 import asyncio
-import hashlib
-import os
+import logging
 import shutil
-import stat
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from tempfile import gettempdir
+from time import monotonic
 from uuid import uuid4
 
 from microsandbox import Sandbox, SandboxHandle, SandboxNotFoundError, SandboxStatus
 
 from ._boot_record import BootRecord
-from ._defaults import BRIDGE_VSOCK_PORT, DEFAULT_VM_CPUS, DEFAULT_VM_MEMORY_MIB
+from ._bridge_endpoint import bridge_socket
+from ._defaults import BRIDGE_VSOCK_PORT
+from ._diagnostics import error_trace
 from ._environment import Environment
 from ._network import guest_network
-from ._session_disk import SessionDisk
+from ._persistent_disk import PersistentDisk
+from ._sandbox_config import SandboxConfig
+
+_logger = logging.getLogger(__name__)
 
 _STOP_TIMEOUT_SECONDS = 30
-_SOCKET_HASH_LENGTH = 32
-_SOCKET_SUFFIX = ".sock"
-_DARWIN_SOCKADDR_PATH_BYTES = 104
 _GUEST_CA_FILE = "/.msb/tls/ca.pem"
 _LIVE = {
     SandboxStatus.RUNNING,
@@ -51,30 +51,11 @@ class PersistentSandbox:
     def __init__(self, directory: Path, name: str) -> None:
         self.directory = directory
         self._original = name
-        self._disk = SessionDisk(self.directory)
+        self._disk = PersistentDisk(self.directory)
 
     @property
     def bridge_socket(self) -> Path:
-        # A private, stable short path also fits Darwin's sockaddr_un.
-        parent = Path(gettempdir()) / f"xi-vsock-{os.getuid()}"
-        # Include the separator and the terminating NUL in sockaddr_un.
-        socket_path_bytes = (
-            len(os.fsencode(parent)) + _SOCKET_HASH_LENGTH + len(_SOCKET_SUFFIX) + 2
-        )
-        if socket_path_bytes >= _DARWIN_SOCKADDR_PATH_BYTES:
-            parent = Path("/tmp") / f"xi-vsock-{os.getuid()}"
-        parent.mkdir(mode=0o700, exist_ok=True)
-        info = parent.lstat()
-        if (
-            not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != os.getuid()
-            or info.st_mode & 0o077
-        ):
-            raise RuntimeError("Insecure xi vsock directory.")
-        name = hashlib.sha256(os.fsencode(self.directory.resolve())).hexdigest()[
-            :_SOCKET_HASH_LENGTH
-        ]
-        return parent / (name + _SOCKET_SUFFIX)
+        return bridge_socket(self.directory)
 
     @asynccontextmanager
     async def open(
@@ -85,6 +66,8 @@ class PersistentSandbox:
         https_hosts: tuple[str, ...],
         https_environment: Callable[[str], dict[str, str]] | None = None,
     ) -> AsyncGenerator[Environment]:
+        started = monotonic()
+        _logger.info("sandbox.starting sandbox=%s", self._original)
         boot = asyncio.create_task(
             self._start(image, initial_https_hosts, https_hosts, https_environment)
         )
@@ -93,11 +76,27 @@ class PersistentSandbox:
         except asyncio.CancelledError:
             # Native boot may still return an owned VM after cancellation.
             sandbox = await boot
-            await sandbox.stop(timeout=_STOP_TIMEOUT_SECONDS)
+            await self._stop(sandbox)
             raise
+        except Exception as exc:
+            _logger.error(
+                "sandbox.start.failed sandbox=%s elapsed=%.3fs error=%s",
+                self._original, monotonic() - started, error_trace(exc),
+            )
+            raise
+        _logger.info(
+            "sandbox.started sandbox=%s elapsed=%.3fs",
+            self._original, monotonic() - started,
+        )
         try:
-            yield Environment(sandbox, self.bridge_socket)
+            yield Environment(sandbox, self.bridge_socket, sandbox_name=self._original)
         finally:
+            await self._stop(sandbox)
+
+    async def _stop(self, sandbox: Sandbox) -> None:
+        started = monotonic()
+        _logger.info("sandbox.stopping sandbox=%s", self._original)
+        try:
             # The native SDK may return a Future. Keep shutdown alive on cancellation.
             shutdown = asyncio.ensure_future(
                 sandbox.stop(timeout=_STOP_TIMEOUT_SECONDS)
@@ -107,6 +106,20 @@ class PersistentSandbox:
             except asyncio.CancelledError:
                 await shutdown
                 raise
+        except asyncio.CancelledError:
+            _logger.debug("sandbox.stop.cancelled sandbox=%s", self._original)
+            raise
+        except Exception as exc:
+            _logger.error(
+                "sandbox.stop.failed sandbox=%s elapsed=%.3fs error=%s",
+                self._original, monotonic() - started, error_trace(exc),
+            )
+            raise
+        else:
+            _logger.info(
+                "sandbox.stopped sandbox=%s elapsed=%.3fs",
+                self._original, monotonic() - started,
+            )
 
     async def _start(
         self,
@@ -119,6 +132,7 @@ class PersistentSandbox:
         record = BootRecord.load(self.directory, self._original, initial_https_hosts)
         handle = await _find(record.name, record.sandbox_id)
         if handle is not None and self._can_resume(record, hosts):
+            _logger.debug("sandbox.resuming sandbox=%s id=%s", record.name, handle.id)
             sandbox = await _resume(handle)
         else:
             await self._preserve_work(handle, record)
@@ -129,11 +143,16 @@ class PersistentSandbox:
             )
             record = BootRecord(name, None, hosts, str(self.bridge_socket))
             record.save(self.directory)
+            config = SandboxConfig(image)
+            _logger.info(
+                "sandbox.creating sandbox=%s cpus=%d memory_mib=%d",
+                name, config.cpus, config.memory_mib,
+            )
             sandbox = await Sandbox.connect_or_create(
                 name,
-                image=self._disk.image() if self._disk.exists else image,
-                memory=DEFAULT_VM_MEMORY_MIB,
-                cpus=DEFAULT_VM_CPUS,
+                image=self._disk.image() if self._disk.exists else config.image,
+                memory=config.memory_mib,
+                cpus=config.cpus,
                 detached=True,
                 network=guest_network(hosts),
                 vsock={str(self.bridge_socket): BRIDGE_VSOCK_PORT},

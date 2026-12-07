@@ -144,7 +144,7 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from microsandbox import SandboxStatus
-    from xi_sandbox._session_disk import SessionDisk
+    from xi_sandbox._persistent_disk import PersistentDisk
 
     spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("example/repo"),))
     session = Session(SessionId("s"), EnvironmentId("e"), spec, "Test", "").with_policy(
@@ -162,7 +162,7 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
         destroy=AsyncMock(),
     )
 
-    async def capture(disk: SessionDisk, name: str, identity: str) -> None:
+    async def capture(disk: PersistentDisk, name: str, identity: str) -> None:
         assert (name, identity) == (original.name, original.id)
         disk.directory.mkdir()
         (disk.directory / "original-id").write_text(identity)
@@ -179,8 +179,8 @@ async def test_failed_replacement_boot_retries_from_saved_disk(
     )
     api = "xi_sandbox._persistent_sandbox.Sandbox"
     monkeypatch.setattr(api, SimpleNamespace(get=lookup, connect_or_create=create))
-    monkeypatch.setattr(SessionDisk, "capture", capture)
-    monkeypatch.setattr(SessionDisk, "image", Mock(return_value="saved-session-disk"))
+    monkeypatch.setattr(PersistentDisk, "capture", capture)
+    monkeypatch.setattr(PersistentDisk, "image", Mock(return_value="saved-session-disk"))
     with pytest.raises(RuntimeError, match="Boot failed"):
         await vm._start(spec.image, spec.https_hosts, session.https_hosts, None)
     original.destroy.assert_not_awaited()
