@@ -107,9 +107,15 @@ export function ToolActivityRow({
   )
 }
 
-export function ReasoningActivityRow({ event }: { event: RunHistoryRecord }) {
-  const foldout = useHistoryFoldout(`event-${event.id}`)
-  return <ReasoningActivity text={event.text} {...foldout} />
+export function ReasoningActivityRow({
+  text,
+  disclosureId,
+}: {
+  text: string
+  disclosureId: string
+}) {
+  const foldout = useHistoryFoldout(`run-${disclosureId}`)
+  return <ReasoningActivity text={text} {...foldout} />
 }
 
 export function HistoryRecordRow({

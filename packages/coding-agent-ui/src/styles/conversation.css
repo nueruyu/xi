@@ -54,6 +54,8 @@
 [data-slot="review-run"] { max-width: 100%; justify-self: start; color: var(--primary); }
 [data-slot="run-activity"] { min-width: 0; font-size: .84rem; }
 [data-slot="run-activity"] > summary { width: fit-content; max-width: 100%; padding: 4px 5px; border-radius: var(--ui-content-radius); color: var(--muted-foreground); }
+.activity-group-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-slot="run-activity"] > summary > [data-slot="activity-indicator"] { flex: none; }
 [data-slot="run-activity-entries"] { margin-inline-start: 12px; }
 .generation-preview > div, .progress-text, .answer-text { font-size: 1.06rem; }
 .run-footer [data-slot="review-run"] { font-size: .82rem; }

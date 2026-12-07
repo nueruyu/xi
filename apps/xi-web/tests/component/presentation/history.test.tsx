@@ -313,3 +313,46 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
   expect(focus).toHaveBeenCalledTimes(1)
   expect(request).not.toHaveBeenCalled()
 })
+
+it('keeps reasoning inside its activity group and preserves its disclosure on commit', () => {
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const preview = {
+    runId: 'r',
+    kind: 'reasoning' as const,
+    text: 'Inspect the workspace.',
+    toolName: null,
+  }
+  function view(records: RunHistory, streaming: boolean) {
+    return (
+      <HistoryFoldouts>
+        <RunActivity
+          sessionId="s"
+          runId="r"
+          records={records}
+          summary={undefined}
+          status="running"
+          preview={streaming ? preview : null}
+        />
+      </HistoryFoldouts>
+    )
+  }
+  const { container, rerender } = render(view([], true), { wrapper: Wrapper })
+  const group = container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!
+  expect(screen.queryByText(preview.text)).toBeNull()
+  expect(screen.getByLabelText('Generating reasoning')).toBeTruthy()
+  toggle(group)
+  const step = container.querySelector<HTMLElement>('[data-slot="reasoning-step"] > summary')!
+  toggle(step)
+  const committed = toHistoryRecord({ ...wireEvent(7, 'reasoning'), text: preview.text })
+  rerender(view([committed], false))
+  expect(container.querySelector('[data-slot="reasoning-step"] > summary')).toBe(step)
+  expect(step.closest('details')?.open).toBe(true)
+  expect(screen.queryByLabelText('Generating reasoning')).toBeNull()
+  toggle(group)
+  rerender(view([committed], true))
+  expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(0)
+})
