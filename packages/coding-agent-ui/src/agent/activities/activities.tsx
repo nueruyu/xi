@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { Brain, ChevronRight, Terminal } from 'lucide-react'
-import { Disclosure, DisclosureBody } from '../../ui/content/index.js'
+import { ActivityIndicator, Disclosure, DisclosureBody } from '../../ui/content/index.js'
 import { Stack } from '../../ui/layout/index.js'
 import { MessageMarkdown } from '../../ui/content/index.js'
 
@@ -126,14 +126,25 @@ export function ReasoningActivity({ text, ...foldout }: Foldout & { text: string
 
 export function ActivityGroup({
   label,
+  active = false,
   children,
   ...foldout
 }: Foldout & {
   label: string
+  active?: boolean
   children: ReactNode
 }) {
   return (
-    <Disclosure data-slot="run-activity" {...foldout} summary={<span>{label}</span>}>
+    <Disclosure
+      data-slot="run-activity"
+      {...foldout}
+      summary={
+        <>
+          <span className="activity-group-label">{label}</span>
+          {active && <ActivityIndicator aria-label="Generating reasoning" />}
+        </>
+      }
+    >
       {foldout.open && (
         <Stack gap="sm" data-slot="run-activity-entries">
           {children}

@@ -31,25 +31,27 @@ export function RunActivity({
     foldout.open,
   )
   const label = runActivityLabel(entries, status, counts, preview)
+  let reasoningIndex = 0
+  function reasoningRow(text: string) {
+    const id = `${runId}-reasoning-${reasoningIndex++}`
+    return <ReasoningActivityRow key={id} disclosureId={id} text={text} />
+  }
+  const rows = entries.map((event) =>
+    event.kind === 'reasoning' ? (
+      reasoningRow(event.text)
+    ) : (
+      <ToolActivityRow key={event.id} sessionId={sessionId} event={event} status={status} />
+    ),
+  )
+  if (preview?.kind === 'reasoning') rows.push(reasoningRow(preview.text))
+  else if (preview) rows.push(<StreamingPreview key={preview.kind} preview={preview} />)
   return (
-    <>
-      <ActivityGroup label={label} {...foldout}>
-        {loading && <Notice>Loading tool activity…</Notice>}
-        {error && (
-          <RetryNotice message={error} size="xs" label="Retry tool activity" retry={reload} />
-        )}
-        {entries.map((event) =>
-          event.kind === 'reasoning' ? (
-            <ReasoningActivityRow key={event.id} event={event} />
-          ) : (
-            <ToolActivityRow key={event.id} sessionId={sessionId} event={event} status={status} />
-          ),
-        )}
-        {preview && <StreamingPreview key={preview.kind} preview={preview} />}
-      </ActivityGroup>
-      {!foldout.open && preview?.kind === 'reasoning' && (
-        <StreamingPreview key={preview.kind} preview={preview} />
+    <ActivityGroup label={label} active={preview?.kind === 'reasoning'} {...foldout}>
+      {loading && <Notice>Loading tool activity…</Notice>}
+      {error && (
+        <RetryNotice message={error} size="xs" label="Retry tool activity" retry={reload} />
       )}
-    </>
+      {rows}
+    </ActivityGroup>
   )
 }
