@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import uuid4
 
 from xi_git import DiffStat, GitRepository, compare_trees, snapshot_worktree
-from xi_sandbox import Environment, Shell, ShellResult
+from xi_sandbox import Sandbox, Shell, ShellResult
 
 from ...application.workspace import (
     ReceiveCommandOutput,
@@ -43,7 +43,7 @@ def plain_command(
 
 
 async def run_guest_command(
-    env: Environment, argv: Sequence[str], *, cwd: str | None = None
+    env: Sandbox, argv: Sequence[str], *, cwd: str | None = None
 ) -> str:
     result = await env.execute(
         argv, cwd=cwd, timeout=_WORKSPACE_COMMAND_TIMEOUT_SECONDS
@@ -58,7 +58,7 @@ async def run_guest_command(
 
 @dataclass(frozen=True, slots=True)
 class GitWorkspace:
-    environment: Environment
+    sandbox: Sandbox
     repositories: dict[str, PreparedRepository]
 
     shell_command: PrepareCommand = plain_command
@@ -104,7 +104,7 @@ class GitWorkspace:
             command_preview(report_output) as on_output,
         ):
             shell = Shell(
-                self.environment,
+                self.sandbox,
                 path,
                 timeout=_SHELL_TIMEOUT_SECONDS,
                 on_output=on_output,
@@ -135,7 +135,7 @@ class GitWorkspace:
                     preview(name, data)
                 await receive_output(name, data)
 
-            return await self.environment.execute_stream(
+            return await self.sandbox.execute_stream(
                 ["sh", "-c", prepared],
                 cwd=path,
                 timeout=_SHELL_TIMEOUT_SECONDS,
@@ -146,7 +146,7 @@ class GitWorkspace:
         self, repository: str, pattern: str, offset: int, limit: int
     ) -> str:
         return await _repository_files.list_files(
-            self.environment,
+            self.sandbox,
             (await self.repository(repository)).guest_path,
             pattern,
             offset,
@@ -155,7 +155,7 @@ class GitWorkspace:
 
     async def project_instructions(self, repository: str, directory: str) -> str:
         return await _repository_files.project_instructions(
-            self.environment, (await self.repository(repository)).guest_path, directory
+            self.sandbox, (await self.repository(repository)).guest_path, directory
         )
 
     async def read_file(
@@ -163,7 +163,7 @@ class GitWorkspace:
     ) -> str:
         root = (await self.repository(repository)).guest_path
         return await _repository_files.read_file(
-            self.environment, root, path, start_line, line_count
+            self.sandbox, root, path, start_line, line_count
         )
 
     async def search_files(
@@ -171,13 +171,13 @@ class GitWorkspace:
     ) -> str:
         root = (await self.repository(repository)).guest_path
         return await _repository_files.search_files(
-            self.environment, root, query, path, regex, max_matches
+            self.sandbox, root, query, path, regex, max_matches
         )
 
     async def apply_patch(self, repository: str, patch: str) -> str:
         root = (await self.repository(repository)).guest_path
         async with self._writes:
-            return await _repository_files.apply_patch(self.environment, root, patch)
+            return await _repository_files.apply_patch(self.sandbox, root, patch)
 
     async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
         repo = await self.repository(repository)
@@ -188,22 +188,22 @@ class GitWorkspace:
         if not message.strip():
             raise ValueError("Enter a commit message.")
         current = await run_guest_command(
-            self.environment,
+            self.sandbox,
             ("git", "symbolic-ref", "--short", "HEAD"),
             cwd=repo.guest_path,
         )
         if current != repo.branch:
             raise ValueError(f"Switch to the session branch {repo.branch} first.")
         await run_guest_command(
-            self.environment, ("git", "add", "-A"), cwd=repo.guest_path
+            self.sandbox, ("git", "add", "-A"), cwd=repo.guest_path
         )
         if await run_guest_command(
-            self.environment,
+            self.sandbox,
             ("git", "diff", "--cached", "--name-only"),
             cwd=repo.guest_path,
         ):
             await run_guest_command(
-                self.environment,
+                self.sandbox,
                 (
                     "git",
                     "-c",
@@ -217,13 +217,13 @@ class GitWorkspace:
                 cwd=repo.guest_path,
             )
         return await run_guest_command(
-            self.environment, ("git", "rev-parse", "HEAD"), cwd=repo.guest_path
+            self.sandbox, ("git", "rev-parse", "HEAD"), cwd=repo.guest_path
         )
 
     async def publishable_commit(self, repo: PreparedRepository) -> str:
         ref = f"refs/heads/{repo.branch}"
         head = await run_guest_command(
-            self.environment,
+            self.sandbox,
             ("git", "rev-parse", f"{ref}^{{commit}}"),
             cwd=repo.guest_path,
         )
@@ -237,21 +237,21 @@ class GitWorkspace:
         if await self.publishable_commit(repo) != expected_commit:
             raise ValueError("The branch changed after publication was requested.")
         await run_guest_command(
-            self.environment,
+            self.sandbox,
             ("git", "bundle", "create", guest_bundle, f"{repo.base}..{ref}"),
             cwd=repo.guest_path,
         )
         try:
             with TemporaryDirectory(prefix="xi-publish-") as directory:
                 bundle = Path(directory) / "changes.bundle"
-                await self.environment.download(
+                await self.sandbox.download(
                     guest_bundle, bundle, max_bytes=_MAX_PUBLICATION_BUNDLE_BYTES
                 )
                 return await push_bundle(repo, bundle, expected_head=expected_commit)
         finally:
             with suppress(Exception):
                 await run_guest_command(
-                    self.environment, ("rm", "-f", "--", guest_bundle)
+                    self.sandbox, ("rm", "-f", "--", guest_bundle)
                 )
 
     @property
@@ -261,7 +261,7 @@ class GitWorkspace:
     async def snapshot(self, repository: str, *, run_start: bool) -> str:
         repo = await self.repository(repository)
         return await snapshot_worktree(
-            SandboxGitExecution(self.environment),
+            SandboxGitExecution(self.sandbox),
             GitRepository(repo.guest_path),
             pin_ref=_RUN_START_REF if run_start else None,
         )
@@ -269,7 +269,7 @@ class GitWorkspace:
     async def diff(self, repository: str, before: str, after: str) -> str | DiffStat:
         repo = await self.repository(repository)
         return await compare_trees(
-            SandboxGitExecution(self.environment),
+            SandboxGitExecution(self.sandbox),
             GitRepository(repo.guest_path),
             before,
             after,

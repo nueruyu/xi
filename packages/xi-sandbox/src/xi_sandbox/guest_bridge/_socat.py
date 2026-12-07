@@ -2,9 +2,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from microsandbox import Network, Sandbox
-
-from .._environment import Environment
+from .._sandbox import Sandbox
+from .._sandbox_config import SandboxConfig
+from .._sandbox_manager import SandboxManager
 
 _IMAGE_DIGEST = "c95c67c1b4860a195bb2ea1351cb8388e1ec1bf4636633ccac7e0d19661ed5fe"
 _IMAGE = f"docker.io/alpine/socat@sha256:{_IMAGE_DIGEST}"
@@ -27,7 +27,7 @@ tar -C /tmp/bundle -czf "$1" .
 """
 
 
-async def socat_command(env: Environment) -> list[str]:
+async def socat_command(env: Sandbox) -> list[str]:
     native = await env.execute(
         ["sh", "-c", "socat -V 2>/dev/null | grep -w WITH_VSOCK"]
     )
@@ -38,10 +38,7 @@ async def socat_command(env: Environment) -> list[str]:
         return bundled
     with TemporaryDirectory(prefix="xi-socat-") as directory:
         archive = Path(directory) / _ARCHIVE_NAME
-        async with await Sandbox.create(
-            f"xi-socat-{uuid4().hex}", image=_IMAGE, network=Network.none()
-        ) as sandbox:
-            source = Environment(sandbox)
+        async with SandboxManager.temporary(SandboxConfig(_IMAGE)) as source:
             result = await source.execute(
                 ["sh", "-ec", _PACK, "xi-socat", _SOURCE_ARCHIVE]
             )

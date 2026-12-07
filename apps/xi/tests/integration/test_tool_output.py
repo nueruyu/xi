@@ -14,7 +14,7 @@ from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.coding_agent._command_output import CommandOutputExcerpt
 from xi.infrastructure.tool_output import FileToolOutputStore
 from xi.infrastructure.workbench import GitWorkspace, WorkspaceCommandExecutor
-from xi_sandbox import AsyncOutputChunk, Environment
+from xi_sandbox import AsyncOutputChunk, Sandbox
 from xi_sandbox.exceptions import CommandTimeoutError
 
 _RUN = RunId("run")
@@ -46,7 +46,7 @@ async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
 ) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
     runs = _runs()
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
     payload = b"start\n" + b"x" * (2 << 20) + b"\nneedle\n" + b"y" * 8192 + b"end"
 
     async def stream(
@@ -98,7 +98,7 @@ async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
 
 async def test_quota_does_not_stop_capture_or_drop_diagnostics(tmp_path: Path) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", StorageLimits(4, 16, 32, 0, 10))
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
 
     async def stream(
         argv: Sequence[str],
@@ -135,7 +135,7 @@ async def test_cancellation_retains_partial_output(tmp_path: Path) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
     received = asyncio.Event()
 
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
 
     async def stream(
         argv: Sequence[str],
@@ -170,7 +170,7 @@ async def test_storage_failure_still_preserves_bounded_excerpt(tmp_path: Path) -
     store = FileToolOutputStore(root, _LIMITS)
     excerpt = CommandOutputExcerpt()
     data = b"\x00" * 100_000 + b"end"
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
 
     async def stream(
         argv: Sequence[str],
@@ -203,7 +203,7 @@ async def test_storage_failure_still_preserves_bounded_excerpt(tmp_path: Path) -
 async def test_timed_out_command_retains_diagnostics(tmp_path: Path) -> None:
     store = FileToolOutputStore(tmp_path / "outputs", _LIMITS)
     runs = _runs()
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
 
     async def stream(
         argv: Sequence[str],

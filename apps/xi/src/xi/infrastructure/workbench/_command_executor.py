@@ -81,6 +81,12 @@ class WorkspaceCommandExecutor(CommandExecutor):
                     f"stderr: {output.stderr_saved_bytes} bytes."
                 ) from exc
             except (RuntimeError, ValueError) as exc:
+                _logger.exception(
+                    "tool.command.failed session=%s run=%s execution=%s",
+                    session_id.value,
+                    run_id.value,
+                    execution_id.value,
+                )
                 status, error = "failed", str(exc)
             storage = capture.summary()
         _logger.log(

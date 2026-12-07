@@ -1,59 +1,87 @@
-import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
-from time import monotonic
-from uuid import uuid4
 
-from microsandbox import Network, Sandbox
+from microsandbox import Sandbox as NativeSandbox
 
-from ._defaults import BRIDGE_VSOCK_PORT, DEFAULT_VM_CPUS, DEFAULT_VM_MEMORY_MIB
-from ._diagnostics import error_trace
-from ._environment import Environment
-from ._sandbox_config import SandboxConfig
+from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
+from ._filesystem import DEFAULT_FILE_READ_BYTES, FileSystem
+from ._process import Process
+from ._process_executor import (
+    DEFAULT_OUTPUT_BYTES,
+    AsyncOutputChunk,
+    CommandResult,
+    OutputChunk,
+    ProcessExecutor,
+)
+from ._sandbox_state import SandboxState
 
-_logger = logging.getLogger(__name__)
 
+class Sandbox:
+    """Trusted operation facade for the lifetime of a running sandbox."""
 
-@asynccontextmanager
-async def open_environment(
-    *,
-    image: str,
-    cpus: int = DEFAULT_VM_CPUS,
-    memory: int = DEFAULT_VM_MEMORY_MIB,
-    network: Network | None = None,
-    bridge_socket: Path | None = None,
-) -> AsyncGenerator[Environment]:
-    """Own one temporary VM for a task; do not pass host mounts or credentials."""
-    config = SandboxConfig(image, cpus, memory)
-    name = f"xi-{uuid4().hex}"
-    started = monotonic()
-    _logger.info(
-        "sandbox.starting sandbox=%s cpus=%d memory_mib=%d",
-        name,
-        config.cpus,
-        config.memory_mib,
-    )
-    try:
-        async with await Sandbox.create(
-            name,
-            image=config.image,
-            cpus=config.cpus,
-            memory=config.memory_mib,
-            network=Network.none() if network is None else network,
-            vsock={str(bridge_socket): BRIDGE_VSOCK_PORT} if bridge_socket else None,
-        ) as sandbox:
-            _logger.info(
-                "sandbox.started sandbox=%s elapsed=%.3fs", name, monotonic() - started
-            )
-            try:
-                yield Environment(sandbox, bridge_socket, sandbox_name=name)
-            finally:
-                _logger.info("sandbox.closing sandbox=%s", name)
-    except BaseException as exc:
-        _logger.debug(
-            "sandbox.context.failed sandbox=%s error=%s", name, error_trace(exc)
+    def __init__(
+        self,
+        sandbox: NativeSandbox,
+        bridge_socket: Path | None = None,
+        *,
+        sandbox_name: str | None = None,
+    ) -> None:
+        self.bridge_socket = bridge_socket
+        self._state = SandboxState()
+        self._processes = ProcessExecutor(sandbox, self._state, sandbox_name)
+        self._files = FileSystem(sandbox, self._state)
+
+    def invalidate(self) -> None:
+        self._state.invalidate()
+
+    async def execute(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None = None,
+        timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
+        max_output_bytes: int = DEFAULT_OUTPUT_BYTES,
+        on_output: OutputChunk | None = None,
+    ) -> CommandResult:
+        return await self._processes.execute(
+            argv,
+            cwd=cwd,
+            timeout=timeout,
+            max_output_bytes=max_output_bytes,
+            on_output=on_output,
         )
-        raise
-    finally:
-        _logger.debug("sandbox.context.finished sandbox=%s", name)
+
+    async def execute_stream(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: str | None = None,
+        timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
+        on_output: AsyncOutputChunk,
+    ) -> int:
+        return await self._processes.execute_stream(
+            argv, cwd=cwd, timeout=timeout, on_output=on_output
+        )
+
+    @asynccontextmanager
+    async def open_process(self, argv: Sequence[str]) -> AsyncGenerator[Process]:
+        async with self._processes.open_process(argv) as process:
+            yield process
+
+    async def read(
+        self, path: str, *, max_bytes: int = DEFAULT_FILE_READ_BYTES
+    ) -> bytes:
+        return await self._files.read(path, max_bytes=max_bytes)
+
+    async def write(self, path: str, data: bytes) -> None:
+        await self._files.write(path, data)
+
+    async def mkdir(self, path: str) -> None:
+        await self._files.mkdir(path)
+
+    async def copy_from_host(self, source: Path, destination: str) -> None:
+        await self._files.copy_from_host(source, destination)
+
+    async def download(self, source: str, destination: Path, *, max_bytes: int) -> None:
+        await self._files.download(source, destination, max_bytes=max_bytes)

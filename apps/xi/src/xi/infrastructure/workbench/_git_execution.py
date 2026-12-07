@@ -3,13 +3,13 @@ from pathlib import Path
 
 from xi_git import CommandResult, GitExecution
 from xi_git.exceptions import OutputLimitExceeded
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 from xi_sandbox.exceptions import CommandOutputLimitExceeded
 
 
 class SandboxGitExecution(GitExecution):
-    def __init__(self, environment: Environment) -> None:
-        self._environment = environment
+    def __init__(self, sandbox: Sandbox) -> None:
+        self._sandbox = sandbox
 
     async def execute(
         self,
@@ -20,7 +20,7 @@ class SandboxGitExecution(GitExecution):
         max_output_bytes: int = GitExecution.DEFAULT_OUTPUT_BYTES,
     ) -> CommandResult:
         try:
-            result = await self._environment.execute(
+            result = await self._sandbox.execute(
                 argv, cwd=cwd, timeout=timeout, max_output_bytes=max_output_bytes
             )
         except CommandOutputLimitExceeded as error:
@@ -28,7 +28,7 @@ class SandboxGitExecution(GitExecution):
         return CommandResult(result.exit_code, result.stdout, result.stderr)
 
     async def mkdir(self, path: str) -> None:
-        await self._environment.mkdir(path)
+        await self._sandbox.mkdir(path)
 
     async def copy_from_host(self, source: Path, destination: str) -> None:
-        await self._environment.copy_from_host(source, destination)
+        await self._sandbox.copy_from_host(source, destination)

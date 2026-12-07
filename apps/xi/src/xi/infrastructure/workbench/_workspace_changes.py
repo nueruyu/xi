@@ -16,7 +16,6 @@ from ...domain.run import RunId
 from ...domain.session import Session
 from ._workspace import GitWorkspace
 
-
 _logger = logging.getLogger(__name__)
 
 

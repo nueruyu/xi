@@ -4,7 +4,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from aiohttp import web
 
 from .._defaults import BRIDGE_VSOCK_PORT
-from .._environment import Environment
+from .._sandbox import Sandbox
 from ._protocol import MAX_BODY
 from ._socat import socat_command
 
@@ -32,7 +32,7 @@ done
 
 @asynccontextmanager
 async def open_transport(
-    env: Environment,
+    env: Sandbox,
     directory: str,
     dispatch: Callable[[web.Request], Awaitable[web.Response]],
     unix_listener: str | None,

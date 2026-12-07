@@ -4,7 +4,7 @@ from importlib.resources import as_file, files
 
 from aiohttp import web
 from xi_github import GIT_SERVICE, GITHUB_API_SERVICE
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import GuestBridge, Handler
 
 from .. import xic
@@ -41,7 +41,7 @@ def _route(request: web.Request) -> tuple[str, str, str]:
     return key, service, path
 
 
-def guest_tools_bridge(env: Environment, handlers: dict[str, Handler]) -> GuestBridge:
+def guest_tools_bridge(env: Sandbox, handlers: dict[str, Handler]) -> GuestBridge:
     github = GITHUB_API_SERVICE in handlers
 
     def shell_env(port: int, directory: str, key: str) -> str:
@@ -67,7 +67,7 @@ def guest_tools_bridge(env: Environment, handlers: dict[str, Handler]) -> GuestB
 
 @asynccontextmanager
 async def open_guest_tools(
-    env: Environment, handlers: dict[str, Handler]
+    env: Sandbox, handlers: dict[str, Handler]
 ) -> AsyncGenerator[GuestBridge]:
     result = await env.execute(["mkdir", "-p", GUEST_BIN_DIRECTORY, WORKSPACE_ROOT])
     if result.exit_code:

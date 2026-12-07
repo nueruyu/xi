@@ -8,8 +8,7 @@ from uuid import uuid4
 
 from aiohttp import web
 
-from .._diagnostics import error_trace
-from .._environment import Environment
+from .._sandbox import Sandbox
 from ._protocol import Reply, Request
 from ._transport import open_transport
 
@@ -33,7 +32,7 @@ class _Shell:
 class GuestBridge:
     def __init__(
         self,
-        env: Environment,
+        env: Sandbox,
         handlers: dict[str, Handler],
         *,
         route: Route,
@@ -107,10 +106,8 @@ class GuestBridge:
             )
         except web.HTTPException:
             raise
-        except Exception as exc:
-            _logger.warning(
-                "bridge.request.failed service=%s error=%s", service, error_trace(exc)
-            )
+        except Exception:
+            _logger.exception("bridge.request.failed service=%s", service)
             return web.Response(
                 status=HTTPStatus.BAD_GATEWAY, text="Host operation failed.\n"
             )
