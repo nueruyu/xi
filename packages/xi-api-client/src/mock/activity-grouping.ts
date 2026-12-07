@@ -29,7 +29,8 @@ export function activityId(event: StoredEvent, previous: readonly StoredEvent[])
   if (event.kind !== 'reasoning' && !event.kind.startsWith('tool_')) return undefined
   const run = previous.filter((item) => item.runId === event.runId)
   if (updates.has(event.kind) && event.toolCallId) {
-    const call = [...run].reverse().find(
+    const newestFirst = [...run].reverse()
+    const call = newestFirst.find(
       (item) =>
         item.kind === 'tool_call' &&
         item.toolCallId === event.toolCallId &&

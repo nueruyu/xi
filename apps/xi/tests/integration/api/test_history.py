@@ -1206,16 +1206,12 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
             for kind in ("follow_up_accepted", "follow_up_delivered", "text")
         )
         assert [
-            event["activity_id"]
-            for event in active
-            if event["kind"] == "tool_call"
+            event["activity_id"] for event in active if event["kind"] == "tool_call"
         ] == [1, 1, 2, 3]
         assert by_kind["tool_error"]["activity_id"] == 1
         assert by_kind["tool_result"]["activity_id"] == 1
         assert [
-            event["activity_id"]
-            for event in active
-            if event["kind"] == "reasoning"
+            event["activity_id"] for event in active if event["kind"] == "reasoning"
         ] == [1, 2]
         assert client.get(path + "/activity", params={"cursor": delivery_id}).json()[
             "events"
@@ -1226,7 +1222,9 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         marker = next(event for event in snapshot if event["kind"] == "tool_history")
         first_ids = {
             activity_id: min(
-                event["id"] for event in active if event.get("activity_id") == activity_id
+                event["id"]
+                for event in active
+                if event.get("activity_id") == activity_id
             )
             for activity_id in (1, 2, 3)
         }
