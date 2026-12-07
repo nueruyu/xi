@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from pydantic import Field
 from pydantic_ai import FunctionToolset, RunContext
@@ -87,7 +87,7 @@ class PydanticToolAdapter(BackgroundTools[object]):
         async def invoke() -> object:
             value = await handler(args)
             if isinstance(value, ToolReturn):
-                return value.return_value
+                return cast(ToolReturn[object], value).return_value
             return value
 
         try:

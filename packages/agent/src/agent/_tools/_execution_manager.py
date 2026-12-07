@@ -117,9 +117,11 @@ class ToolExecutionManager:
                 result = await invoke()
             finally:
                 current_execution.reset(token)
-        except asyncio.CancelledError:
+        except asyncio.CancelledError as error:
             await complete_before_cancellation(
-                self._finish(id, "cancelled", "Tool execution was cancelled.")
+                self._finish(
+                    id, "cancelled", str(error) or "Tool execution was cancelled."
+                )
             )
             raise
         except AgentObservationError:
