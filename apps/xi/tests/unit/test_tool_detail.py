@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from xi.infrastructure.pydantic_agent._tool_detail import tool_detail
+from xi.infrastructure.coding_agent._tool_detail import tool_detail
 
 
 @pytest.mark.parametrize("length", [119_999, 120_000, 120_001])

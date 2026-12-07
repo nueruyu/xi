@@ -3,23 +3,23 @@ from decimal import Decimal
 from unittest.mock import Mock
 
 import pytest
+from agent._pydantic._usage import PydanticUsageMeter
+from agent.events import AgentUsage
 from pydantic_ai import RunContext
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RequestUsage
-from xi.application.run import ExecutionObservation, ModelUsage
-from xi.infrastructure.pydantic_agent._usage import RunMeter
 
 
 async def test_meter_retains_totals_after_the_sdk_prices_each_response() -> None:
-    summaries: list[ModelUsage] = []
+    summaries: list[AgentUsage] = []
 
-    async def observe(usage: ExecutionObservation) -> None:
-        assert isinstance(usage, ModelUsage)
+    async def observe(usage: AgentUsage) -> None:
+        assert isinstance(usage, AgentUsage)
         summaries.append(usage)
 
-    meter = RunMeter(observe)
+    meter = PydanticUsageMeter(observe)
     for price in (Decimal("0.02"), Decimal(0), None):
         response = ModelResponse(parts=[TextPart("model output")])
         ref = weakref.ref(response)
@@ -46,12 +46,12 @@ async def test_meter_retains_totals_after_the_sdk_prices_each_response() -> None
 async def test_context_window_uses_current_sdk_response_on_completion_or_interruption(
     interrupted: bool,
 ) -> None:
-    summaries: list[ModelUsage] = []
+    summaries: list[AgentUsage] = []
 
-    async def observe(summary: ModelUsage) -> None:
+    async def observe(summary: AgentUsage) -> None:
         summaries.append(summary)
 
-    meter = RunMeter(observe)
+    meter = PydanticUsageMeter(observe)
     previous = ModelResponse(
         parts=[], usage=RequestUsage(input_tokens=90), run_id="previous"
     )
