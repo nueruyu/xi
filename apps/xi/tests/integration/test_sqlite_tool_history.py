@@ -149,9 +149,12 @@ async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) ->
     for _ in range(2):
         await db.initialize()
         with sqlite3.connect(path) as upgraded:
-            assert upgraded.execute(
-                "SELECT id, activity_id FROM run_events WHERE id >= 10 ORDER BY id"
-            ).fetchall() == expected
+            assert (
+                upgraded.execute(
+                    "SELECT id, activity_id FROM run_events WHERE id >= 10 ORDER BY id"
+                ).fetchall()
+                == expected
+            )
 
     with sqlite3.connect(path) as upgraded:
         upgraded.executescript("""
