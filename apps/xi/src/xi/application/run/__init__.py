@@ -31,7 +31,6 @@ from ._observations import (
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
 from ._run_summarizer import RunSummarizer, RunSummaryResult
-from ._run_tool_scope import RunToolScope
 from ._usage import ModelUsage, SessionUsage
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.cancel_queued_run import CancelQueuedRun
@@ -53,7 +52,6 @@ from ._view import (
 __all__ = [
     "ContextService",
     "RunSummarizer",
-    "RunToolScope",
     "RunSummaryResult",
     "SummarizeRun",
     "ToolFinished",

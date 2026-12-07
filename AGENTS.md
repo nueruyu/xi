@@ -11,6 +11,10 @@ package boundaries.
 - In the feature layers listed in `.xi/repository.toml`, group code into feature folders
   or adapter folders. Import from the folder's `__init__.py` or `index.ts`
   outside that folder. Register additional public entry points in `.xi/repository.toml`.
+- Keep agent execution and live tool management in `packages/agent`. SDK imports
+  belong in its internal `_pydantic` adapter; xi owns durable history, workspace
+  operations and original tool outputs. Expose events and exceptions through
+  their modules, and tool definitions as ordinary functions.
 - Keep external library dependencies in adapters unless the layer's
   external dependency allowlist explicitly permits them. Standard-library imports are
   always allowed. Do not widen an allowlist just to avoid introducing a port.

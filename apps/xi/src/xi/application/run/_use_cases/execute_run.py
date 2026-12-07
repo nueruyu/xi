@@ -13,11 +13,10 @@ from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
 from ....domain.session import Session, SessionId, SessionRepository
 from ....domain.session_job import RunSummarization
 from ... import TransactionRunner, complete_before_cancellation
-from ...exceptions import NotFoundError, RunToolScopeCloseError
+from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
 from .._agent import CodingAgent, InferenceRequest
 from .._context_service import ContextService
-from .._run_tool_scope import RunToolScope
 
 _logger = logging.getLogger(__name__)
 _INTERRUPTED_TEXT = "Execution was interrupted."
@@ -35,7 +34,6 @@ class ExecuteRun:
         agent: CodingAgent,
         open_workspace: OpenWorkspace,
         workspace_opening: WorkspaceOpening,
-        tool_scope: RunToolScope,
         queue: SessionJobQueue,
         context: ContextService,
     ) -> None:
@@ -45,7 +43,6 @@ class ExecuteRun:
         self._agent = agent
         self._workspace = open_workspace
         self._workspace_opening = workspace_opening
-        self._tool_scope = tool_scope
         self._queue = queue
         self._context = context
 
@@ -62,12 +59,11 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    async with self._tool_scope.open(run.id):
-                        output = await self._infer(run, session, context)
+                    output = await self._infer(run, session, context)
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
-            except RunToolScopeCloseError:
+            except RunRecoveryRequiredError:
                 # Keep durable state available for interrupted-run recovery.
                 raise
             except Exception as error:
