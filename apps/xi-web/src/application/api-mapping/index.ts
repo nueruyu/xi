@@ -1,5 +1,5 @@
 import type { components } from '@xi/api-client'
-import type { ModelUsage, Run, SessionUsage } from '@/domain/run'
+import type { ModelUsage, Run, SessionUsage, UsageTotals } from '@/domain/run'
 import type { HistoryRecord } from '@/domain/history'
 import type { Session } from '@/domain/session'
 
@@ -21,10 +21,17 @@ function toUsage(dto: ApiSchemas['ModelUsage']): ModelUsage {
   }
 }
 
+function toUsageTotals(
+  dto: ApiSchemas['ModelUsage'],
+  summary?: ApiSchemas['ModelUsage'] | null,
+): UsageTotals {
+  return { ...toUsage(dto), ...(summary ? { summaryUsage: toUsage(summary) } : {}) }
+}
+
 export function toSessionUsage(dto?: ApiSchemas['SessionUsage'] | null): SessionUsage | undefined {
   if (!dto) return undefined
   return {
-    recorded: dto.recorded ? toUsage(dto.recorded) : undefined,
+    recorded: dto.recorded ? toUsageTotals(dto.recorded, dto.summary_usage) : undefined,
     missingRuns: dto.missing_runs,
   }
 }
@@ -52,7 +59,7 @@ export function toRun(dto: ApiSchemas['RunDTO']): Run {
       delivered: f.delivered,
       promptRef: f.prompt_ref ?? undefined,
     })),
-    usage: dto.usage ? toUsage(dto.usage) : undefined,
+    usage: dto.usage ? toUsageTotals(dto.usage, dto.summary_usage) : undefined,
     status: dto.status,
     createdAt: dto.created_at,
   }

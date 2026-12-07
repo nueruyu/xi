@@ -12,7 +12,11 @@ export interface ModelUsage {
   readonly historyTokensEstimate?: number | null
 }
 
+export interface UsageTotals extends ModelUsage {
+  readonly summaryUsage?: ModelUsage
+}
+
 export interface SessionUsage {
-  readonly recorded?: ModelUsage
+  readonly recorded?: UsageTotals
   readonly missingRuns: number
 }

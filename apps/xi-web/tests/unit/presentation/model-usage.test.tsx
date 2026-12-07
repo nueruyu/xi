@@ -36,3 +36,16 @@ it('distinguishes a zero price from a session with missing usage', () => {
   expect(partial).toContain('Session cost · Unavailable')
   expect(partial).toContain('Usage missing for 1 run.')
 })
+
+it('shows summarization usage as included in the total', () => {
+  const view = renderToStaticMarkup(
+    <UsageDetails
+      scope="Run"
+      runId="r"
+      usage={{ ...usage, summaryUsage: { ...usage, inputTokens: 7, outputTokens: 3 } }}
+    />,
+  )
+  expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
+  expect(view).toContain('<dt>Summary tokens (included)</dt><dd>10</dd>')
+  expect(view).toContain('<dt>Summary cost (included)</dt><dd>$0.000003</dd>')
+})

@@ -1,5 +1,5 @@
 import { UsageDisclosure, UsagePanel, UsageMetrics } from 'coding-agent-ui'
-import type { ModelUsage } from '@/domain/run'
+import type { UsageTotals } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -16,7 +16,7 @@ export function UsageDetails({
   missing = 0,
   runId,
 }: ({ scope: 'Session'; runId?: never } | { scope: 'Run'; runId: string }) & {
-  usage?: ModelUsage
+  usage?: UsageTotals
   missing?: number
 }) {
   const foldout = useHistoryFoldout(
@@ -30,7 +30,7 @@ export function UsageDetails({
   )
 }
 
-export function SessionUsage({ usage, missing }: { usage?: ModelUsage; missing?: number }) {
+export function SessionUsage({ usage, missing }: { usage?: UsageTotals; missing?: number }) {
   return (
     <UsagePanel
       label="Session usage"
@@ -53,10 +53,11 @@ function UsageBreakdown({
   missing = 0,
   estimateLabel = false,
 }: {
-  usage?: ModelUsage
+  usage?: UsageTotals
   missing?: number
   estimateLabel?: boolean
 }) {
+  const summaryUsage = usage?.summaryUsage
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate
   const peakContextWindowPercent =
@@ -79,6 +80,13 @@ function UsageBreakdown({
       ['Cache write tokens', usage.cacheWriteTokens],
       ['Reasoning tokens', usage.reasoningTokens],
       ['Model requests', usage.requests],
+      ...(summaryUsage
+        ? [
+            ['Summary tokens (included)', summaryUsage.inputTokens + summaryUsage.outputTokens],
+            ['Summary requests (included)', summaryUsage.requests],
+            ['Summary cost (included)', formatCost(summaryUsage.costUsd)],
+          ] as const
+        : []),
       ['Successful tool calls', usage.toolCalls],
       ...(peakContextWindowPercent === undefined
         ? []
@@ -100,6 +108,9 @@ function UsageBreakdown({
         </p>
       )}
       {usage && usage.costUsd == null && <p>Pricing is incomplete.</p>}
+      {summaryUsage && summaryUsage.costUsd == null && (
+        <p>Some summarization measurements are unavailable.</p>
+      )}
       {usage && peakContextWindow != null && (
         <p>
           Peak context window is estimated from model responses and the model&apos;s known context

@@ -1,12 +1,18 @@
 import asyncio
 import json
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from agent import AgentConfig
+from agent.events import AgentUsage
 from agent_context import ContextBudget, Summary
 from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     AgentText,
+    ModelUsage,
+    SummarizeRun,
     SendMessageRequest,
 )
 from xi.application.session import CreateSessionRequest
@@ -14,7 +20,11 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
-from xi.infrastructure.agent_context import AgentContextService
+from xi.infrastructure.agent_context import (
+    AgentContextService,
+    ObserveUsage,
+    RunHistorySummarizer,
+)
 
 from .support import RecordingAgent, make_container
 
@@ -74,7 +84,7 @@ async def test_summary_uses_original_records_and_is_persisted_once(
 ) -> None:
     prompts: list[str] = []
 
-    async def infer(content: str, instructions: str) -> Summary:
+    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
         prompts.append(content)
         assert "references" in instructions
         return Summary("Repair parser", "Parser repaired; verification pending.")
@@ -114,7 +124,9 @@ async def test_summary_uses_original_records_and_is_persisted_once(
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
     tmp_path: Path,
 ) -> None:
-    async def unavailable(content: str, instructions: str) -> Summary:
+    async def unavailable(
+        content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
         raise RuntimeError("Provider unavailable")
 
     agent = RecordingAgent()
@@ -225,3 +237,94 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
         if entry.kind == "text" and entry.field == "text"
     ]
     assert "".join(recorded) == original
+
+
+async def test_summary_usage_survives_retries_batches_and_reload(tmp_path: Path) -> None:
+    calls = 0
+    measured = AgentUsage(1, 0, 100, 20, 0, 0, 0, Decimal("0.02"))
+
+    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
+        nonlocal calls
+        calls += 1
+        await observe(replace(measured, cost_usd=None))
+        await observe(measured)
+        await observe(measured)
+        if calls == 1:
+            raise RuntimeError("Failed after a billed request")
+        return Summary("Work", "Recorded work.")
+
+    settings = Settings(tmp_path)
+    container = make_container(settings, agent=RecordingAgent(), summary_inference=infer)
+    await container.database.initialize()
+    session = await _session(container)
+    run_id = await _queue(container, session, "Do the work")
+    execution = ModelUsage(1, 0, 40, 10, 0, 0, 0, Decimal("0.01"))
+    await container.run_observations.record(run_id, execution)
+    for n in range(8):
+        await container.run_observations.record(
+            run_id, AgentText(f"Record {n}: " + "x" * 600)
+        )
+    await _complete(container, run_id)
+    async with container.database.connection() as connection:
+        rows = await connection.execute_fetchall("SELECT max(id) FROM run_events")
+        cursor = int(rows[0][0])
+
+    summarizer = RunHistorySummarizer(
+        AgentConfig("openai:test"),
+        ContextBudget(3200, estimator=lambda text: len(text.encode("utf-8"))),
+        container.run_history,
+        container.run_observations.record,
+        infer=infer,
+    )
+    summarize = SummarizeRun(
+        container.run_repository, summarizer, container.transaction_scope
+    )
+    await summarize.execute(session, run_id)
+    assert calls > 2
+    await summarize.execute(session, run_id)
+    delta = await container.list_session_runs.execute(session.value, after=cursor)
+    assert len(delta.runs) == 1 and delta.partial
+    run = delta.runs[0]
+    assert run.summary_usage is not None and run.usage is not None
+    assert run.summary_usage.requests == calls
+    assert run.summary_usage.cost_usd == Decimal("0.02") * calls
+    assert run.usage.requests == calls + 1
+    assert run.usage.cost_usd == Decimal("0.01") + Decimal("0.02") * calls
+    assert delta.session_usage and delta.session_usage.recorded == run.usage
+    assert delta.session_usage.summary_usage == run.summary_usage
+
+    restarted = make_container(settings, agent=RecordingAgent())
+    await restarted.database.initialize()
+    restored = await restarted.get_session_run.execute(session.value, run_id.value)
+    assert restored.usage == run.usage
+    assert restored.summary_usage == run.summary_usage
+
+
+async def test_failed_summary_retains_measured_and_unknown_attempts(tmp_path: Path) -> None:
+    calls = 0
+
+    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
+        nonlocal calls
+        calls += 1
+        usage = AgentUsage(1, 0, 12, 3, 0, 0, 0, Decimal("0.01"))
+        await observe(usage if calls == 1 else replace(usage, cost_usd=None))
+        raise RuntimeError("Provider unavailable")
+
+    container = make_container(
+        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    run_id = await _queue(container, session, "Do the work")
+    await _complete(container, run_id)
+    with pytest.raises(RuntimeError, match="Provider unavailable"):
+        await container.summarize_run.execute(session, run_id)
+    run = await container.get_session_run.execute(session.value, run_id.value)
+    assert run.status == "completed"
+    assert run.summary_usage is not None and run.usage is not None
+    assert run.summary_usage.requests == 2
+    assert run.summary_usage.input_tokens == 24
+    assert run.summary_usage.cost_usd is None
+    assert run.usage.cost_usd is None
+    saved = await container.run_repository.get(run_id)
+    assert saved is not None and saved.summary is None

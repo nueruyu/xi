@@ -10,7 +10,7 @@ from xi.application.run import CodingAgent, InferenceRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
-from xi.infrastructure.agent_context import RunSummaryInference
+from xi.infrastructure.agent_context import ObserveUsage, RunSummaryInference
 
 
 class RecordingAgent(CodingAgent):
@@ -27,7 +27,9 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-async def summarize_history(content: str, instructions: str) -> Summary:
+async def summarize_history(
+    content: str, instructions: str, observe: ObserveUsage
+) -> Summary:
     return Summary("Recorded work", "Summary of recorded work.")
 
 

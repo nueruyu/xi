@@ -75,6 +75,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
+    from xi.infrastructure.agent_context import ObserveUsage
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -88,7 +89,9 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                 await release.wait()
             return await super().infer(request)
 
-    async def summarize(content: str, instructions: str) -> Summary:
+    async def summarize(
+        content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
         summarizing.set()
         await release_summary.wait()
         return Summary("Worktree inspection", "Inspected the worktree.")

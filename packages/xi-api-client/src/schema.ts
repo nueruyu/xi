@@ -800,6 +800,7 @@ export interface components {
         /** RunDTO */
         RunDTO: {
             usage?: components["schemas"]["ModelUsage"] | null;
+            summary_usage?: components["schemas"]["ModelUsage"] | null;
             /** Prompt Ref */
             prompt_ref?: string | null;
             /** Id */
@@ -936,6 +937,7 @@ export interface components {
             recorded: components["schemas"]["ModelUsage"] | null;
             /** Missing Runs */
             missing_runs: number;
+            summary_usage?: components["schemas"]["ModelUsage"] | null;
         };
         /** TomlEditDTO */
         TomlEditDTO: {

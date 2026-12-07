@@ -550,3 +550,9 @@ bounded ranges and literal-match offsets from saved streams in its own session.
 Raw host paths are not exposed. Session deletion removes its stored outputs.
 There is no automatic eviction. The limits apply to the output store, not all
 host disk consumers, and do not provide power-loss durability.
+
+Run-summary inference uses the same usage meter as agent execution. xi records
+cumulative measurements per inference attempt, independently of the summary
+result, and combines them into run and session totals. Historical summaries
+created before metering have unknown costs, not zero costs. Summary costs
+and tokens are included in the totals and exposed separately in usage details.
