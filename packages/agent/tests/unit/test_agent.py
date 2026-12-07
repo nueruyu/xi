@@ -95,7 +95,6 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
     assert observer.notifications > 0
 
 
-
 @pytest.mark.parametrize("provider", ["openai", "openrouter"])
 @pytest.mark.parametrize("context", ["", "Previous decision: use blue."])
 async def test_historical_context_preserves_provider_message_roles(
@@ -107,7 +106,8 @@ async def test_historical_context_preserves_provider_message_roles(
     def capture(request: httpx2.Request) -> httpx2.Response:
         requests.append(json.loads(request.content))
         return httpx2.Response(
-            400, json={"error": {"message": "Captured", "type": "invalid_request_error"}}
+            400,
+            json={"error": {"message": "Captured", "type": "invalid_request_error"}},
         )
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(capture)) as client:
@@ -133,7 +133,8 @@ async def test_historical_context_preserves_provider_message_roles(
     assert len(requests) == 1
     payload = requests[0]
     messages = cast(
-        list[dict[str, object]], payload["input" if provider == "openai" else "messages"]
+        list[dict[str, object]],
+        payload["input" if provider == "openai" else "messages"],
     )
     turns = [
         message for message in messages if message.get("role") in ("user", "assistant")
