@@ -183,9 +183,7 @@ async def test_control_tools_hide_their_own_executions() -> None:
     try:
         async with asyncio.timeout(5):
             regular = await manager.submit("shell", "shell", {}, block)
-            control = await manager.submit(
-                "wait_tools", "wait", {}, block, control=True
-            )
+            control = await manager.submit("wait_tools", "wait", {}, block, control=True)
             assert await controls.wait_tools([regular, regular], 0) == [
                 await controls.get_tool_status(regular)
             ]
@@ -228,9 +226,11 @@ async def test_progress_observation_failure_does_not_fail_tool() -> None:
             release.set()
             assert await manager.result(execution_id) == "completed once"
             assert manager.get(execution_id).state == "completed"
-            assert [
-                type(event) for event in observer.events
-            ] == [ToolExecutionQueued, ToolExecutionStarted, ToolExecutionFinished]
+            assert [type(event) for event in observer.events] == [
+                ToolExecutionQueued,
+                ToolExecutionStarted,
+                ToolExecutionFinished,
+            ]
     finally:
         await manager.close()
 

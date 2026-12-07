@@ -44,10 +44,7 @@ class ToolExecutionControls:
 
     async def list_tool_executions(self) -> list[dict[str, object]]:
         """List this run's work with IDs, statuses and available progress."""
-        return [
-            execution_status(execution)
-            for execution in self._executions.list_executions()
-        ]
+        return [execution_status(e) for e in self._executions.list_executions()]
 
     async def wait_tools(
         self,

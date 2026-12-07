@@ -71,9 +71,7 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
             raise RuntimeError("preview sink unavailable")
 
     agent = Agent(AgentConfig("openai:test"))
-    agent._runner._model = AgentTestModel(
-        call_tools=[], custom_output_text="Done"
-    )
+    agent._runner._model = AgentTestModel(call_tools=[], custom_output_text="Done")
     observer = FailingPreviewObserver()
     assert (
         await agent.run(

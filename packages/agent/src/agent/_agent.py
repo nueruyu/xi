@@ -28,7 +28,12 @@ class Agent:
         controls = ToolExecutionControls(executions)
         try:
             return await self._runner.run(
-                request, tools, controls.functions(), observer, prompt_receiver, executions
+                request,
+                tools,
+                controls.functions(),
+                observer,
+                prompt_receiver,
+                executions,
             )
         finally:
             await complete_before_cancellation(executions.close())

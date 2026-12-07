@@ -16,6 +16,7 @@ from .._tools import (
 )
 from ..exceptions import ToolError
 
+
 @dataclass(kw_only=True)
 class PydanticToolAdapter(BackgroundTools[object]):
     manager: ToolExecutionManager
@@ -59,6 +60,7 @@ class PydanticToolAdapter(BackgroundTools[object]):
         if await self.manager.wait_for_initial_result(id):
             return await result()
 
+        execution = self.manager.get(id)
         caller = asyncio.current_task()
         inline = False
 
@@ -70,4 +72,4 @@ class PydanticToolAdapter(BackgroundTools[object]):
         received = await super().wrap_tool_execute(
             ctx, call=call, tool_def=tool_def, args=args, handler=resume
         )
-        return received if inline else execution_status(self.manager.get(id))
+        return received if inline else execution_status(execution)
