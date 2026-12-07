@@ -1,5 +1,7 @@
 import type { StoredEvent } from './models.js'
 
+const firstActivityId = 1
+
 // The simulator substitutes for the server and supplies the same Run-local Activity IDs.
 const boundaries = new Set([
   'text',
@@ -39,8 +41,12 @@ export function activityId(event: StoredEvent, previous: readonly StoredEvent[])
     if (call?.activityId !== undefined) return call.activityId
   }
 
-  const lastBoundary = run.reduce((id, item) => (boundaries.has(item.kind) ? item.id : id), 0)
-  const latestId = run.reduce((id, item) => Math.max(id, item.activityId ?? 0), 0)
+  const lastBoundary = [...run].reverse().find((item) => boundaries.has(item.kind))
+  const latestId = run.reduce(
+    (id, item) => Math.max(id, item.activityId ?? firstActivityId),
+    firstActivityId,
+  )
   const first = run.find((item) => item.activityId === latestId)
-  return first && first.id > lastBoundary ? latestId : latestId + 1
+  if (!first) return firstActivityId
+  return lastBoundary && lastBoundary.id > first.id ? latestId + 1 : latestId
 }

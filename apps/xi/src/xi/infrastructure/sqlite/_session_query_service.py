@@ -26,7 +26,7 @@ from ._timeline_projection import (
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
-    timeline_entries,
+    timeline_entry,
     timeline_sql,
     tool_history_summary,
 )
@@ -135,7 +135,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 + (" LIMIT ?" if page_size is not None else ""),
                 values,
             )
-            timeline = await timeline_entries(connection, rows)
+            timeline = tuple(timeline_entry(row) for row in rows)
             through = None
             if page_size is not None and len(timeline) == page_size:
                 last = await connection.execute_fetchall(
@@ -195,7 +195,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 return SessionDetail(
                     _session_view(session_row),
                     runs,
-                    await timeline_entries(connection, rows),
+                    tuple(timeline_entry(row) for row in rows),
                 )
             if run_previews or not include_events:
                 return SessionDetail(_session_view(session_row), runs, ())
@@ -268,7 +268,7 @@ class SqliteSessionQueryService(SessionQueryService):
             return SessionDetail(
                 _session_view(session_row),
                 runs,
-                await timeline_entries(connection, events),
+                tuple(timeline_entry(row) for row in events),
                 conversation_start=start,
                 tool_history_summaries=tool_history_summaries,
             )

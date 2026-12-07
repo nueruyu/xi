@@ -47,7 +47,7 @@ export class MockSessionStore {
       for (const event of detail.events) {
         events.push({
           ...event,
-          activityId: activityId(event, events),
+          activityId: event.activityId ?? activityId(event, events),
         })
       }
       const updatedAt =

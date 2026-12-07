@@ -101,3 +101,65 @@ async def test_legacy_tool_history_survives_upgrade(
                 ),
             )
     assert calls == await queries.tool_calls(run_id)
+
+
+async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) -> None:
+    path = tmp_path / "workbench.sqlite3"
+    db = SqliteDatabase(path)
+    await db.initialize()
+    with sqlite3.connect(path) as old:
+        old.executescript("""
+            INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
+            INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
+                VALUES ('session','env','Env','python','[]','Test','now');
+            INSERT INTO instructions VALUES ('initial','session','Test','now'), ('second','session','Next','now');
+            INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at) VALUES
+                ('run','session','initial','completed','now'),
+                ('other','session','second','completed','now');
+            DROP TRIGGER run_event_activity_assigned;
+            DROP INDEX activity_ids_by_run;
+            ALTER TABLE run_events DROP COLUMN activity_id;
+            INSERT INTO run_events (id,run_id,kind,text,tool_call_id) VALUES
+                (10,'run','tool_call','shell','first'),
+                (11,'run','follow_up_accepted','',NULL),
+                (12,'other','reasoning','Other run',NULL),
+                (13,'run','reasoning','Same group',NULL),
+                (14,'run','follow_up_delivered','',NULL),
+                (15,'run','text','No empty group',NULL),
+                (16,'run','tool_result','shell','first'),
+                (17,'run','reasoning','Next group',NULL),
+                (18,'other','tool_call','shell','first'),
+                (19,'run','tool_call','shell','next'),
+                (20,'run','text','Report',NULL);
+        """)
+
+    expected = [
+        (10, 1),
+        (11, None),
+        (12, 1),
+        (13, 1),
+        (14, None),
+        (15, None),
+        (16, 1),
+        (17, 2),
+        (18, 1),
+        (19, 2),
+        (20, None),
+    ]
+    for _ in range(2):
+        await db.initialize()
+        with sqlite3.connect(path) as upgraded:
+            assert upgraded.execute(
+                "SELECT id, activity_id FROM run_events WHERE id >= 10 ORDER BY id"
+            ).fetchall() == expected
+
+    with sqlite3.connect(path) as upgraded:
+        upgraded.executescript("""
+            INSERT INTO run_events (id,run_id,kind,text,tool_call_id) VALUES
+                (21,'run','tool_result','shell','next'),
+                (22,'run','reasoning','Third group',NULL),
+                (23,'other','tool_result','shell','first');
+        """)
+        assert upgraded.execute(
+            "SELECT id, activity_id FROM run_events WHERE id >= 21 ORDER BY id"
+        ).fetchall() == [(21, 2), (22, 3), (23, 1)]

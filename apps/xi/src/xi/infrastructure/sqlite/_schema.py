@@ -1,4 +1,4 @@
-from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS, ACTIVITY_KINDS
+from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
 INSTRUCTION_TABLE = """
 CREATE TABLE IF NOT EXISTS instructions (
@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS run_events (
     tool_call_id TEXT,
     tool_execution_id TEXT,
     observed_at TEXT,
-    patch_lines INTEGER
+    patch_lines INTEGER,
+    activity_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
 CREATE INDEX IF NOT EXISTS completed_events_by_run ON run_events(run_id, id) WHERE kind = 'completed';
@@ -94,11 +95,7 @@ CREATE TABLE IF NOT EXISTS run_publications (
 );
 """
 
-EVENT_INDEXES = f"""
-CREATE INDEX IF NOT EXISTS activity_boundaries_by_run
-    ON run_events(run_id, id) WHERE kind IN {ACTIVITY_BOUNDARY_KINDS};
-CREATE INDEX IF NOT EXISTS activity_events_by_run
-    ON run_events(run_id, id) WHERE kind IN {ACTIVITY_KINDS};
+EVENT_INDEXES = """
 CREATE INDEX IF NOT EXISTS tool_events_by_call
     ON run_events(run_id,tool_call_id,kind) WHERE tool_call_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call
@@ -106,3 +103,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call
 CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_execution
     ON run_events(tool_execution_id) WHERE tool_execution_id IS NOT NULL;
 """
+
+
+ACTIVITY_INDEXES = (
+    f"""CREATE INDEX IF NOT EXISTS activity_boundaries_by_run
+        ON run_events(run_id, id) WHERE kind IN {ACTIVITY_BOUNDARY_KINDS}""",
+    """CREATE INDEX IF NOT EXISTS activity_ids_by_run
+        ON run_events(run_id, activity_id DESC, id) WHERE activity_id IS NOT NULL""",
+)

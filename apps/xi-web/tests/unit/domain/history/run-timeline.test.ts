@@ -56,7 +56,7 @@ it('uses server group IDs and places the follow-up only at delivery', () => {
         return [item.id, item.firstEventId, item.records.map((record) => record.id)]
       return item.kind === 'follow-up' ? item.deliveryEventId : item.event.id
     }),
-  ).toEqual([[1, 1, [1, 3]], 4, [2, 6, [6]], 7, [3, 8, []]])
+  ).toEqual([[1, 1, [1, 3]], 4, [2, 6, [6]], 7, [3, undefined, []]])
   expect(timeline.pendingFollowUps).toEqual([])
   expect(timeline.items[0]).toMatchObject({ records: [{ id: 1, result: { id: 5 } }, { id: 3 }] })
   expect(timeline.items[1]).toMatchObject({ kind: 'follow-up', eventId: 2, deliveryEventId: 4 })
