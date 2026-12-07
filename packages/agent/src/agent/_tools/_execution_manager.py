@@ -157,12 +157,12 @@ class ToolExecutionManager:
         return tuple(e for e in self._executions.values() if not e.control)
 
     async def wait_for_initial_result(self, id: str) -> bool:
-        """Return whether the task settled within its initial wait budget."""
+        """Return whether the result can be collected without deferral."""
         execution = self.get(id)
         timeout = None if execution.control else _INITIAL_WAIT_SECONDS
         await self.wait_first((id,), timeout)
         task = self._tasks.get(id)
-        return task.done() if task is not None else not self.get(id).pending
+        return not self.get(id).pending or (task is not None and task.done())
 
     async def wait_first(self, ids: Collection[str], timeout: float | None) -> None:
         if timeout is not None and (not math.isfinite(timeout) or timeout < 0):

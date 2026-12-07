@@ -266,3 +266,32 @@ async def test_lifecycle_observation_failure_does_not_replay_tool(
         with pytest.raises(AgentCleanupError):
             await manager.close()
     assert calls == (1 if fail_at == "finished" else 0)
+
+
+async def test_initial_wait_budget_only_applies_to_regular_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("agent._tools._execution_manager._INITIAL_WAIT_SECONDS", 0.0)
+    manager = ToolExecutionManager(Observer())
+    release = asyncio.Event()
+    waiting = asyncio.Event()
+
+    async def block() -> bool:
+        waiting.set()
+        return await release.wait()
+
+    try:
+        async with asyncio.timeout(5):
+            regular = await manager.submit("shell", "shell", {}, block)
+            assert not await manager.wait_for_initial_result(regular)
+            control = await manager.submit("wait_tools", "wait", {}, block, control=True)
+            waiter = asyncio.create_task(manager.wait_for_initial_result(control))
+            await waiting.wait()
+            await asyncio.sleep(0)
+            assert not waiter.done()
+            release.set()
+            assert await waiter
+            assert await manager.result(control) is True
+            assert await manager.result(regular) is True
+    finally:
+        await manager.close()
