@@ -36,6 +36,7 @@ class RunMeter:
         self._peak_context_window_used: float | None = None
         self._history_tokens_estimate: int | None = None
         self._request_context: RunContext | None = None
+        self._latest_context: RunContext | None = None
 
     def hooks(self) -> Hooks:
         return Hooks(
@@ -49,6 +50,7 @@ class RunMeter:
     ) -> ModelRequestContext:
         # Its live history also receives the SDK's partial response on cancellation.
         self._request_context = ctx
+        self._latest_context = ctx
         return request_context
 
     async def _response(
@@ -64,19 +66,21 @@ class RunMeter:
     async def _step(
         self, ctx: RunContext, *, node: AgentNode, result: NodeResult
     ) -> NodeResult:
+        self._latest_context = ctx
         await self.persist()
         return result
 
-    async def record_history(self, messages: list[ModelMessage]) -> None:
+    def _measure_history(self, messages: list[ModelMessage]) -> None:
         size = len(ModelMessagesTypeAdapter.dump_json(messages)) if messages else 0
         self._history_tokens_estimate = (size + 2) // 3
-        await self.persist()
 
     async def persist(self) -> None:
         usage = self.usage
         if not usage.requests and not usage.has_values():
             return
         self._update_context_window()
+        if self._latest_context is not None:
+            self._measure_history(self._latest_context.messages)
         # The SDK finalizes response prices by the end of the graph node.
         for response in self._pending_prices:
             price = _price(response)

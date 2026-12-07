@@ -15,7 +15,6 @@ from pydantic_ai import FunctionToolset
 from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
 from pydantic_ai.messages import (
     ModelMessage,
-    ModelMessagesTypeAdapter,
     ModelRequest,
     ToolReturnPart,
     UserPromptPart,
@@ -31,7 +30,6 @@ from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
-from pydantic_ai_harness.step_persistence import SqliteStepStore
 from xi.application.publication import (
     PublicationAuthorizationService,
     PublishChanges,
@@ -102,7 +100,6 @@ from xi.infrastructure.pydantic_agent import (
     DEFAULT_CODING_MODEL,
     CodingTools,
     PydanticCodingAgent,
-    PydanticStepHistory,
     coding_model_settings,
 )
 from xi.infrastructure.pydantic_agent._tool_execution import register_tool
@@ -170,7 +167,6 @@ class _Workbench:
         self.outputs = FileToolOutputStore(
             path / "outputs", StorageLimits(8 << 20, 16 << 20, 32 << 20, 0, 100)
         )
-        self.history = PydanticStepHistory(path / "history")
         self.contexts = AgentContextService(
             self.db,
             SqliteRunHistory(self.db, self.outputs),
@@ -251,7 +247,6 @@ class _Workbench:
         | None = None,
     ) -> PydanticCodingAgent:
         return PydanticCodingAgent(
-            self.history,
             model,
             CodingTools(
                 ExecuteWorkspaceCommand(
@@ -472,10 +467,6 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         "wait_tools": {"execution_ids", "timeout_seconds"},
     }
 
-    store = SqliteStepStore(
-        database=tmp_path / "history" / workbench.session.id.value / "steps.sqlite3"
-    )
-    assert await store.latest_snapshot(run_id=first.run_id.value) is not None
     run = await workbench.runs.get(first.run_id)
     assert run is not None
     async with workbench.transaction():
@@ -486,16 +477,24 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         )
     second = await workbench.start("second", "Run two")
     workbench.events.clear()
-    assert await workbench.infer(agent, second) == "Done"
+    requests_seen: list[list[ModelMessage]] = []
+
+    async def stream(messages: list[ModelMessage], _: AgentInfo) -> AsyncIterator[str]:
+        requests_seen.append(messages.copy())
+        yield "Done"
+
+    assert (
+        await workbench.infer(
+            workbench.agent(FunctionModel(stream_function=stream)), second
+        )
+        == "Done"
+    )
     assert {event.run_id for event in workbench.events} == {second.run_id}
-    snapshot = await store.latest_snapshot(run_id=second.run_id.value)
-    assert snapshot is not None
-    assert "Run one" not in repr(snapshot.messages)
-    assert "Earlier work" in repr(snapshot.messages)
-    assert "The earlier task was completed." in repr(snapshot.messages)
-    assert "Run two" in repr(snapshot.messages)
-    await workbench.history.delete(workbench.session.id)
-    assert not (tmp_path / "history" / workbench.session.id.value).exists()
+    assert "Run one" not in repr(requests_seen[0])
+    assert "Earlier work" in repr(requests_seen[0])
+    assert "The earlier task was completed." in repr(requests_seen[0])
+    assert "Run two" in repr(requests_seen[0])
+    assert not (tmp_path / "history").exists()
 
 
 async def test_inference_can_finish_after_more_than_sixty_model_turns(
@@ -793,12 +792,7 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
     if len(requests) == 2:
         assert requests[0] == ["Run one"]
 
-    store = SqliteStepStore(
-        database=tmp_path / "history" / request.session_id.value / "steps.sqlite3"
-    )
-    snapshot = await store.latest_snapshot(run_id=request.run_id.value)
-    assert snapshot is not None
-    assert all(prompt in repr(snapshot.messages) for prompt in prompts)
+    assert not (tmp_path / "history").exists()
 
 
 async def test_cancelling_inference_releases_the_workspace(
@@ -1006,7 +1000,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     assert task.exception() is None or isinstance(task.exception(), ToolFailed)
 
 
-async def test_continues_after_failure_before_the_first_model_checkpoint(
+async def test_continues_after_failure_before_the_first_model_response(
     tmp_path: Path,
 ) -> None:
     workbench = _Workbench(tmp_path)
@@ -1127,7 +1121,6 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
         return toolset
 
     agent = PydanticCodingAgent(
-        workbench.history,
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
         for_run,
         ListPendingInstructions(workbench.queries.pending_instructions),
@@ -1146,16 +1139,13 @@ async def test_inference_with_an_custom_toolset(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
-    store = SqliteStepStore(database=tmp_path / "history" / "session" / "steps.sqlite3")
-    snapshots = await store.list_snapshots(run_id=request.run_id.value)
-    tool_history_size = len(ModelMessagesTypeAdapter.dump_json(snapshots[0].messages))
-    assert tool_history_size >= 30_000
     assert any(
         isinstance(e.observed, ModelUsage)
-        and e.observed.requests == 1
-        and e.observed.history_tokens_estimate == (tool_history_size + 2) // 3
+        and e.observed.history_tokens_estimate is not None
+        and e.observed.history_tokens_estimate >= 10_000
         for e in workbench.events
     )
+    assert not (tmp_path / "history").exists()
 
 
 async def test_streamed_model_usage_records_current_run_and_estimated_cost(
@@ -1398,7 +1388,6 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
     )
 
     agent = PydanticCodingAgent(
-        workbench.history,
         FunctionModel(stream_function=stream),
         lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),
@@ -1572,7 +1561,6 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
     )
 
     agent = PydanticCodingAgent(
-        workbench.history,
         FunctionModel(stream_function=stream),
         lambda _: toolset,
         ListPendingInstructions(workbench.queries.pending_instructions),

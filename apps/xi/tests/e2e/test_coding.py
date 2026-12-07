@@ -49,7 +49,6 @@ from xi.domain.session import Session, SessionId
 from xi.infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
-    PydanticStepHistory,
 )
 from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.runtime import InMemoryToolExecutionRepository
@@ -199,7 +198,6 @@ async def test_llm_creates_and_verifies_calculator(
     wait_tools = WaitForToolExecutions(tool_tasks, repository)
     report_progress = ReportToolProgress(tool_tasks, recorder)
     agent = PydanticCodingAgent(
-        PydanticStepHistory(tmp_path / "history"),
         model,
         CodingTools(
             ExecuteWorkspaceCommand(

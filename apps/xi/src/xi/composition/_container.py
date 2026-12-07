@@ -39,7 +39,6 @@ from ..infrastructure.environment_config import TomlConfigDocumentEditor
 from ..infrastructure.pydantic_agent import (
     CodingTools,
     PydanticCodingAgent,
-    PydanticStepHistory,
     coding_model_settings,
 )
 from ..infrastructure.python_tools import package_trust_environment
@@ -133,7 +132,6 @@ class AppContainer:
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
         summary_inference: RunSummaryInference | None = None,
-        delete_model_history: Callable[[SessionId], Awaitable[None]] | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
@@ -144,7 +142,6 @@ class AppContainer:
         self._summary_inference = summary_inference
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
-        self._delete_model_history = delete_model_history
 
     @cached_property
     def event_feed(self) -> SessionEventFeed:
@@ -217,10 +214,6 @@ class AppContainer:
             ).open,
             https_environment=package_trust_environment,
         )
-
-    @cached_property
-    def step_history(self) -> PydanticStepHistory:
-        return PydanticStepHistory(self.settings.data / "history")
 
     @cached_property
     def record_publication(self) -> publication.RecordPublication:
@@ -384,7 +377,6 @@ class AppContainer:
             return self._agent
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
         return PydanticCodingAgent(
-            self.step_history,
             profile.model,
             CodingTools(
                 self.execute_workspace_command,
@@ -543,7 +535,6 @@ class AppContainer:
             self.session_repository,
             self.run_repository,
             self._delete_workspace or self.workspaces.delete,
-            self._delete_model_history or self.step_history.delete,
             self.publication_authorization.forget_session_grants,
             self.transaction_scope,
             delete_tool_output=self.tool_output.delete,

@@ -36,7 +36,7 @@ def test_coding_agent_reads_reasoning_effort_from_environment(
         monkeypatch.setenv("XI_REASONING_EFFORT", effort)
     with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
         _ = AppContainer(Settings.from_environment()).coding_agent
-        assert agent.call_args.args[1] == model
+        assert agent.call_args.args[0] == model
         assert agent.call_args.kwargs["model_settings"] == expected
 
 
@@ -83,7 +83,7 @@ reasoning_effort = "high"
     )
     with patch("xi.composition._container.PydanticCodingAgent", autospec=True) as agent:
         _ = AppContainer(settings).coding_agent
-        assert agent.call_args.args[1] == "openai:standard"
+        assert agent.call_args.args[0] == "openai:standard"
         assert agent.call_args.kwargs["model_settings"] == {
             "thinking_summary": True,
             "thinking": "medium",

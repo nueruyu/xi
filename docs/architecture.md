@@ -59,7 +59,7 @@ Composition wires and starts the worker; it does not implement scheduling.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked
-by queued or running work. It removes the local workspace, step history, and
+by queued or running work. It removes the local workspace, tool output, and
 application records. It does not remove remote branches or PRs.
 
 RunToolScope defines the lifetime of tool execution admission. ExecuteRun
@@ -111,10 +111,10 @@ instruction delivery and publication alongside execution observations such as
 tool calls and workspace diffs. A run ID ties each entry to its source. The
 cursor orders entries for SSE reconnects and is not part of an observation.
 SQLite projects durable facts in the same transaction as the source change.
-A failed run does not erase a successful push or PR. The Pydantic step history
-is separate. It retains model checkpoints and supports usage estimates, but is
-not read to construct the context of later runs. Existing checkpoints remain
-available on disk until the session is deleted.
+A failed run does not erase a successful push or PR. The agent estimates
+history tokens directly from live model messages. It does not persist SDK
+checkpoints; previously created checkpoint files are left untouched. Restart
+recovery uses the application's durable run records, without replaying work.
 
 The agent can read original recorded Run history through `xic history-read --run RUN_ID`
 and find case-sensitive literal UTF-8 text with `xic history-search QUERY`.

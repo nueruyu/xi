@@ -37,7 +37,6 @@ from ...application.tool_execution import (
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
 from ._generation_preview import StreamingResponsePreview
-from ._history import PydanticStepHistory
 from ._stream import observe_stream
 from ._tool_execution import TimedToolExecution, execution_controls
 from ._usage import RunMeter
@@ -97,7 +96,6 @@ class _LiveFollowUps:
 class PydanticCodingAgent(CodingAgent):
     def __init__(
         self,
-        history: PydanticStepHistory,
         model: str | Model,
         tools: Callable[[RunId], FunctionToolset[object]],
         pending: ListPendingInstructions,
@@ -115,7 +113,6 @@ class PydanticCodingAgent(CodingAgent):
         wait_tools: WaitForToolExecutions,
         tasks: ToolExecutionRuntime,
     ) -> None:
-        self._history = history
         self._model = model
         self._model_settings = model_settings
         self._submit_tool = submit_tool
@@ -163,9 +160,6 @@ class PydanticCodingAgent(CodingAgent):
                     preview.clear()
 
         meter = RunMeter(observe)
-        checkpoint = self._history.checkpoint(
-            request.session_id, on_snapshot=meter.record_history
-        )
         history: list[ModelMessage] = []
         if request.context:
             history = [
@@ -193,7 +187,6 @@ class PydanticCodingAgent(CodingAgent):
             toolsets=toolsets,
             name="xi_coding",
             capabilities=[
-                checkpoint,
                 TimedToolExecution(
                     run_id=request.run_id,
                     submit=self._submit_tool,

@@ -115,12 +115,11 @@ def test_session_list_is_ordered_by_latest_activity(tmp_path: Path) -> None:
 
 
 def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -> None:
-    agent, workspaces, history = RecordingAgent(), DeletionLog(), DeletionLog()
+    agent, workspaces = RecordingAgent(), DeletionLog()
     container = make_container(
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
-        delete_model_history=history.delete,
     )
     with TestClient(create_app(container), base_url="http://localhost") as client:
         environment = create_environment(client)
@@ -159,7 +158,6 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
         Settings(tmp_path),
         agent=agent,
         delete_workspace=workspaces.delete,
-        delete_model_history=history.delete,
     )
     with TestClient(create_app(restarted), base_url="http://localhost") as client:
         detail = client.get(f"/api/sessions/{session}").json()
@@ -167,7 +165,6 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
         assert detail["events"][-1]["text"] == "Completed with 1 previous runs."
         assert client.delete(f"/api/sessions/{session}").status_code == 204
         assert client.get(f"/api/sessions/{session}").status_code == 404
-        assert history.deleted == [session]
         assert workspaces.deleted == [session]
 
 
