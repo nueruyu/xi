@@ -94,6 +94,14 @@ source = "src"
 [projects.agent-context.options]
 module = "agent_context"
 
+[projects.agent]
+root = "packages/agent"
+language = "python"
+source = "src"
+
+[projects.agent.options]
+module = "agent"
+
 [architecture.projects.xi]
 additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 
@@ -368,3 +376,8 @@ projects = ["@xi/shared"]
 [[impact.rules]]
 paths = ["packages/repository-analysis/**"]
 ecosystems = ["python", "npm"]
+
+[[architecture.workspace.dependencies.forbidden]]
+name = "Agent runtime is independent of xi"
+from = [{ project = "agent" }]
+to = [{ project = "xi" }, { project = "xi-config" }, { project = "xi-git" }, { project = "xi-github" }, { project = "xi-sandbox" }, { project = "persistent-storage" }, { project = "repository-analysis" }]

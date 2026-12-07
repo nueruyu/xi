@@ -1,0 +1,92 @@
+import json
+from collections.abc import AsyncIterable
+from typing import cast
+
+from pydantic_ai import RunContext
+from pydantic_ai.messages import (
+    AgentStreamEvent,
+    EnqueuedMessagesEvent,
+    FunctionToolCallEvent,
+    FunctionToolResultEvent,
+    PartDeltaEvent,
+    PartEndEvent,
+    PartStartEvent,
+    TextPart,
+    ThinkingPart,
+    ToolCallPart,
+)
+from pydantic_ai.result import AgentStream
+
+from .._observer import AgentObserver
+from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
+from ._preview import GenerationPreviewPublisher
+from ._prompts import PromptDeliveryTracker
+
+
+class PydanticStreamHandler:
+    def __init__(
+        self,
+        observer: AgentObserver,
+        prompts: PromptDeliveryTracker,
+        accepted: set[str],
+    ) -> None:
+        self._observer = observer
+        self._prompts = prompts
+        self._accepted = accepted
+        self._proposed: dict[str, ToolCallPart] = {}
+
+    async def observe(
+        self, _context: RunContext, events: AsyncIterable[AgentStreamEvent]
+    ) -> None:
+        preview = None
+        if isinstance(events, AgentStream):
+            preview = GenerationPreviewPublisher(
+                cast(AgentStream[object, object], events), self._observer.on_preview
+            )
+        try:
+            await self._consume(events, preview)
+        finally:
+            if preview is not None:
+                preview.clear()
+
+    async def _consume(
+        self,
+        events: AsyncIterable[AgentStreamEvent],
+        preview: GenerationPreviewPublisher | None,
+    ) -> None:
+        async for event in events:
+            if preview is not None:
+                if isinstance(event, (PartStartEvent, PartDeltaEvent)):
+                    preview.update(event.index)
+                elif isinstance(event, PartEndEvent):
+                    preview.finish(event.index)
+            if isinstance(event, EnqueuedMessagesEvent):
+                await self._prompts.delivered(event.enqueue_id)
+            elif isinstance(event, FunctionToolCallEvent):
+                part = event.part
+                self._proposed[part.tool_call_id] = part
+            elif isinstance(event, FunctionToolResultEvent):
+                result = event.part
+                call = self._proposed.pop(result.tool_call_id, None)
+                if result.tool_call_id in self._accepted:
+                    self._accepted.remove(result.tool_call_id)
+                elif call is not None and result.outcome != "success":
+                    reason = result.content
+                    await self._observer.on_event(
+                        ToolCallRejected(
+                            call.tool_call_id,
+                            call.tool_name,
+                            call.args,
+                            reason
+                            if isinstance(reason, str)
+                            else json.dumps(reason, ensure_ascii=False, default=str),
+                        )
+                    )
+            elif isinstance(event, PartEndEvent):
+                part = event.part
+                if isinstance(part, (TextPart, ThinkingPart)) and part.content.strip():
+                    await self._observer.on_event(
+                        ReasoningGenerated(part.content)
+                        if isinstance(part, ThinkingPart)
+                        else TextGenerated(part.content)
+                    )

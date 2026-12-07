@@ -1,0 +1,18 @@
+# agent
+
+Runs an agent from a model configuration, a prompt and working context, and
+ordinary Python tool functions. The caller receives events and generation
+previews through an observer and supplies additional user prompts through a
+receiver. The package owns tool tasks, execution identity, progress, and
+background result delivery. It does not own the application conversation,
+workspace, durable history, or tool output storage.
+
+Pydantic AI and Harness are internal implementation details confined to
+`agent._pydantic`. The public API uses plain Python data, functions and
+application-facing contracts. There is no SDK checkpoint persistence.
+
+Each run owns its live tool executions. The observer must finish recording a
+queued event before its tool can begin. A lifecycle observation failure is
+reported as an execution/cleanup error rather than replaying work. A run drains
+its tool tasks before returning or propagating an error. Tools must support
+cancellation and must not leave detached work behind.

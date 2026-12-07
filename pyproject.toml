@@ -11,6 +11,7 @@ members = [
     "packages/persistent-storage",
     "packages/repository-analysis",
     "packages/agent-context",
+    "packages/agent",
 ]
 
 [tool.uv.sources]
@@ -21,6 +22,7 @@ xi-config = { workspace = true }
 persistent-storage = { workspace = true }
 repository-analysis = { workspace = true }
 agent-context = { workspace = true }
+agent = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -43,6 +45,7 @@ testpaths = [
     "packages/persistent-storage/tests",
     "packages/repository-analysis/tests",
     "packages/agent-context/tests",
+    "packages/agent/tests",
     "evals",
 ]
 addopts = ["--import-mode=importlib", "-m", "not e2e and not sandbox_e2e and not coding_e2e"]
@@ -71,6 +74,7 @@ include = [
     "packages/persistent-storage/src",
     "packages/repository-analysis/src",
     "packages/agent-context/src",
+    "packages/agent/src",
     "packages/xi-git/tests",
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
@@ -78,6 +82,7 @@ include = [
     "packages/persistent-storage/tests",
     "packages/repository-analysis/tests",
     "packages/agent-context/tests",
+    "packages/agent/tests",
     "evals",
 ]
 exclude = [".venv", "**/__pycache__"]
@@ -92,12 +97,13 @@ executionEnvironments = [
     { root = "packages/xi-github/tests", reportPrivateUsage = false },
     { root = "packages/xi-sandbox/tests", reportPrivateUsage = false },
     { root = "packages/repository-analysis/tests", reportPrivateUsage = false },
+    { root = "packages/agent/tests", reportPrivateUsage = false },
     { root = "." },
 ]
 
 [tool.coverage.run]
 branch = true
-source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage", "repository_analysis", "agent_context"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage", "repository_analysis", "agent_context", "agent"]
 
 [tool.coverage.report]
 show_missing = true
