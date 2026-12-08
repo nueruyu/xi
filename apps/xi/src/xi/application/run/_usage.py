@@ -110,7 +110,9 @@ def _aggregate_by_purpose(
 class SessionUsage:
     recorded: ModelUsage | None
     missing_runs: int
-    usage_by_purpose: dict[str, ModelUsage] = field(default_factory=dict)
+    usage_by_purpose: dict[str, ModelUsage] = field(
+        default_factory=dict[str, ModelUsage]
+    )
 
     @classmethod
     def from_runs(
