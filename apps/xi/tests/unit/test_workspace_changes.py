@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, Mock
@@ -87,3 +88,35 @@ async def test_repository_opened_during_run_reuses_its_baseline(
         ]
     else:
         assert observations == [WorkspaceDiff(repo, patch), RunDiff(repo, None)]
+
+
+@pytest.mark.parametrize("close_fails", [False, True])
+async def test_workspace_close_diagnostics_cover_teardown(
+    caplog: pytest.LogCaptureFixture, close_fails: bool
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="xi.infrastructure.workbench")
+    run = RunId("run")
+    session = Mock(spec=Session)
+    workspace = Mock(spec=GitWorkspace, baselines={})
+
+    @asynccontextmanager
+    async def attach(_: RunId, __: Session) -> AsyncGenerator[GitWorkspace]:
+        try:
+            yield workspace
+        finally:
+            assert "workspace.closing run=run" in caplog.messages
+            assert "workspace.closed run=run" not in caplog.messages
+            if close_fails:
+                raise RuntimeError("teardown failed")
+
+    scope = WorkspaceChangeObserver(attach, AsyncMock()).open(run, session)
+    if close_fails:
+        with pytest.raises(RuntimeError, match="teardown failed"):
+            async with scope:
+                pass
+    else:
+        async with scope:
+            pass
+
+    assert "workspace.closing run=run" in caplog.messages
+    assert ("workspace.closed run=run" in caplog.messages) is not close_fails

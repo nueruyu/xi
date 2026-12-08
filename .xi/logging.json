@@ -43,9 +43,6 @@
     "xi.infrastructure.workbench": {
       "level": "DEBUG"
     },
-    "xi.application.run": {
-      "level": "DEBUG"
-    },
     "agent._tools._execution_manager": {
       "level": "DEBUG"
     }

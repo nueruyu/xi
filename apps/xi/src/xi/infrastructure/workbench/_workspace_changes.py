@@ -57,6 +57,7 @@ class WorkspaceChangeObserver:
             try:
                 yield
             finally:
+                _logger.debug("workspace.closing run=%s", run_id.value)
                 for slug, base in workspace.baselines.items():
                     # A repository first opened during the run started at its baseline.
                     started = monotonic()
@@ -76,6 +77,8 @@ class WorkspaceChangeObserver:
                             slug,
                             monotonic() - started,
                         )
+
+        _logger.debug("workspace.closed run=%s", run_id.value)
 
     async def _record_changes(
         self,
