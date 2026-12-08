@@ -6,8 +6,8 @@ from aiosqlite import Connection, Row
 from pydantic import TypeAdapter
 
 from ...application.run import (
-    InstructionDeliveryView,
     InferenceUsage,
+    InstructionDeliveryView,
     RunQueryService,
     RunUsage,
     RunView,

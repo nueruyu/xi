@@ -96,7 +96,10 @@ function UsageBreakdown({
   const rows =
     usage &&
     ([
-      ['Total tokens', formatUsageCount(usage.inputTokens + usage.outputTokens, usage.usageIncomplete)],
+      [
+        'Total tokens',
+        formatUsageCount(usage.inputTokens + usage.outputTokens, usage.usageIncomplete),
+      ],
       ['Input tokens', formatUsageCount(usage.inputTokens, usage.usageIncomplete)],
       ...(historyTokensEstimate == null
         ? []

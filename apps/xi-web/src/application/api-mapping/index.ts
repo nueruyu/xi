@@ -30,7 +30,9 @@ function toUsageTotals(
   return {
     ...toUsage(dto),
     byPurpose: purposes
-      ? Object.fromEntries(Object.entries(purposes).map(([purpose, usage]) => [purpose, toUsage(usage)]))
+      ? Object.fromEntries(
+          Object.entries(purposes).map(([purpose, usage]) => [purpose, toUsage(usage)]),
+        )
       : undefined,
   }
 }

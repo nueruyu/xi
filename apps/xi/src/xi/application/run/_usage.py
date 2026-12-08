@@ -125,9 +125,8 @@ class SessionUsage:
                 if total is not None:
                     measured.append(total)
                 purposes.extend(usage.by_purpose.items())
-            if (
-                usage is None or EXECUTION_PURPOSE not in usage.by_purpose
-            ) and status not in ("queued", "cancelled"):
+            lacks_execution = usage is None or EXECUTION_PURPOSE not in usage.by_purpose
+            if lacks_execution and status not in ("queued", "cancelled"):
                 missing += 1
         if not measured and not missing:
             return None

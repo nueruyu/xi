@@ -8,6 +8,7 @@ import pytest
 from agent import AgentConfig
 from agent.events import AgentUsage
 from agent_context import ContextBudget, Summary
+from pydantic import TypeAdapter
 from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     EXECUTION_PURPOSE,
@@ -355,8 +356,6 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     run_id = await _queue(container, session, "Old work")
     await _complete(container, run_id)
     execution = ModelUsage(1, 0, 40, 10, 0, 0, 0, Decimal("0.01"))
-    from pydantic import TypeAdapter
-
     async with container.transaction_scope():
         run = await container.run_repository.get(run_id)
         assert run is not None

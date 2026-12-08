@@ -24,9 +24,7 @@ async def test_structured_inference_records_paid_responses_on_success_and_failur
     async def observe(usage: AgentUsage) -> None:
         observations.append(usage)
 
-    async def respond(
-        messages: list[ModelMessage], info: AgentInfo
-    ) -> ModelResponse:
+    async def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         nonlocal requests
         requests += 1
         if fail and requests > 1:
@@ -38,9 +36,7 @@ async def test_structured_inference_records_paid_responses_on_success_and_failur
                     {} if fail else {"title": "Done"},
                 )
             ],
-            usage=RequestUsage(
-                input_tokens=20, output_tokens=5, cost=Decimal("0.02")
-            ),
+            usage=RequestUsage(input_tokens=20, output_tokens=5, cost=Decimal("0.02")),
         )
 
     inference = StructuredInference(AgentConfig("openai:test"))

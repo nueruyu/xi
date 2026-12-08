@@ -42,7 +42,10 @@ it('shows summarization usage as included in the total', () => {
     <UsageDetails
       scope="Run"
       runId="r"
-      usage={{ ...usage, byPurpose: { run_summary: { ...usage, inputTokens: 7, outputTokens: 3 } } }}
+      usage={{
+        ...usage,
+        byPurpose: { run_summary: { ...usage, inputTokens: 7, outputTokens: 3 } },
+      }}
     />,
   )
   expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
