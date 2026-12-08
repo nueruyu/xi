@@ -1111,7 +1111,9 @@ async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
         for e in workbench.events
     )
     usage = [
-        e.observed.usage for e in workbench.events if isinstance(e.observed, InferenceUsage)
+        e.observed.usage
+        for e in workbench.events
+        if isinstance(e.observed, InferenceUsage)
     ]
     assert usage[-1].history_tokens_estimate is not None
     assert usage[-1].history_tokens_estimate >= 10_000

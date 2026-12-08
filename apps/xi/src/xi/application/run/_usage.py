@@ -133,7 +133,9 @@ class SessionUsage:
         by_purpose = _aggregate_by_purpose(purposes)
         if missing and EXECUTION_PURPOSE in by_purpose:
             by_purpose[EXECUTION_PURPOSE] = replace(
-                by_purpose[EXECUTION_PURPOSE], cost_incomplete=True, usage_incomplete=True
+                by_purpose[EXECUTION_PURPOSE],
+                cost_incomplete=True,
+                usage_incomplete=True,
             )
         return cls(
             ModelUsage.total(measured, missing_runs=missing) if measured else None,

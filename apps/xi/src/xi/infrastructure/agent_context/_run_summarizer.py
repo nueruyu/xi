@@ -120,7 +120,9 @@ class RunHistorySummarizer(RunSummarizer):
             try:
                 await self._record(
                     run_id,
-                    InferenceUsage(inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)),
+                    InferenceUsage(
+                        inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)
+                    ),
                 )
             except Exception as error:
                 raise SummaryUsageRecordingError(
