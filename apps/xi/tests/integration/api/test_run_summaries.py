@@ -10,7 +10,10 @@ from agent.events import AgentUsage
 from agent_context import ContextBudget, Summary
 from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
+    EXECUTION_PURPOSE,
+    RUN_SUMMARY_PURPOSE,
     AgentText,
+    InferenceUsage,
     ModelUsage,
     SendMessageRequest,
     SummarizeRun,
@@ -263,7 +266,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     session = await _session(container)
     run_id = await _queue(container, session, "Do the work")
     execution = ModelUsage(1, 0, 40, 10, 0, 0, 0, Decimal("0.01"))
-    await container.run_observations.record(run_id, execution)
+    await container.run_observations.record(
+        run_id, InferenceUsage(run_id.value, EXECUTION_PURPOSE, execution)
+    )
     for n in range(8):
         await container.run_observations.record(
             run_id, AgentText(f"Record {n}: " + "x" * 600)
@@ -289,19 +294,21 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     delta = await container.list_session_runs.execute(session.value, after=cursor)
     assert len(delta.runs) == 1 and delta.partial
     run = delta.runs[0]
-    assert run.summary_usage is not None and run.usage is not None
-    assert run.summary_usage.requests == calls
-    assert run.summary_usage.cost_usd == Decimal("0.02") * calls
+    assert run.usage_by_purpose is not None and run.usage is not None
+    summary = run.usage_by_purpose[RUN_SUMMARY_PURPOSE]
+    assert summary.requests == calls
+    assert summary.cost_usd == Decimal("0.02") * calls
+    assert not summary.cost_incomplete
     assert run.usage.requests == calls + 1
     assert run.usage.cost_usd == Decimal("0.01") + Decimal("0.02") * calls
     assert delta.session_usage and delta.session_usage.recorded == run.usage
-    assert delta.session_usage.summary_usage == run.summary_usage
+    assert delta.session_usage.usage_by_purpose == run.usage_by_purpose
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()
     restored = await restarted.get_session_run.execute(session.value, run_id.value)
     assert restored.usage == run.usage
-    assert restored.summary_usage == run.summary_usage
+    assert restored.usage_by_purpose == run.usage_by_purpose
 
 
 async def test_failed_summary_retains_measured_and_unknown_attempts(
@@ -327,10 +334,58 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
         await container.summarize_run.execute(session, run_id)
     run = await container.get_session_run.execute(session.value, run_id.value)
     assert run.status == "completed"
-    assert run.summary_usage is not None and run.usage is not None
-    assert run.summary_usage.requests == 2
-    assert run.summary_usage.input_tokens == 24
-    assert run.summary_usage.cost_usd is None
-    assert run.usage.cost_usd is None
+    assert run.usage_by_purpose is not None and run.usage is not None
+    summary = run.usage_by_purpose[RUN_SUMMARY_PURPOSE]
+    assert summary.requests == 2
+    assert summary.input_tokens == 24
+    assert summary.cost_usd == Decimal("0.01")
+    assert summary.cost_incomplete
+    assert run.usage.cost_usd == Decimal("0.01")
+    assert run.usage.cost_incomplete
+    assert run.usage.usage_incomplete
     saved = await container.run_repository.get(run_id)
     assert saved is not None and saved.summary is None
+
+
+async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> None:
+    settings = Settings(tmp_path)
+    container = make_container(settings, agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    run_id = await _queue(container, session, "Old work")
+    await _complete(container, run_id)
+    execution = ModelUsage(1, 0, 40, 10, 0, 0, 0, Decimal("0.01"))
+    from pydantic import TypeAdapter
+
+    async with container.transaction_scope():
+        run = await container.run_repository.get(run_id)
+        assert run is not None
+        await container.run_repository.save(
+            run.with_summary(RunSummary("Old work", "Recorded before metering."))
+        )
+        async with container.database.write_connection() as connection:
+            await connection.execute("DROP TABLE inference_usage")
+            await connection.execute(
+                "CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL)"
+            )
+            await connection.execute(
+                "INSERT INTO run_usage VALUES (?, ?)",
+                (run_id.value, TypeAdapter(ModelUsage).dump_json(execution).decode()),
+            )
+
+    restarted = make_container(settings, agent=RecordingAgent())
+    await restarted.database.initialize()
+    await restarted.database.initialize()
+    restored = await restarted.get_session_run.execute(session.value, run_id.value)
+    assert restored.usage is not None and restored.usage_by_purpose is not None
+    assert restored.usage.cost_usd == Decimal("0.01")
+    assert restored.usage.cost_incomplete and restored.usage.usage_incomplete
+    assert restored.usage.input_tokens == 40
+    assert restored.usage_by_purpose[EXECUTION_PURPOSE] == execution
+    legacy = restored.usage_by_purpose[RUN_SUMMARY_PURPOSE]
+    assert legacy.cost_usd is None and legacy.usage_incomplete
+    async with restarted.database.connection() as connection:
+        rows = await connection.execute_fetchall(
+            "SELECT purpose FROM inference_usage WHERE run_id = ?", (run_id.value,)
+        )
+        assert {row[0] for row in rows} == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}

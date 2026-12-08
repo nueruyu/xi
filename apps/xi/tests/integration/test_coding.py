@@ -42,9 +42,9 @@ from xi.application.run import (
     AgentText,
     GenerationPreview,
     InferenceRequest,
+    InferenceUsage,
     ListPendingInstructions,
     ModelToolResponse,
-    ModelUsage,
     RunObservation,
     RunObservationService,
     SendFollowUp,
@@ -1110,7 +1110,9 @@ async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
-    usage = [e.observed for e in workbench.events if isinstance(e.observed, ModelUsage)]
+    usage = [
+        e.observed.usage for e in workbench.events if isinstance(e.observed, InferenceUsage)
+    ]
     assert usage[-1].history_tokens_estimate is not None
     assert usage[-1].history_tokens_estimate >= 10_000
     assert all(item.history_tokens_estimate is None for item in usage[:-1])
@@ -1133,9 +1135,9 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     first = await workbench.start("first", "Run one")
     await workbench.infer(agent, first)
     recorded = [
-        event.observed
+        event.observed.usage
         for event in workbench.events
-        if isinstance(event.observed, ModelUsage)
+        if isinstance(event.observed, InferenceUsage)
     ]
     assert recorded
     usage = recorded[-1]
@@ -1176,9 +1178,9 @@ async def test_interrupted_stream_records_partial_context_window_usage(
         await task
 
     recorded = [
-        event.observed
+        event.observed.usage
         for event in workbench.events
-        if isinstance(event.observed, ModelUsage)
+        if isinstance(event.observed, InferenceUsage)
     ]
     assert recorded
     usage = recorded[-1]

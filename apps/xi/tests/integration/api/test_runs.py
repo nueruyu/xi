@@ -727,27 +727,31 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
 ) -> None:
     from decimal import Decimal
 
-    from xi.application.run import ModelUsage
+    from xi.application.run import EXECUTION_PURPOSE, InferenceUsage, ModelUsage
 
     class MeteredAgent(RecordingAgent):
         async def infer(self, request: InferenceRequest) -> str:
             for n in (1, 2):
                 await container.run_observations.record(
                     request.run_id,
-                    ModelUsage(
-                        n,
-                        1,
-                        12 * n,
-                        5 * n,
-                        n,
-                        0,
-                        n,
-                        Decimal("0.00003") * n,
-                        peak_context_window_used=n / 10,
-                        history_tokens_estimate=(
-                            0 if request.instruction == "one" else 1_000
-                        )
-                        + n * 100,
+                    InferenceUsage(
+                        request.run_id.value,
+                        EXECUTION_PURPOSE,
+                        ModelUsage(
+                            n,
+                            1,
+                            12 * n,
+                            5 * n,
+                            n,
+                            0,
+                            n,
+                            Decimal("0.00003") * n,
+                            peak_context_window_used=n / 10,
+                            history_tokens_estimate=(
+                                0 if request.instruction == "one" else 1_000
+                            )
+                            + n * 100,
+                        ),
                     ),
                 )
             return "Done"
