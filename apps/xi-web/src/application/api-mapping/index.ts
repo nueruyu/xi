@@ -1,5 +1,5 @@
 import type { components } from '@xi/api-client'
-import type { ModelUsage, Run, SessionUsage, UsageTotals } from '@/domain/run'
+import type { AgentMetrics, ModelUsage, Run, SessionUsage, UsageBreakdown } from '@/domain/run'
 import type { HistoryRecord } from '@/domain/history'
 import type { Session } from '@/domain/session'
 
@@ -9,39 +9,41 @@ function toUsage(dto: ApiSchemas['ModelUsage']): ModelUsage {
   return {
     requests: dto.requests,
     unmeasuredRequests: dto.unmeasured_requests ?? 0,
-    toolCalls: dto.tool_calls,
     inputTokens: dto.input_tokens,
     outputTokens: dto.output_tokens,
     cacheReadTokens: dto.cache_read_tokens,
     cacheWriteTokens: dto.cache_write_tokens,
     reasoningTokens: dto.reasoning_tokens,
     costUsd: dto.cost_usd === null ? null : Number(dto.cost_usd),
-    peakContextWindowUsed: dto.peak_context_window_used,
-    historyTokensEstimate: dto.history_tokens_estimate,
     costIncomplete: dto.cost_incomplete,
     usageIncomplete: dto.usage_incomplete,
   }
 }
 
-function toUsageTotals(
-  dto: ApiSchemas['ModelUsage'],
-  purposes?: Record<string, ApiSchemas['ModelUsage']> | null,
-): UsageTotals {
+function toUsageBreakdown(dto: ApiSchemas['UsageBreakdown']): UsageBreakdown {
   return {
-    ...toUsage(dto),
-    byPurpose: purposes
-      ? Object.fromEntries(
-          Object.entries(purposes).map(([purpose, usage]) => [purpose, toUsage(usage)]),
-        )
-      : undefined,
+    total: toUsage(dto.total),
+    byPurpose: Object.fromEntries(
+      Object.entries(dto.by_purpose).map(([purpose, usage]) => [purpose, toUsage(usage)]),
+    ),
+  }
+}
+
+function toMetrics(dto?: ApiSchemas['AgentMetrics'] | null): AgentMetrics | undefined {
+  if (!dto) return undefined
+  return {
+    toolCalls: dto.tool_calls,
+    peakContextWindowUsed: dto.peak_context_window_used,
+    historyTokensEstimate: dto.history_tokens_estimate,
   }
 }
 
 export function toSessionUsage(dto?: ApiSchemas['SessionUsage'] | null): SessionUsage | undefined {
   if (!dto) return undefined
   return {
-    recorded: dto.recorded ? toUsageTotals(dto.recorded, dto.usage_by_purpose) : undefined,
+    recorded: dto.recorded ? toUsageBreakdown(dto.recorded) : undefined,
     missingRuns: dto.missing_runs,
+    metrics: toMetrics(dto.metrics),
   }
 }
 
@@ -68,7 +70,8 @@ export function toRun(dto: ApiSchemas['RunDTO']): Run {
       delivered: f.delivered,
       promptRef: f.prompt_ref ?? undefined,
     })),
-    usage: dto.usage ? toUsageTotals(dto.usage, dto.usage_by_purpose) : undefined,
+    usage: dto.usage ? toUsageBreakdown(dto.usage) : undefined,
+    metrics: toMetrics(dto.metrics),
     status: dto.status,
     createdAt: dto.created_at,
   }

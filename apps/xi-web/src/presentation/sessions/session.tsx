@@ -154,6 +154,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             usage={
               <SessionUsage
                 usage={query.data.sessionUsage?.recorded}
+                metrics={query.data.sessionUsage?.metrics}
                 missing={query.data.sessionUsage?.missingRuns}
               />
             }

@@ -33,7 +33,7 @@ type StoredSessionUsage = { recorded?: StoredUsage; missingRuns: number }
 type StoredFollowUp = Omit<ApiSchemas['FollowUpDTO'], 'prompt_ref'> & { promptRef?: string }
 export type StoredRun = Omit<
   ApiSchemas['RunDTO'],
-  'created_at' | 'follow_ups' | 'prompt_ref' | 'usage'
+  'created_at' | 'follow_ups' | 'prompt_ref' | 'usage' | 'metrics'
 > & {
   createdAt: string
   followUps: StoredFollowUp[]
@@ -105,16 +105,28 @@ function usageDto(usage: StoredUsage): ApiSchemas['ModelUsage'] {
   return {
     requests: usage.requests,
     unmeasured_requests: usage.unmeasuredRequests,
-    tool_calls: usage.toolCalls,
     input_tokens: usage.inputTokens,
     output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens,
     cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens,
     cost_usd: usage.costUsd === null ? null : String(usage.costUsd),
-    peak_context_window_used: usage.peakContextWindowUsed,
-    history_tokens_estimate: usage.historyTokensEstimate,
   }
+}
+
+function usageBreakdownDto(usage: StoredUsage): ApiSchemas['UsageBreakdown'] {
+  const total = usageDto(usage)
+  return { total, by_purpose: { execution: total } }
+}
+
+function metricsDto(usage?: StoredUsage | null): ApiSchemas['AgentMetrics'] | null {
+  return usage
+    ? {
+        tool_calls: usage.toolCalls,
+        peak_context_window_used: usage.peakContextWindowUsed,
+        history_tokens_estimate: usage.historyTokensEstimate,
+      }
+    : null
 }
 
 export function sessionUsageDto(
@@ -122,7 +134,8 @@ export function sessionUsageDto(
 ): ApiSchemas['SessionUsage'] | null {
   return usage
     ? {
-        recorded: usage.recorded ? usageDto(usage.recorded) : null,
+        recorded: usage.recorded ? usageBreakdownDto(usage.recorded) : null,
+        metrics: metricsDto(usage.recorded),
         missing_runs: usage.missingRuns,
       }
     : null
@@ -139,7 +152,8 @@ export function runDto({
     ...run,
     created_at: createdAt,
     prompt_ref: promptRef,
-    usage: usage ? usageDto(usage) : null,
+    usage: usage ? usageBreakdownDto(usage) : null,
+    metrics: metricsDto(usage),
     follow_ups: followUps.map(({ promptRef, ...input }) => ({ ...input, prompt_ref: promptRef })),
   }
 }
