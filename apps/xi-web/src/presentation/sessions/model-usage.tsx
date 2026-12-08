@@ -1,5 +1,5 @@
 import { UsageDisclosure, UsagePanel, UsageMetrics } from 'coding-agent-ui'
-import type { UsageTotals } from '@/domain/run'
+import type { ModelUsage, UsageTotals } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -24,7 +24,7 @@ export function UsageDetails({
     scope === 'Session',
   )
   return (
-    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage?.costUsd)}`}>
+    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage)}`}>
       <UsageBreakdown usage={usage} missing={missing} estimateLabel />
     </UsageDisclosure>
   )
@@ -35,17 +35,44 @@ export function SessionUsage({ usage, missing }: { usage?: UsageTotals; missing?
     <UsagePanel
       label="Session usage"
       costTitle="Estimated model cost (USD)"
-      cost={formatCost(usage?.costUsd)}
+      cost={formatCost(usage)}
     >
       <UsageBreakdown usage={usage} missing={missing} />
     </UsagePanel>
   )
 }
 
-function formatCost(price?: number | null) {
-  let amount = 'Unavailable'
-  if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
-  return amount
+function formatCost(usage?: ModelUsage) {
+  const price = usage?.costUsd
+  if (price == null) return 'Unavailable'
+  const amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
+  return usage?.costIncomplete ? `${amount} (partial)` : amount
+}
+
+function formatUsageCount(value: number, incomplete?: boolean) {
+  if (!incomplete) return value
+  return value ? `${count.format(value)} (partial)` : 'Unavailable'
+}
+
+const purposeLabels: Readonly<Record<string, string>> = {
+  execution: 'Agent execution',
+  run_summary: 'Run summary',
+}
+
+function purposeRows(usage: UsageTotals): (readonly [string, string | number])[] {
+  const purposes = Object.entries(usage.byPurpose ?? {})
+  if (purposes.length === 1 && purposes[0][0] === 'execution') return []
+  return purposes.flatMap(([purpose, item]) => {
+    const label = purposeLabels[purpose] ?? purpose.replaceAll('_', ' ')
+    return [
+      [
+        `${label} tokens (included)`,
+        formatUsageCount(item.inputTokens + item.outputTokens, item.usageIncomplete),
+      ],
+      [`${label} requests (included)`, formatUsageCount(item.requests, item.usageIncomplete)],
+      [`${label} cost (included)`, formatCost(item)],
+    ] as const
+  })
 }
 
 function UsageBreakdown({
@@ -57,7 +84,6 @@ function UsageBreakdown({
   missing?: number
   estimateLabel?: boolean
 }) {
-  const summaryUsage = usage?.summaryUsage
   const peakContextWindow = usage?.peakContextWindowUsed
   const historyTokensEstimate = usage?.historyTokensEstimate
   const peakContextWindowPercent =
@@ -70,24 +96,18 @@ function UsageBreakdown({
   const rows =
     usage &&
     ([
-      ['Total tokens', usage.inputTokens + usage.outputTokens],
-      ['Input tokens', usage.inputTokens],
+      ['Total tokens', formatUsageCount(usage.inputTokens + usage.outputTokens, usage.usageIncomplete)],
+      ['Input tokens', formatUsageCount(usage.inputTokens, usage.usageIncomplete)],
       ...(historyTokensEstimate == null
         ? []
         : [['History tokens (estimated)', historyTokensEstimate] as const]),
-      ['Output tokens', usage.outputTokens],
-      ['Cache read tokens', usage.cacheReadTokens],
-      ['Cache write tokens', usage.cacheWriteTokens],
-      ['Reasoning tokens', usage.reasoningTokens],
-      ['Model requests', usage.requests],
-      ...(summaryUsage
-        ? ([
-            ['Summary tokens (included)', summaryUsage.inputTokens + summaryUsage.outputTokens],
-            ['Summary requests (included)', summaryUsage.requests],
-            ['Summary cost (included)', formatCost(summaryUsage.costUsd)],
-          ] as const)
-        : []),
-      ['Successful tool calls', usage.toolCalls],
+      ['Output tokens', formatUsageCount(usage.outputTokens, usage.usageIncomplete)],
+      ['Cache read tokens', formatUsageCount(usage.cacheReadTokens, usage.usageIncomplete)],
+      ['Cache write tokens', formatUsageCount(usage.cacheWriteTokens, usage.usageIncomplete)],
+      ['Reasoning tokens', formatUsageCount(usage.reasoningTokens, usage.usageIncomplete)],
+      ['Model requests', formatUsageCount(usage.requests, usage.usageIncomplete)],
+      ...purposeRows(usage),
+      ['Successful tool calls', formatUsageCount(usage.toolCalls, usage.usageIncomplete)],
       ...(peakContextWindowPercent === undefined
         ? []
         : [['Peak context window', peakContextWindowPercent] as const]),
@@ -107,9 +127,11 @@ function UsageBreakdown({
           request(s).
         </p>
       )}
-      {usage && usage.costUsd == null && <p>Pricing is incomplete.</p>}
-      {summaryUsage && summaryUsage.costUsd == null && (
-        <p>Some summarization measurements are unavailable.</p>
+      {usage && (usage.costIncomplete || usage.costUsd == null) && (
+        <p>Pricing is incomplete. Shown costs include only measured or estimated amounts.</p>
+      )}
+      {usage?.usageIncomplete && (
+        <p>Some usage is unavailable. Token and request counts include only known values.</p>
       )}
       {usage && peakContextWindow != null && (
         <p>

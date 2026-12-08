@@ -665,6 +665,16 @@ export interface components {
             peak_context_window_used?: number | null;
             /** History Tokens Estimate */
             history_tokens_estimate?: number | null;
+            /**
+             * Cost Incomplete
+             * @default false
+             */
+            cost_incomplete?: boolean;
+            /**
+             * Usage Incomplete
+             * @default false
+             */
+            usage_incomplete?: boolean;
         };
         /** NetworkPolicyDTO */
         NetworkPolicyDTO: {
@@ -800,7 +810,10 @@ export interface components {
         /** RunDTO */
         RunDTO: {
             usage?: components["schemas"]["ModelUsage"] | null;
-            summary_usage?: components["schemas"]["ModelUsage"] | null;
+            /** Usage By Purpose */
+            usage_by_purpose?: {
+                [key: string]: components["schemas"]["ModelUsage"];
+            } | null;
             /** Prompt Ref */
             prompt_ref?: string | null;
             /** Id */
@@ -939,7 +952,10 @@ export interface components {
             recorded: components["schemas"]["ModelUsage"] | null;
             /** Missing Runs */
             missing_runs: number;
-            summary_usage?: components["schemas"]["ModelUsage"] | null;
+            /** Usage By Purpose */
+            usage_by_purpose?: {
+                [key: string]: components["schemas"]["ModelUsage"];
+            };
         };
         /** TomlEditDTO */
         TomlEditDTO: {

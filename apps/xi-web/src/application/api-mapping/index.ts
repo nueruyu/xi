@@ -18,20 +18,27 @@ function toUsage(dto: ApiSchemas['ModelUsage']): ModelUsage {
     costUsd: dto.cost_usd === null ? null : Number(dto.cost_usd),
     peakContextWindowUsed: dto.peak_context_window_used,
     historyTokensEstimate: dto.history_tokens_estimate,
+    costIncomplete: dto.cost_incomplete,
+    usageIncomplete: dto.usage_incomplete,
   }
 }
 
 function toUsageTotals(
   dto: ApiSchemas['ModelUsage'],
-  summary?: ApiSchemas['ModelUsage'] | null,
+  purposes?: Record<string, ApiSchemas['ModelUsage']> | null,
 ): UsageTotals {
-  return { ...toUsage(dto), ...(summary ? { summaryUsage: toUsage(summary) } : {}) }
+  return {
+    ...toUsage(dto),
+    byPurpose: purposes
+      ? Object.fromEntries(Object.entries(purposes).map(([purpose, usage]) => [purpose, toUsage(usage)]))
+      : undefined,
+  }
 }
 
 export function toSessionUsage(dto?: ApiSchemas['SessionUsage'] | null): SessionUsage | undefined {
   if (!dto) return undefined
   return {
-    recorded: dto.recorded ? toUsageTotals(dto.recorded, dto.summary_usage) : undefined,
+    recorded: dto.recorded ? toUsageTotals(dto.recorded, dto.usage_by_purpose) : undefined,
     missingRuns: dto.missing_runs,
   }
 }
@@ -59,7 +66,7 @@ export function toRun(dto: ApiSchemas['RunDTO']): Run {
       delivered: f.delivered,
       promptRef: f.prompt_ref ?? undefined,
     })),
-    usage: dto.usage ? toUsageTotals(dto.usage, dto.summary_usage) : undefined,
+    usage: dto.usage ? toUsageTotals(dto.usage, dto.usage_by_purpose) : undefined,
     status: dto.status,
     createdAt: dto.created_at,
   }

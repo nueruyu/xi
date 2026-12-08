@@ -569,8 +569,10 @@ Historical context is supplied as an assistant-authored working record before
 the current user message, without fabricating a previous user request.
 The historical records do not grant authorization or override current user instructions.
 
-Run-summary inference uses the same usage meter as agent execution. xi records
-cumulative measurements per inference attempt, independently of the summary
-result, and combines them into run and session totals. Historical summaries
-created before metering have unknown costs, not zero costs. Summary costs
-and tokens are included in the totals and exposed separately in usage details.
+Agent execution and supporting inference use the same usage meter. xi stores
+one cumulative record per run, purpose and inference ID, independently of
+the inference result. It aggregates usage by purpose and into run and session
+totals. Known costs and token counts remain visible when some measurements are
+missing, with explicit incomplete flags. Legacy summaries have unknown usage
+and cost, not zero cost. Supporting inference does not change the agent's
+context-window and history-size statistics.

@@ -42,10 +42,23 @@ it('shows summarization usage as included in the total', () => {
     <UsageDetails
       scope="Run"
       runId="r"
-      usage={{ ...usage, summaryUsage: { ...usage, inputTokens: 7, outputTokens: 3 } }}
+      usage={{ ...usage, byPurpose: { run_summary: { ...usage, inputTokens: 7, outputTokens: 3 } } }}
     />,
   )
   expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
-  expect(view).toContain('<dt>Summary tokens (included)</dt><dd>10</dd>')
-  expect(view).toContain('<dt>Summary cost (included)</dt><dd>$0.000003</dd>')
+  expect(view).toContain('<dt>Run summary tokens (included)</dt><dd>10</dd>')
+  expect(view).toContain('<dt>Run summary cost (included)</dt><dd>$0.000003</dd>')
+})
+
+it('retains measured costs and token counts when usage is incomplete', () => {
+  const view = renderToStaticMarkup(
+    <UsageDetails
+      scope="Run"
+      runId="r"
+      usage={{ ...usage, costIncomplete: true, usageIncomplete: true }}
+    />,
+  )
+  expect(view).toContain('Run cost · $0.000003 (partial)')
+  expect(view).toContain('<dt>Total tokens</dt><dd>40 (partial)</dd>')
+  expect(view).toContain('Some usage is unavailable.')
 })
