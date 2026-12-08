@@ -38,11 +38,12 @@ from xi.application.publication import (
 )
 from xi.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentMetrics,
     AgentReasoning,
     AgentText,
+    CodingAgentRequest,
     GenerationPreview,
-    InferenceRequest,
-    InferenceUsage,
+    InferenceUsageRecord,
     ListPendingInstructions,
     ModelToolResponse,
     RunObservation,
@@ -172,7 +173,7 @@ class _Workbench:
             )
             await SqliteSessions(self.db).add(self.session)
 
-    async def start(self, identifier: str, prompt: str) -> InferenceRequest:
+    async def start(self, identifier: str, prompt: str) -> CodingAgentRequest:
         run = Run.queue(
             RunId(identifier),
             self.session.id,
@@ -182,7 +183,7 @@ class _Workbench:
         ).start()
         async with self.transaction():
             await self.runs.add(run)
-        return InferenceRequest(
+        return CodingAgentRequest(
             run.id,
             self.session.id,
             prompt,
@@ -190,8 +191,8 @@ class _Workbench:
             await self.contexts.build(run.session_id, run.id, instruction=prompt),
         )
 
-    async def infer(self, agent: XiCodingAgent, request: InferenceRequest) -> str:
-        return await agent.infer(request)
+    async def run_agent(self, agent: XiCodingAgent, request: CodingAgentRequest) -> str:
+        return await agent.run(request)
 
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
@@ -289,7 +290,7 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
             while await updates.get() != expected:
                 pass
 
-    task = asyncio.create_task(workbench.infer(agent, request))
+    task = asyncio.create_task(workbench.run_agent(agent, request))
     try:
         await wait_for_preview(
             GenerationPreview("preview", "Inspect the workspace.", kind="reasoning")
@@ -415,7 +416,7 @@ async def test_generation_preview_respects_model_settings(
             publish_preview=lambda _session, _preview: None,
         )
         with pytest.raises(ModelRequestRejectedError):
-            await workbench.infer(agent, request)
+            await workbench.run_agent(agent, request)
 
     assert len(captures) == 1
     if expected is None:
@@ -432,7 +433,7 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
     model = AgentTestModel(call_tools=[], custom_output_text="Done")
     agent = workbench.agent(model)
     first = await workbench.start("first", "Run one")
-    assert await workbench.infer(agent, first) == "Done"
+    assert await workbench.run_agent(agent, first) == "Done"
     requests = model.last_model_request_parameters
     assert requests is not None
     assert {
@@ -462,7 +463,7 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         yield "Done"
 
     assert (
-        await workbench.infer(
+        await workbench.run_agent(
             workbench.agent(FunctionModel(stream_function=stream)), second
         )
         == "Done"
@@ -504,7 +505,7 @@ async def test_inference_can_finish_after_more_than_sixty_model_turns(
             yield "Done"
 
     agent = workbench.agent(FunctionModel(stream_function=stream))
-    assert await workbench.infer(agent, request) == "Done"
+    assert await workbench.run_agent(agent, request) == "Done"
     assert model_turns == final_turn
 
 
@@ -764,7 +765,7 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
             yield "Finished with the follow-up."
 
     assert (
-        await workbench.infer(
+        await workbench.run_agent(
             workbench.agent(FunctionModel(stream_function=stream)), request
         )
         == "Finished with the follow-up."
@@ -813,7 +814,7 @@ async def test_cancelling_inference_releases_the_workspace(
 
     async def infer_in_workspace() -> str:
         async with workbench.workspace_host.open(request.run_id, workbench.session):
-            return await workbench.infer(agent, request)
+            return await workbench.run_agent(agent, request)
 
     async with asyncio.timeout(5):
         task = asyncio.create_task(infer_in_workspace())
@@ -870,7 +871,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     model = AgentTestModel(call_tools=["shell"], custom_output_text="Done")
     agent = workbench.agent(model)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
-        assert await workbench.infer(agent, request) == "Done"
+        assert await workbench.run_agent(agent, request) == "Done"
         assert (
             await workbench.xic(request.run_id).execute(
                 ["commit", "message"], "", workbench.source.slug
@@ -959,7 +960,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
 
     async def run() -> None:
         async with workbench.workspace_host.open(request.run_id, workbench.session):
-            await workbench.infer(agent, request)
+            await workbench.run_agent(agent, request)
 
     task = asyncio.create_task(run())
     try:
@@ -999,7 +1000,7 @@ async def test_continues_after_failure_before_the_first_model_response(
         yield ""
 
     with pytest.raises(RuntimeError, match="Provider unavailable"):
-        await workbench.infer(
+        await workbench.run_agent(
             workbench.agent(FunctionModel(stream_function=fail)), first
         )
     async with workbench.transaction():
@@ -1020,7 +1021,7 @@ async def test_continues_after_failure_before_the_first_model_response(
         yield "Continued"
 
     assert (
-        await workbench.infer(
+        await workbench.run_agent(
             workbench.agent(FunctionModel(stream_function=observe)), second
         )
         == "Continued"
@@ -1043,7 +1044,7 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     first = await workbench.start("saved", "First task")
-    await workbench.infer(
+    await workbench.run_agent(
         workbench.agent(
             AgentTestModel(call_tools=[], custom_output_text="First answer")
         ),
@@ -1102,7 +1103,7 @@ async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
         AgentTestModel(call_tools=["inspect_fixture"], custom_output_text="Done"),
         tools=for_run,
     )
-    assert await workbench.infer(agent, request) == "Done"
+    assert await workbench.run_agent(agent, request) == "Done"
     assert called == [request.run_id]
     assert any(
         isinstance(e.observed, ToolFinished)
@@ -1110,14 +1111,12 @@ async def test_inference_with_custom_tool_functions(tmp_path: Path) -> None:
         and e.observed.name == "inspect_fixture"
         for e in workbench.events
     )
-    usage = [
-        e.observed.usage
-        for e in workbench.events
-        if isinstance(e.observed, InferenceUsage)
+    metrics = [
+        e.observed for e in workbench.events if isinstance(e.observed, AgentMetrics)
     ]
-    assert usage[-1].history_tokens_estimate is not None
-    assert usage[-1].history_tokens_estimate >= 10_000
-    assert all(item.history_tokens_estimate is None for item in usage[:-1])
+    assert metrics[-1].history_tokens_estimate is not None
+    assert metrics[-1].history_tokens_estimate >= 10_000
+    assert all(item.history_tokens_estimate is None for item in metrics[:-1])
     assert not (tmp_path / "history").exists()
 
 
@@ -1135,21 +1134,25 @@ async def test_streamed_model_usage_records_current_run_and_estimated_cost(
     model._system = "openai"
     agent = workbench.agent(model)
     first = await workbench.start("first", "Run one")
-    await workbench.infer(agent, first)
+    await workbench.run_agent(agent, first)
     recorded = [
         event.observed.usage
         for event in workbench.events
-        if isinstance(event.observed, InferenceUsage)
+        if isinstance(event.observed, InferenceUsageRecord)
     ]
     assert recorded
     usage = recorded[-1]
-    assert usage.requests == 1 and usage.tool_calls == 0
+    assert usage.requests == 1
     assert usage.input_tokens > 0 and usage.output_tokens > 0
     assert usage.cost_usd is not None and usage.cost_usd > 0
-    assert usage.peak_context_window_used is not None
-    assert 0 < usage.peak_context_window_used < 1
-    assert usage.history_tokens_estimate is not None
-    assert usage.history_tokens_estimate > 0
+    metrics = [
+        e.observed for e in workbench.events if isinstance(e.observed, AgentMetrics)
+    ][-1]
+    assert metrics.tool_calls == 0
+    assert metrics.peak_context_window_used is not None
+    assert 0 < metrics.peak_context_window_used < 1
+    assert metrics.history_tokens_estimate is not None
+    assert metrics.history_tokens_estimate > 0
 
 
 async def test_interrupted_stream_records_partial_context_window_usage(
@@ -1175,20 +1178,23 @@ async def test_interrupted_stream_records_partial_context_window_usage(
             await asyncio.sleep(0)
 
     monkeypatch.setattr(workbench, "record", cancel_after_text)
-    task = asyncio.create_task(workbench.infer(workbench.agent(model), request))
+    task = asyncio.create_task(workbench.run_agent(workbench.agent(model), request))
     with pytest.raises(asyncio.CancelledError):
         await task
 
     recorded = [
         event.observed.usage
         for event in workbench.events
-        if isinstance(event.observed, InferenceUsage)
+        if isinstance(event.observed, InferenceUsageRecord)
     ]
     assert recorded
     usage = recorded[-1]
     assert usage.input_tokens > 0 and usage.output_tokens > 0
-    assert usage.peak_context_window_used is not None
-    assert 0 < usage.peak_context_window_used < 1
+    metrics = [
+        e.observed for e in workbench.events if isinstance(e.observed, AgentMetrics)
+    ][-1]
+    assert metrics.peak_context_window_used is not None
+    assert 0 < metrics.peak_context_window_used < 1
 
 
 @pytest.mark.parametrize(
@@ -1353,7 +1359,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
         tools=lambda _: (search, inspect_fixture),
     )
     async with asyncio.timeout(5):
-        assert await workbench.infer(agent, request) == "Done"
+        assert await workbench.run_agent(agent, request) == "Done"
     assert order == ["search", "inspect_fixture"]
     assert [
         e.observed
@@ -1464,7 +1470,7 @@ async def test_stop_cancels_both_running_shell_invocations(
             await asyncio.Event().wait()
 
     agent = workbench.agent(FunctionModel(stream_function=stream))
-    task = asyncio.create_task(workbench.infer(agent, request))
+    task = asyncio.create_task(workbench.run_agent(agent, request))
     try:
         async with asyncio.timeout(5):
             await received.wait()
@@ -1513,7 +1519,7 @@ async def test_reused_model_call_id_records_the_refusal_without_settling_twice(
     agent = workbench.agent(
         FunctionModel(stream_function=stream), tools=lambda _: (inspect_file,)
     )
-    assert await workbench.infer(agent, request) == "Done"
+    assert await workbench.run_agent(agent, request) == "Done"
     assert executed == [0]
     settlements = [
         e.observed for e in workbench.events if isinstance(e.observed, ToolFinished)

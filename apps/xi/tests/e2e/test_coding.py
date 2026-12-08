@@ -10,7 +10,7 @@ from agent import Agent, AgentConfig
 from persistent_storage import StorageLimits
 from xi.application.run import (
     AcknowledgeInstructionDelivery,
-    InferenceRequest,
+    CodingAgentRequest,
     ListPendingInstructions,
     RunObservation,
     RunObservationService,
@@ -189,8 +189,8 @@ async def test_llm_creates_and_verifies_calculator(
     )
     try:
         async with host.open(run.id, session):
-            answer = await agent.infer(
-                InferenceRequest(run.id, session.id, _task, (source.slug,))
+            answer = await agent.run(
+                CodingAgentRequest(run.id, session.id, _task, (source.slug,))
             )
             assert answer.strip()
         assert any(
