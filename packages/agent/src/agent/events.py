@@ -71,6 +71,8 @@ class AgentUsage:
     unmeasured_requests: int = 0
     peak_context_window_used: float | None = None
     history_tokens_estimate: int | None = None
+    cost_incomplete: bool = False
+    usage_incomplete: bool = False
 
 
 AgentEvent = (

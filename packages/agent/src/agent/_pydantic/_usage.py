@@ -10,11 +10,11 @@ from pydantic_ai.models import ModelRequestContext
 from ..events import AgentUsage
 
 
+def _valid_price(price: Decimal | None) -> Decimal | None:
+    return price if price is not None and price.is_finite() and price >= 0 else None
+
+
 def _price(response: ModelResponse) -> Decimal | None:
-    # The SDK fills usage.cost with the provider price or a catalog estimate.
-    # Failed attempts can carry additional billed usage outside the final response.
-    if response.failed_attempts:
-        return None
     price = response.usage.cost
     if response.provider_name == "openrouter":
         reported = (response.provider_details or {}).get("cost")
@@ -22,7 +22,7 @@ def _price(response: ModelResponse) -> Decimal | None:
             reported, bool
         ):
             price = Decimal(str(reported))
-    return price if price is not None and price.is_finite() and price >= 0 else None
+    return _valid_price(price)
 
 
 class PydanticUsageMeter:
@@ -31,7 +31,11 @@ class PydanticUsageMeter:
         self._observe = observe
         self._pending_prices: list[ModelResponse] = []
         self._response_count = 0
-        self._cost: Decimal | None = Decimal(0)
+        self._price_adjustment = Decimal(0)
+        self._has_reported_price = False
+        self._cost_incomplete = False
+        self._usage_incomplete = False
+        self._awaiting_response = False
         self._last: AgentUsage | None = None
         self._peak_context_window_used: float | None = None
         self._history_tokens_estimate: int | None = None
@@ -51,6 +55,7 @@ class PydanticUsageMeter:
         # Its live history also receives the SDK's partial response on cancellation.
         self._request_context = ctx
         self._latest_context = ctx
+        self._awaiting_response = True
         return request_context
 
     async def _response(
@@ -61,6 +66,7 @@ class PydanticUsageMeter:
         response: ModelResponse,
     ) -> ModelResponse:
         self._pending_prices.append(response)
+        self._awaiting_response = False
         return response
 
     async def _step(
@@ -81,16 +87,44 @@ class PydanticUsageMeter:
 
     async def publish(self) -> None:
         usage = self.usage
-        if not usage.requests and not usage.has_values():
+        if (
+            not usage.requests
+            and not usage.has_values()
+            and not usage.unmeasured_requests
+            and not self._awaiting_response
+        ):
             return
         self._update_context_window()
         # The SDK finalizes response prices by the end of the graph node.
         for response in self._pending_prices:
             price = _price(response)
             self._response_count += 1
-            if self._cost is not None:
-                self._cost = None if price is None else self._cost + price
+            sdk_price = _valid_price(response.usage.cost)
+            if price is None:
+                self._cost_incomplete = True
+            else:
+                # The SDK already aggregates billed retries and response costs.
+                # Adjust only for an independently reported provider price.
+                self._has_reported_price = True
+                self._price_adjustment += price - (sdk_price or Decimal(0))
+            for attempt in response.failed_attempts or ():
+                if attempt.usage is None or attempt.usage.unmeasured_requests:
+                    self._usage_incomplete = True
+                if attempt.usage is None or _valid_price(attempt.usage.cost) is None:
+                    self._cost_incomplete = True
         self._pending_prices.clear()
+        sdk_total = _valid_price(usage.cost)
+        cost = (
+            (sdk_total or Decimal(0)) + self._price_adjustment
+            if sdk_total is not None or self._has_reported_price
+            else None
+        )
+        incomplete_usage = (
+            self._usage_incomplete
+            or self._awaiting_response
+            or usage.unmeasured_requests > 0
+            or self._response_count != usage.requests
+        )
         summary = AgentUsage(
             usage.requests,
             usage.tool_calls,
@@ -99,12 +133,12 @@ class PydanticUsageMeter:
             usage.cache_read_tokens,
             usage.cache_write_tokens,
             usage.output_reasoning_tokens,
-            self._cost
-            if usage.requests and self._response_count == usage.requests
-            else None,
+            cost,
             usage.unmeasured_requests,
             self._peak_context_window_used,
             self._history_tokens_estimate,
+            cost_incomplete=self._cost_incomplete or incomplete_usage or cost is None,
+            usage_incomplete=incomplete_usage,
         )
         if summary != self._last:
             await self._observe(summary)

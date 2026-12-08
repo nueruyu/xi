@@ -16,4 +16,6 @@ def model_usage(usage: AgentUsage) -> ModelUsage:
         usage.unmeasured_requests,
         usage.peak_context_window_used,
         usage.history_tokens_estimate,
+        usage.cost_incomplete,
+        usage.usage_incomplete,
     )

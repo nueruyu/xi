@@ -11,7 +11,9 @@ from ._settings import model_settings
 from ._usage import PydanticUsageMeter
 
 _T = TypeVar("_T")
-_UNMEASURED_USAGE = AgentUsage(0, 0, 0, 0, 0, 0, 0, None)
+_UNMEASURED_USAGE = AgentUsage(
+    0, 0, 0, 0, 0, 0, 0, None, cost_incomplete=True, usage_incomplete=True
+)
 
 
 class StructuredInference:
