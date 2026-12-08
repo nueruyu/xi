@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 
 from ...application.run import (
     InstructionDeliveryView,
-    ModelUsage,
+    InferenceUsage,
     RunQueryService,
     RunUsage,
     RunView,
@@ -23,25 +23,22 @@ from ...domain.run import (
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
-from ._observations import usage_json
 from ._rows import instruction_from_row, session_exists
 
-_summary_usage_json = TypeAdapter(list[ModelUsage])
-_USAGE_COLUMNS = """u.summary AS execution_usage,
-    (SELECT json_group_array(json(s.summary)) FROM run_summary_usage s
-     WHERE s.run_id = r.id) AS summary_usage"""
+_inference_usage_json = TypeAdapter(list[InferenceUsage])
+_USAGE_COLUMNS = """(
+    SELECT json_group_array(json_object(
+        'inference_id', u.inference_id, 'purpose', u.purpose, 'usage', json(u.summary)
+    )) FROM (
+        SELECT inference_id, purpose, summary FROM inference_usage
+        WHERE run_id = r.id ORDER BY rowid
+    ) u
+) AS inference_usage"""
 
 
 def _read_usage(row: Row) -> RunUsage | None:
-    execution = (
-        usage_json.validate_json(row["execution_usage"])
-        if row["execution_usage"]
-        else None
-    )
-    summaries = _summary_usage_json.validate_json(row["summary_usage"])
-    if execution is None and not summaries:
-        return None
-    return RunUsage(execution, ModelUsage.total(summaries) if summaries else None)
+    items = _inference_usage_json.validate_json(row["inference_usage"])
+    return RunUsage.from_inferences(items) if items else None
 
 
 async def read_run_views(
@@ -106,7 +103,6 @@ async def read_run_views(
     async with connection.execute(
         f"""SELECT r.id, {columns}, r.status, r.created_at, {_USAGE_COLUMNS}
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-           LEFT JOIN run_usage u ON u.run_id=r.id
            WHERE r.session_id = ?"""
         + (" AND r.id" + predicate if predicate else "")
         + " ORDER BY r.rowid",
@@ -132,7 +128,6 @@ async def read_session_usage(
 ) -> SessionUsage | None:
     rows = await connection.execute_fetchall(
         f"""SELECT r.status, {_USAGE_COLUMNS} FROM runs r
-            LEFT JOIN run_usage u ON u.run_id = r.id
             WHERE r.session_id = ? ORDER BY r.rowid""",
         (session_id,),
     )

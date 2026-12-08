@@ -20,11 +20,13 @@ from agent.events import (
 
 from ...application import TransactionScope
 from ...application.run import (
+    EXECUTION_PURPOSE,
     AcknowledgeInstructionDelivery,
     AgentReasoning,
     AgentText,
     ExecutionObservation,
     GenerationPreview,
+    InferenceUsage,
     ModelToolResponse,
     RecordObservation,
     RunObservation,
@@ -51,14 +53,14 @@ def _detail(value: object) -> str:
         return "Tool completed. Result details were unavailable."
 
 
-def _observation(event: AgentEvent) -> ExecutionObservation:
+def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
     match event:
         case TextGenerated(text):
             return AgentText(text)
         case ReasoningGenerated(text):
             return AgentReasoning(text)
         case AgentUsage():
-            return model_usage(event)
+            return InferenceUsage(run_id.value, EXECUTION_PURPOSE, model_usage(event))
         case ToolExecutionQueued(id, call_id, name, arguments):
             return ToolCall(name, tool_detail(arguments), call_id, ToolExecutionId(id))
         case ToolExecutionStarted(_, call_id, name):
@@ -118,7 +120,9 @@ class XiAgentObserver(AgentObserver):
                     raise asyncio.CancelledError
                 if run is None or run.status != "running":
                     raise ConflictError("Tools can only be launched by a running run.")
-            await self._record(RunObservation(self._run_id, _observation(event)))
+            await self._record(
+                RunObservation(self._run_id, _observation(self._run_id, event))
+            )
 
     def on_preview(self, preview: AgentPreview | None) -> None:
         if self._publish_preview is None:

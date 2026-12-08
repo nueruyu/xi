@@ -64,10 +64,6 @@ CREATE TABLE IF NOT EXISTS instruction_submissions (
     instruction_id TEXT NOT NULL REFERENCES instructions(id) ON DELETE CASCADE,
     PRIMARY KEY (session_id, submission_id)
 );
-CREATE TABLE IF NOT EXISTS run_usage (
-    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
-    summary TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -112,11 +108,12 @@ ACTIVITY_INDEXES = (
         ON run_events(run_id, activity_id DESC, id) WHERE activity_id IS NOT NULL""",
 )
 
-RUN_SUMMARY_USAGE_TABLE = """
-CREATE TABLE IF NOT EXISTS run_summary_usage (
+INFERENCE_USAGE_TABLE = """
+CREATE TABLE IF NOT EXISTS inference_usage (
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
     inference_id TEXT NOT NULL,
     summary TEXT NOT NULL,
-    PRIMARY KEY (run_id, inference_id)
+    PRIMARY KEY (run_id, purpose, inference_id)
 )
 """

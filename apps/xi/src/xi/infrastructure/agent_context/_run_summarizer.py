@@ -9,10 +9,11 @@ from agent.events import AgentUsage
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
+    RUN_SUMMARY_PURPOSE,
     ExecutionObservation,
+    InferenceUsage,
     RunSummarizer,
     RunSummaryResult,
-    RunSummaryUsage,
 )
 from ...domain.run import RunId, RunStatus
 from ...domain.session import SessionId
@@ -118,7 +119,8 @@ class RunHistorySummarizer(RunSummarizer):
         async def observe(usage: AgentUsage) -> None:
             try:
                 await self._record(
-                    run_id, RunSummaryUsage(inference_id, model_usage(usage))
+                    run_id,
+                    InferenceUsage(inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)),
                 )
             except Exception as error:
                 raise SummaryUsageRecordingError(

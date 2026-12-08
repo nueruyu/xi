@@ -8,7 +8,7 @@ from ...domain.tool_execution import (
     ToolExecutionId,
     ToolExecutionOutcome,
 )
-from ._usage import ModelUsage
+from ._usage import InferenceUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,12 +100,6 @@ class DiffUnavailable:
     run_only: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class RunSummaryUsage:
-    inference_id: str
-    usage: ModelUsage
-
-
 WorkspaceObservation = WorkspaceDiff | RunDiff | DiffSummary | DiffUnavailable
 
 ExecutionObservation = (
@@ -119,8 +113,7 @@ ExecutionObservation = (
     | ApprovalRequested
     | ModelToolResponse
     | LocalCommit
-    | ModelUsage
-    | RunSummaryUsage
+    | InferenceUsage
 )
 
 
