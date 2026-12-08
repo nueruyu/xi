@@ -1,4 +1,5 @@
 import json
+from dataclasses import asdict
 
 from ...domain.session import Session
 from ..history import SessionTimelineEntryDTO, timeline_entry_dto
@@ -54,6 +55,7 @@ def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
                         failed=summary.failed,
                         cancelled=summary.cancelled,
                         interrupted=summary.interrupted,
+                        groups=[asdict(group) for group in summary.groups],
                     )
                 ),
                 repository=None,

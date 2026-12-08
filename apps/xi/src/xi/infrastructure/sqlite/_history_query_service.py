@@ -10,10 +10,10 @@ from ...application.history import (
 )
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ._activity_grouping import TOOL_EVENTS
 from ._database import SqliteDatabase
 from ._rows import session_exists
 from ._timeline_projection import (
-    TOOL_EVENTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,

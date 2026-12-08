@@ -15,15 +15,16 @@ from ...application.session import (
     SessionView,
 )
 from ...domain.run import RunId
+from ._activity_grouping import TOOL_EVENTS
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
-    TOOL_EVENTS,
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     timeline_entry,
     timeline_sql,
     tool_history_summary,
 )
+from ._tool_history_groups import with_tool_history_groups
 
 _max_runs = 50
 _page_budget = 256 * 1024
@@ -99,23 +100,31 @@ async def read_conversation_page(
         row["run_id"]: int(row["bytes"]) for row in weights if not row["tool"]
     }
     tool_sizes = {row["run_id"]: row for row in weights if row["tool"]}
+    deferred = {
+        summary.run_id.value: summary
+        for summary in await with_tool_history_groups(
+            connection,
+            [
+                tool_history_summary(row)
+                for run_id, row in tool_sizes.items()
+                if int(row["bytes"]) > _tool_detail_budget
+                and runs[run_id].status not in ("queued", "running", "stopping")
+            ],
+        )
+    }
     chosen: list[Row] = []
     summaries: list[ToolHistorySummary] = []
     size = 0
     for row in candidates:
         run = runs[row["id"]]
         tools = tool_sizes.get(run.id.value)
-        summarize_tools = (
-            tools is not None
-            and int(tools["bytes"]) > _tool_detail_budget
-            and run.status not in ("queued", "running", "stopping")
-        )
+        summary = deferred.get(run.id.value)
         weight = (
             _run_bytes(run)
             + event_sizes.get(run.id.value, 0)
             + (
-                192
-                if summarize_tools
+                192 + 128 * len(summary.groups)
+                if summary is not None
                 else int(tools["bytes"])
                 if tools is not None
                 else 0
@@ -126,8 +135,8 @@ async def read_conversation_page(
             break
         chosen.append(row)
         size += weight
-        if summarize_tools and tools is not None:
-            summaries.append(tool_history_summary(tools))
+        if summary is not None:
+            summaries.append(summary)
     chosen.sort(key=lambda row: int(row["rowid"]))
     ids = tuple(str(row["id"]) for row in chosen)
 
