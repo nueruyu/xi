@@ -9,6 +9,7 @@ from agent import Agent, AgentConfig
 from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
+    ModelProfileSettings,
     ModelProfiles,
 )
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
@@ -81,6 +82,15 @@ _RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
     "cancelled": "cancelled",
     "interrupted": "interrupted",
 }
+
+
+def _agent_config(profile: ModelProfileSettings) -> AgentConfig:
+    effort = profile.reasoning_effort
+    if effort is None and profile.model == DEFAULT_CODING_MODEL:
+        effort = "low"
+    return AgentConfig(
+        profile.model, effort, profile.temperature, profile.max_tokens
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,16 +342,8 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        effort = profile.reasoning_effort
-        if effort is None and profile.model == DEFAULT_CODING_MODEL:
-            effort = "low"
         return RunHistorySummarizer(
-            AgentConfig(
-                profile.model,
-                effort,
-                profile.temperature,
-                profile.max_tokens,
-            ),
+            _agent_config(profile),
             context_budget(profile),
             self.run_history,
             self.run_observations.record,
@@ -370,18 +372,8 @@ class AppContainer:
         if self._agent is not None:
             return self._agent
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
-        effort = profile.reasoning_effort
-        if effort is None and profile.model == DEFAULT_CODING_MODEL:
-            effort = "low"
         return XiCodingAgent(
-            Agent(
-                AgentConfig(
-                    profile.model,
-                    effort,
-                    profile.temperature,
-                    profile.max_tokens,
-                )
-            ),
+            Agent(_agent_config(profile)),
             CodingTools(self.execute_workspace_command).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,

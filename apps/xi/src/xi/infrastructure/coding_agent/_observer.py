@@ -3,11 +3,12 @@ import logging
 from collections.abc import Callable
 from typing import assert_never
 
+from agent import AgentMetrics as RuntimeMetrics
 from agent import AgentObserver
 from agent import GenerationPreview as AgentPreview
+from agent import ModelUsage as RuntimeUsage
 from agent.events import (
     AgentEvent,
-    AgentUsage,
     ReasoningGenerated,
     TextGenerated,
     ToolCallRejected,
@@ -26,7 +27,7 @@ from ...application.run import (
     AgentText,
     ExecutionObservation,
     GenerationPreview,
-    InferenceUsage,
+    InferenceUsageRecord,
     ModelToolResponse,
     RecordObservation,
     RunObservation,
@@ -39,7 +40,7 @@ from ...domain.exceptions import ConflictError
 from ...domain.run import InstructionId, RunId, RunRepository
 from ...domain.session import SessionId
 from ...domain.tool_execution import ProcessOutput, ToolExecutionId
-from ..agent_usage import model_usage
+from ..agent_usage import agent_metrics, model_usage
 from ._tool_detail import tool_detail
 
 _log = logging.getLogger(__name__)
@@ -59,8 +60,12 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
             return AgentText(text)
         case ReasoningGenerated(text):
             return AgentReasoning(text)
-        case AgentUsage():
-            return InferenceUsage(run_id.value, EXECUTION_PURPOSE, model_usage(event))
+        case RuntimeUsage():
+            return InferenceUsageRecord(
+                run_id.value, EXECUTION_PURPOSE, model_usage(event)
+            )
+        case RuntimeMetrics():
+            return agent_metrics(event)
         case ToolExecutionQueued(id, call_id, name, arguments):
             return ToolCall(name, tool_detail(arguments), call_id, ToolExecutionId(id))
         case ToolExecutionStarted(_, call_id, name):

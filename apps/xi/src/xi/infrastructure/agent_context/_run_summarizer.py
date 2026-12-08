@@ -4,25 +4,20 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
 from uuid import uuid4
 
-from agent import AgentConfig, StructuredInference
-from agent.events import AgentUsage
+from agent import Agent, AgentConfig, AgentRequest, ModelUsage
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
     RUN_SUMMARY_PURPOSE,
     ExecutionObservation,
-    InferenceUsage,
+    InferenceUsageRecord,
     RunSummarizer,
-    RunSummaryResult,
 )
-from ...domain.run import RunId, RunStatus
+from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
-from ..agent_usage import model_usage
+from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
-from .exceptions import SummaryUsageRecordingError
-
-ObserveUsage = Callable[[AgentUsage], Awaitable[None]]
 RunSummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5
@@ -73,13 +68,17 @@ class RunHistorySummarizer(RunSummarizer):
         infer: RunSummaryInference | None = None,
     ) -> None:
         if infer is None:
-            inference = StructuredInference(config)
+            agent = Agent(config)
 
             async def generate(
                 content: str, instructions: str, observe: ObserveUsage
             ) -> Summary:
-                return await inference.infer(
-                    Summary, content, instructions=instructions, observe=observe
+                invocation_id = uuid4().hex
+                return await agent.run(
+                    AgentRequest(invocation_id, invocation_id, content, instructions),
+                    output_type=Summary,
+                    observer=UsageObserver(observe),
+                    stream_events=False,
                 )
 
             infer = generate
@@ -90,7 +89,7 @@ class RunHistorySummarizer(RunSummarizer):
 
     async def summarize(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
-    ) -> RunSummaryResult:
+    ) -> RunSummary:
         async def infer_batch(batch: SummaryBatch) -> Summary:
             return await self._infer_batch(run_id, batch)
 
@@ -98,7 +97,7 @@ class RunHistorySummarizer(RunSummarizer):
             infer_batch, self._budget, measure_input=self._measure_input
         )
         summary = await summarizer.summarize(self._records(session_id, run_id, status))
-        return RunSummaryResult(summary.title, summary.content)
+        return RunSummary(summary.title, summary.content)
 
     async def _records(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
@@ -116,16 +115,16 @@ class RunHistorySummarizer(RunSummarizer):
     ) -> Summary:
         inference_id = uuid4().hex
 
-        async def observe(usage: AgentUsage) -> None:
+        async def observe(usage: ModelUsage) -> None:
             try:
                 await self._record(
                     run_id,
-                    InferenceUsage(
+                    InferenceUsageRecord(
                         inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)
                     ),
                 )
             except Exception as error:
-                raise SummaryUsageRecordingError(
+                raise UsageRecordingError(
                     "Could not record summary inference usage."
                 ) from error
 
@@ -136,7 +135,7 @@ class RunHistorySummarizer(RunSummarizer):
         for attempt in range(_SUMMARY_ATTEMPTS):
             try:
                 return await self._infer_attempt(run_id, content, instructions)
-            except SummaryUsageRecordingError:
+            except UsageRecordingError:
                 # Retrying a paid inference cannot repair a failed usage write.
                 raise
             except Exception:
