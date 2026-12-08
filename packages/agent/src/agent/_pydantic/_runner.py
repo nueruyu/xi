@@ -83,7 +83,9 @@ class PydanticAgentRunner:
             output_type=output_type,
             instructions=instructions,
             model_settings=self._model_settings,
-            toolsets=[FunctionToolset(tools), FunctionToolset(controls)] if tools else [],
+            toolsets=[FunctionToolset(tools), FunctionToolset(controls)]
+            if tools
+            else [],
             name="agent",
             capabilities=[
                 *([tool_adapter] if tool_adapter is not None else []),

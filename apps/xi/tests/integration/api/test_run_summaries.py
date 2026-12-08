@@ -373,7 +373,9 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
                     run_id.value,
                     json.dumps(
                         {
-                            **TypeAdapter(ModelUsage).dump_python(execution, mode="json"),
+                            **TypeAdapter(ModelUsage).dump_python(
+                                execution, mode="json"
+                            ),
                             "tool_calls": 2,
                             "peak_context_window_used": 0.25,
                             "history_tokens_estimate": 400,
@@ -388,7 +390,9 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     restored = await restarted.get_session_run.execute(session.value, run_id.value)
     assert restored.usage is not None
     assert restored.usage.total.cost_usd == Decimal("0.01")
-    assert restored.usage.total.cost_incomplete and restored.usage.total.usage_incomplete
+    assert (
+        restored.usage.total.cost_incomplete and restored.usage.total.usage_incomplete
+    )
     assert restored.usage.total.input_tokens == 40
     assert restored.usage.by_purpose[EXECUTION_PURPOSE] == execution
     assert restored.metrics == AgentMetrics(2, 0.25, 400)

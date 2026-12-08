@@ -19,9 +19,10 @@ def _execution(usage: ModelUsage) -> UsageBreakdown:
 def test_session_usage_distinguishes_unknown_zero_and_partial_cost() -> None:
     usage = ModelUsage(2, 40, 8, 12, 3, 4, Decimal("0.00000003"))
     execution = _execution(usage)
-    assert SessionUsage.from_runs(
-        [("queued", None, None), ("cancelled", None, None)]
-    ) is None
+    assert (
+        SessionUsage.from_runs([("queued", None, None), ("cancelled", None, None)])
+        is None
+    )
     assert SessionUsage.from_runs([("completed", None, None)]) == SessionUsage(None, 1)
     result = SessionUsage.from_runs(
         [("failed", execution, None), ("running", execution, None)]
