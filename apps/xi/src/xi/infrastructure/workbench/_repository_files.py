@@ -1,6 +1,6 @@
 from pathlib import PurePosixPath
 
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 
 from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
 from ._context_patch import BEGIN_PATCH, unified_update
@@ -161,7 +161,7 @@ def _path(value: str, *, allow_root: bool = False) -> str:
     return str(path)
 
 
-async def _run(env: Environment, root: str, script: str, *args: str) -> str:
+async def _run(env: Sandbox, root: str, script: str, *args: str) -> str:
     result = await env.execute(["sh", "-c", script, "xi-files", *args], cwd=root)
     if result.exit_code:
         raise ValueError(
@@ -171,7 +171,7 @@ async def _run(env: Environment, root: str, script: str, *args: str) -> str:
 
 
 async def read_file(
-    env: Environment, root: str, path: str, start_line: int, line_count: int
+    env: Sandbox, root: str, path: str, start_line: int, line_count: int
 ) -> str:
     if (
         not 1 <= start_line <= _MAX_LINE_OR_OFFSET
@@ -193,7 +193,7 @@ async def read_file(
 
 
 async def search_files(
-    env: Environment, root: str, query: str, path: str, regex: bool, max_matches: int
+    env: Sandbox, root: str, query: str, path: str, regex: bool, max_matches: int
 ) -> str:
     if (
         not query
@@ -218,7 +218,7 @@ async def search_files(
     )
 
 
-async def apply_patch(env: Environment, root: str, patch: str) -> str:
+async def apply_patch(env: Sandbox, root: str, patch: str) -> str:
     if not patch.strip() or "\x00" in patch or len(patch.encode()) > MAX_PATCH_BYTES:
         raise ValueError(f"Provide a unified text diff of up to {MAX_PATCH_KIB} KiB.")
     if patch.startswith(BEGIN_PATCH):
@@ -243,7 +243,7 @@ async def apply_patch(env: Environment, root: str, patch: str) -> str:
 
 
 async def list_files(
-    env: Environment, root: str, pattern: str, offset: int, limit: int
+    env: Sandbox, root: str, pattern: str, offset: int, limit: int
 ) -> str:
     if len(pattern.encode()) > _MAX_GLOB_BYTES or "\n" in pattern:
         raise ValueError(
@@ -264,7 +264,7 @@ async def list_files(
     )
 
 
-async def project_instructions(env: Environment, root: str, directory: str) -> str:
+async def project_instructions(env: Sandbox, root: str, directory: str) -> str:
     if len(directory.encode()) > _MAX_GUIDANCE_PATH_BYTES:
         raise ValueError("Directory path is too long.")
     return (

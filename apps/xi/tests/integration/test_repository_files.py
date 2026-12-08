@@ -8,7 +8,7 @@ import pytest
 from xi.domain.environment import RepositorySource
 from xi.infrastructure.workbench import GitWorkspace
 from xi.infrastructure.workbench._repositories import PreparedRepository
-from xi_sandbox import CommandResult, Environment
+from xi_sandbox import CommandResult, Sandbox
 
 _SLUG = "example/one"
 _PATCH = """--- a/tracked.txt
@@ -33,7 +33,7 @@ def workspace(repo: Path) -> GitWorkspace:
         assert process.returncode is not None
         return CommandResult(process.returncode, stdout, stderr)
 
-    env = MagicMock(spec=Environment)
+    env = MagicMock(spec=Sandbox)
     env.execute.side_effect = execute
     source = RepositorySource(_SLUG)
     prepared = PreparedRepository(source, repo, "a" * 40, "main", "xi/test", str(repo))

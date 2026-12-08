@@ -1,22 +1,20 @@
-from ._environment import (
-    AsyncOutputChunk,
-    CommandResult,
-    Environment,
-    GuestProcess,
-    OutputChunk,
-    open_environment,
-)
-from ._persistent_sandbox import PersistentSandbox
+from ._diagnostics import execution_context
+from ._process import Process
+from ._process_executor import AsyncOutputChunk, CommandResult, OutputChunk
+from ._sandbox import Sandbox
+from ._sandbox_config import SandboxConfig
+from ._sandbox_manager import SandboxManager
 from ._shell import Shell, ShellResult
 
 __all__ = [
     "AsyncOutputChunk",
     "CommandResult",
-    "Environment",
-    "GuestProcess",
     "OutputChunk",
-    "PersistentSandbox",
+    "Process",
+    "Sandbox",
+    "SandboxConfig",
+    "SandboxManager",
     "Shell",
     "ShellResult",
-    "open_environment",
+    "execution_context",
 ]

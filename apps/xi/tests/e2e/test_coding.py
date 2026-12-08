@@ -200,7 +200,7 @@ async def test_llm_creates_and_verifies_calculator(
         )
         async with runtime.open(session) as workspace:
             target = await workspace.repository(source.slug)
-            checked = await workspace.environment.execute(
+            checked = await workspace.sandbox.execute(
                 [
                     "python3",
                     "-B",
@@ -210,7 +210,7 @@ async def test_llm_creates_and_verifies_calculator(
                 cwd=target.guest_path,
             )
             assert checked.exit_code == 0, checked.stderr.decode()
-            head = await workspace.environment.execute(
+            head = await workspace.sandbox.execute(
                 ["git", "rev-parse", "HEAD"], cwd=target.guest_path
             )
             assert head.stdout.decode().strip() == original

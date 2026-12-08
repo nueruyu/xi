@@ -58,7 +58,7 @@ class GitHubPublicationGateway(PublicationGateway):
     ) -> PublicationDiff:
         workspace = self._workspace(run_id)
         repo = await workspace.repository(proposal.target.repository)
-        result = await workspace.environment.execute(
+        result = await workspace.sandbox.execute(
             (
                 "git",
                 "--no-replace-objects",

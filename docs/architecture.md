@@ -347,9 +347,24 @@ The API relay uses the registered repositories even before checkout. Previously 
 remain part of the workspace. The publication tools use the same authorization
 service for the session branch and record completed publication effects.
 
+## Sandbox ownership
+
+`SandboxManager` opens named sandboxes with persistent storage, or creates
+disposable sandboxes using its `temporary` context. Both return the same
+`Sandbox` interface for trusted guest operations. `SandboxConfig` describes the
+requested image, CPU count, memory, HTTPS allowlist, vsock endpoint and guest
+environment. Disposable sandboxes also accept a native network policy.
+
+Named sandboxes retain their existing storage paths and VM names. The boot
+record compares the requested resources, allowlist, endpoint and environment
+digest before reusing a VM. Older records use the historical resource defaults.
+A changed startup configuration preserves the writable disk before replacing
+the VM; changing the base image of an existing named sandbox is rejected.
+No model tool receives a manager or trusted startup configuration.
+
 ## Standalone disposable workspace
 
-The original `open_environment` and local tree snapshot helpers remain available
+`SandboxManager.temporary` and local tree snapshot helpers remain available
 for standalone sandbox operations and smoke tests. Their baselines are synthetic
 and are not used to publish workbench sessions.
 
@@ -371,7 +386,7 @@ from microsandbox import (
     Rule,
     TlsConfig,
 )
-from xi_sandbox import open_environment
+from xi_sandbox import SandboxConfig, SandboxManager
 
 registry_network = Network(
     tls=TlsConfig(),
@@ -391,10 +406,9 @@ registry_network = Network(
 
 # Use a reviewed image containing the project toolchain and preparation tools.
 async def run_task(image: str) -> None:
-    async with open_environment(
-        image=image, cpus=4, memory=2048, network=registry_network
-    ) as environment:
-        result = await environment.execute(["git", "--version"])
+    config = SandboxConfig(image, cpus=4, memory_mib=2048, network=registry_network)
+    async with SandboxManager.temporary(config) as sandbox:
+        result = await sandbox.execute(["git", "--version"])
         assert result.exit_code == 0
 ```
 
@@ -409,8 +423,8 @@ may need its own registry access to acquire images, independently of guest polic
 
 ## Task ownership and repository preparation
 
-The trusted caller opens one environment per task and retains it through all
-operations. Only `open_environment` owns the SDK async context and VM teardown.
+The trusted caller opens one sandbox per task and retains it through all
+operations. SandboxManager owns the SDK async context and VM teardown.
 Workspace, Shell, and preparation never create or destroy a VM.
 
 `prepare_repository` accepts a trusted, clean local Git root and an unused guest
@@ -468,7 +482,7 @@ Git may create blob objects while staging the private index; it does not commit,
 move refs, or stage into the repository's real index.
 
 `git diff --cached --binary --no-ext-diff --no-textconv` stdout is collected
-directly through Environment's bounded command stream. The returned patch is
+directly through Sandbox's bounded command stream. The returned patch is
 **bytes**, preserving non-UTF-8 text as well as Git binary patches. No patch
 file, guest Python helper, or separate file read is used. The baseline is a
 positional argument, never interpolated into shell source.
@@ -480,24 +494,24 @@ writers are not an atomic snapshot. No returned patch is applied to the host.
 
 ## Standalone shell boundary
 
-The standalone `Environment` returns byte-oriented results. `Shell` decodes
+The standalone `Sandbox` returns byte-oriented results. `Shell` decodes
 text for the model and exposes a command result with the exit code and both
 output streams. Workspace supplies cwd, not confinement. The VM is the
 isolation boundary. Host transfers and VM lifecycle are not model tools.
 
 ## Trust and limits
 
-Environment.execute uses `exec_stream` and retains at most 1 MiB combined
+Sandbox.execute uses `exec_stream` and retains at most 1 MiB combined
 stdout/stderr by default. Trusted callers may choose 1 byte through 5 MiB;
 Git collection uses 5 MiB. Nonzero exit codes are values. Failed spawn, missing
 terminal status, and overflow raise errors instead of returning truncated output.
-Environment.read also returns bytes, default 1 MiB with maximum 5 MiB.
+Sandbox.read also returns bytes, default 1 MiB with maximum 5 MiB.
 
 One deadline covers admission and output (0 < timeout <= 600 seconds).
 Timeout, cancellation, overflow, or incomplete streams request kill and wait for
 exit with a separate five-second cleanup budget. An in-flight read survives
 cancellation through cleanup, so a terminal event read by the SDK is not lost.
-Failure to confirm exit invalidates the Environment. Admission failure without
+Failure to confirm exit invalidates the Sandbox. Admission failure without
 a handle may leave an unidentified guest command; all subsequent operations are
 refused and the caller must exit the SDK context. Late handles are killed and
 waited on rather than returning success after the deadline.
@@ -540,7 +554,7 @@ The model adapter collects and formats its own bounded excerpts from the same
 stream; the output store counts and persists raw bytes without knowing the
 model representation.
 Trusted callers that require complete in-memory results (including Git)
-continue to use the bounded `Environment.execute` operation.
+continue to use the bounded `Sandbox.execute` operation.
 
 The shell reports exit status separately from output storage status. A quota
 or storage failure stops saving the affected stream, not the command.

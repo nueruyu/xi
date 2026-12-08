@@ -14,7 +14,7 @@ from xi_github import (
     RepositoryOperation,
     RepositoryRead,
 )
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...domain.publication import (
@@ -48,7 +48,7 @@ def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
             )
 
 
-async def prepare_github_cli(env: Environment) -> None:
+async def prepare_github_cli(env: Sandbox) -> None:
     await env.write(_GIT_REMOTE_HELPER_PATH, _GIT_REMOTE_HELPER)
     if (
         await env.execute(["chmod", GUEST_EXECUTABLE_MODE, _GIT_REMOTE_HELPER_PATH])

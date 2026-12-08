@@ -229,18 +229,18 @@ committed local repository, and uses a Shell capability inside that same VM:
 from pathlib import Path
 from xi.infrastructure.workbench import SandboxGitExecution
 from xi_git import collect_diff, prepare_repository
-from xi_sandbox import Shell, ShellResult, open_environment
+from xi_sandbox import SandboxConfig, SandboxManager, Shell, ShellResult
 
 
 async def check_repository(
     source: Path, image: str, command: str
 ) -> tuple[ShellResult, bytes]:
-    async with open_environment(image=image) as environment:
-        git = SandboxGitExecution(environment)
+    async with SandboxManager.temporary(SandboxConfig(image)) as sandbox:
+        git = SandboxGitExecution(sandbox)
         repository, base_commit = await prepare_repository(
             git, source, path="/workspace/project"
         )
-        shell = Shell(environment, repository.path)
+        shell = Shell(sandbox, repository.path)
         result = await shell.execute(command)
         patch = await collect_diff(git, repository, base_commit=base_commit)
         return result, patch
@@ -248,12 +248,12 @@ async def check_repository(
 
 This does not infer a coding task, share host source mounts, apply the patch,
 or add a CLI command. Workspace is a cwd, not a security boundary: Shell may
-access other paths **inside the VM**. Expose only Shell, not Environment, to a
-future model. Workspace state is lost when the environment is destroyed;
+access other paths **inside the VM**. Expose only Shell, not Sandbox, to a
+future model. Workspace state is lost when the sandbox is destroyed;
 VM snapshots/resumption are not implemented. Changes are compared against the
 explicitly supplied base commit even if Shell commits them; missing comparison
 metadata fails clearly instead of returning an empty patch. Collection preserves the guest index
-and its staging state. Environment output and patches are bytes; Shell decodes
+and its staging state. Sandbox output and patches are bytes; Shell decodes
 text with UTF-8 replacement. Guest Python is not required by the core
 operations. Select an image with Git, the documented preparation tools, and your
 project toolchain. Trusted callers can set CPUs, memory (MiB), and a Microsandbox

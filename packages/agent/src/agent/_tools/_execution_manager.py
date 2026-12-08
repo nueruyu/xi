@@ -2,6 +2,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable, Collection
+from time import monotonic
 from uuid import uuid4
 
 from .._cancellation import complete_before_cancellation
@@ -196,6 +197,11 @@ class ToolExecutionManager:
         async with self._admission:
             self._accepting = False
             tasks = tuple(self._tasks.values())
+        started = monotonic()
+        _log.debug(
+            "tool.cleanup.started pending=%s",
+            [task.get_name() for task in tasks if not task.done()],
+        )
         try:
             for task in tasks:
                 if not task.done():
@@ -211,5 +217,10 @@ class ToolExecutionManager:
         except Exception as error:
             raise AgentCleanupError("Could not settle tool executions.") from error
         finally:
+            _log.debug(
+                "tool.cleanup.finished elapsed=%.3fs pending=%s",
+                monotonic() - started,
+                [task.get_name() for task in tasks if not task.done()],
+            )
             self._tasks.clear()
             self._claimed.clear()

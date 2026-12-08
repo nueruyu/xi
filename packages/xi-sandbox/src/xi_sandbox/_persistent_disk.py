@@ -1,4 +1,4 @@
-"""Own the writable session disk independently of the VM's boot configuration."""
+"""Own the writable sandbox disk independently of the VM's boot configuration."""
 
 import asyncio
 import json
@@ -17,7 +17,7 @@ _SOURCE_SANDBOX_ID = "original-id"
 _NETWORK_CHANGE_SNAPSHOT = "network-change"
 
 
-class SessionDisk:
+class PersistentDisk:
     def __init__(self, workspace: Path) -> None:
         self.directory = workspace / _DISK_DIRECTORY
         self._staging = workspace / _IMPORT_DIRECTORY

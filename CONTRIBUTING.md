@@ -165,7 +165,7 @@ operations, host checkout isolation, package downloads, command timeouts,
 cleanup, and workspace recovery after worker exit. On a local machine, select `-m sandbox_e2e` on a host with virtualization.
 The default pytest run excludes these tests.
 
-`open_environment(image=...)` requires a caller-selected OCI image. The Python
+`SandboxManager.temporary(SandboxConfig(image=...))` requires a caller-selected OCI image. The Python
 E2E fixture uses the `python:3.11` tag. Choose a guest image with the project's
 toolchain, Git and standard Unix utilities including `sh`, `awk`, `tar`, `mkdir`,
 `rm`, `mktemp` and `cp`. The Python fixture also uses `python3` to run its sample
@@ -209,7 +209,7 @@ not arbitrary metadata tampering. Git blobs are read through one
 
 Diff collection copies the guest index into an operation-specific `mktemp -d`
 directory, stages into that private index using `GIT_INDEX_FILE`, and streams
-Git stdout directly through Environment. Original index bytes, staged changes,
+Git stdout directly through Sandbox. Original index bytes, staged changes,
 and worktree contents are preserved; ignored files already in the index remain
 tracked. No patch file or guest Python helper is involved. A shell trap removes
 the private index on normal exit and Git failure; forced termination can leave
@@ -219,10 +219,10 @@ it until VM teardown. Concurrent workspace writers are not an atomic snapshot.
 guest destination; its default is `/workspace/repo`. Existing targets are
 rejected. A unique transfer TAR supports separate preparations in one VM.
 The host TAR is deleted after transfer, and preparation never owns VM teardown.
-Keep one `open_environment(image=...)` context around all task operations. State
+Keep one `SandboxManager.temporary(SandboxConfig(image=...))` context around all task operations. State
 cannot be resumed after VM destruction; no snapshots or persistent VM mechanism is added.
 
-Environment is for trusted callers, not model-selected paths or host transfers.
+Sandbox is for trusted callers, not model-selected paths or host transfers.
 Grant only `Tools[Shell]` to a future service. Workspace supplies cwd, not symlink
 containment; Shell can access the whole guest. Commands return `CommandResult`
 with byte stdout/stderr and retain a combined 1 MiB by default. Trusted callers can select `max_output_bytes` up to 5 MiB;
@@ -232,15 +232,46 @@ Git returns raw patch bytes. Resource failures raise `EnvironmentOperationError`
 repository setup/Git failures raise `GitError`, without truncated success results.
 On output overflow, cancellation, or timeout, xi requests command termination
 and waits up to five seconds for confirmation; a cleanup failure is reported.
-Command deadlines include admission and output and use `ExecTimeoutError`.
+Command deadlines include admission and output and use `CommandTimeoutError`.
+Failed termination raises `CommandTerminationError` and invalidates the sandbox.
 If admission fails, times out, or is cancelled without a handle, execution state
-is unknown. The Environment rejects all subsequent operations: leave its context
+is unknown. The Sandbox rejects all subsequent operations: leave its context
 to request SDK teardown, rather than assuming a command was never started.
-Failure to confirm a known command's termination also invalidates the Environment.
+Failure to confirm a known command's termination also invalidates the Sandbox.
 A late handle is terminated; cleanup still has its separate five-second budget.
 These are limits on xi's retained data, not a complete SDK/process memory quota.
 They do not bound total VM lifetime, disk usage, or host image acquisition. See
 [architecture](docs/architecture.md#trust-and-limits).
+
+## Sandbox diagnostics
+
+The sandbox package uses standard Python logging. For a reproduction with
+command and VM lifecycle diagnostics, start the server from the repository root:
+
+```sh
+uv run --locked --env-file .env uvicorn xi.presentation.api.main:app --host 127.0.0.1 --port 8000 --log-config .xi/logging.json
+```
+
+The diagnostic configuration enables debug logs only for the sandbox,
+workspace and tool cleanup modules. Match the tool's execution ID with
+`correlation`, then follow the operation and SDK handle IDs. The command
+deadline, cancellation or original error is logged before termination;
+termination logs distinguish kill, pending receive, and exit wait. The last
+event age, guest PID when available, output byte counts, and live counts for
+commands and managed processes are included. Abnormal events also list the
+active operation, SDK handle, guest PID and correlation IDs. Exception messages
+and tracebacks are recorded normally on the host for diagnosis. Command
+arguments and guest output are not independently duplicated in these logs.
+Exceptions can contain sensitive data; review logs before sharing them.
+The configuration writes diagnostics to stderr; redirect it to a private log
+file when collecting evidence. It does not issue extra commands inside a stuck
+guest. Collect host and VM resource metrics separately when reproducing CPU
+saturation.
+
+`SandboxManager` owns named and temporary VM lifecycles. `Sandbox` is the
+trusted running-guest interface; its process executor and filesystem share only
+the sandbox validity state. `Process` owns the guest process stream, input and
+termination. The guest bridge separates request routing from listener lifecycle.
 
 ## Concept eval (opt-in)
 

@@ -83,7 +83,7 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
     from unittest.mock import AsyncMock
 
     from xi.infrastructure.workbench import GitWorkspace
-    from xi_sandbox import Environment
+    from xi_sandbox import Sandbox
 
     repo = PreparedRepository(
         RepositorySource("example/one"),
@@ -93,7 +93,7 @@ async def test_workspace_rejects_a_branch_that_changed_after_approval(
         "xi/session-one",
         "/workspace/example/one",
     )
-    environment = Environment(AsyncMock())
+    environment = Sandbox(AsyncMock())
     workspace = GitWorkspace(environment, {repo.source.slug: repo})
 
     async def changed_head(_: GitWorkspace, selected: PreparedRepository) -> str:
@@ -117,7 +117,7 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     from xi.domain.run import RunId
     from xi.infrastructure.workbench import GitHubPublicationGateway, GitWorkspace
     from xi_github import GitHubPullRequests
-    from xi_sandbox import CommandResult, Environment
+    from xi_sandbox import CommandResult, Sandbox
 
     source = RepositorySource("example/one")
     base = _git("rev-parse", "HEAD", cwd=repo)
@@ -144,7 +144,7 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     prepared = PreparedRepository(
         source, tmp_path / "bare", base, "main", target.branch, str(repo)
     )
-    environment = Environment(AsyncMock())
+    environment = Sandbox(AsyncMock())
 
     async def execute(
         argv: Sequence[str], *, cwd: str, timeout: float, max_output_bytes: int

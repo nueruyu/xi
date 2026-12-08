@@ -20,7 +20,7 @@ from xi_github import (
     missing_app,
     remote_url,
 )
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Handler
 
 from ...application.publication import PublicationAuthorizationService
@@ -60,7 +60,7 @@ class WorkbenchSetup:
 
     @asynccontextmanager
     async def open(
-        self, env: Environment, path: Path, session: Session, run_id: RunId | None
+        self, env: Sandbox, path: Path, session: Session, run_id: RunId | None
     ) -> AsyncGenerator[GitWorkspace]:
         async with AsyncExitStack() as stack:
             authorize = None
@@ -123,7 +123,7 @@ class WorkbenchSetup:
 
     async def _prepare(
         self,
-        env: Environment,
+        env: Sandbox,
         source: RepositorySource,
         session_id: str,
         directory: Path,
@@ -160,7 +160,7 @@ class WorkbenchSetup:
         return repo
 
     async def _clone(
-        self, env: Environment, repo: PreparedRepository, directory: Path
+        self, env: Sandbox, repo: PreparedRepository, directory: Path
     ) -> None:
         # A run may already have created files under the intended checkout path.
         # Build beside it and publish only the completed directory.

@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from microsandbox import ExecTimeoutError, Sandbox, SandboxNotFoundError
+from microsandbox import Sandbox, SandboxNotFoundError
 from persistent_storage import StorageLimits
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi.domain.environment_config import DEFAULT_IMAGE
@@ -26,9 +26,9 @@ from xi.infrastructure.workbench import (
 from xi.infrastructure.workbench._guest_tools import open_guest_tools
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi_git import collect_diff, prepare_repository
-from xi_sandbox import Shell, open_environment
-from xi_sandbox import _environment as module
-from xi_sandbox.exceptions import EnvironmentOperationError
+from xi_sandbox import SandboxConfig, SandboxManager, Shell
+from xi_sandbox import _sandbox_manager as module
+from xi_sandbox.exceptions import CommandTimeoutError, SandboxOperationError
 
 pytestmark = pytest.mark.sandbox_e2e
 _BROKEN = "def add(a, b):\n    return a - b\n"
@@ -105,17 +105,15 @@ async def test_vm_edit_test_diff_and_isolation(
     monkeypatch.setattr(module, "uuid4", lambda: token)
     index = (repo / ".git/index").read_bytes()
     head = git(repo, "rev-parse", "HEAD")
-    async with open_environment(image="python:3.11") as environment:
+    async with SandboxManager.temporary(SandboxConfig("python:3.11")) as sandbox:
         repository, base_commit = await prepare_repository(
-            SandboxGitExecution(environment), repo
+            SandboxGitExecution(sandbox), repo
         )
         workspace = repository.path
-        shell = Shell(environment, workspace)
-        assert (
-            await environment.read(f"{workspace}/calculator.py")
-        ).decode() == _BROKEN
-        assert await environment.read(f"{workspace}/metadata.txt") == b"$Format:%H$\n"
-        metadata = await environment.execute(
+        shell = Shell(sandbox, workspace)
+        assert (await sandbox.read(f"{workspace}/calculator.py")).decode() == _BROKEN
+        assert await sandbox.read(f"{workspace}/metadata.txt") == b"$Format:%H$\n"
+        metadata = await sandbox.execute(
             [
                 "python3",
                 "-c",
@@ -124,7 +122,7 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace,
         )
         assert metadata.exit_code == 0, metadata.stderr
-        tools = await environment.execute(
+        tools = await sandbox.execute(
             [
                 "sh",
                 "-c",
@@ -150,15 +148,15 @@ async def test_vm_edit_test_diff_and_isolation(
         fixed = await shell.execute(command)
         assert fixed.exit_code == 0, fixed.stderr
         assert "Ran 1 test" in fixed.stderr
-        await environment.write(f"{workspace}/new.py", b"NEW = True\n")
+        await sandbox.write(f"{workspace}/new.py", b"NEW = True\n")
         assert (
-            await environment.execute(["rm", "obsolete.py"], cwd=workspace)
+            await sandbox.execute(["rm", "obsolete.py"], cwd=workspace)
         ).exit_code == 0
-        guest_index = await environment.read(f"{workspace}/.git/index")
+        guest_index = await sandbox.read(f"{workspace}/.git/index")
         patch = await collect_diff(
-            SandboxGitExecution(environment), repository, base_commit=base_commit
+            SandboxGitExecution(sandbox), repository, base_commit=base_commit
         )
-        assert await environment.read(f"{workspace}/.git/index") == guest_index
+        assert await sandbox.read(f"{workspace}/.git/index") == guest_index
         assert b"diff --git a/calculator.py b/calculator.py" in patch
         assert b"new file mode" in patch and b"b/new.py" in patch
         assert b"deleted file mode" in patch and b"a/obsolete.py" in patch
@@ -167,15 +165,15 @@ async def test_vm_edit_test_diff_and_isolation(
         assert committed.exit_code == 0, committed.stderr
         assert (
             await collect_diff(
-                SandboxGitExecution(environment), repository, base_commit=base_commit
+                SandboxGitExecution(sandbox), repository, base_commit=base_commit
             )
             == patch
         )
         assert_host_unchanged(repo, index, head)
         with pytest.raises(
-            EnvironmentOperationError, match="command output exceeds 1048576"
+            SandboxOperationError, match="command output exceeds 1048576"
         ):
-            await environment.execute(
+            await sandbox.execute(
                 [
                     "python3",
                     "-c",
@@ -184,7 +182,7 @@ async def test_vm_edit_test_diff_and_isolation(
                 cwd=workspace,
             )
         assert (
-            await environment.execute(
+            await sandbox.execute(
                 ["python3", "-c", "print('still alive')"], cwd=workspace
             )
         ).stdout.strip() == b"still alive"
@@ -194,7 +192,7 @@ async def test_vm_edit_test_diff_and_isolation(
             repo.parent / "outputs", StorageLimits(4 << 20, 8 << 20, 8 << 20, 0, 10)
         )
         async with store.capture(session_id, execution_id) as capture:
-            exit_code = await environment.execute_stream(
+            exit_code = await sandbox.execute_stream(
                 [
                     "python3",
                     "-c",
@@ -212,7 +210,7 @@ async def test_vm_edit_test_diff_and_isolation(
         assert stderr.data == b"done"
         page = await store.read(session_id, execution_id, "stdout", 1024 * 1024, 16)
         assert page.data == b"x" * 16
-        created = await environment.execute(
+        created = await sandbox.execute(
             [
                 "python3",
                 "-c",
@@ -221,10 +219,10 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace,
         )
         assert created.exit_code == 0
-        with pytest.raises(EnvironmentOperationError, match="configured read limit"):
-            await environment.read(f"{workspace}/large.txt")
-        assert (await environment.read(f"{workspace}/calculator.py")).decode() == _FIXED
-        network = await environment.execute(
+        with pytest.raises(SandboxOperationError, match="configured read limit"):
+            await sandbox.read(f"{workspace}/large.txt")
+        assert (await sandbox.read(f"{workspace}/calculator.py")).decode() == _FIXED
+        network = await sandbox.execute(
             [
                 "python3",
                 "-c",
@@ -234,7 +232,7 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace,
         )
         assert network.exit_code == 0 and b"connection denied" in network.stdout
-        secrets = await environment.execute(
+        secrets = await sandbox.execute(
             [
                 "python3",
                 "-c",
@@ -243,9 +241,9 @@ async def test_vm_edit_test_diff_and_isolation(
             cwd=workspace,
         )
         assert secrets.exit_code == 0
-        with pytest.raises(ExecTimeoutError, match="guest command exceeded"):
+        with pytest.raises(CommandTimeoutError, match="guest command exceeded"):
             await asyncio.wait_for(
-                environment.execute(
+                sandbox.execute(
                     ["python3", "-c", "import time; time.sleep(30)"],
                     timeout=1.0,
                     cwd=workspace,
@@ -265,8 +263,8 @@ async def test_vm_cleanup_after_body_exception(
     index = (repo / ".git/index").read_bytes()
     head = git(repo, "rev-parse", "HEAD")
     with pytest.raises(RuntimeError, match="deliberate body failure"):
-        async with open_environment(image="python:3.11") as environment:
-            await prepare_repository(SandboxGitExecution(environment), repo)
+        async with SandboxManager.temporary(SandboxConfig("python:3.11")) as sandbox:
+            await prepare_repository(SandboxGitExecution(sandbox), repo)
             raise RuntimeError("deliberate body failure")
     with pytest.raises(SandboxNotFoundError):
         await Sandbox.get(f"xi-{token.hex}")
@@ -385,22 +383,24 @@ async def test_session_network_edits_preserve_disk_and_apply_to_guest(
 
 
 async def test_stalled_shell_reports_its_last_output() -> None:
-    async with open_environment(image="python:3.11") as environment:
-        shell = Shell(environment, "/tmp", timeout=2)
+    async with SandboxManager.temporary(SandboxConfig("python:3.11")) as sandbox:
+        shell = Shell(sandbox, "/tmp", timeout=2)
         async with asyncio.timeout(12):
-            with pytest.raises(ExecTimeoutError, match="stderr: waiting for response"):
+            with pytest.raises(
+                CommandTimeoutError, match="stderr: waiting for response"
+            ):
                 await shell.execute("echo 'waiting for response' >&2; exec sleep 120")
             assert (await shell.execute("echo ready")).stdout.strip() == "ready"
 
 
 async def test_guest_process_can_be_read_to_its_natural_exit() -> None:
-    async with open_environment(image="python:3.11") as environment:
+    async with SandboxManager.temporary(SandboxConfig("python:3.11")) as sandbox:
         async with asyncio.timeout(12):
-            async with environment.open_process(["printf", "response"]) as process:
+            async with sandbox.open_process(["printf", "response"]) as process:
                 assert (
                     b"".join([chunk async for chunk in process.stdout]) == b"response"
                 )
-            assert (await environment.execute(["printf", "ready"])).stdout == b"ready"
+            assert (await sandbox.execute(["printf", "ready"])).stdout == b"ready"
 
 
 async def test_guest_repository_file_tools(repo: Path) -> None:
@@ -411,8 +411,10 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
     async with AsyncExitStack() as stack:
         directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
         env = await stack.enter_async_context(
-            open_environment(
-                bridge_socket=Path(directory) / "host.sock", image="python:3.11"
+            SandboxManager.temporary(
+                SandboxConfig(
+                    "python:3.11", bridge_socket=Path(directory) / "host.sock"
+                )
             )
         )
         git_repo, base = await prepare_repository(SandboxGitExecution(env), repo)
@@ -536,7 +538,7 @@ async def _exit_with_running_guest(root: Path, identifier: str) -> None:
     )
     async with runtime.open(session) as workspace:
         target = await workspace.repository("example/recovery")
-        await workspace.environment.write(
+        await workspace.sandbox.write(
             f"{target.guest_path}/calculator.py", _FIXED.encode()
         )
         recorded = await workspace.execute_command(
@@ -581,7 +583,7 @@ async def test_reopens_worktree_after_worker_exit(repo: Path, tmp_path: Path) ->
         async with runtime.open(session) as resumed:
             target = await resumed.repository(source.slug)
             assert (
-                await resumed.environment.read(f"{target.guest_path}/calculator.py")
+                await resumed.sandbox.read(f"{target.guest_path}/calculator.py")
                 == _FIXED.encode()
             )
             boots = await resumed.execute_command(
@@ -911,8 +913,10 @@ async def test_xic_disconnect_and_parallel_shells_without_guest_python() -> None
     async with AsyncExitStack() as stack:
         directory = stack.enter_context(TemporaryDirectory(prefix="xi-test-"))
         env = await stack.enter_async_context(
-            open_environment(
-                bridge_socket=Path(directory) / "host.sock", image="alpine:3.21"
+            SandboxManager.temporary(
+                SandboxConfig(
+                    "alpine:3.21", bridge_socket=Path(directory) / "host.sock"
+                )
             )
         )
         bridge = await stack.enter_async_context(open_guest_tools(env, {"xic": handle}))
