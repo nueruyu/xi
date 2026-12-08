@@ -4,10 +4,10 @@ from decimal import Decimal
 from pydantic_ai import RunContext, RunUsage
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
-from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter, ModelResponse
+from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models import ModelRequestContext
 
-from ..events import AgentUsage
+from .._usage import ModelUsage
 
 
 def _valid_price(price: Decimal | None) -> Decimal | None:
@@ -26,7 +26,7 @@ def _price(response: ModelResponse) -> Decimal | None:
 
 
 class PydanticUsageMeter:
-    def __init__(self, observe: Callable[[AgentUsage], Awaitable[None]]) -> None:
+    def __init__(self, observe: Callable[[ModelUsage], Awaitable[None]]) -> None:
         self.usage = RunUsage()
         self._observe = observe
         self._pending_prices: list[ModelResponse] = []
@@ -36,11 +36,15 @@ class PydanticUsageMeter:
         self._cost_incomplete = False
         self._usage_incomplete = False
         self._awaiting_response = False
-        self._last: AgentUsage | None = None
-        self._peak_context_window_used: float | None = None
-        self._history_tokens_estimate: int | None = None
-        self._request_context: RunContext | None = None
-        self._latest_context: RunContext | None = None
+        self._last: ModelUsage | None = None
+
+    async def start(self) -> None:
+        # A process interruption before the first response leaves an unknown amount.
+        initial = ModelUsage(
+            0, 0, 0, 0, 0, None, cost_incomplete=True, usage_incomplete=True
+        )
+        await self._observe(initial)
+        self._last = initial
 
     def hooks(self) -> Hooks:
         return Hooks(
@@ -52,9 +56,6 @@ class PydanticUsageMeter:
     async def _before_model_request(
         self, ctx: RunContext, request_context: ModelRequestContext
     ) -> ModelRequestContext:
-        # Its live history also receives the SDK's partial response on cancellation.
-        self._request_context = ctx
-        self._latest_context = ctx
         self._awaiting_response = True
         return request_context
 
@@ -72,18 +73,8 @@ class PydanticUsageMeter:
     async def _step(
         self, ctx: RunContext, *, node: AgentNode, result: NodeResult
     ) -> NodeResult:
-        self._latest_context = ctx
         await self.publish()
         return result
-
-    def _measure_history(self, messages: list[ModelMessage]) -> None:
-        size = len(ModelMessagesTypeAdapter.dump_json(messages)) if messages else 0
-        self._history_tokens_estimate = (size + 2) // 3
-
-    async def finish(self, *, measure_history: bool = True) -> None:
-        if measure_history and self._latest_context is not None:
-            self._measure_history(self._latest_context.messages)
-        await self.publish()
 
     async def publish(self) -> None:
         usage = self.usage
@@ -94,7 +85,6 @@ class PydanticUsageMeter:
             and not self._awaiting_response
         ):
             return
-        self._update_context_window()
         # The SDK finalizes response prices by the end of the graph node.
         for response in self._pending_prices:
             price = _price(response)
@@ -125,9 +115,8 @@ class PydanticUsageMeter:
             or usage.unmeasured_requests > 0
             or self._response_count != usage.requests
         )
-        summary = AgentUsage(
+        summary = ModelUsage(
             usage.requests,
-            usage.tool_calls,
             usage.input_tokens,
             usage.output_tokens,
             usage.cache_read_tokens,
@@ -135,30 +124,9 @@ class PydanticUsageMeter:
             usage.output_reasoning_tokens,
             cost,
             usage.unmeasured_requests,
-            self._peak_context_window_used,
-            self._history_tokens_estimate,
             cost_incomplete=self._cost_incomplete or incomplete_usage or cost is None,
             usage_incomplete=incomplete_usage,
         )
         if summary != self._last:
             await self._observe(summary)
             self._last = summary
-
-    def _update_context_window(self) -> None:
-        ctx = self._request_context
-        if ctx is None or not ctx.messages:
-            return
-        response = ctx.messages[-1]
-        if (
-            not isinstance(response, ModelResponse)
-            or ctx.run_id is None
-            or response.run_id != ctx.run_id
-        ):
-            return
-        self._request_context = None
-        context_window_used = ctx.context_window_used
-        if context_window_used is not None and (
-            self._peak_context_window_used is None
-            or context_window_used > self._peak_context_window_used
-        ):
-            self._peak_context_window_used = context_window_used

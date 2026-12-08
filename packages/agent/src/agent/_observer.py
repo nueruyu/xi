@@ -26,7 +26,6 @@ class AgentObserver(ABC):
         """
         ...
 
-    @abstractmethod
     def on_preview(self, preview: GenerationPreview | None) -> None:
         """Receive a transient preview. Notification errors are logged."""
         ...
