@@ -18,6 +18,7 @@ from ...domain.session import SessionId
 from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
+
 RunSummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5

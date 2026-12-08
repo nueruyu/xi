@@ -9,8 +9,8 @@ from ...application.exceptions import RunRecoveryRequiredError
 from ...application.run import (
     AcknowledgeInstructionDelivery,
     CodingAgent,
-    GenerationPreview,
     CodingAgentRequest,
+    GenerationPreview,
     ListPendingInstructions,
     RecordObservation,
 )

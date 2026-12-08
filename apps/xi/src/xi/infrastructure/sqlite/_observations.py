@@ -135,7 +135,10 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 await connection.execute(
                     """INSERT INTO run_metrics (run_id, metrics) VALUES (?, ?)
                        ON CONFLICT(run_id) DO UPDATE SET metrics=excluded.metrics""",
-                    (observation.run_id.value, metrics_json.dump_json(observed).decode()),
+                    (
+                        observation.run_id.value,
+                        metrics_json.dump_json(observed).decode(),
+                    ),
                 )
         if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.

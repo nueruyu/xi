@@ -91,9 +91,7 @@ class UsageBreakdown:
     ) -> "UsageBreakdown | None":
         items = [(record.purpose, record.usage) for record in records]
         incomplete = (
-            (EXECUTION_PURPOSE,)
-            if _missing_execution(status, dict(items))
-            else ()
+            (EXECUTION_PURPOSE,) if _missing_execution(status, dict(items)) else ()
         )
         return cls.aggregate(items, incomplete_purposes=incomplete)
 
@@ -111,9 +109,7 @@ class SessionUsage:
     @classmethod
     def from_runs(
         cls,
-        runs: Iterable[
-            tuple[RunStatus, UsageBreakdown | None, AgentMetrics | None]
-        ],
+        runs: Iterable[tuple[RunStatus, UsageBreakdown | None, AgentMetrics | None]],
     ) -> "SessionUsage | None":
         purposes: list[tuple[str, ModelUsage]] = []
         metrics: list[AgentMetrics] = []

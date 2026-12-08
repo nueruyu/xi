@@ -9,8 +9,8 @@ from agent import Agent, AgentConfig
 from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
-    ModelProfileSettings,
     ModelProfiles,
+    ModelProfileSettings,
 )
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
@@ -88,9 +88,7 @@ def _agent_config(profile: ModelProfileSettings) -> AgentConfig:
     effort = profile.reasoning_effort
     if effort is None and profile.model == DEFAULT_CODING_MODEL:
         effort = "low"
-    return AgentConfig(
-        profile.model, effort, profile.temperature, profile.max_tokens
-    )
+    return AgentConfig(profile.model, effort, profile.temperature, profile.max_tokens)
 
 
 @dataclass(frozen=True, slots=True)

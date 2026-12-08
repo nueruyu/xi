@@ -2,7 +2,14 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 import pytest
-from agent import Agent, AgentConfig, AgentMetrics, AgentObserver, AgentRequest, ModelUsage
+from agent import (
+    Agent,
+    AgentConfig,
+    AgentMetrics,
+    AgentObserver,
+    AgentRequest,
+    ModelUsage,
+)
 from agent.events import AgentEvent
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
