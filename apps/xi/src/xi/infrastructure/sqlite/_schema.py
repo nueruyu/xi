@@ -117,3 +117,10 @@ CREATE TABLE IF NOT EXISTS inference_usage (
     PRIMARY KEY (run_id, purpose, inference_id)
 )
 """
+
+RUN_METRICS_TABLE = """
+CREATE TABLE IF NOT EXISTS run_metrics (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    metrics TEXT NOT NULL
+)
+"""
