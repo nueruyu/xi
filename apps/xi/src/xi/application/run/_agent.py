@@ -7,7 +7,7 @@ from ...domain.session import SessionId
 
 
 @dataclass(frozen=True, slots=True)
-class InferenceRequest:
+class CodingAgentRequest:
     run_id: RunId
     session_id: SessionId
     instruction: str
@@ -25,4 +25,4 @@ class GenerationPreview:
 
 class CodingAgent(ABC):
     @abstractmethod
-    async def infer(self, request: InferenceRequest) -> str: ...
+    async def run(self, request: CodingAgentRequest) -> str: ...

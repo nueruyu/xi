@@ -41,7 +41,7 @@ class PydanticUsageMeter:
     async def start(self) -> None:
         # A process interruption before the first response leaves an unknown amount.
         initial = ModelUsage(
-            0, 0, 0, 0, 0, None, cost_incomplete=True, usage_incomplete=True
+            0, 0, 0, 0, 0, 0, None, cost_incomplete=True, usage_incomplete=True
         )
         await self._observe(initial)
         self._last = initial

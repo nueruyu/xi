@@ -1,4 +1,4 @@
-from ....domain.run import RunId, RunRepository, RunSummary
+from ....domain.run import RunId, RunRepository
 from ....domain.session import SessionId
 from ... import TransactionScope
 from .._run_summarizer import RunSummarizer
@@ -23,6 +23,4 @@ class SummarizeRun:
         async with self._transaction_scope():
             current = await self._runs.get_in_session(session_id, run_id)
             if current is not None and current.needs_summary:
-                await self._runs.save(
-                    current.with_summary(RunSummary(summary.title, summary.content))
-                )
+                await self._runs.save(current.with_summary(summary))

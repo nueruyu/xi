@@ -54,9 +54,7 @@ class Agent:
         if not stream_events and (tools or prompt_receiver is not None):
             raise ValueError("Tools and additional prompts require streamed events.")
         executions = ToolExecutionManager(observer) if tools else None
-        controls = (
-            ToolExecutionControls(executions).functions() if executions else ()
-        )
+        controls = ToolExecutionControls(executions).functions() if executions else ()
         try:
             return await self._runner.run(
                 request,
