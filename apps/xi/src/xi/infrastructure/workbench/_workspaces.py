@@ -3,7 +3,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from xi_sandbox import Environment, PersistentSandbox
+from xi_sandbox import Sandbox, SandboxConfig, SandboxManager
 
 from ...domain.run import RunId
 from ...domain.session import Session, SessionId
@@ -16,14 +16,15 @@ class MicrosandboxWorkspaces(Generic[T]):
         self,
         root: Path,
         prepare: Callable[
-            [Environment, Path, Session, RunId | None], AbstractAsyncContextManager[T]
+            [Sandbox, Path, Session, RunId | None], AbstractAsyncContextManager[T]
         ],
         *,
         https_environment: Callable[[str], dict[str, str]] | None = None,
     ) -> None:
-        self._root = root
+        self._sandboxes = SandboxManager(
+            root, name_prefix="xi-session-", https_environment=https_environment
+        )
         self._prepare = prepare
-        self._https_environment = https_environment
         self._attached: dict[RunId, T] = {}
         self._reserved: set[RunId] = set()
 
@@ -48,26 +49,23 @@ class MicrosandboxWorkspaces(Generic[T]):
         finally:
             self._reserved.remove(run_id)
 
-    def _sandbox(self, session_id: SessionId) -> PersistentSandbox:
-        return PersistentSandbox(
-            self._root / session_id.value, f"xi-session-{session_id.value}"
-        )
-
     async def delete(self, session_id: SessionId) -> None:
-        await self._sandbox(session_id).delete()
+        await self._sandboxes.delete(session_id.value)
 
     @asynccontextmanager
     async def open(
         self, session: Session, *, run_id: RunId | None = None
     ) -> AsyncGenerator[T]:
-        vm = self._sandbox(session.id)
+        name = session.id.value
+        config = SandboxConfig(
+            image=session.environment.image, https_hosts=session.https_hosts
+        )
         async with (
-            vm.open(
-                image=session.environment.image,
-                initial_https_hosts=session.environment.https_hosts,
-                https_hosts=session.https_hosts,
-                https_environment=self._https_environment,
-            ) as environment,
-            self._prepare(environment, vm.directory, session, run_id) as workspace,
+            self._sandboxes.open(
+                name, config, initial_https_hosts=session.environment.https_hosts
+            ) as sandbox,
+            self._prepare(
+                sandbox, self._sandboxes.directory(name), session, run_id
+            ) as workspace,
         ):
             yield workspace

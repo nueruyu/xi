@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "diagnostics": {
+      "format": "%(asctime)s %(levelname)s %(name)s %(message)s"
+    }
+  },
+  "handlers": {
+    "stderr": {
+      "class": "logging.StreamHandler",
+      "formatter": "diagnostics",
+      "stream": "ext://sys.stderr"
+    }
+  },
+  "root": {
+    "handlers": [
+      "stderr"
+    ],
+    "level": "WARNING"
+  },
+  "loggers": {
+    "uvicorn": {
+      "handlers": [
+        "stderr"
+      ],
+      "level": "INFO",
+      "propagate": false
+    },
+    "uvicorn.error": {
+      "level": "INFO"
+    },
+    "uvicorn.access": {
+      "handlers": [
+        "stderr"
+      ],
+      "level": "INFO",
+      "propagate": false
+    },
+    "xi_sandbox": {
+      "level": "DEBUG"
+    },
+    "xi.infrastructure.workbench": {
+      "level": "DEBUG"
+    },
+    "agent._tools._execution_manager": {
+      "level": "DEBUG"
+    }
+  }
+}

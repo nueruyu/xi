@@ -1,12 +1,12 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from xi_sandbox import CommandResult, Environment, Shell, ShellResult
+from xi_sandbox import CommandResult, Sandbox, Shell, ShellResult
 
 
 @pytest.mark.parametrize("command", ["", "cd / && printf test", "x" * 10000])
 async def test_shell_uses_existing_environment(command: str) -> None:
-    environment = MagicMock(spec=Environment)
+    environment = MagicMock(spec=Sandbox)
     result = CommandResult(7, b"out\xff", b"err")
     environment.execute = AsyncMock(return_value=result)
     shell = Shell(environment, "/task/work", timeout=2)

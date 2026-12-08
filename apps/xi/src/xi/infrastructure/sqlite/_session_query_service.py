@@ -30,6 +30,7 @@ from ._timeline_projection import (
     timeline_sql,
     tool_history_summary,
 )
+from ._tool_history_groups import with_tool_history_groups
 
 _session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
 
@@ -243,7 +244,9 @@ class SqliteSessionQueryService(SessionQueryService):
                     bindings,
                 )
                 tool_history_summaries = tuple(
-                    tool_history_summary(row) for row in summaries
+                    await with_tool_history_groups(
+                        connection, [tool_history_summary(row) for row in summaries]
+                    )
                 )
             start = None
             if compact and limit_activity:

@@ -137,7 +137,6 @@ export function HistoryRecordRow({
       'run_diff_summary',
       'run_diff',
       'run_diff_unavailable',
-      'follow_up_delivered',
     ].includes(event.kind)
   )
     return null

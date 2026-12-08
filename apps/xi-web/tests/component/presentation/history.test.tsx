@@ -7,9 +7,9 @@ import { InstructionDraftStoreProvider } from '@/application/run'
 import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
+import type { GenerationPreview, RunStatus } from '@/domain/run'
 import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { HistoryFoldouts } from '@/presentation/sessions/history-foldouts'
-import { RunActivity } from '@/presentation/sessions/run-activity'
 import { queryTest, testApi } from '../../query-test'
 import { wireEvent, wireRun } from '../../api-fixtures'
 
@@ -19,23 +19,37 @@ function toggle(summary: HTMLElement) {
   fireEvent(details, new Event('toggle'))
 }
 
+function runView(
+  records: RunHistory,
+  summary?: ToolHistorySummary,
+  status: RunStatus = 'completed',
+  preview: GenerationPreview | null = null,
+) {
+  return (
+    <RunHistoryView
+      sessionId="s"
+      run={toRun(wireRun('r', status))}
+      number={1}
+      waitingForResponse={false}
+      openingWorkspace={false}
+      records={records}
+      toolSummary={summary}
+      preview={preview}
+      bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
+      actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+    />
+  )
+}
+
 function activityView(
   records: RunHistory,
   summary?: ToolHistorySummary,
-  status: 'interrupted' | 'completed' = 'completed',
+  status: RunStatus = 'completed',
+  preview: GenerationPreview | null = null,
 ) {
   return (
     <CopyProvider>
-      <HistoryFoldouts>
-        <RunActivity
-          sessionId="s"
-          runId="r"
-          records={records}
-          summary={summary}
-          status={status}
-          preview={null}
-        />
-      </HistoryFoldouts>
+      <HistoryFoldouts>{runView(records, summary, status, preview)}</HistoryFoldouts>
     </CopyProvider>
   )
 }
@@ -246,18 +260,9 @@ it('restores an expanded tool disclosure when its run is unmounted and rendered 
   )
   function History({ visible }: { visible: boolean }) {
     return (
-      <HistoryFoldouts>
-        {visible && (
-          <RunActivity
-            sessionId="s"
-            runId="r"
-            records={records}
-            summary={undefined}
-            status="completed"
-            preview={null}
-          />
-        )}
-      </HistoryFoldouts>
+      <CopyProvider>
+        <HistoryFoldouts>{visible && runView(records)}</HistoryFoldouts>
+      </CopyProvider>
     )
   }
   const { container, rerender } = render(<History visible />, { wrapper: Wrapper })
@@ -327,18 +332,7 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
     toolName: null,
   }
   function view(records: RunHistory, streaming: boolean) {
-    return (
-      <HistoryFoldouts>
-        <RunActivity
-          sessionId="s"
-          runId="r"
-          records={records}
-          summary={undefined}
-          status="running"
-          preview={streaming ? preview : null}
-        />
-      </HistoryFoldouts>
-    )
+    return activityView(records, undefined, 'running', streaming ? preview : null)
   }
   const { container, rerender } = render(view([], true), { wrapper: Wrapper })
   const group = container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!
@@ -355,4 +349,107 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
   toggle(group)
   rerender(view([committed], true))
   expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(0)
+})
+
+it('renders the follow-up at delivery without splitting activity on acceptance', () => {
+  const followUp = { id: 'f', prompt: 'Also test it', delivered: true }
+  const run = toRun({ ...wireRun('r', 'completed'), follow_ups: [followUp] })
+  const events = [
+    { ...wireEvent(1, 'tool_call'), text: 'shell', tool_call_id: 'c', activity_id: 1 },
+    { ...wireEvent(2, 'follow_up_accepted'), detail: 'f' },
+    { ...wireEvent(3, 'reasoning'), text: 'Before delivery', activity_id: 1 },
+    { ...wireEvent(4, 'follow_up_delivered'), detail: 'f' },
+    {
+      ...wireEvent(5, 'tool_result'),
+      text: 'shell',
+      tool_call_id: 'c',
+      activity_id: 1,
+    },
+    { ...wireEvent(6, 'reasoning'), text: 'After delivery', activity_id: 2 },
+    { ...wireEvent(7, 'text'), text: 'Progress report' },
+    { ...wireEvent(8, 'tool_call'), text: 'shell', activity_id: 3 },
+    { ...wireEvent(9, 'completed'), text: 'Done' },
+  ]
+  const records = buildRunHistories(events.map(toHistoryRecord)).get('r')!
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const { container } = render(
+    <CopyProvider>
+      <HistoryFoldouts>
+        <RunHistoryView
+          sessionId="s"
+          run={run}
+          number={1}
+          waitingForResponse={false}
+          openingWorkspace={false}
+          records={records}
+          preview={null}
+          bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
+          actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+        />
+      </HistoryFoldouts>
+    </CopyProvider>,
+    { wrapper: Wrapper },
+  )
+  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
+  expect([...groups].map((group) => group.textContent)).toEqual([
+    'Activity · 1 reasoning step · 1 tool call',
+    'Activity · 1 reasoning step',
+    'Activity · 1 tool call',
+  ])
+  const before = Node.DOCUMENT_POSITION_FOLLOWING
+  const instruction = screen.getByText('Also test it')
+  const progress = screen.getByText('Progress report')
+  expect(groups[0].compareDocumentPosition(instruction) & before).toBeTruthy()
+  expect(instruction.compareDocumentPosition(groups[1]) & before).toBeTruthy()
+  expect(groups[1].compareDocumentPosition(progress) & before).toBeTruthy()
+  expect(progress.compareDocumentPosition(groups[2]) & before).toBeTruthy()
+  expect(screen.getAllByText('Also test it')).toHaveLength(1)
+  expect(screen.queryByText('Follow-up delivered')).toBeNull()
+  expect(instruction.closest('#event-2')).toBeTruthy()
+  toggle(groups[0])
+  expect(screen.getByText('Done', { exact: true, selector: 'span' })).toBeTruthy()
+})
+
+it('keeps deferred groups in order and loads tools on expansion', async () => {
+  const first = {
+    ...wireEvent(1, 'tool_call'),
+    text: 'shell',
+    tool_call_id: 'a',
+    activity_id: 1,
+  }
+  const note = { ...wireEvent(2, 'text'), text: 'Progress report' }
+  const second = {
+    ...wireEvent(3, 'tool_call'),
+    text: 'shell',
+    tool_call_id: 'b',
+    activity_id: 2,
+  }
+  const result = { ...first, id: 4, kind: 'tool_error', detail: 'First failed' }
+  const counts = { calls: 1, failed: 0, cancelled: 0, interrupted: 0 }
+  const summary = {
+    runId: 'r',
+    throughEventId: 4,
+    eventCount: 3,
+    counts: { ...counts, calls: 2, failed: 1 },
+    groups: [
+      { id: 1, firstEventId: 1, counts: { ...counts, failed: 1 } },
+      { id: 2, firstEventId: 3, counts },
+    ],
+  }
+  const read = vi.fn(() => Response.json({ events: [first, second, result] }))
+  const { Wrapper } = queryTest(testApi(read))
+  const { container } = render(activityView([toHistoryRecord(note)], summary), { wrapper: Wrapper })
+  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
+  const labels = ['Activity · 1 tool call · 1 failed', 'Activity · 1 tool call']
+  expect([...groups].map((group) => group.textContent)).toEqual(labels)
+  expect(read).not.toHaveBeenCalled()
+  toggle(groups[0])
+  expect(await screen.findByText('First failed')).toBeTruthy()
+  expect([...groups].map((group) => group.textContent)).toEqual(labels)
+  toggle(groups[1])
+  expect(read).toHaveBeenCalledTimes(1)
 })

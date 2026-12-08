@@ -15,6 +15,7 @@ import {
   isSearchableHistoryRecord,
   type MessageRef,
   type ToolHistoryCounts,
+  type ToolHistorySummary,
 } from '@/domain/history'
 import { Run } from '@/domain/run'
 
@@ -30,16 +31,36 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-function readToolHistoryCounts(detail: string | null): ToolHistoryCounts | undefined {
-  if (!detail) return
+function readToolHistoryCounts(value: unknown): ToolHistoryCounts | undefined {
+  if (value === null || typeof value !== 'object') return
+  const { calls, failed, cancelled, interrupted } = value as Record<string, unknown>
+  if (isCount(calls) && isCount(failed) && isCount(cancelled) && isCount(interrupted))
+    return { calls, failed, cancelled, interrupted }
+}
+
+function readToolHistoryDetail(
+  detail: string | null,
+): Pick<ToolHistorySummary, 'counts' | 'groups'> {
+  if (!detail) return {}
   try {
-    const counts: unknown = JSON.parse(detail)
-    if (counts === null || typeof counts !== 'object') return
-    const { calls, failed, cancelled, interrupted } = counts as Record<string, unknown>
-    if (isCount(calls) && isCount(failed) && isCount(cancelled) && isCount(interrupted))
-      return { calls, failed, cancelled, interrupted }
+    const value: unknown = JSON.parse(detail)
+    if (value === null || typeof value !== 'object') return {}
+    const { groups } = value as Record<string, unknown>
+    const counts = readToolHistoryCounts(value)
+    if (!Array.isArray(groups)) return { counts }
+    const parsed = []
+    for (const group of groups as unknown[]) {
+      if (group === null || typeof group !== 'object') return { counts }
+      const { id, first_event_id: firstEventId } = group as Record<string, unknown>
+      const groupCounts = readToolHistoryCounts(group)
+      if (!isCount(id) || id < 1 || !isCount(firstEventId) || firstEventId < 1 || !groupCounts)
+        return { counts }
+      parsed.push({ id, firstEventId, counts: groupCounts })
+    }
+    return { counts, groups: parsed }
   } catch {
-    // Older servers omit these counts. The detailed records can still be opened.
+    // Older servers omit grouping metadata; their transcripts can still be opened.
+    return {}
   }
 }
 
@@ -77,7 +98,7 @@ export async function readConversationPage(
       runId: event.runId,
       throughEventId: event.id,
       eventCount: Number(event.text),
-      counts: readToolHistoryCounts(event.detail),
+      ...readToolHistoryDetail(event.detail),
     }))
   return {
     ...snapshot,

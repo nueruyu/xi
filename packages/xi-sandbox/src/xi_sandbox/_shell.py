@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 
 from ._defaults import DEFAULT_COMMAND_TIMEOUT_SECONDS
-from ._environment import Environment, OutputChunk
+from ._process_executor import OutputChunk
+from ._sandbox import Sandbox
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,20 +15,20 @@ class ShellResult:
 class Shell:
     def __init__(
         self,
-        environment: Environment,
+        sandbox: Sandbox,
         cwd: str,
         *,
         timeout: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
         on_output: OutputChunk | None = None,
     ) -> None:
-        self._environment = environment
+        self._sandbox = sandbox
         self._cwd = cwd
         self._timeout = timeout
         self._on_output = on_output
 
     async def execute(self, command: str) -> ShellResult:
         """Run a shell command in the task workspace and return output and exit code."""
-        result = await self._environment.execute(
+        result = await self._sandbox.execute(
             ["sh", "-c", command],
             cwd=self._cwd,
             timeout=self._timeout,

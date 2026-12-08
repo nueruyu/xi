@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import pytest
 from xi.domain.environment_config import DEFAULT_IMAGE
 from xi.infrastructure.workbench._guest_tools import open_guest_tools
-from xi_sandbox import open_environment
+from xi_sandbox import SandboxConfig, SandboxManager
 from xi_sandbox.guest_bridge import Reply, Request
 
 pytestmark = pytest.mark.sandbox_e2e
@@ -28,7 +28,9 @@ async def test_default_image_transfers_large_response_while_another_client_waits
 
     with TemporaryDirectory(prefix="xi-vs-") as directory:
         socket = Path(directory) / "host.sock"
-        async with open_environment(image=DEFAULT_IMAGE, bridge_socket=socket) as env:
+        async with SandboxManager.temporary(
+            SandboxConfig(DEFAULT_IMAGE, bridge_socket=socket)
+        ) as env:
             async with (
                 open_guest_tools(env, {"xic": handle}) as bridge,
                 bridge.command(None, "xic wait") as wait,

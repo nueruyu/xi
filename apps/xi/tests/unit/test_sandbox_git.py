@@ -3,17 +3,17 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from xi.infrastructure.workbench import SandboxGitExecution
 from xi_git.exceptions import OutputLimitExceeded
-from xi_sandbox import CommandResult, Environment
-from xi_sandbox.exceptions import CommandOutputLimitExceeded, EnvironmentOperationError
+from xi_sandbox import CommandResult, Sandbox
+from xi_sandbox.exceptions import CommandOutputLimitExceeded, SandboxOperationError
 
 
 async def test_git_executor_translates_only_capture_limit_errors() -> None:
-    env = Mock(spec=Environment)
+    env = Mock(spec=Sandbox)
     env.execute = AsyncMock(
         side_effect=[
             CommandResult(0, b"\xff", b""),
             CommandOutputLimitExceeded("capture limit"),
-            EnvironmentOperationError("sandbox unavailable"),
+            SandboxOperationError("sandbox unavailable"),
         ]
     )
     git = SandboxGitExecution(env)
@@ -27,5 +27,5 @@ async def test_git_executor_translates_only_capture_limit_errors() -> None:
     with pytest.raises(OutputLimitExceeded, match="capture limit"):
         await git.execute(["git", "diff"])
 
-    with pytest.raises(EnvironmentOperationError, match="sandbox unavailable"):
+    with pytest.raises(SandboxOperationError, match="sandbox unavailable"):
         await git.execute(["git", "diff"])

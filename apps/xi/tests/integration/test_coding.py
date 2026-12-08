@@ -10,7 +10,6 @@ import pytest
 from agent import Agent, AgentConfig
 from agent.exceptions import ToolError
 from agent_context import ContextBudget
-from microsandbox import ExecTimeoutError
 from openai import AsyncOpenAI
 from persistent_storage import StorageLimits
 from pydantic_ai.exceptions import ModelRequestRejectedError, ToolFailed
@@ -124,7 +123,8 @@ from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
 from xi_config import DEFAULT_CODING_MODEL
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
+from xi_sandbox.exceptions import CommandTimeoutError
 
 
 class _Workbench:
@@ -523,7 +523,7 @@ async def test_xic_calls_the_publication_use_case(
         "xi/session-session",
         "/workspace/example/one",
     )
-    workspace = GitWorkspace(cast(Environment, object()), {workbench.source.slug: repo})
+    workspace = GitWorkspace(cast(Sandbox, object()), {workbench.source.slug: repo})
     pull_requests = GitHubPullRequests()
     steps: list[str] = []
     pushing, complete_push = asyncio.Event(), asyncio.Event()
@@ -795,7 +795,7 @@ async def test_cancelling_inference_releases_the_workspace(
         _: Session, *, run_id: RunId
     ) -> AsyncGenerator[GitWorkspace]:
         try:
-            yield GitWorkspace(cast(Environment, object()), {})
+            yield GitWorkspace(cast(Sandbox, object()), {})
         finally:
             workspace_closed.set()
 
@@ -833,7 +833,7 @@ async def test_workspace_tools_use_the_attached_run_not_a_model_argument(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("tools", "Change the repository")
-    active = GitWorkspace(cast(Environment, object()), {})
+    active = GitWorkspace(cast(Sandbox, object()), {})
     calls: list[tuple[str, str | None]] = []
 
     @asynccontextmanager
@@ -929,7 +929,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
     workbench = _Workbench(tmp_path)
     await workbench.initialize()
     request = await workbench.start("stalled", "Install uv")
-    active = GitWorkspace(cast(Environment, object()), {})
+    active = GitWorkspace(cast(Sandbox, object()), {})
     cleanup, release = asyncio.Event(), asyncio.Event()
 
     @asynccontextmanager
@@ -951,7 +951,7 @@ async def test_shell_timeout_is_recorded_before_workspace_cleanup(
         report_output: ReportCommandOutput | None = None,
     ) -> int:
         await receive_output("stderr", b"last diagnostic")
-        raise ExecTimeoutError("guest command exceeded 120 seconds")
+        raise CommandTimeoutError("guest command exceeded 120 seconds")
 
     monkeypatch.setattr(workbench.workspace, "open", open_workspace)
     monkeypatch.setattr(GitWorkspace, "stream_command", timeout)

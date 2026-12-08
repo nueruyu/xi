@@ -11,7 +11,7 @@ from xi.domain.run import RunId
 from xi.infrastructure.workbench._guest_tools import guest_tools_bridge
 from xi.infrastructure.xic import XicRequestHandler
 from xi_git.exceptions import GitCommandError
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Reply, Request
 
 
@@ -49,9 +49,7 @@ async def test_disconnect_releases_run_queue_and_github_uses_its_own_route() -> 
         assert repo == "example/one"
         return Reply(200, "text/plain", b"github")
 
-    bridge = guest_tools_bridge(
-        Mock(spec=Environment), {"xic": xic.handle, "api": github}
-    )
+    bridge = guest_tools_bridge(Mock(spec=Sandbox), {"xic": xic.handle, "api": github})
 
     async def call(key: str, file: str | None = None) -> web.Response:
         body = f"2\n4:read{len(file)}:{file}".encode() if file else b""
@@ -113,7 +111,7 @@ async def test_xic_publication_returns_safe_git_diagnostic(
         Mock(),
         publication,
     )
-    bridge = guest_tools_bridge(Mock(spec=Environment), {"xic": xic.handle})
+    bridge = guest_tools_bridge(Mock(spec=Sandbox), {"xic": xic.handle})
     async with bridge.command("example/one", "true") as command:
         match = re.search(r"XI_SHELL_KEY=([0-9a-f]+)", command)
         assert match

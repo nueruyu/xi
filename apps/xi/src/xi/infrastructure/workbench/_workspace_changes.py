@@ -1,5 +1,7 @@
+import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from time import monotonic
 
 from xi_git import DiffStat
 
@@ -13,6 +15,8 @@ from ...application.run import (
 from ...domain.run import RunId
 from ...domain.session import Session
 from ._workspace import GitWorkspace
+
+_logger = logging.getLogger(__name__)
 
 
 def _observed_diff(
@@ -53,11 +57,28 @@ class WorkspaceChangeObserver:
             try:
                 yield
             finally:
+                _logger.debug("workspace.closing run=%s", run_id.value)
                 for slug, base in workspace.baselines.items():
                     # A repository first opened during the run started at its baseline.
-                    await self._record_changes(
-                        run_id, workspace, slug, base, starts.get(slug, base)
+                    started = monotonic()
+                    _logger.debug(
+                        "workspace.diff.started run=%s repository=%s",
+                        run_id.value,
+                        slug,
                     )
+                    try:
+                        await self._record_changes(
+                            run_id, workspace, slug, base, starts.get(slug, base)
+                        )
+                    finally:
+                        _logger.debug(
+                            "workspace.diff.finished run=%s repository=%s elapsed=%.3fs",
+                            run_id.value,
+                            slug,
+                            monotonic() - started,
+                        )
+
+        _logger.debug("workspace.closed run=%s", run_id.value)
 
     async def _record_changes(
         self,

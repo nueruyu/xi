@@ -62,7 +62,8 @@ export function runActivityLabel(
 ) {
   const tools = records.filter(isToolActivity)
   const reasoning = records.filter((event) => event.kind === 'reasoning').length
-  const calls = (archived?.calls ?? 0) + tools.length
+  const callKinds = new Set(['tool_call', 'tool_reply', 'tool_rejected'])
+  const calls = (archived?.calls ?? 0) + tools.filter(({ kind }) => callKinds.has(kind)).length
   const counts = {
     running: 0,
     waiting: 0,

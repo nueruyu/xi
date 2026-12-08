@@ -23,7 +23,12 @@ from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.read_run_history import ReadRunHistory
 from ._use_cases.read_run_history_page import ReadRunHistoryPage
 from ._use_cases.search_history import SearchHistory
-from ._view import RunHistoryPage, SessionTimelineEntry, ToolHistorySummary
+from ._view import (
+    RunHistoryPage,
+    SessionTimelineEntry,
+    ToolHistoryGroup,
+    ToolHistorySummary,
+)
 
 __all__ = [
     "DEFAULT_HISTORY_PAGE_ITEMS",
@@ -49,6 +54,7 @@ __all__ = [
     "RunHistoryPageResponse",
     "SessionTimelineEntry",
     "SessionTimelineEntryDTO",
+    "ToolHistoryGroup",
     "ToolHistorySummary",
     "timeline_entry_dto",
 ]

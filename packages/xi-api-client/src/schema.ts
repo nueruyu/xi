@@ -931,6 +931,8 @@ export interface components {
              * @default false
              */
             detail_deferred?: boolean;
+            /** Activity Id */
+            activity_id?: number | null;
         };
         /** SessionUsage */
         SessionUsage: {

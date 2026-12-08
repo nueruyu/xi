@@ -7,7 +7,7 @@ from xi.infrastructure.workbench import (
     _repository_files,
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
-from xi_sandbox import Environment
+from xi_sandbox import Sandbox
 
 
 async def test_read_that_installs_a_checkout_waits_for_workspace_writes(
@@ -17,7 +17,7 @@ async def test_read_that_installs_a_checkout_waits_for_workspace_writes(
     ready = Mock(spec=PreparedRepository, guest_path="/workspace/ready")
     new = Mock(spec=PreparedRepository, guest_path="/workspace/new")
 
-    async def patch(env: Environment, root: str, content: str) -> str:
+    async def patch(env: Sandbox, root: str, content: str) -> str:
         writing.set()
         await release.wait()
         return "applied"
@@ -28,7 +28,7 @@ async def test_read_that_installs_a_checkout_waits_for_workspace_writes(
 
     monkeypatch.setattr(_repository_files, "apply_patch", patch)
     workspace = GitWorkspace(
-        Mock(spec=Environment), {"ready": ready}, prepare_repository=prepare
+        Mock(spec=Sandbox), {"ready": ready}, prepare_repository=prepare
     )
     async with asyncio.timeout(2):
         writer = asyncio.create_task(workspace.apply_patch("ready", "edit"))
