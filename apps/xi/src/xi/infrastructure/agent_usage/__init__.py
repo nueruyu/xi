@@ -6,7 +6,7 @@ from agent import ModelUsage as RuntimeUsage
 from agent.events import AgentEvent
 
 from ...application.run import AgentMetrics, ModelUsage
-from .exceptions import UsageRecordingError
+from ._exceptions import UsageRecordingError
 
 ObserveUsage = Callable[[RuntimeUsage], Awaitable[None]]
 
