@@ -14,34 +14,13 @@ class SqliteSessionSummaries(SessionSummaryRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    async def initial_prompt(self, session_id: SessionId) -> tuple[RunId, str] | None:
-        async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT runs.id, instructions.prompt
-                   FROM sessions
-                   JOIN runs ON runs.session_id = sessions.id
-                   JOIN instructions ON instructions.id = runs.initial_instruction_id
-                   WHERE sessions.id = ? AND sessions.deleting = 0
-                     AND NOT EXISTS (
-                         SELECT 1 FROM session_summaries WHERE session_id = sessions.id
-                     )
-                     AND NOT EXISTS (
-                         SELECT 1 FROM session_summary_inputs WHERE session_id = sessions.id
-                     )
-                   ORDER BY runs.rowid LIMIT 1""",
-                (session_id.value,),
-            )
-        row = next(iter(rows), None)
-        return (RunId(row["id"]), row["prompt"]) if row is not None else None
-
-    async def initialize(self, session_id: SessionId, summary: SessionSummary) -> None:
+    async def update_title(self, session_id: SessionId, title: str) -> None:
         async with self._db.write_connection() as connection:
             await connection.exec_driver_sql(
                 """INSERT INTO session_summaries (session_id, title, content)
-                   SELECT id, ?, ? FROM sessions WHERE id = ? AND deleting = 0
-                   ON CONFLICT (session_id) DO NOTHING""",
-                (summary.title, summary.content, session_id.value),
+                   SELECT id, ?, '' FROM sessions WHERE id = ? AND deleting = 0
+                   ON CONFLICT (session_id) DO UPDATE SET title = excluded.title""",
+                (title, session_id.value),
             )
 
     async def checkpoint(
@@ -118,17 +97,15 @@ class SqliteSessionSummaries(SessionSummaryRepository):
             return
         async with self._db.write_connection() as connection:
             await connection.exec_driver_sql(
-                """INSERT INTO session_summaries (session_id, through_input_id, title, content)
-                   SELECT sessions.id, incoming.id, ?, ?
+                """INSERT INTO session_summaries (session_id, through_input_id, content)
+                   SELECT sessions.id, incoming.id, ?
                    FROM sessions
                    JOIN session_summary_inputs incoming ON incoming.session_id = sessions.id
                    WHERE sessions.id = ? AND sessions.deleting = 0 AND incoming.run_id = ?
                    ON CONFLICT (session_id) DO UPDATE SET
                        through_input_id = excluded.through_input_id,
-                       title = excluded.title,
                        content = excluded.content""",
                 (
-                    checkpoint.summary.title,
                     checkpoint.summary.content,
                     session_id.value,
                     checkpoint.run_id.value,

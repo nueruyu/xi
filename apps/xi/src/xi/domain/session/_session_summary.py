@@ -6,7 +6,7 @@ from ..run import RunSummary
 
 @dataclass(frozen=True, slots=True)
 class SessionSummary:
-    title: str
+    title: str | None
     content: str
 
 

@@ -254,6 +254,6 @@ Table(
         Integer,
         ForeignKey("session_summary_inputs.id", ondelete="CASCADE"),
     ),
-    Column("title", Text, nullable=False),
+    Column("title", Text),
     Column("content", Text, nullable=False),
 )

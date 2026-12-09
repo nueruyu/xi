@@ -446,7 +446,7 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     await original.summarize_session.execute(session, newest)
     initial = await original.get_session.execute(session.value)
     assert initial.session.title is None
-    assert initial.session.summary_title == "Parser migration"
+    assert initial.session.summary_title is None
     assert initial.summary is not None
     assert len(initial.summary.content.encode("utf-8")) == 4096
     assert requests[0]["previous_summary"] is None
@@ -458,7 +458,7 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     renamed = await original.rename_session.execute(
         session.value, RenameSessionRequest(title="My workspace")
     )
-    assert renamed.summary_title == "Parser migration"
+    assert renamed.summary_title is None
     await store_summary(older)
 
     restarted = make_container(
@@ -481,13 +481,13 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     assert checkpoint is not None and checkpoint.run_id == older
     assert len(requests) == 2
     assert requests[1]["previous_summary"] == {
-        "title": "Parser migration",
+        "title": None,
         "content": initial.summary.content,
     }
     assert set(requests[1]) == {"previous_summary", "run_summary"}
     (item,) = (await restarted.list_sessions.execute()).sessions
     assert item.title == "My workspace"
-    assert item.summary_title == "Parser migration"
+    assert item.summary_title is None
     run = await restarted.get_session_run.execute(session.value, older.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
@@ -495,10 +495,12 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     assert restarted.session_jobs.list(session) == (result,)
 
 
-async def test_run_worker_refreshes_session_title_suggestion(tmp_path: Path) -> None:
+async def test_run_worker_updates_titles_at_start_and_content_after_completion(
+    tmp_path: Path,
+) -> None:
     started, release = asyncio.Event(), asyncio.Event()
-    initial_generated, summarizing = asyncio.Event(), asyncio.Event()
     attempts = 0
+    title_requests: list[dict[str, object]] = []
 
     class BlockingAgent(RecordingAgent):
         async def run(self, request: CodingAgentRequest) -> str:
@@ -510,59 +512,82 @@ async def test_run_worker_refreshes_session_title_suggestion(tmp_path: Path) -> 
         content: str, instructions: str, observe: ObserveUsage
     ) -> Summary:
         nonlocal attempts
-        if "initial_prompt" in json.loads(content):
-            initial_generated.set()
-            return Summary("Repair the parser", "Add parser validation.")
+        source = json.loads(content)
+        if "user_instruction" in source:
+            title_requests.append(source)
+            return Summary(source["user_instruction"], "Unused")
         attempts += 1
         await observe(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
         if attempts == 1:
             raise RuntimeError("Temporary provider failure")
-        summarizing.set()
-        return Summary("Repair the parser", "Added parser validation.")
+        return Summary("Do not apply this title", "Updated session content.")
 
     container = make_container(
         Settings(tmp_path), agent=BlockingAgent(), session_summary_inference=summarize
     )
     await container.database.initialize()
     session = await _session(container)
-    run_id = await _queue(container, session, "Add parser validation")
+    first = await _queue(container, session, "Repair the parser")
     worker = asyncio.create_task(container.session_job_worker.run())
-    try:
-        await asyncio.wait_for(started.wait(), timeout=5)
-        await asyncio.wait_for(initial_generated.wait(), timeout=5)
+
+    async def wait_title(title: str) -> None:
         async with asyncio.timeout(5):
             while True:
-                initial = await container.get_session.execute(session.value)
-                if initial.summary is not None:
-                    break
+                detail = await container.get_session.execute(session.value)
+                if detail.session.summary_title == title:
+                    return
                 await asyncio.sleep(0.01)
+
+    async def wait_summary(run_id: RunId) -> None:
+        async with asyncio.timeout(5):
+            while True:
+                checkpoint = await container.session_summaries.checkpoint(session)
+                if checkpoint is not None and checkpoint.run_id == run_id:
+                    return
+                await asyncio.sleep(0.01)
+
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await wait_title("Repair the parser")
+        initial = await container.get_session.execute(session.value)
         assert initial.session.title is None
-        assert initial.session.summary_title == "Repair the parser"
+        assert initial.summary is not None and initial.summary.content == ""
         assert initial.runs[0].status == "running"
-        checkpoint = await container.session_summaries.checkpoint(session)
-        assert checkpoint is not None and checkpoint.run_id is None
         release.set()
-        await asyncio.wait_for(summarizing.wait(), timeout=5)
-        job = next(
-            job
-            for job in container.session_jobs.list(session)
-            if job.operation == SessionSummarization(run_id)
+        await wait_summary(first)
+        after_first = await container.get_session.execute(session.value)
+        assert after_first.session.summary_title == "Repair the parser"
+        assert after_first.summary is not None
+        assert after_first.summary.content == "Updated session content."
+        assert attempts == 2
+
+        await container.rename_session.execute(
+            session.value, RenameSessionRequest(title="My workspace")
         )
-        assert (
-            await container.session_jobs.wait(job.id, timeout=5)
-        ).status == "completed"
+        started.clear()
+        release.clear()
+        second = await _queue(container, session, "Review database access")
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await wait_title("Review database access")
+        during_second = await container.get_session.execute(session.value)
+        assert during_second.session.title == "My workspace"
+        assert during_second.summary is not None
+        assert during_second.summary.content == "Updated session content."
+        assert title_requests[1]["previous_summary"] == {
+            "title": "Repair the parser",
+            "content": "Updated session content.",
+        }
+        release.set()
+        await wait_summary(second)
+        final = await container.get_session.execute(session.value)
+        assert final.session.title == "My workspace"
+        assert final.session.summary_title == "Review database access"
     finally:
+        release.set()
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
-    assert attempts == 2
-    run = await container.get_session_run.execute(session.value, run_id.value)
+
+    run = await container.get_session_run.execute(session.value, first.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.04")
-    detail = await container.get_session.execute(session.value, run_previews=True)
-    assert detail.session.title is None
-    assert detail.session.summary_title == "Repair the parser"
-    assert (
-        detail.summary is not None
-        and detail.summary.content == "Added parser validation."
-    )

@@ -2,7 +2,6 @@ from abc import ABC, abstractmethod
 
 from .._ids import RunId, SessionId
 from ._session_summary import (
-    SessionSummary,
     SessionSummaryCheckpoint,
     SessionSummaryInput,
 )
@@ -10,14 +9,7 @@ from ._session_summary import (
 
 class SessionSummaryRepository(ABC):
     @abstractmethod
-    async def initial_prompt(
-        self, session_id: SessionId
-    ) -> tuple[RunId, str] | None: ...
-
-    @abstractmethod
-    async def initialize(
-        self, session_id: SessionId, summary: SessionSummary
-    ) -> None: ...
+    async def update_title(self, session_id: SessionId, title: str) -> None: ...
 
     @abstractmethod
     async def checkpoint(

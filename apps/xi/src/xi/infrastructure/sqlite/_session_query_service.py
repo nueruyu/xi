@@ -61,7 +61,7 @@ def _session_view(row: Row) -> SessionView:
 
 
 def _summary(row: Row) -> SessionSummary | None:
-    if row["summary_title"] is None:
+    if row["summary_content"] is None:
         return None
     return SessionSummary(row["summary_title"], row["summary_content"])
 

@@ -920,7 +920,7 @@ export interface components {
         /** SessionSummaryDTO */
         SessionSummaryDTO: {
             /** Title */
-            title: string;
+            title: string | null;
             /** Content */
             content: string;
         };

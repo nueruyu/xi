@@ -71,12 +71,6 @@ export class MockRunApi implements RunApi {
       ...model.runs,
       run,
     ])
-    if (!model.summary && model.runs.length === 0) {
-      const title = [...prompt.split(/\s+/).filter(Boolean).join(' ')]
-        .slice(0, mockSummaryTitleLimit)
-        .join('')
-      this.store.put({ ...this.store.get(id), summary: { title, content: prompt } })
-    }
     this.startNext(id)
     return { run: runDto(run) }
   }
@@ -152,6 +146,10 @@ export class MockRunApi implements RunApi {
     if (!run) return
 
     const repository = state.session.repositories[0] ?? null
+    const title = [...run.prompt.split(/\s+/).filter(Boolean).join(' ')]
+      .slice(0, mockSummaryTitleLimit)
+      .join('')
+    this.store.put({ ...state, summary: { title, content: state.summary?.content ?? '' } })
     this.recordRunChange(id, { runId: run.id, kind: 'started', text: 'Run started.' }, (item) => ({
       ...item,
       status: 'running',
@@ -245,18 +243,13 @@ export class MockRunApi implements RunApi {
       (run) => ({ ...run, status: 'completed' }),
     )
     const detail = this.store.get(id)
-    const run = detail.runs.find((item) => item.id === runId)
-    if (run) {
-      const title =
-        detail.summary?.title ??
-        [...run.prompt.split(/\s+/).filter(Boolean).join(' ')]
-          .slice(0, mockSummaryTitleLimit)
-          .join('')
-      this.store.put({
-        ...detail,
-        summary: { title, content: 'Mock run completed. No real VM or GitHub request was used.' },
-      })
-    }
+    this.store.put({
+      ...detail,
+      summary: {
+        title: detail.summary?.title ?? null,
+        content: 'Mock run completed. No real VM or GitHub request was used.',
+      },
+    })
     this.startNext(id)
   }
 

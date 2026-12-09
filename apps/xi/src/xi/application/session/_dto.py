@@ -55,7 +55,7 @@ class ConversationPageDTO(BaseModel):
 
 
 class SessionSummaryDTO(BaseModel):
-    title: str
+    title: str | None
     content: str
 
 

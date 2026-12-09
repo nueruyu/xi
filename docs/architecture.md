@@ -56,14 +56,15 @@ then queued executions. The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
 
 A session summary is a workspace overview, not an input to the coding agent.
-The first Run starts an independent, time-bounded initial summary inference from
-the first instruction, without delaying agent startup. If the Run finishes first,
-that inference is cancelled and the Run summary supplies the overview instead.
-Its checkpoint is empty until the first Run summary is incorporated. A failed inference is retried once;
-a failed initial overview does not change the Run outcome.
-Saving a Run summary makes it available to the next session summarization job.
-Each job rewrites the previous bounded session summary with one Run summary and
-persists the result and its source position together. Startup can resume from
+Every Run starts a time-bounded title inference after reservation, using the
+latest saved session summary and the new user instruction. It runs alongside
+the agent; a fast Run may finish before the title inference settles. A failed
+title inference leaves the previous title unchanged and does not change Run
+outcome. Saving a Run summary makes it available to the next session
+summarization job. Each job rewrites only the bounded content using one Run
+summary and persists it with its source position; it never changes the title.
+Both inference operations retry once. A recovered session with historical
+summaries can have content without a generated title until its next Run. Startup can resume from
 that position, including Run summaries that became available later than their
 execution order. Session summarization jobs yield to queued Run work between
 updates. The generated title is a display fallback only. It becomes a saved
