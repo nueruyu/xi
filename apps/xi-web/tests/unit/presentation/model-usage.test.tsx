@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
-import { render } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, expect, it } from 'vitest'
 import { UsageDetails } from '@/presentation/sessions/model-usage'
 import type { AgentMetrics, ModelUsage, UsageBreakdown } from '@/domain/run'
+
+afterEach(cleanup)
 
 const total: ModelUsage = {
   requests: 2,
