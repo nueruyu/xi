@@ -84,9 +84,7 @@ class SessionHistorySummarizer(SessionSummarizer):
         result = await self._summarize(current.run_id, content, _INSTRUCTIONS)
         return _bounded_text(result.content, _SESSION_SUMMARY_BYTES)
 
-    async def _summarize(
-        self, run_id: RunId, content: str, instructions: str
-    ) -> Summary:
+    async def _summarize(self, run_id: RunId, content: str, instructions: str) -> Summary:
         return await infer_summary(
             self._infer,
             self._record,

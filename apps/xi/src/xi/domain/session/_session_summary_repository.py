@@ -26,7 +26,8 @@ class SessionSummaryRepository(ABC):
     async def advance(
         self,
         session_id: SessionId,
-        checkpoint: SessionSummaryCheckpoint,
+        run_id: RunId,
+        content: str,
         *,
         after: RunId | None,
     ) -> None: ...

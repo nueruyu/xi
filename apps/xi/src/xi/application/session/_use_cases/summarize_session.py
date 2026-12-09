@@ -1,8 +1,6 @@
 from ....domain.run import RunId, RunRepository
 from ....domain.session import (
     SessionId,
-    SessionSummary,
-    SessionSummaryCheckpoint,
     SessionSummaryRepository,
 )
 from ... import TransactionScope
@@ -47,8 +45,7 @@ class SummarizeSession:
         async with self._transaction_scope():
             await self._summaries.advance(
                 session_id,
-                SessionSummaryCheckpoint(
-                    current.run_id, SessionSummary(None, content)
-                ),
+                current.run_id,
+                content,
                 after=previous.run_id if previous is not None else None,
             )

@@ -68,7 +68,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0002_session_summaries"
+            assert revision == "0003_nullable_summary_title"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -127,7 +127,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0002_session_summaries"
+        assert versions.scalar_one() == "0003_nullable_summary_title"
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
@@ -173,6 +173,12 @@ async def test_versioned_database_preserves_names_and_backfills_summaries(
             "SELECT session_id, run_id FROM session_summary_inputs"
         )
         assert inputs.tuples().all() == [("s", "r")]
+        await connection.exec_driver_sql(
+            "INSERT INTO session_summaries (session_id, content) VALUES ('s', 'Work')"
+        )
+        assert (
+            await connection.exec_driver_sql("SELECT title FROM session_summaries")
+        ).scalar_one() is None
         await connection.exec_driver_sql("UPDATE sessions SET title = NULL")
         assert (
             await connection.exec_driver_sql("SELECT title FROM sessions")

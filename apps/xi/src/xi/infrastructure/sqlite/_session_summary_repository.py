@@ -86,12 +86,11 @@ class SqliteSessionSummaries(SessionSummaryRepository):
     async def advance(
         self,
         session_id: SessionId,
-        checkpoint: SessionSummaryCheckpoint,
+        run_id: RunId,
+        content: str,
         *,
         after: RunId | None,
     ) -> None:
-        if checkpoint.run_id is None:
-            raise ValueError("An advanced summary must identify its source Run.")
         previous = await self.checkpoint(session_id)
         if (previous.run_id if previous is not None else None) != after:
             return
@@ -106,8 +105,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
                        through_input_id = excluded.through_input_id,
                        content = excluded.content""",
                 (
-                    checkpoint.summary.content,
+                    content,
                     session_id.value,
-                    checkpoint.run_id.value,
+                    run_id.value,
                 ),
             )
