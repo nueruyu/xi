@@ -216,9 +216,9 @@ async def test_session_jobs_retry_reservation_in_order(
     try:
         await asyncio.wait_for(retrying.wait(), timeout=5)
         jobs = container.session_jobs.list(session_id)
-        assert [job.operation.run_id for job in jobs] == [
-            RunId(first.run.id),
-            RunId(second.run.id),
+        assert [job.operation for job in jobs] == [
+            RunExecution(RunId(first.run.id)),
+            RunExecution(RunId(second.run.id)),
         ]
         assert [job.status for job in jobs] == ["running", "queued"]
         assert not agent.runs
@@ -328,11 +328,11 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
         recovered = [
-            job
+            job.operation
             for job in restarted.session_jobs.list()
             if isinstance(job.operation, RunExecution)
         ]
-        assert [job.operation.run_id.value for job in recovered] == [
+        assert [operation.run_id.value for operation in recovered] == [
             run_ids[0],
             run_ids[2],
         ]

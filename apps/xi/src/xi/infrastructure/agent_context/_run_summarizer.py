@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
 from uuid import uuid4
 
-from agent import Agent, AgentConfig, AgentRequest, ModelUsage
+from agent import AgentConfig, ModelUsage
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
@@ -15,11 +15,11 @@ from ...application.run import (
 )
 from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
-from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
+from ..agent_usage import UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
+from ._summary_inference import SummaryInference, summary_inference
 
-RunSummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5
 
@@ -66,24 +66,9 @@ class RunHistorySummarizer(RunSummarizer):
         history: SqliteRunHistory,
         record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
         *,
-        infer: RunSummaryInference | None = None,
+        infer: SummaryInference | None = None,
     ) -> None:
-        if infer is None:
-            agent = Agent(config)
-
-            async def generate(
-                content: str, instructions: str, observe: ObserveUsage
-            ) -> Summary:
-                invocation_id = uuid4().hex
-                return await agent.run(
-                    AgentRequest(invocation_id, invocation_id, content, instructions),
-                    output_type=Summary,
-                    observer=UsageObserver(observe),
-                    stream_events=False,
-                )
-
-            infer = generate
-        self._infer = infer
+        self._infer = infer if infer is not None else summary_inference(config)
         self._budget = budget
         self._history = history
         self._record = record

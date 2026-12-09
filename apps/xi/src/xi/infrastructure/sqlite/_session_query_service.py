@@ -1,5 +1,6 @@
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Literal, cast
 
 from aiosqlite import Row
@@ -15,7 +16,7 @@ from ...application.session import (
 )
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
-from ...domain.session import SessionId
+from ...domain.session import SessionId, SessionSummary
 from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
 from ._rows import repository_names
@@ -32,7 +33,9 @@ from ._timeline_projection import (
 )
 from ._tool_history_groups import with_tool_history_groups
 
-_session_columns = "SELECT id, environment_id, name, repositories, title, created_at, deleting FROM sessions"
+_session_columns = """SELECT s.id, s.environment_id, s.name, s.repositories, s.title,
+    s.created_at, s.deleting, summary.title AS summary_title, summary.content AS summary_content
+    FROM sessions s LEFT JOIN session_summaries summary ON summary.session_id = s.id"""
 
 _active_run_statuses = ("queued", "running", "stopping")
 
@@ -53,6 +56,7 @@ def _session_view(row: Row) -> SessionView:
         row["title"],
         row["created_at"],
         bool(row["deleting"]),
+        row["summary_title"],
     )
 
 
@@ -69,12 +73,13 @@ class SqliteSessionQueryService(SessionQueryService):
         async with self._db.connection() as connection:
             rows = await connection.execute_fetchall(
                 """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
-                          active.status AS active_state,
+                          summary.title AS summary_title, active.status AS active_state,
                           (SELECT count(*) FROM runs
                            WHERE session_id = s.id AND status = 'queued') AS queued_runs,
                           (SELECT max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id))
                            FROM runs r WHERE r.session_id = s.id) AS last_event_id
                    FROM sessions AS s
+                   LEFT JOIN session_summaries summary ON summary.session_id = s.id
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
                    ORDER BY julianday(coalesce(s.updated_at, s.created_at)) DESC,
                             s.created_at DESC, s.id DESC"""
@@ -102,7 +107,7 @@ class SqliteSessionQueryService(SessionQueryService):
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
             sessions = await connection.execute_fetchall(
-                _session_columns + " WHERE id = ?", params
+                _session_columns + " WHERE s.id = ?", params
             )
             session = next(iter(sessions), None)
             if session is None:
@@ -166,15 +171,23 @@ class SqliteSessionQueryService(SessionQueryService):
         async with self._db.connection() as connection:
             await connection.execute("BEGIN")
             sessions = await connection.execute_fetchall(
-                _session_columns + " WHERE id = ?", params
+                _session_columns + " WHERE s.id = ?", params
             )
             session_row = next(iter(sessions), None)
             if session_row is None:
                 return None
+            summary = (
+                SessionSummary(
+                    session_row["summary_title"], session_row["summary_content"]
+                )
+                if session_row["summary_title"] is not None
+                else None
+            )
             if page is not None:
-                return await read_conversation_page(
+                detail = await read_conversation_page(
                     connection, _session_view(session_row), page, self._formats
                 )
+                return replace(detail, summary=summary)
             runs = await read_run_views(
                 connection,
                 params,
@@ -196,9 +209,12 @@ class SqliteSessionQueryService(SessionQueryService):
                     _session_view(session_row),
                     runs,
                     tuple(timeline_entry(row) for row in rows),
+                    summary=summary,
                 )
             if run_previews or not include_events:
-                return SessionDetail(_session_view(session_row), runs, ())
+                return SessionDetail(
+                    _session_view(session_row), runs, (), summary=summary
+                )
             bindings = {"session": session_id.value, "formats": self._formats}
             filters = ["runs.session_id = :session"]
             if compact:
@@ -271,4 +287,5 @@ class SqliteSessionQueryService(SessionQueryService):
                 tuple(timeline_entry(row) for row in events),
                 conversation_start=start,
                 tool_history_summaries=tool_history_summaries,
+                summary=summary,
             )

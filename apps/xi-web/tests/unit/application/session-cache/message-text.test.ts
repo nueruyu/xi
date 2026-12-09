@@ -8,6 +8,8 @@ it('keeps instruction IDs separate from numeric event IDs and retains text acros
     session: {
       id: 's',
       title: 'Test',
+      storedTitle: 'Test',
+      summaryTitle: null,
       environmentId: 'e',
       environmentName: 'Env',
       repositories: [],

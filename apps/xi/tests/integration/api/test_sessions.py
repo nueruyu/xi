@@ -16,9 +16,11 @@ from .support import (
 )
 
 
-@pytest.mark.parametrize("title", [{}, {"title": ""}, {"title": "   "}])
+@pytest.mark.parametrize(
+    "title", [{}, {"title": None}, {"title": ""}, {"title": "   "}]
+)
 def test_create_session_defaults_blank_or_omitted_title(
-    tmp_path: Path, title: dict[str, str]
+    tmp_path: Path, title: dict[str, str | None]
 ) -> None:
     container = make_container(
         Settings(tmp_path),
@@ -34,10 +36,10 @@ def test_create_session_defaults_blank_or_omitted_title(
         )
         assert response.status_code == 201, response.text
         session = response.json()["session"]
-        assert session["title"] == "New session"
+        assert session["title"] is None
         assert (
             client.get(f"/api/sessions/{session['id']}").json()["session"]["title"]
-            == "New session"
+            is None
         )
 
 
@@ -196,7 +198,7 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         db.executescript("""
             CREATE TABLE environments (id TEXT PRIMARY KEY, name TEXT, image TEXT, repositories TEXT);
             CREATE TABLE sessions (id TEXT PRIMARY KEY, environment_id TEXT REFERENCES environments(id),
-                name TEXT, image TEXT, repositories TEXT, title TEXT, created_at TEXT, deleting INTEGER);
+                name TEXT, image TEXT, repositories TEXT, title TEXT NOT NULL, created_at TEXT, deleting INTEGER);
             CREATE TABLE runs (id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
                 prompt TEXT NOT NULL, publication TEXT NOT NULL, status TEXT NOT NULL,
@@ -224,6 +226,7 @@ def test_existing_runs_and_activity_survive_the_instruction_migration(
         create_app(container, start_worker=False), base_url="http://localhost"
     ) as client:
         previous = client.get("/api/sessions/session").json()
+        assert previous["session"]["title"] == "Work"
         assert previous["runs"][0]["id"] == "old"
         assert previous["runs"][0]["prompt"] == "Check the repository"
         assert previous["events"][0]["id"] == 42

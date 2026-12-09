@@ -54,6 +54,15 @@ placing it ahead of later RunExecution jobs. Startup
 recovery registers finished runs without summaries in original run order,
 then queued executions. The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
+
+A session summary is a workspace overview, not an input to the coding agent.
+Saving a Run summary makes it available to the next session summarization job.
+Each job rewrites the previous bounded session summary with one Run summary and
+persists the result and its source position together. Startup can resume from
+that position, including Run summaries that became available later than their
+execution order. Session summarization jobs yield to queued Run work between
+updates. The generated title is a display fallback only. It becomes a saved
+session title when a user chooses to apply it.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked

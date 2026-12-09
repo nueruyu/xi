@@ -5,6 +5,8 @@ import type { HistoryRecord } from '@/domain/history'
 export const session: Session = {
   id: 's',
   title: 'Session',
+  storedTitle: 'Session',
+  summaryTitle: null,
   environmentId: 'env',
   environmentName: 'Tools',
   repositories: ['example/xi'],

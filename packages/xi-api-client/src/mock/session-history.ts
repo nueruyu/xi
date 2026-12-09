@@ -34,10 +34,11 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
   async getSession(id: string, query?: GetSessionQuery): Promise<ApiSchemas['GetSessionResponse']> {
     const snapshot = this.store.get(id)
     if (query?.run_page) return mockConversationPage(snapshot, query.run_page, query.run_anchor)
-    const { session, runs, events, sessionUsage } = snapshot
+    const { session, runs, events, sessionUsage, summary } = snapshot
     if (query?.changes_index)
       return {
-        session: sessionDto(session),
+        session: sessionDto(session, summary),
+        summary,
         runs: runs.map(runPreview),
         events: events
           .filter((event) => /^(run_)?diff/.test(event.kind))
@@ -62,7 +63,8 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
       ? events.filter((event) => coveredRuns.has(event.runId) || /^(run_)?diff/.test(event.kind))
       : events
     return {
-      session: sessionDto(session),
+      session: sessionDto(session, summary),
+      summary,
       runs: runs.map(query?.run_previews ? runPreview : runDto),
       events: includeActivity ? activity.map(eventDto) : [],
       session_usage: sessionUsageDto(sessionUsage),
@@ -77,13 +79,13 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     id: string,
     query?: GetRunHistoryQuery,
   ): Promise<ApiSchemas['GetSessionResponse']> {
-    const { session, runs, events } = this.store.get(id)
+    const { session, runs, events, summary } = this.store.get(id)
     const runId = query?.run_id ?? runs.at(-1)?.id
     const after = query?.cursor ?? 0
     const history = events.filter((event) => event.runId === runId && event.id > after)
     const pageSize = query?.page_size ?? history.length
     return {
-      session: sessionDto(session),
+      session: sessionDto(session, summary),
       runs: runs
         .filter((run) => run.id === runId)
         .map(query?.page_size == null ? runDto : runPreview),

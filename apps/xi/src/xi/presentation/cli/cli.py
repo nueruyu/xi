@@ -44,7 +44,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("sessions", help="list sessions")
     new = commands.add_parser("new", help="open a session in an environment")
     new.add_argument("environment")
-    new.add_argument("--title", default="New session")
+    new.add_argument("--title")
     rename = commands.add_parser("rename", help="rename a session")
     rename.add_argument("session")
     rename.add_argument("title")
@@ -105,6 +105,10 @@ def _one_line(value: str) -> str:
     return " ".join(value.split())[:120]
 
 
+def _session_title(session: SessionDTO) -> str:
+    return session.title or session.summary_title or "New session"
+
+
 def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
     if args.command == "environments":
         data = ListEnvironmentsResponse.model_validate_json(
@@ -125,7 +129,7 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
             client.get("sessions").raise_for_status().content
         )
         rows = [
-            f"{s.id}\t{s.work_state or 'idle'}\t{_one_line(s.title)}"
+            f"{s.id}\t{s.work_state or 'idle'}\t{_one_line(_session_title(s))}"
             for s in sessions.sessions
         ]
         _print(args.json, sessions.model_dump(), rows or ["No sessions."])
@@ -148,7 +152,7 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
     if args.command == "rename":
         response = client.patch(path, json={"title": args.title}).raise_for_status()
         session = SessionDTO.model_validate_json(response.content)
-        _print(args.json, session.model_dump(), [session.title])
+        _print(args.json, session.model_dump(), [_session_title(session)])
         return 0
     if args.command == "show":
         if args.run is not None:
@@ -178,10 +182,12 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
             .content
         )
         rows = [
-            f"{_one_line(detail.session.title)} ({detail.session.id})",
+            f"{_one_line(_session_title(detail.session))} ({detail.session.id})",
             f"Environment: {_one_line(detail.session.environment_name)}",
             ", ".join(detail.session.repositories),
         ]
+        if detail.summary is not None:
+            rows.extend(["", "Session summary", detail.summary.content, ""])
         rows.extend(f"{r.id}\t{r.status}\t{_one_line(r.prompt)}" for r in detail.runs)
         _print(args.json, detail.model_dump(), rows)
         return 0

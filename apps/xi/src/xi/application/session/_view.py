@@ -3,7 +3,7 @@ from typing import Literal
 
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
-from ...domain.session import SessionId
+from ...domain.session import SessionId, SessionSummary
 from ..history import SessionTimelineEntry, ToolHistorySummary
 from ..run import RunView, SessionUsage
 
@@ -14,9 +14,10 @@ class SessionView:
     environment_id: EnvironmentId
     environment_name: str
     repositories: tuple[str, ...]
-    title: str
+    title: str | None
     created_at: str
     deleting: bool
+    summary_title: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,3 +62,4 @@ class SessionDetail:
     conversation_start: ConversationStart | None = None
     tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
     conversation_page: ConversationPage | None = None
+    summary: SessionSummary | None = None

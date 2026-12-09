@@ -4,7 +4,7 @@ import type { ApiSchemas } from '../api.js'
 // methods and event listeners expose wire types.
 export type StoredSession = Omit<
   ApiSchemas['SessionDTO'],
-  'environment_id' | 'environment_name' | 'created_at'
+  'environment_id' | 'environment_name' | 'created_at' | 'summary_title'
 > & {
   environmentId: string
   environmentName: string
@@ -68,6 +68,7 @@ export interface StoredSnapshot {
   runs: readonly StoredRun[]
   events: readonly StoredEvent[]
   sessionUsage?: StoredSessionUsage | null
+  summary?: ApiSchemas['SessionSummaryDTO']
 }
 
 export type MockStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -80,16 +81,15 @@ export function runIsActive(run: StoredRun) {
   return run.status === 'queued' || runInProgress(run)
 }
 
-export function sessionDto({
-  environmentId,
-  environmentName,
-  createdAt,
-  ...session
-}: StoredSession): ApiSchemas['SessionDTO'] {
+export function sessionDto(
+  { environmentId, environmentName, createdAt, ...session }: StoredSession,
+  summary?: StoredSnapshot['summary'],
+): ApiSchemas['SessionDTO'] {
   return {
     ...session,
     environment_id: environmentId,
     environment_name: environmentName,
+    summary_title: summary?.title ?? null,
     created_at: createdAt,
   }
 }

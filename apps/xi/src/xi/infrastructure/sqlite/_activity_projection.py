@@ -8,7 +8,7 @@ END;
 
 CREATE TRIGGER IF NOT EXISTS session_metadata_updated
 AFTER UPDATE OF title, session_policy ON sessions
-WHEN NEW.title != OLD.title OR NEW.session_policy != OLD.session_policy
+WHEN NEW.title IS NOT OLD.title OR NEW.session_policy != OLD.session_policy
 BEGIN
     UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     WHERE id = NEW.id;

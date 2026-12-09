@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import pytest
 from agent import AgentConfig
@@ -13,6 +14,7 @@ from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     EXECUTION_PURPOSE,
     RUN_SUMMARY_PURPOSE,
+    SESSION_SUMMARY_PURPOSE,
     AgentMetrics,
     AgentText,
     InferenceUsageRecord,
@@ -20,11 +22,11 @@ from xi.application.run import (
     SendMessageRequest,
     SummarizeRun,
 )
-from xi.application.session import CreateSessionRequest
+from xi.application.session import CreateSessionRequest, RenameSessionRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
-from xi.domain.session_job import RunExecution, RunSummarization
+from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
 from xi.infrastructure.agent_context import (
     AgentContextService,
     ObserveUsage,
@@ -123,7 +125,9 @@ async def test_summary_uses_original_records_and_is_persisted_once(
     after = await restarted.run_history_query_service.read(session, run_id, None, 20)
     assert after == before
     await restarted.recover_session_jobs.execute()
-    assert restarted.session_jobs.list() == ()
+    assert [job.operation for job in restarted.session_jobs.list()] == [
+        SessionSummarization(run_id)
+    ]
 
 
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
@@ -399,3 +403,130 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     legacy = restored.usage.by_purpose[RUN_SUMMARY_PURPOSE]
     assert legacy.cost_usd is None and legacy.usage_incomplete
     assert set(restored.usage.by_purpose) == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}
+
+
+async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previous_summary(
+    tmp_path: Path,
+) -> None:
+    requests: list[dict[str, object]] = []
+    unicode_text = "\U0001f680" * 3000
+
+    async def summarize_session(
+        content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
+        requests.append(json.loads(content))
+        await observe(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
+        return Summary("Parser migration", unicode_text)
+
+    settings = Settings(tmp_path)
+    original = make_container(
+        settings,
+        agent=RecordingAgent(),
+        session_summary_inference=summarize_session,
+    )
+    await original.database.initialize()
+    session = await _session(original)
+    older = await _queue(original, session, "Older raw prompt")
+    newest = await _queue(original, session, "Newest raw prompt")
+    for run_id in (older, newest):
+        await _complete(original, run_id)
+
+    # The earlier run's summary became available after the later one.
+    async def store_summary(run_id: RunId) -> None:
+        async with original.transaction_scope():
+            run = await original.run_repository.get(run_id)
+            assert run is not None
+            await original.run_repository.save(
+                run.with_summary(RunSummary("Run title", "Details: " + unicode_text))
+            )
+
+    await store_summary(newest)
+    await original.summarize_session.execute(session, newest)
+    initial = await original.get_session.execute(session.value)
+    assert initial.session.title is None
+    assert initial.session.summary_title == "Parser migration"
+    assert initial.summary is not None
+    assert len(initial.summary.content.encode("utf-8")) == 4096
+    assert requests[0]["previous_summary"] is None
+    run_input = cast(dict[str, str], requests[0]["run_summary"])
+    assert set(run_input) == {"created_at", "title", "content"}
+    assert run_input["title"] == "Run title"
+    assert len(run_input["content"].encode("utf-8")) <= 8192
+
+    renamed = await original.rename_session.execute(
+        session.value, RenameSessionRequest(title="My workspace")
+    )
+    assert renamed.summary_title == "Parser migration"
+    await store_summary(older)
+
+    restarted = make_container(
+        settings, agent=RecordingAgent(), session_summary_inference=summarize_session
+    )
+    await restarted.database.initialize()
+    await restarted.recover_session_jobs.execute()
+    (job,) = restarted.session_jobs.list(session)
+    assert job.operation == SessionSummarization(older)
+    worker = asyncio.create_task(restarted.session_job_worker.run())
+    try:
+        result = await restarted.session_jobs.wait(job.id, timeout=5)
+        assert result.status == "completed"
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+
+    checkpoint = await restarted.session_summaries.checkpoint(session)
+    assert checkpoint is not None and checkpoint.run_id == older
+    assert len(requests) == 2
+    assert requests[1]["previous_summary"] == {
+        "title": "Parser migration",
+        "content": initial.summary.content,
+    }
+    assert set(requests[1]) == {"previous_summary", "run_summary"}
+    (item,) = (await restarted.list_sessions.execute()).sessions
+    assert item.title == "My workspace"
+    assert item.summary_title == "Parser migration"
+    run = await restarted.get_session_run.execute(session.value, older.value)
+    assert run.usage is not None
+    assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
+    await restarted.recover_session_jobs.execute()
+    assert restarted.session_jobs.list(session) == (result,)
+
+
+async def test_run_worker_refreshes_session_title_suggestion(tmp_path: Path) -> None:
+    summarizing = asyncio.Event()
+
+    async def summarize(
+        content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
+        summarizing.set()
+        return Summary("Repair the parser", "Added parser validation.")
+
+    container = make_container(
+        Settings(tmp_path), agent=RecordingAgent(), session_summary_inference=summarize
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    run_id = await _queue(container, session, "Add parser validation")
+    worker = asyncio.create_task(container.session_job_worker.run())
+    try:
+        await asyncio.wait_for(summarizing.wait(), timeout=5)
+        job = next(
+            job
+            for job in container.session_jobs.list(session)
+            if job.operation == SessionSummarization(run_id)
+        )
+        assert (
+            await container.session_jobs.wait(job.id, timeout=5)
+        ).status == "completed"
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+    detail = await container.get_session.execute(session.value, run_previews=True)
+    assert detail.session.title is None
+    assert detail.session.summary_title == "Repair the parser"
+    assert (
+        detail.summary is not None
+        and detail.summary.content == "Added parser validation."
+    )

@@ -17,6 +17,7 @@ function instructionText(text: string) {
   return prompt
 }
 
+const mockSummaryTitleLimit = 80
 const simulatedRunDelayMs = 550
 
 export class MockRunApi implements RunApi {
@@ -237,6 +238,19 @@ export class MockRunApi implements RunApi {
       },
       (run) => ({ ...run, status: 'completed' }),
     )
+    const detail = this.store.get(id)
+    const run = detail.runs.find((item) => item.id === runId)
+    if (run) {
+      const title =
+        detail.summary?.title ??
+        [...run.prompt.split(/\s+/).filter(Boolean).join(' ')]
+          .slice(0, mockSummaryTitleLimit)
+          .join('')
+      this.store.put({
+        ...detail,
+        summary: { title, content: 'Mock run completed. No real VM or GitHub request was used.' },
+      })
+    }
     this.startNext(id)
   }
 

@@ -5,6 +5,8 @@ export interface Session {
   readonly environmentName: string
   readonly repositories: readonly string[]
   readonly title: string
+  readonly storedTitle: string | null
+  readonly summaryTitle: string | null
   readonly createdAt: string
   readonly deleting: boolean
 }

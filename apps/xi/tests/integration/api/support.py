@@ -10,7 +10,7 @@ from xi.application.run import CodingAgent, CodingAgentRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
-from xi.infrastructure.agent_context import ObserveUsage, RunSummaryInference
+from xi.infrastructure.agent_context import ObserveUsage, SummaryInference
 
 
 class RecordingAgent(CodingAgent):
@@ -37,7 +37,8 @@ def make_container(
     settings: Settings,
     *,
     agent: CodingAgent,
-    summary_inference: RunSummaryInference = summarize_history,
+    summary_inference: SummaryInference = summarize_history,
+    session_summary_inference: SummaryInference = summarize_history,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[
         [RunId, Session], AbstractAsyncContextManager[None]
@@ -47,6 +48,7 @@ def make_container(
         settings,
         agent=agent,
         summary_inference=summary_inference,
+        session_summary_inference=session_summary_inference,
         delete_workspace=delete_workspace,
         open_workspace=open_workspace,
     )

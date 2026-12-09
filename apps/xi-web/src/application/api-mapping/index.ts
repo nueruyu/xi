@@ -53,7 +53,9 @@ export function toSession(dto: ApiSchemas['SessionDTO']): Session {
     environmentId: dto.environment_id,
     environmentName: dto.environment_name,
     repositories: dto.repositories,
-    title: dto.title,
+    title: dto.title ?? dto.summary_title ?? 'New session',
+    storedTitle: dto.title,
+    summaryTitle: dto.summary_title ?? null,
     createdAt: dto.created_at,
     deleting: dto.deleting,
   }

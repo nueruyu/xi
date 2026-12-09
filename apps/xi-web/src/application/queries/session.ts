@@ -32,7 +32,10 @@ const sessionQueries = {
   create: (api: SessionApi) =>
     mutationOptions({
       mutationFn: async ({ environmentId, title }: { environmentId: string; title: string }) => {
-        const { session } = await api.createSession({ environment_id: environmentId, title })
+        const { session } = await api.createSession({
+          environment_id: environmentId,
+          title: title.trim() || null,
+        })
         return toSession(session)
       },
     }),
@@ -70,11 +73,11 @@ export function useRenameSession() {
         (current) =>
           current && {
             ...current,
-            session: { ...current.session, title: session.title },
+            session,
           },
       )
       client.setQueryData<readonly SessionListItem[]>(queryKeys.sessions, (current) =>
-        current?.map((item) => (item.id === session.id ? { ...item, title: session.title } : item)),
+        current?.map((item) => (item.id === session.id ? { ...item, ...session } : item)),
       )
       return client.invalidateQueries({ queryKey: queryKeys.sessions })
     },

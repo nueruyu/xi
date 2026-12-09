@@ -1,4 +1,4 @@
-from ....domain.session import SessionId, SessionRepository
+from ....domain.session import SessionId, SessionRepository, SessionSummaryRepository
 from ... import TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import RenameSessionRequest, SessionDTO
@@ -7,9 +7,13 @@ from .._mapping import session_dto, session_view
 
 class RenameSession:
     def __init__(
-        self, sessions: SessionRepository, transaction_scope: TransactionScope
+        self,
+        sessions: SessionRepository,
+        summaries: SessionSummaryRepository,
+        transaction_scope: TransactionScope,
     ) -> None:
         self._sessions = sessions
+        self._summaries = summaries
         self._transaction_scope = transaction_scope
 
     async def execute(
@@ -21,4 +25,9 @@ class RenameSession:
                 raise NotFoundError("Session not found.")
             session = current.rename(request.title)
             await self._sessions.save(session)
-        return session_dto(session_view(session))
+            summary = await self._summaries.checkpoint(session.id)
+        return session_dto(
+            session_view(
+                session, summary.summary.title if summary is not None else None
+            )
+        )

@@ -14,4 +14,9 @@ class RunSummarization:
     run_id: RunId
 
 
-JobOperation: TypeAlias = RunExecution | RunSummarization
+@dataclass(frozen=True, slots=True)
+class SessionSummarization:
+    run_id: RunId
+
+
+JobOperation: TypeAlias = RunExecution | RunSummarization | SessionSummarization

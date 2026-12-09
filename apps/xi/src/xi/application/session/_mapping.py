@@ -9,11 +9,12 @@ from ._dto import (
     ConversationStartDTO,
     GetSessionResponse,
     SessionDTO,
+    SessionSummaryDTO,
 )
 from ._view import SessionDetail, SessionView
 
 
-def session_view(session: Session) -> SessionView:
+def session_view(session: Session, summary_title: str | None = None) -> SessionView:
     return SessionView(
         session.id,
         session.environment_id,
@@ -22,6 +23,7 @@ def session_view(session: Session) -> SessionView:
         session.title,
         session.created_at,
         session.deleting,
+        summary_title,
     )
 
 
@@ -32,6 +34,7 @@ def session_dto(view: SessionView) -> SessionDTO:
         environment_name=view.environment_name,
         repositories=list(view.repositories),
         title=view.title,
+        summary_title=view.summary_title,
         created_at=view.created_at,
         deleting=view.deleting,
     )
@@ -64,6 +67,11 @@ def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
         )
         events.sort(key=lambda event: event.id)
     return GetSessionResponse(
+        summary=SessionSummaryDTO(
+            title=detail.summary.title, content=detail.summary.content
+        )
+        if detail.summary is not None
+        else None,
         conversation_page=ConversationPageDTO(
             first_run_number=page.first_run_number,
             total_runs=page.total_runs,

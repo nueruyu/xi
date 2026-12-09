@@ -8,6 +8,7 @@ from ._metrics import AgentMetrics
 
 EXECUTION_PURPOSE: Final = "execution"
 RUN_SUMMARY_PURPOSE: Final = "run_summary"
+SESSION_SUMMARY_PURPOSE: Final = "session_summary"
 
 
 @dataclass(frozen=True, slots=True)
