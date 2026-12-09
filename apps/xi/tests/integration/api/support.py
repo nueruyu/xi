@@ -27,19 +27,6 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-class StubSummaryInference(SummaryInference):
-    def __init__(
-        self,
-        generate: Callable[[str, str, ObserveUsage], Awaitable[Summary]],
-    ) -> None:
-        self._generate = generate
-
-    async def generate(
-        self, content: str, instructions: str, observe: ObserveUsage
-    ) -> Summary:
-        return await self._generate(content, instructions, observe)
-
-
 class RecordingSummaryInference(SummaryInference):
     async def generate(
         self, content: str, instructions: str, observe: ObserveUsage
@@ -58,12 +45,12 @@ def make_container(
         [RunId, Session], AbstractAsyncContextManager[None]
     ] = lambda _run, create_session: nullcontext(),
 ) -> AppContainer:
+    session_inference = session_summary_inference or RecordingSummaryInference()
     return AppContainer(
         settings,
         agent=agent,
         summary_inference=summary_inference or RecordingSummaryInference(),
-        session_summary_inference=session_summary_inference
-        or RecordingSummaryInference(),
+        session_summary_inference=session_inference,
         delete_workspace=delete_workspace,
         open_workspace=open_workspace,
     )

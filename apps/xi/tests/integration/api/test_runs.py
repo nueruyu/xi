@@ -17,7 +17,6 @@ from xi.presentation.api.main import create_app
 from .support import (
     DeletionLog,
     RecordingAgent,
-    StubSummaryInference,
     create_environment,
     create_session,
     make_container,
@@ -76,7 +75,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
-    from xi.infrastructure.agent_context import ObserveUsage
+    from xi.infrastructure.agent_context import ObserveUsage, SummaryInference
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -90,18 +89,19 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                 await release.wait()
             return await super().run(request)
 
-    async def summarize(
-        content: str, instructions: str, observe: ObserveUsage
-    ) -> Summary:
-        summarizing.set()
-        await release_summary.wait()
-        return Summary("Worktree inspection", "Inspected the worktree.")
+    class Inference(SummaryInference):
+        async def generate(
+            self, content: str, instructions: str, observe: ObserveUsage
+        ) -> Summary:
+            summarizing.set()
+            await release_summary.wait()
+            return Summary("Worktree inspection", "Inspected the worktree.")
 
     agent = BlockingAgent()
     container = make_container(
         Settings(tmp_path),
         agent=agent,
-        summary_inference=StubSummaryInference(summarize),
+        summary_inference=Inference(),
         delete_workspace=DeletionLog().delete,
     )
     await container.database.initialize()

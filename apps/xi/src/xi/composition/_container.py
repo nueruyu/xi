@@ -359,9 +359,8 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        inference = self._summary_inference or AgentSummaryInference(
-            _agent_config(profile)
-        )
+        config = _agent_config(profile)
+        inference = self._summary_inference or AgentSummaryInference(config)
         return RunHistorySummarizer(
             inference, context_budget(profile), self.run_history, self.run_observations
         )
@@ -386,9 +385,8 @@ class AppContainer:
     @cached_property
     def summarize_session(self) -> session.SummarizeSession:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        inference = self._session_summary_inference or AgentSummaryInference(
-            _agent_config(profile)
-        )
+        config = _agent_config(profile)
+        inference = self._session_summary_inference or AgentSummaryInference(config)
         return session.SummarizeSession(
             self.session_summaries,
             self.run_repository,

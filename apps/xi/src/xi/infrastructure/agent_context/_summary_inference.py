@@ -12,6 +12,7 @@ from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, mode
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5
 
+
 class SummaryInference(ABC):
     @abstractmethod
     async def generate(

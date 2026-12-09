@@ -109,4 +109,3 @@ class RunHistorySummarizer(RunSummarizer):
         yield f"Run ID: {run_id.value}\nFinal status: {status}"
         async for record in history_records(self._history, session_id, run_id):
             yield record
-

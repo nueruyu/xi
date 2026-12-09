@@ -35,9 +35,8 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
         for index in range(10):
             yield f"record {index}: " + "x" * 120
 
-    summary = await Summarizer(
-        Inference(), budget, max_summary_bytes=40
-    ).summarize(records())
+    summarizer = Summarizer(Inference(), budget, max_summary_bytes=40)
+    summary = await summarizer.summarize(records())
     assert summary == Summary("Title", "Running summary")
     assert seen == [record async for record in records()]
     assert len(previous_values) > 1
