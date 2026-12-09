@@ -83,8 +83,7 @@ package boundaries.
 - Inject services, repositories, gateways, strategies, and other collaborators
   as explicitly typed objects, not as Callable aliases, bound methods, lambdas,
   or partial functions. This applies even to single-operation dependencies.
-  Depend on a concrete class when a separate abstraction is unnecessary;
-  define Python application ports as ABCs with explicit implementations.
+  Define Python application ports as ABCs with explicit implementations.
   Reserve callable parameters for genuine callbacks such as event handlers,
   observers, and lifecycle notifications. Do not use callbacks as a substitute
   for service dependencies. Direct calls to ordinary functions remain fine.
