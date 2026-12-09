@@ -2,8 +2,10 @@ import json
 from collections.abc import Collection
 from typing import cast
 
-from aiosqlite import Connection, Row
 from pydantic import TypeAdapter
+from sqlalchemy import text
+from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...application.run import (
     AgentMetrics,
@@ -25,7 +27,7 @@ from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import metrics_json
-from ._rows import instruction_from_row, session_exists
+from ._rows import fetch_rows, instruction_from_row, session_exists
 
 _inference_usage_json = TypeAdapter(list[InferenceUsageRecord])
 _USAGE_COLUMNS = """(
@@ -50,7 +52,7 @@ def _read_metrics(row: Row) -> AgentMetrics | None:
 
 
 async def read_run_views(
-    connection: Connection,
+    connection: AsyncConnection,
     params: tuple[str],
     run_id: str | None = None,
     *,
@@ -60,41 +62,43 @@ async def read_run_views(
     run_ids: tuple[str, ...] | None = None,
     defer_long_instructions: bool = False,
 ) -> tuple[RunView, ...]:
-    values: tuple[str | int, ...] = params
+    values: dict[str, str | int] = {"session": params[0]}
     predicate = ""
     if run_id is not None:
-        predicate = " = ?"
-        values += (run_id,)
+        predicate = " = :run"
+        values["run"] = run_id
     elif after is not None:
         predicate = """ IN (SELECT e.run_id FROM run_events e JOIN runs changed ON changed.id = e.run_id
-                             WHERE changed.session_id = ? AND e.id > ?)"""
-        values += (*params, after)
+                             WHERE changed.session_id = :session AND e.id > :after)"""
+        values["after"] = after
     elif run_ids is not None:
-        predicate = " IN (SELECT value FROM json_each(?))"
-        values += (json.dumps(run_ids),)
+        predicate = " IN (SELECT value FROM json_each(:runs))"
+        values["runs"] = json.dumps(run_ids)
     columns = "i.prompt AS prompt, NULL AS prompt_ref"
     join_run = ""
     if defer_long_instructions:
         deferred = "length(CAST(i.prompt AS BLOB)) > 1024"
         columns = f"CASE WHEN {deferred} THEN substr(i.prompt,1,160) ELSE i.prompt END AS prompt, CASE WHEN {deferred} THEN i.id END AS prompt_ref"
     elif instruction_window is not None:
-        cutoff = await connection.execute_fetchall(
+        cutoff = await fetch_rows(
+            connection,
             "SELECT rowid FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1 OFFSET ?",
             (*params, instruction_window),
         )
         old = next(iter(cutoff), None)
         if old is not None:
-            deferred = "r.rowid <= ? AND r.status = 'completed' AND length(CAST(i.prompt AS BLOB)) > 1024"
+            deferred = "r.rowid <= :cutoff AND r.status = 'completed' AND length(CAST(i.prompt AS BLOB)) > 1024"
             columns = f"CASE WHEN {deferred} THEN substr(i.prompt,1,160) ELSE i.prompt END AS prompt, CASE WHEN {deferred} THEN i.id END AS prompt_ref"
-            values = (int(old[0]), int(old[0]), *values)
+            values["cutoff"] = int(old["rowid"])
             join_run = " JOIN runs r ON r.id = f.run_id"
     by_run: dict[RunId, list[InstructionDeliveryView]] = {}
     if not previews:
-        inputs = await connection.execute_fetchall(
+        inputs = await fetch_rows(
+            connection,
             f"""SELECT f.run_id, i.id, {columns}, f.delivered
                FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id"""
             + join_run
-            + " WHERE i.session_id = ?"
+            + " WHERE i.session_id = :session"
             + (" AND f.run_id" + predicate if predicate else "")
             + " ORDER BY f.rowid",
             values,
@@ -108,14 +112,14 @@ async def read_run_views(
                     InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
                 )
             )
-    async with connection.execute(
+    statement = text(
         f"""SELECT r.id, {columns}, r.status, r.created_at, {_USAGE_COLUMNS}
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-           WHERE r.session_id = ?"""
+           WHERE r.session_id = :session"""
         + (" AND r.id" + predicate if predicate else "")
-        + " ORDER BY r.rowid",
-        values,
-    ) as cursor:
+        + " ORDER BY r.rowid"
+    )
+    async with connection.stream(statement, values) as cursor:
         runs = [
             RunView(
                 RunId(row["id"]),
@@ -127,15 +131,16 @@ async def read_run_views(
                 _read_usage(row),
                 _read_metrics(row),
             )
-            async for row in cursor
+            async for row in cursor.mappings()
         ]
     return tuple(runs)
 
 
 async def read_session_usage(
-    connection: Connection, session_id: str
+    connection: AsyncConnection, session_id: str
 ) -> SessionUsage | None:
-    rows = await connection.execute_fetchall(
+    rows = await fetch_rows(
+        connection,
         f"""SELECT r.status, {_USAGE_COLUMNS} FROM runs r
             WHERE r.session_id = ? ORDER BY r.rowid""",
         (session_id,),
@@ -156,7 +161,8 @@ class SqliteRunQueryService(RunQueryService):
 
     async def is_running(self, run_id: RunId) -> bool:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 "SELECT 1 FROM runs WHERE id = ? AND status = 'running'",
                 (run_id.value,),
             )
@@ -208,7 +214,8 @@ class SqliteRunQueryService(RunQueryService):
         # Ordering by cursor would otherwise favor scanning every event in the run.
         index = "tool_launch_by_execution" if by_execution_id else "tool_launch_by_call"
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 f"""SELECT launch.tool_call_id, launch.text, launch.tool_execution_id
                    FROM run_events launch INDEXED BY {index}
                    WHERE launch.run_id = ? AND launch.tool_execution_id IS NOT NULL"""
@@ -227,7 +234,8 @@ class SqliteRunQueryService(RunQueryService):
 
     async def pending_instructions(self, run_id: RunId) -> list[Instruction] | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at
                    FROM runs r LEFT JOIN run_follow_ups f
                      ON f.run_id = r.id AND f.delivered = 0 AND r.status = 'running'
@@ -248,7 +256,7 @@ class SqliteRunQueryService(RunQueryService):
     ) -> SessionRunPage | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
+            await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
                 return None
             runs = await read_run_views(connection, params, after=after)
@@ -263,6 +271,6 @@ class SqliteRunQueryService(RunQueryService):
 
     async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None:
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
+            await connection.exec_driver_sql("BEGIN")
             runs = await read_run_views(connection, (session_id.value,), run_id.value)
             return next(iter(runs), None)

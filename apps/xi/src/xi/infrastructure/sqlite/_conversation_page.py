@@ -2,7 +2,8 @@ import json
 from collections.abc import Mapping
 from typing import Literal, cast
 
-from aiosqlite import Connection, Row
+from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
 from xi_db import TOOL_EVENTS
 
 from ...application.exceptions import NotFoundError
@@ -16,6 +17,7 @@ from ...application.session import (
     SessionView,
 )
 from ...domain.run import RunId
+from ._rows import fetch_rows
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
     TOOL_HISTORY_COUNTS,
@@ -33,13 +35,14 @@ _workspace_changes = "('diff', 'diff_summary', 'diff_unavailable')"
 
 
 async def _candidates(
-    connection: Connection, session_id: str, page: ConversationPageRequest
+    connection: AsyncConnection, session_id: str, page: ConversationPageRequest
 ) -> list[Row]:
     if page.anchor is None:
         boundary = ""
         params: tuple[str | int, ...] = (session_id, _max_runs)
     else:
-        matches = await connection.execute_fetchall(
+        matches = await fetch_rows(
+            connection,
             "SELECT rowid FROM runs WHERE session_id = ? AND id = ?",
             (session_id, page.anchor.value),
         )
@@ -50,10 +53,11 @@ async def _candidates(
             page.direction
         ]
         boundary = f" AND rowid {operator} ?"
-        params = (session_id, int(match[0]), _max_runs)
+        params = (session_id, int(match["rowid"]), _max_runs)
     order = "ASC" if page.direction in ("after", "at") else "DESC"
     return list(
-        await connection.execute_fetchall(
+        await fetch_rows(
+            connection,
             f"SELECT id, rowid FROM runs WHERE session_id = ?{boundary} ORDER BY rowid {order} LIMIT ?",
             params,
         )
@@ -69,7 +73,7 @@ def _run_bytes(run: RunView) -> int:
 
 
 async def read_conversation_page(
-    connection: Connection,
+    connection: AsyncConnection,
     session: SessionView,
     page: ConversationPageRequest,
     formats: str,
@@ -89,7 +93,8 @@ async def read_conversation_page(
         + VISIBLE_MESSAGES
     )
     # Weigh the compact projection in SQLite before materializing its rows.
-    weights = await connection.execute_fetchall(
+    weights = await fetch_rows(
+        connection,
         f"""SELECT e.run_id, ({TOOL_EVENTS}) AS tool, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS},
                    sum(192 + length(CAST(coalesce(e.text, '') AS BLOB))
                        + length(CAST(coalesce(e.detail, '') AS BLOB))) AS bytes
@@ -143,7 +148,8 @@ async def read_conversation_page(
     first = int(chosen[0]["rowid"]) if chosen else 0
     counts = next(
         iter(
-            await connection.execute_fetchall(
+            await fetch_rows(
+                connection,
                 """SELECT count(*) AS total, count(*) FILTER (WHERE rowid < ?) AS earlier,
                   count(*) FILTER (WHERE status = 'queued') AS queued
            FROM runs WHERE session_id = ?""",
@@ -157,14 +163,15 @@ async def read_conversation_page(
     usage = None
     active = None
     if page.direction == "latest":
-        marks = await connection.execute_fetchall(
+        marks = await connection.exec_driver_sql(
             """SELECT coalesce(max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id)), 0)
                FROM runs r WHERE r.session_id = ?""",
             (session_id,),
         )
-        cursor = int(next(iter(marks))[0])
+        cursor = int(marks.scalar())
         usage = await read_session_usage(connection, session_id)
-        active_rows = await connection.execute_fetchall(
+        active_rows = await fetch_rows(
+            connection,
             """SELECT r.id, r.status FROM sessions s JOIN runs r ON r.id = s.active_run_id
                WHERE s.id = ? AND r.status IN ('running', 'stopping')""",
             (session_id,),
@@ -189,7 +196,7 @@ async def read_conversation_page(
 
 
 async def _page_records(
-    connection: Connection,
+    connection: AsyncConnection,
     session_id: str,
     page: ConversationPageRequest,
     formats: str,
@@ -216,7 +223,8 @@ async def _page_records(
             GROUP BY d.repository
         )"""
     return list(
-        await connection.execute_fetchall(
+        await fetch_rows(
+            connection,
             timeline_sql(False, True, True, defer_message_bodies="all")
             + f" WHERE ({selected}) AND {VISIBLE_MESSAGES} ORDER BY e.id",
             bindings,

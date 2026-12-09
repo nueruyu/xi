@@ -272,6 +272,7 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         ]["id"]
 
     with closing(connect(tmp_path / "xi.sqlite3")) as database:
+        database.execute("DROP TABLE alembic_version")
         database.execute(
             "ALTER TABLE instructions ADD COLUMN publication TEXT NOT NULL DEFAULT 'pull_request'"
         )
@@ -453,6 +454,7 @@ async def test_migrates_environment_and_session_host_lists_independently(
         session_id = create_session(api, env_id)
     # Restore the on-disk representation of a pre-policy environment and its earlier snapshot.
     with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+        db.execute("DROP TABLE alembic_version")
         for table in ("environments", "sessions"):
             db.execute(
                 f"ALTER TABLE {table} ADD COLUMN https_hosts TEXT NOT NULL DEFAULT '[]'"

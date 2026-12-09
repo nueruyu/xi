@@ -114,12 +114,12 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     async with db.write_connection() as connection:
         if isinstance(observed, (InferenceUsageRecord, AgentMetrics)):
             # Only the latest cursor is needed to refresh the cumulative snapshot.
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'usage_updated'",
                 (observation.run_id.value,),
             )
             if isinstance(observed, InferenceUsageRecord):
-                await connection.execute(
+                await connection.exec_driver_sql(
                     """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
                        VALUES (?, ?, ?, ?)
                        ON CONFLICT(run_id, purpose, inference_id)
@@ -132,7 +132,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                     ),
                 )
             else:
-                await connection.execute(
+                await connection.exec_driver_sql(
                     """INSERT INTO run_metrics (run_id, metrics) VALUES (?, ?)
                        ON CONFLICT(run_id) DO UPDATE SET metrics=excluded.metrics""",
                     (
@@ -142,12 +142,12 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 )
         if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
                 (observation.run_id.value, call_id),
             )
         launch = isinstance(observed, ToolCall)
-        cursor = await connection.execute(
+        cursor = await connection.exec_driver_sql(
             """INSERT INTO run_events
                (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""

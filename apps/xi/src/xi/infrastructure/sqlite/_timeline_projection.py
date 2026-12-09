@@ -1,7 +1,8 @@
 from typing import Literal
 
-from aiosqlite import Connection, Row
-from xi_db import TOOL_EVENTS
+from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import TOOL_EVENTS, sqlite_driver
 
 from ...application.history import SessionTimelineEntry, ToolHistorySummary
 from ...domain.run import RunId
@@ -67,9 +68,10 @@ def timeline_sql(
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
-async def summarized_timeline_sql(connection: Connection) -> str:
+async def summarized_timeline_sql(connection: AsyncConnection) -> str:
     # Count older patches individually on SQLite's worker thread, without a history backfill.
-    await connection.create_function(  # pyright: ignore[reportUnknownMemberType]
+    driver = await sqlite_driver(connection)
+    await driver.create_function(  # pyright: ignore[reportUnknownMemberType]
         "xi_patch_lines", 1, patch_line_count, deterministic=True
     )
     patch = "e.kind IN ('diff', 'run_diff') AND e.detail IS NULL"

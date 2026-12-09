@@ -143,12 +143,14 @@ async def tool_events(
     db: SqliteDatabase, run_id: RunId = owner
 ) -> list[tuple[str, str, str | None]]:
     async with db.connection() as connection:
-        rows = await connection.execute_fetchall(
+        rows = await connection.exec_driver_sql(
             """SELECT tool_call_id, kind, detail FROM run_events
                WHERE run_id = ? AND tool_call_id IS NOT NULL ORDER BY id""",
             (run_id.value,),
         )
-    return [(row["tool_call_id"], row["kind"], row["detail"]) for row in rows]
+    return [
+        (row["tool_call_id"], row["kind"], row["detail"]) for row in rows.mappings()
+    ]
 
 
 async def test_restart_settles_only_unfinished_calls(

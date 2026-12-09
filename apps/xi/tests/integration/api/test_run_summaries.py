@@ -277,8 +277,8 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         )
     await _complete(container, run_id)
     async with container.database.connection() as connection:
-        rows = await connection.execute_fetchall("SELECT max(id) FROM run_events")
-        cursor = int(next(iter(rows))[0])
+        rows = await connection.exec_driver_sql("SELECT max(id) FROM run_events")
+        cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
         AgentConfig("openai:test"),
@@ -362,12 +362,13 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
             run.with_summary(RunSummary("Old work", "Recorded before metering."))
         )
         async with container.database.write_connection() as connection:
-            await connection.execute("DROP TABLE inference_usage")
-            await connection.execute("DROP TABLE run_metrics")
-            await connection.execute(
+            await connection.exec_driver_sql("DROP TABLE alembic_version")
+            await connection.exec_driver_sql("DROP TABLE inference_usage")
+            await connection.exec_driver_sql("DROP TABLE run_metrics")
+            await connection.exec_driver_sql(
                 "CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL)"
             )
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "INSERT INTO run_usage VALUES (?, ?)",
                 (
                     run_id.value,

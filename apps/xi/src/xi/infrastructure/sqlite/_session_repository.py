@@ -1,8 +1,20 @@
 import json
 
+from sqlalchemy import delete, insert, select, update
+from xi_db import sessions
+
 from ...domain.session import Session, SessionId, SessionRepository
 from ._database import SqliteDatabase
 from ._rows import repository_slugs, session_from_row
+
+
+def _editable_values(session: Session) -> dict[str, str | bool | None]:
+    return {
+        "title": session.title,
+        "deleting": session.deleting,
+        "active_run_id": session.active_run_id.value if session.active_run_id else None,
+        "session_policy": session.policy,
+    }
 
 
 class SqliteSessions(SessionRepository):
@@ -11,55 +23,40 @@ class SqliteSessions(SessionRepository):
 
     async def get(self, session_id: SessionId) -> Session | None:
         async with self._db.connection() as connection:
-            async with connection.execute(
-                "SELECT * FROM sessions WHERE id = ?", (session_id.value,)
-            ) as cursor:
-                row = await cursor.fetchone()
-                return None if row is None else session_from_row(row)
+            result = await connection.execute(
+                select(sessions).where(sessions.c.id == session_id.value)
+            )
+            row = result.mappings().one_or_none()
+            return None if row is None else session_from_row(row)
 
     async def add(self, session: Session) -> None:
         spec = session.environment
         async with self._db.write_connection() as connection:
             await connection.execute(
-                """INSERT INTO sessions (
-                    id, environment_id, name, image, repositories, title, created_at, deleting, active_run_id, environment_policy, session_policy, default_https_hosts, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    session.id.value,
-                    session.environment_id.value,
-                    spec.name,
-                    spec.image,
-                    repository_slugs(spec),
-                    session.title,
-                    session.created_at,
-                    session.deleting,
-                    None
-                    if session.active_run_id is None
-                    else session.active_run_id.value,
-                    spec.policy,
-                    session.policy,
-                    json.dumps(spec.default_https_hosts),
-                    session.created_at,
-                ),
+                insert(sessions).values(
+                    id=session.id.value,
+                    environment_id=session.environment_id.value,
+                    name=spec.name,
+                    image=spec.image,
+                    repositories=repository_slugs(spec),
+                    created_at=session.created_at,
+                    environment_policy=spec.policy,
+                    default_https_hosts=json.dumps(spec.default_https_hosts),
+                    updated_at=session.created_at,
+                    **_editable_values(session),
+                )
             )
 
     async def save(self, session: Session) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
-                "UPDATE sessions SET title = ?, deleting = ?, active_run_id = ?, session_policy = ? WHERE id = ?",
-                (
-                    session.title,
-                    session.deleting,
-                    None
-                    if session.active_run_id is None
-                    else session.active_run_id.value,
-                    session.policy,
-                    session.id.value,
-                ),
+                update(sessions)
+                .where(sessions.c.id == session.id.value)
+                .values(**_editable_values(session))
             )
 
     async def delete(self, session_id: SessionId) -> None:
         async with self._db.write_connection() as connection:
             await connection.execute(
-                "DELETE FROM sessions WHERE id = ?", (session_id.value,)
+                delete(sessions).where(sessions.c.id == session_id.value)
             )

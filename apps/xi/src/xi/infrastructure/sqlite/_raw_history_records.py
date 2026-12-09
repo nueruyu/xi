@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from aiosqlite import Row
+from sqlalchemy.engine import RowMapping as Row
 
 from ...application.history import HistoryEntry
 from ._raw_history_cursor import HistoryCursor
