@@ -23,7 +23,9 @@ const metrics: AgentMetrics = {
 }
 
 it('shows fractional USD and independent agent metrics', () => {
-  const { getByText } = render(<UsageDetails scope="Run" runId="r" usage={usage} metrics={metrics} />)
+  const { getByText } = render(
+    <UsageDetails scope="Run" runId="r" usage={usage} metrics={metrics} />,
+  )
   expect(getByText('Run cost · $0.000003')).toBeTruthy()
   expect(getByText('Total tokens')).toBeTruthy()
   expect(getByText('40')).toBeTruthy()
