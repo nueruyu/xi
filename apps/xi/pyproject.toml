@@ -8,6 +8,7 @@ dependencies = [
     "agent-context==0.1.0",
     "persistent-storage==0.1.0",
     "xi-config>=0.1.0,<0.2.0",
+    "xi-db==0.1.0",
     "xi-git==0.1.0",
     "xi-github==0.1.0",
     "xi-sandbox==0.1.0",

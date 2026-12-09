@@ -8,6 +8,7 @@ members = [
     "packages/xi-github",
     "packages/xi-sandbox",
     "packages/xi-config",
+    "packages/xi-db",
     "packages/persistent-storage",
     "packages/repository-analysis",
     "packages/agent-context",
@@ -19,6 +20,7 @@ xi-git = { workspace = true }
 xi-github = { workspace = true }
 xi-sandbox = { workspace = true }
 xi-config = { workspace = true }
+xi-db = { workspace = true }
 persistent-storage = { workspace = true }
 repository-analysis = { workspace = true }
 agent-context = { workspace = true }
@@ -42,6 +44,7 @@ testpaths = [
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
     "packages/xi-config/tests",
+    "packages/xi-db/tests",
     "packages/persistent-storage/tests",
     "packages/repository-analysis/tests",
     "packages/agent-context/tests",
@@ -71,6 +74,7 @@ include = [
     "packages/xi-github/src",
     "packages/xi-sandbox/src",
     "packages/xi-config/src",
+    "packages/xi-db/src",
     "packages/persistent-storage/src",
     "packages/repository-analysis/src",
     "packages/agent-context/src",
@@ -79,6 +83,7 @@ include = [
     "packages/xi-github/tests",
     "packages/xi-sandbox/tests",
     "packages/xi-config/tests",
+    "packages/xi-db/tests",
     "packages/persistent-storage/tests",
     "packages/repository-analysis/tests",
     "packages/agent-context/tests",
@@ -103,7 +108,7 @@ executionEnvironments = [
 
 [tool.coverage.run]
 branch = true
-source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "persistent_storage", "repository_analysis", "agent_context", "agent"]
+source = ["xi", "xi_git", "xi_github", "xi_sandbox", "xi_config", "xi_db", "persistent_storage", "repository_analysis", "agent_context", "agent"]
 
 [tool.coverage.report]
 show_missing = true

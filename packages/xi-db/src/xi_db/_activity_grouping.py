@@ -1,4 +1,12 @@
-from ...application.history import TOOL_EVENT_STATES
+# Event spellings are part of the stored timeline format.
+_TOOL_EVENT_KINDS = (
+    "tool_call",
+    "tool_started",
+    "tool_result",
+    "tool_error",
+    "tool_cancelled",
+    "tool_interrupted",
+)
 
 
 def _kinds(*kinds: str) -> str:
@@ -20,11 +28,11 @@ ACTIVITY_BOUNDARY_KINDS = _kinds(
     "failed",
     "interrupted",
 )
-_TOOL_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
+_TOOL_KINDS = (*_TOOL_EVENT_KINDS, "tool_progress", "tool_reply", "tool_rejected")
 TOOL_EVENTS = f"e.kind IN {_kinds(*_TOOL_KINDS)}"
 ACTIVITY_KINDS = _kinds("reasoning", *_TOOL_KINDS)
 _UPDATE_KINDS = _kinds(
-    "tool_progress", *(kind for kind in TOOL_EVENT_STATES if kind != "tool_call")
+    "tool_progress", *(kind for kind in _TOOL_EVENT_KINDS if kind != "tool_call")
 )
 
 FIRST_ACTIVITY_ID = 1

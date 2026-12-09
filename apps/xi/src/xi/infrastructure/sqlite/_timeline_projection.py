@@ -1,10 +1,10 @@
 from typing import Literal
 
 from aiosqlite import Connection, Row
+from xi_db import TOOL_EVENTS
 
 from ...application.history import SessionTimelineEntry, ToolHistorySummary
 from ...domain.run import RunId
-from ._activity_grouping import TOOL_EVENTS
 from ._observations import patch_line_count
 
 RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"

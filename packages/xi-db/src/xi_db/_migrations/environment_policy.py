@@ -1,13 +1,46 @@
+import json
+import re
+import tomllib
+
 from aiosqlite import Connection
 from pydantic import TypeAdapter
 
-from ....domain.environment_config import (
-    WebResearchPolicy,
-    append_explicit_https_hosts,
-)
 from ._columns import column_names
 
 _LEGACY_HTTPS_HOSTS_JSON = TypeAdapter(list[str])
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_MAX_HOST_LENGTH = 253
+_MAX_HOSTS = 64
+
+
+def _migrated_policy(text: str, hosts: list[str]) -> str:
+    if "network" in tomllib.loads(text):
+        raise ValueError("The policy already defines a network section.")
+    normalized = tuple(dict.fromkeys(host.strip().lower() for host in hosts))
+    for host in normalized:
+        labels = host.split(".")
+        if (
+            len(host) > _MAX_HOST_LENGTH
+            or len(labels) < 2
+            or labels[-1].isdigit()
+            or not all(_HOST_LABEL.fullmatch(label) for label in labels)
+        ):
+            raise ValueError("Enter exact HTTPS hostnames without URLs or wildcards.")
+    if len(normalized) > _MAX_HOSTS:
+        raise ValueError("At most 64 HTTPS hosts are supported.")
+
+    network = (
+        "[network.allowed_https_hosts]\n"
+        "inherit = false\n"
+        f"add = {json.dumps(normalized)}\n"
+    )
+    research = (
+        f'[web_research]\nmode = "allowlist"\nallowed_hosts = {json.dumps(normalized)}\n'
+        if hosts
+        else '[web_research]\nmode = "disabled"\n'
+    )
+    prefix = f"{text}\n" if text else ""
+    return f"{prefix}{network}\n{research}"
 
 
 async def migrate_environment_policies(connection: Connection) -> None:
@@ -46,15 +79,9 @@ async def _migrate_policy_table(connection: Connection, table: str) -> None:
     )
     for row in rows:
         hosts = _LEGACY_HTTPS_HOSTS_JSON.validate_json(row["hosts"], strict=True)
-        policy = append_explicit_https_hosts(row["environment_policy"], hosts)
-        research = WebResearchPolicy.parse(
-            {"mode": "allowlist", "allowed_hosts": hosts}
-            if hosts
-            else {"mode": "disabled"}
-        )
         await connection.execute(
             f"UPDATE {table} SET environment_policy = ? WHERE id = ?",
-            (policy + "\n" + research.to_toml(), row["id"]),
+            (_migrated_policy(row["environment_policy"], hosts), row["id"]),
         )
     if "https_hosts" in columns:
         await connection.execute(f"ALTER TABLE {table} DROP COLUMN https_hosts")
