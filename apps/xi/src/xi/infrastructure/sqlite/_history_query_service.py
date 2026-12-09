@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from typing import Literal
 
 from sqlalchemy import bindparam, text
-from xi_db import TOOL_EVENTS
 
 from ...application.history import (
     HistoryQueryService,
@@ -16,6 +15,7 @@ from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import fetch_rows, session_exists
 from ._timeline_projection import (
+    TOOL_EVENTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,

@@ -5,9 +5,9 @@ from dataclasses import replace
 from sqlalchemy import text
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
-from xi_db import TOOL_EVENTS
 
 from ...application.history import ToolHistoryGroup, ToolHistorySummary
+from ._timeline_projection import TOOL_EVENTS
 
 _OUTCOMES = {"tool_result", "tool_error", "tool_cancelled", "tool_interrupted"}
 

@@ -4,7 +4,6 @@ from typing import Literal, cast
 
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
-from xi_db import TOOL_EVENTS
 
 from ...application.exceptions import NotFoundError
 from ...application.history import ToolHistorySummary
@@ -20,6 +19,7 @@ from ...domain.run import RunId
 from ._rows import fetch_rows
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
+    TOOL_EVENTS,
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     timeline_entry,
