@@ -17,6 +17,7 @@ from xi.presentation.api.main import create_app
 from .support import (
     DeletionLog,
     RecordingAgent,
+    StubSummaryInference,
     create_environment,
     create_session,
     make_container,
@@ -100,7 +101,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     container = make_container(
         Settings(tmp_path),
         agent=agent,
-        summary_inference=summarize,
+        summary_inference=StubSummaryInference(summarize),
         delete_workspace=DeletionLog().delete,
     )
     await container.database.initialize()

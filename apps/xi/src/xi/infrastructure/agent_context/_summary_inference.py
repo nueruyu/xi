@@ -1,40 +1,43 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from abc import ABC, abstractmethod
 from uuid import uuid4
 
 from agent import Agent, AgentConfig, AgentRequest, ModelUsage
 from agent_context import Summary
 
-from ...application.run import ExecutionObservation, InferenceUsageRecord
+from ...application.run import InferenceUsageRecord, RunObservationService
 from ...domain.run import RunId
 from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
 
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5
 
-SummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
+class SummaryInference(ABC):
+    @abstractmethod
+    async def generate(
+        self, content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary: ...
 
 
-def summary_inference(config: AgentConfig) -> SummaryInference:
-    agent = Agent(config)
+class AgentSummaryInference(SummaryInference):
+    def __init__(self, config: AgentConfig) -> None:
+        self._agent = Agent(config)
 
     async def generate(
-        content: str, instructions: str, observe: ObserveUsage
+        self, content: str, instructions: str, observe: ObserveUsage
     ) -> Summary:
         invocation_id = uuid4().hex
-        return await agent.run(
+        return await self._agent.run(
             AgentRequest(invocation_id, invocation_id, content, instructions),
             output_type=Summary,
             observer=UsageObserver(observe),
             stream_events=False,
         )
 
-    return generate
-
 
 async def infer_summary(
-    infer: SummaryInference,
-    record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
+    inference: SummaryInference,
+    observations: RunObservationService,
     run_id: RunId,
     purpose: str,
     content: str,
@@ -45,7 +48,7 @@ async def infer_summary(
 
         async def observe(usage: ModelUsage, identifier: str = inference_id) -> None:
             try:
-                await record(
+                await observations.record(
                     run_id,
                     InferenceUsageRecord(identifier, purpose, model_usage(usage)),
                 )
@@ -55,7 +58,7 @@ async def infer_summary(
                 ) from error
 
         try:
-            return await infer(content, instructions, observe)
+            return await inference.generate(content, instructions, observe)
         except UsageRecordingError:
             raise
         except Exception:

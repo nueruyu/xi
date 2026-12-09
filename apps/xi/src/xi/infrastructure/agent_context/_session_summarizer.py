@@ -1,18 +1,16 @@
 import json
-from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 
-from agent import AgentConfig
 from agent_context import Summary
 
 from ...application.run import (
     SESSION_SUMMARY_PURPOSE,
-    ExecutionObservation,
+    RunObservationService,
 )
 from ...application.session import SessionSummarizer
 from ...domain.run import RunId
 from ...domain.session import SESSION_TITLE_LIMIT, SessionSummary, SessionSummaryInput
-from ._summary_inference import SummaryInference, infer_summary, summary_inference
+from ._summary_inference import SummaryInference, infer_summary
 
 _SESSION_SUMMARY_BYTES = 4096
 _RUN_SUMMARY_INPUT_BYTES = 8192
@@ -44,13 +42,11 @@ def _bounded_text(text: str, limit: int) -> str:
 class SessionHistorySummarizer(SessionSummarizer):
     def __init__(
         self,
-        config: AgentConfig,
-        record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
-        *,
-        infer: SummaryInference | None = None,
+        inference: SummaryInference,
+        observations: RunObservationService,
     ) -> None:
-        self._infer = infer if infer is not None else summary_inference(config)
-        self._record = record
+        self._inference = inference
+        self._observations = observations
 
     async def suggest_title(
         self, previous: SessionSummary | None, run_id: RunId, prompt: str
@@ -84,10 +80,12 @@ class SessionHistorySummarizer(SessionSummarizer):
         result = await self._summarize(current.run_id, content, _INSTRUCTIONS)
         return _bounded_text(result.content, _SESSION_SUMMARY_BYTES)
 
-    async def _summarize(self, run_id: RunId, content: str, instructions: str) -> Summary:
+    async def _summarize(
+        self, run_id: RunId, content: str, instructions: str
+    ) -> Summary:
         return await infer_summary(
-            self._infer,
-            self._record,
+            self._inference,
+            self._observations,
             run_id,
             SESSION_SUMMARY_PURPOSE,
             content,

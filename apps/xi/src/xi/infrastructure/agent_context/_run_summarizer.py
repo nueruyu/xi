@@ -1,20 +1,20 @@
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from dataclasses import asdict
 
-from agent import AgentConfig
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
+from agent_context import SummaryInference as BatchSummaryInference
 
 from ...application.run import (
     RUN_SUMMARY_PURPOSE,
-    ExecutionObservation,
+    RunObservationService,
     RunSummarizer,
 )
 from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
-from ._summary_inference import SummaryInference, infer_summary, summary_inference
+from ._summary_inference import SummaryInference, infer_summary
 
 _INSTRUCTIONS = """Summarize only this Run as a working record for the next Run.
 Generate a short descriptive title and concise Markdown content. Include the
@@ -51,30 +51,55 @@ def _request(batch: SummaryBatch) -> tuple[str, str]:
     return content, instructions
 
 
+class _RunSummaryInference(BatchSummaryInference):
+    def __init__(
+        self,
+        run_id: RunId,
+        inference: SummaryInference,
+        budget: ContextBudget,
+        observations: RunObservationService,
+    ) -> None:
+        self._run_id = run_id
+        self._inference = inference
+        self._budget = budget
+        self._observations = observations
+
+    def measure_input(self, batch: SummaryBatch) -> int:
+        content, instructions = _request(batch)
+        return self._budget.estimate(content) + self._budget.estimate(instructions)
+
+    async def infer(self, batch: SummaryBatch) -> Summary:
+        content, instructions = _request(batch)
+        return await infer_summary(
+            self._inference,
+            self._observations,
+            self._run_id,
+            RUN_SUMMARY_PURPOSE,
+            content,
+            instructions,
+        )
+
+
 class RunHistorySummarizer(RunSummarizer):
     def __init__(
         self,
-        config: AgentConfig,
+        inference: SummaryInference,
         budget: ContextBudget,
         history: SqliteRunHistory,
-        record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
-        *,
-        infer: SummaryInference | None = None,
+        observations: RunObservationService,
     ) -> None:
-        self._infer = infer if infer is not None else summary_inference(config)
+        self._inference = inference
         self._budget = budget
         self._history = history
-        self._record = record
+        self._observations = observations
 
     async def summarize(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> RunSummary:
-        async def infer_batch(batch: SummaryBatch) -> Summary:
-            return await self._infer_batch(run_id, batch)
-
-        summarizer = Summarizer(
-            infer_batch, self._budget, measure_input=self._measure_input
+        inference = _RunSummaryInference(
+            run_id, self._inference, self._budget, self._observations
         )
+        summarizer = Summarizer(inference, self._budget)
         summary = await summarizer.summarize(self._records(session_id, run_id, status))
         return RunSummary(summary.title, summary.content)
 
@@ -85,17 +110,3 @@ class RunHistorySummarizer(RunSummarizer):
         async for record in history_records(self._history, session_id, run_id):
             yield record
 
-    def _measure_input(self, batch: SummaryBatch) -> int:
-        content, instructions = _request(batch)
-        return self._budget.estimate(content) + self._budget.estimate(instructions)
-
-    async def _infer_batch(self, run_id: RunId, batch: SummaryBatch) -> Summary:
-        content, instructions = _request(batch)
-        return await infer_summary(
-            self._infer,
-            self._record,
-            run_id,
-            RUN_SUMMARY_PURPOSE,
-            content,
-            instructions,
-        )

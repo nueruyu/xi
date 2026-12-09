@@ -41,6 +41,7 @@ from ..domain.session_job import (
 )
 from ..infrastructure.agent_context import (
     AgentContextService,
+    AgentSummaryInference,
     RunHistorySummarizer,
     SessionHistorySummarizer,
     SummaryInference,
@@ -358,12 +359,11 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        inference = self._summary_inference or AgentSummaryInference(
+            _agent_config(profile)
+        )
         return RunHistorySummarizer(
-            _agent_config(profile),
-            context_budget(profile),
-            self.run_history,
-            self.run_observations.record,
-            infer=self._summary_inference,
+            inference, context_budget(profile), self.run_history, self.run_observations
         )
 
     @cached_property
@@ -386,14 +386,13 @@ class AppContainer:
     @cached_property
     def summarize_session(self) -> session.SummarizeSession:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        inference = self._session_summary_inference or AgentSummaryInference(
+            _agent_config(profile)
+        )
         return session.SummarizeSession(
             self.session_summaries,
             self.run_repository,
-            SessionHistorySummarizer(
-                _agent_config(profile),
-                self.run_observations.record,
-                infer=self._session_summary_inference,
-            ),
+            SessionHistorySummarizer(inference, self.run_observations),
             self.transaction_scope,
         )
 

@@ -27,18 +27,32 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-async def summarize_history(
-    content: str, instructions: str, observe: ObserveUsage
-) -> Summary:
-    return Summary("Recorded work", "Summary of recorded work.")
+class StubSummaryInference(SummaryInference):
+    def __init__(
+        self,
+        generate: Callable[[str, str, ObserveUsage], Awaitable[Summary]],
+    ) -> None:
+        self._generate = generate
+
+    async def generate(
+        self, content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
+        return await self._generate(content, instructions, observe)
+
+
+class RecordingSummaryInference(SummaryInference):
+    async def generate(
+        self, content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
+        return Summary("Recorded work", "Summary of recorded work.")
 
 
 def make_container(
     settings: Settings,
     *,
     agent: CodingAgent,
-    summary_inference: SummaryInference = summarize_history,
-    session_summary_inference: SummaryInference = summarize_history,
+    summary_inference: SummaryInference | None = None,
+    session_summary_inference: SummaryInference | None = None,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[
         [RunId, Session], AbstractAsyncContextManager[None]
@@ -47,8 +61,9 @@ def make_container(
     return AppContainer(
         settings,
         agent=agent,
-        summary_inference=summary_inference,
-        session_summary_inference=session_summary_inference,
+        summary_inference=summary_inference or RecordingSummaryInference(),
+        session_summary_inference=session_summary_inference
+        or RecordingSummaryInference(),
         delete_workspace=delete_workspace,
         open_workspace=open_workspace,
     )

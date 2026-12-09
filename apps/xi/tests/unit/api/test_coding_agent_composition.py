@@ -84,8 +84,8 @@ reasoning_effort = "high"
     with (
         patch("xi.composition._container.Agent", autospec=True) as agent,
         patch(
-            "xi.composition._container.RunHistorySummarizer", autospec=True
-        ) as summarizer,
+            "xi.composition._container.AgentSummaryInference", autospec=True
+        ) as inference,
     ):
         container = AppContainer(settings)
         _ = container.coding_agent
@@ -93,7 +93,7 @@ reasoning_effort = "high"
         assert agent.call_args.args[0] == AgentConfig(
             "openai:standard", "medium", 0.4, 2048
         )
-        assert summarizer.call_args.args[0] == AgentConfig(
+        assert inference.call_args.args[0] == AgentConfig(
             "openai:small", "none", 0.1, 512
         )
 

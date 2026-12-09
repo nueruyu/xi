@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from agent import AgentConfig
 from agent import ModelUsage as RuntimeUsage
 from agent_context import ContextBudget, Summary
 from pydantic import TypeAdapter
@@ -34,7 +33,7 @@ from xi.infrastructure.agent_context import (
     RunHistorySummarizer,
 )
 
-from .support import RecordingAgent, make_container
+from .support import RecordingAgent, StubSummaryInference, make_container
 
 
 async def _session(container: AppContainer) -> SessionId:
@@ -98,7 +97,9 @@ async def test_summary_uses_original_records_and_is_persisted_once(
         return Summary("Repair parser", "Parser repaired; verification pending.")
 
     container = make_container(
-        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        summary_inference=StubSummaryInference(infer),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -141,7 +142,9 @@ async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
 
     agent = RecordingAgent()
     container = make_container(
-        Settings(tmp_path), agent=agent, summary_inference=unavailable
+        Settings(tmp_path),
+        agent=agent,
+        summary_inference=StubSummaryInference(unavailable),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -267,7 +270,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(
 
     settings = Settings(tmp_path)
     container = make_container(
-        settings, agent=RecordingAgent(), summary_inference=infer
+        settings,
+        agent=RecordingAgent(),
+        summary_inference=StubSummaryInference(infer),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -286,11 +291,10 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
-        AgentConfig("openai:test"),
+        StubSummaryInference(infer),
         ContextBudget(3200, estimator=lambda text: len(text.encode("utf-8"))),
         container.run_history,
-        container.run_observations.record,
-        infer=infer,
+        container.run_observations,
     )
     summarize = SummarizeRun(
         container.run_repository, summarizer, container.transaction_scope
@@ -329,7 +333,9 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
         raise RuntimeError("Provider unavailable")
 
     container = make_container(
-        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        summary_inference=StubSummaryInference(infer),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -424,7 +430,7 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     original = make_container(
         settings,
         agent=RecordingAgent(),
-        session_summary_inference=summarize_session,
+        session_summary_inference=StubSummaryInference(summarize_session),
     )
     await original.database.initialize()
     session = await _session(original)
@@ -462,7 +468,9 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     await store_summary(older)
 
     restarted = make_container(
-        settings, agent=RecordingAgent(), session_summary_inference=summarize_session
+        settings,
+        agent=RecordingAgent(),
+        session_summary_inference=StubSummaryInference(summarize_session),
     )
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
@@ -523,7 +531,9 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         return Summary("Do not apply this title", "Updated session content.")
 
     container = make_container(
-        Settings(tmp_path), agent=BlockingAgent(), session_summary_inference=summarize
+        Settings(tmp_path),
+        agent=BlockingAgent(),
+        session_summary_inference=StubSummaryInference(summarize),
     )
     await container.database.initialize()
     session = await _session(container)

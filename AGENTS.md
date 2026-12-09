@@ -80,9 +80,14 @@ package boundaries.
 - Host GitHub operations must use an explicit publication grant, the session
   repository and branch, and the server's Git authentication. Never mount or
   apply edits to the host checkout. Use Git bundles at the VM boundary.
-- Define Python application ports as ABCs with explicit implementations, even
-  for a single operation. Use callable types for callbacks and other function
-  values that are not ports.
+- Inject services, repositories, gateways, strategies, and other collaborators
+  as explicitly typed objects, not as Callable aliases, bound methods, lambdas,
+  or partial functions. This applies even to single-operation dependencies.
+  Depend on a concrete class when a separate abstraction is unnecessary;
+  define Python application ports as ABCs with explicit implementations.
+  Reserve callable parameters for genuine callbacks such as event handlers,
+  observers, and lifecycle notifications. Do not use callbacks as a substitute
+  for service dependencies. Direct calls to ordinary functions remain fine.
 - Group each package's tests by scope, such as `tests/unit`,
   `tests/integration`, and `tests/e2e`. Keep shared fixtures at the common test root.
 - Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E
