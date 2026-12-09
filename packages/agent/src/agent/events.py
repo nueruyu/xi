@@ -1,6 +1,8 @@
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Literal
+
+from ._metrics import AgentMetrics
+from ._usage import ModelUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,21 +60,6 @@ class ToolExecutionFinished:
     result: object
 
 
-@dataclass(frozen=True, slots=True)
-class AgentUsage:
-    requests: int
-    tool_calls: int
-    input_tokens: int
-    output_tokens: int
-    cache_read_tokens: int
-    cache_write_tokens: int
-    reasoning_tokens: int
-    cost_usd: Decimal | None
-    unmeasured_requests: int = 0
-    peak_context_window_used: float | None = None
-    history_tokens_estimate: int | None = None
-
-
 AgentEvent = (
     TextGenerated
     | ReasoningGenerated
@@ -82,5 +69,6 @@ AgentEvent = (
     | ToolExecutionStarted
     | ToolExecutionProgress
     | ToolExecutionFinished
-    | AgentUsage
+    | ModelUsage
+    | AgentMetrics
 )

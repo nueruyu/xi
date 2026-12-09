@@ -1,5 +1,5 @@
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, TypeVar
 
 from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai import FunctionToolset, UsageLimits
@@ -10,17 +10,20 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model
 
+from .._cancellation import complete_before_cancellation
 from .._config import AgentConfig
 from .._observer import AgentObserver
 from .._prompt import UserPromptReceiver
 from .._request import AgentRequest
 from .._tools import ToolExecutionManager
+from ._metrics import PydanticAgentMetricsMeter
 from ._prompts import PromptDeliveryTracker
 from ._settings import model_settings
 from ._stream import PydanticStreamHandler
 from ._tools import PydanticToolAdapter
 from ._usage import PydanticUsageMeter
 
+_T = TypeVar("_T")
 _TOOL_CALL_LIMIT = 200
 _HISTORICAL_CONTEXT_HEADER = (
     "Historical context (automatically assembled from earlier work):"
@@ -51,42 +54,56 @@ class PydanticAgentRunner:
         tools: Sequence[Callable[..., Any]],
         controls: Sequence[Callable[..., Any]],
         observer: AgentObserver,
-        receiver: UserPromptReceiver,
-        executions: ToolExecutionManager,
-    ) -> str:
-        prompts = PromptDeliveryTracker(receiver, observer)
+        receiver: UserPromptReceiver | None,
+        executions: ToolExecutionManager | None,
+        *,
+        output_type: type[_T],
+        stream_events: bool,
+    ) -> _T:
+        prompts = PromptDeliveryTracker(receiver, observer) if receiver else None
         meter = PydanticUsageMeter(observer.on_event)
+        metrics = PydanticAgentMetricsMeter(observer.on_event)
         accepted: set[str] = set()
         stream = PydanticStreamHandler(observer, prompts, accepted)
         instructions = request.instructions
         if request.context:
             instructions = f"{instructions}\n{_HISTORICAL_CONTEXT_INSTRUCTIONS}".strip()
+        tool_adapter = (
+            PydanticToolAdapter(
+                manager=executions,
+                accepted=accepted,
+                control_names=frozenset(tool.__name__ for tool in controls),
+                tools="all",
+            )
+            if executions is not None
+            else None
+        )
         agent = PydanticAgent(
             self._model,
+            output_type=output_type,
             instructions=instructions,
             model_settings=self._model_settings,
-            toolsets=[FunctionToolset(tools), FunctionToolset(controls)],
+            toolsets=[FunctionToolset(tools), FunctionToolset(controls)]
+            if tools
+            else [],
             name="agent",
             capabilities=[
-                PydanticToolAdapter(
-                    manager=executions,
-                    accepted=accepted,
-                    control_names=frozenset(tool.__name__ for tool in controls),
-                    tools="all",
-                ),
-                prompts.hooks(),
+                *([tool_adapter] if tool_adapter is not None else []),
+                *([prompts.hooks()] if prompts is not None else []),
                 meter.hooks(),
+                metrics.hooks(),
             ],
             defer_model_check=True,
             max_concurrency=1,
         )
+        await meter.start()
         try:
             result = await agent.run(
                 request.prompt,
                 conversation_id=request.conversation_id,
                 run_id=request.run_id,
                 message_history=_initial_history(request.context),
-                event_stream_handler=stream.observe,
+                event_stream_handler=stream.observe if stream_events else None,
                 usage=meter.usage,
                 usage_limits=UsageLimits(
                     request_limit=None, tool_calls_limit=_TOOL_CALL_LIMIT
@@ -94,4 +111,7 @@ class PydanticAgentRunner:
             )
             return result.output
         finally:
-            await meter.finish()
+            try:
+                await complete_before_cancellation(meter.publish())
+            finally:
+                await complete_before_cancellation(metrics.finish())

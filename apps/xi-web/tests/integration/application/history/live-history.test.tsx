@@ -70,9 +70,8 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
       events: [wireEvent(1, 'started')],
     }),
   )
-  const usage = {
+  const total = {
     requests: 2,
-    tool_calls: 1,
     input_tokens: 100,
     output_tokens: 20,
     cache_read_tokens: 10,
@@ -80,6 +79,8 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
     reasoning_tokens: 4,
     cost_usd: '0.00034',
   }
+  const usage = { total, by_purpose: { execution: total } }
+  const metrics = { tool_calls: 1 }
   const api = testApi((url) => {
     if (url.pathname === '/api/sessions/s') return detail()
     if (url.pathname === '/api/sessions') {
@@ -89,8 +90,8 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
     }
     if (url.pathname.endsWith('/runs')) {
       return Response.json({
-        runs: [{ ...wireRun('r', 'interrupted'), usage }],
-        session_usage: { recorded: usage, missing_runs: 0 },
+        runs: [{ ...wireRun('r', 'interrupted'), usage, metrics }],
+        session_usage: { recorded: usage, metrics, missing_runs: 0 },
       })
     }
     throw new Error('Unexpected request: ' + url)
@@ -122,7 +123,7 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   expect(cursors.slice(0, 2)).toEqual([1, 1])
   expect(result.current.data?.runs[0].status).toBe('interrupted')
   expect(result.current.data?.events.at(-1)?.text).toBe('Stopped during restart')
-  expect(result.current.data?.sessionUsage?.recorded?.costUsd).toBe(0.00034)
+  expect(result.current.data?.sessionUsage?.recorded?.total.costUsd).toBe(0.00034)
   expect(detail).toHaveBeenCalledTimes(1)
 })
 

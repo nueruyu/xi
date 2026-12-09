@@ -15,7 +15,7 @@ from ....domain.session_job import RunSummarization
 from ... import TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
-from .._agent import CodingAgent, InferenceRequest
+from .._agent import CodingAgent, CodingAgentRequest
 from .._context_service import ContextService
 
 _logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    output = await self._infer(run, session, context)
+                    output = await self._run_agent(run, session, context)
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
@@ -135,14 +135,14 @@ class ExecuteRun:
         finally:
             await complete_before_cancellation(stack.aclose())
 
-    async def _infer(self, run: Run, session: Session, context: str) -> str:
+    async def _run_agent(self, run: Run, session: Session, context: str) -> str:
         current = await self._runs.get(run.id)
         if current is None:
             raise NotFoundError("Run not found.")
         if current.stop_requested:
             raise asyncio.CancelledError
-        return await self._agent.infer(
-            InferenceRequest(
+        return await self._agent.run(
+            CodingAgentRequest(
                 run.id,
                 run.session_id,
                 run.initial_instruction.prompt,

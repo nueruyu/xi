@@ -2,19 +2,24 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
+from uuid import uuid4
 
+from agent import Agent, AgentConfig, AgentRequest, ModelUsage
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
-from pydantic_ai import Agent
-from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
 
-from ...application.run import RunSummarizer, RunSummaryResult
-from ...domain.run import RunId, RunStatus
+from ...application.run import (
+    RUN_SUMMARY_PURPOSE,
+    ExecutionObservation,
+    InferenceUsageRecord,
+    RunSummarizer,
+)
+from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
+from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
 
-RunSummaryInference = Callable[[str, str], Awaitable[Summary]]
+RunSummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
 _SUMMARY_ATTEMPTS = 2
 _RETRY_DELAY_SECONDS = 0.5
 
@@ -53,44 +58,47 @@ def _request(batch: SummaryBatch) -> tuple[str, str]:
     return content, instructions
 
 
-class PydanticRunSummarizer(RunSummarizer):
+class RunHistorySummarizer(RunSummarizer):
     def __init__(
         self,
-        model: str | Model,
-        model_settings: ModelSettings,
+        config: AgentConfig,
         budget: ContextBudget,
         history: SqliteRunHistory,
+        record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
         *,
         infer: RunSummaryInference | None = None,
     ) -> None:
         if infer is None:
-            agent = Agent(
-                model,
-                output_type=Summary,
-                model_settings=model_settings,
-                name="xi_run_summary",
-                defer_model_check=True,
-            )
+            agent = Agent(config)
 
-            async def generate(content: str, instructions: str) -> Summary:
-                result = await agent.run(content, instructions=instructions)
-                return result.output
+            async def generate(
+                content: str, instructions: str, observe: ObserveUsage
+            ) -> Summary:
+                invocation_id = uuid4().hex
+                return await agent.run(
+                    AgentRequest(invocation_id, invocation_id, content, instructions),
+                    output_type=Summary,
+                    observer=UsageObserver(observe),
+                    stream_events=False,
+                )
 
             infer = generate
         self._infer = infer
         self._budget = budget
         self._history = history
-        self._summarizer = Summarizer(
-            self._infer_batch, budget, measure_input=self._measure_input
-        )
+        self._record = record
 
     async def summarize(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
-    ) -> RunSummaryResult:
-        summary = await self._summarizer.summarize(
-            self._records(session_id, run_id, status)
+    ) -> RunSummary:
+        async def infer_batch(batch: SummaryBatch) -> Summary:
+            return await self._infer_batch(run_id, batch)
+
+        summarizer = Summarizer(
+            infer_batch, self._budget, measure_input=self._measure_input
         )
-        return RunSummaryResult(summary.title, summary.content)
+        summary = await summarizer.summarize(self._records(session_id, run_id, status))
+        return RunSummary(summary.title, summary.content)
 
     async def _records(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
@@ -103,11 +111,34 @@ class PydanticRunSummarizer(RunSummarizer):
         content, instructions = _request(batch)
         return self._budget.estimate(content) + self._budget.estimate(instructions)
 
-    async def _infer_batch(self, batch: SummaryBatch) -> Summary:
+    async def _infer_attempt(
+        self, run_id: RunId, content: str, instructions: str
+    ) -> Summary:
+        inference_id = uuid4().hex
+
+        async def observe(usage: ModelUsage) -> None:
+            try:
+                await self._record(
+                    run_id,
+                    InferenceUsageRecord(
+                        inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)
+                    ),
+                )
+            except Exception as error:
+                raise UsageRecordingError(
+                    "Could not record summary inference usage."
+                ) from error
+
+        return await self._infer(content, instructions, observe)
+
+    async def _infer_batch(self, run_id: RunId, batch: SummaryBatch) -> Summary:
         content, instructions = _request(batch)
         for attempt in range(_SUMMARY_ATTEMPTS):
             try:
-                return await self._infer(content, instructions)
+                return await self._infer_attempt(run_id, content, instructions)
+            except UsageRecordingError:
+                # Retrying a paid inference cannot repair a failed usage write.
+                raise
             except Exception:
                 if attempt + 1 == _SUMMARY_ATTEMPTS:
                     raise

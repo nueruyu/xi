@@ -8,7 +8,8 @@ from ...domain.tool_execution import (
     ToolExecutionId,
     ToolExecutionOutcome,
 )
-from ._usage import ModelUsage
+from ._metrics import AgentMetrics
+from ._usage import InferenceUsageRecord
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +114,8 @@ ExecutionObservation = (
     | ApprovalRequested
     | ModelToolResponse
     | LocalCommit
-    | ModelUsage
+    | InferenceUsageRecord
+    | AgentMetrics
 )
 
 

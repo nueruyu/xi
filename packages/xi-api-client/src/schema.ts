@@ -459,6 +459,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentMetrics
+         * @description Agent execution statistics, independent of model consumption.
+         */
+        AgentMetrics: {
+            /** Tool Calls */
+            tool_calls: number;
+            /** Peak Context Window Used */
+            peak_context_window_used?: number | null;
+            /** History Tokens Estimate */
+            history_tokens_estimate?: number | null;
+        };
         /** ConversationPageDTO */
         ConversationPageDTO: {
             /** First Run Number */
@@ -637,13 +649,11 @@ export interface components {
         };
         /**
          * ModelUsage
-         * @description Cumulative model inference usage for one run, or a sum of recorded runs.
+         * @description Cumulative measured model consumption.
          */
         ModelUsage: {
             /** Requests */
             requests: number;
-            /** Tool Calls */
-            tool_calls: number;
             /** Input Tokens */
             input_tokens: number;
             /** Output Tokens */
@@ -661,10 +671,16 @@ export interface components {
              * @default 0
              */
             unmeasured_requests?: number;
-            /** Peak Context Window Used */
-            peak_context_window_used?: number | null;
-            /** History Tokens Estimate */
-            history_tokens_estimate?: number | null;
+            /**
+             * Cost Incomplete
+             * @default false
+             */
+            cost_incomplete?: boolean;
+            /**
+             * Usage Incomplete
+             * @default false
+             */
+            usage_incomplete?: boolean;
         };
         /** NetworkPolicyDTO */
         NetworkPolicyDTO: {
@@ -799,7 +815,8 @@ export interface components {
         };
         /** RunDTO */
         RunDTO: {
-            usage?: components["schemas"]["ModelUsage"] | null;
+            usage?: components["schemas"]["UsageBreakdown"] | null;
+            metrics?: components["schemas"]["AgentMetrics"] | null;
             /** Prompt Ref */
             prompt_ref?: string | null;
             /** Id */
@@ -935,9 +952,10 @@ export interface components {
         };
         /** SessionUsage */
         SessionUsage: {
-            recorded: components["schemas"]["ModelUsage"] | null;
+            recorded: components["schemas"]["UsageBreakdown"] | null;
             /** Missing Runs */
             missing_runs: number;
+            metrics?: components["schemas"]["AgentMetrics"] | null;
         };
         /** TomlEditDTO */
         TomlEditDTO: {
@@ -950,6 +968,14 @@ export interface components {
             path: string[];
             /** Value */
             value?: string | boolean | string[] | null;
+        };
+        /** UsageBreakdown */
+        UsageBreakdown: {
+            total: components["schemas"]["ModelUsage"];
+            /** By Purpose */
+            by_purpose: {
+                [key: string]: components["schemas"]["ModelUsage"];
+            };
         };
         /** ValidationError */
         ValidationError: {

@@ -6,18 +6,18 @@ from typing import cast
 
 from agent_context import Summary
 from fastapi.testclient import TestClient
-from xi.application.run import CodingAgent, InferenceRequest
+from xi.application.run import CodingAgent, CodingAgentRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
-from xi.infrastructure.agent_context import RunSummaryInference
+from xi.infrastructure.agent_context import ObserveUsage, RunSummaryInference
 
 
 class RecordingAgent(CodingAgent):
     def __init__(self) -> None:
-        self.runs: list[InferenceRequest] = []
+        self.runs: list[CodingAgentRequest] = []
 
-    async def infer(self, request: InferenceRequest) -> str:
+    async def run(self, request: CodingAgentRequest) -> str:
         self.runs.append(request)
         entries = (
             cast(list[object], json.loads(request.context)["entries"])
@@ -27,7 +27,9 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-async def summarize_history(content: str, instructions: str) -> Summary:
+async def summarize_history(
+    content: str, instructions: str, observe: ObserveUsage
+) -> Summary:
     return Summary("Recorded work", "Summary of recorded work.")
 
 

@@ -3,7 +3,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...domain.run import RunStatus
-from ._usage import ModelUsage, SessionUsage
+from ._metrics import AgentMetrics
+from ._usage import SessionUsage, UsageBreakdown
 from ._view import RunView
 
 
@@ -29,7 +30,8 @@ class FollowUpDTO(BaseModel):
 
 
 class RunDTO(BaseModel):
-    usage: ModelUsage | None = Field(default=None, exclude_if=lambda v: v is None)
+    usage: UsageBreakdown | None = Field(default=None, exclude_if=lambda v: v is None)
+    metrics: AgentMetrics | None = Field(default=None, exclude_if=lambda v: v is None)
     prompt_ref: str | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     prompt: str
@@ -45,6 +47,7 @@ class SendMessageResponse(BaseModel):
 def run_dto(run: RunView) -> RunDTO:
     return RunDTO(
         usage=run.usage,
+        metrics=run.metrics,
         id=run.id.value,
         prompt=run.prompt,
         prompt_ref=run.prompt_ref.value if run.prompt_ref else None,

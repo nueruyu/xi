@@ -60,6 +60,6 @@ class GetSession:
             snapshot.session_usage = detail.conversation_page.session_usage
         elif not changes_index:
             snapshot.session_usage = SessionUsage.from_runs(
-                (run.status, run.usage) for run in detail.runs
+                (run.status, run.usage, run.metrics) for run in detail.runs
             )
         return snapshot

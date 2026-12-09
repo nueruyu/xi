@@ -5,7 +5,7 @@ from time import monotonic, sleep
 import pytest
 from fastapi.testclient import TestClient
 from xi.application.run import (
-    InferenceRequest,
+    CodingAgentRequest,
 )
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
@@ -67,7 +67,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     class PublishingAgent(RecordingAgent):
         publish: PublishChanges
 
-        async def infer(self, request: InferenceRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> str:
             if request.instruction == "inspect":
                 return "Inspected."
             result = await self.publish.open_pull_request(

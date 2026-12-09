@@ -3,11 +3,12 @@ import logging
 from collections.abc import Callable
 from typing import assert_never
 
+from agent import AgentMetrics as RuntimeMetrics
 from agent import AgentObserver
 from agent import GenerationPreview as AgentPreview
+from agent import ModelUsage as RuntimeUsage
 from agent.events import (
     AgentEvent,
-    AgentUsage,
     ReasoningGenerated,
     TextGenerated,
     ToolCallRejected,
@@ -20,13 +21,14 @@ from agent.events import (
 
 from ...application import TransactionScope
 from ...application.run import (
+    EXECUTION_PURPOSE,
     AcknowledgeInstructionDelivery,
     AgentReasoning,
     AgentText,
     ExecutionObservation,
     GenerationPreview,
+    InferenceUsageRecord,
     ModelToolResponse,
-    ModelUsage,
     RecordObservation,
     RunObservation,
     ToolCall,
@@ -38,6 +40,7 @@ from ...domain.exceptions import ConflictError
 from ...domain.run import InstructionId, RunId, RunRepository
 from ...domain.session import SessionId
 from ...domain.tool_execution import ProcessOutput, ToolExecutionId
+from ..agent_usage import agent_metrics, model_usage
 from ._tool_detail import tool_detail
 
 _log = logging.getLogger(__name__)
@@ -51,26 +54,18 @@ def _detail(value: object) -> str:
         return "Tool completed. Result details were unavailable."
 
 
-def _observation(event: AgentEvent) -> ExecutionObservation:
+def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
     match event:
         case TextGenerated(text):
             return AgentText(text)
         case ReasoningGenerated(text):
             return AgentReasoning(text)
-        case AgentUsage():
-            return ModelUsage(
-                event.requests,
-                event.tool_calls,
-                event.input_tokens,
-                event.output_tokens,
-                event.cache_read_tokens,
-                event.cache_write_tokens,
-                event.reasoning_tokens,
-                event.cost_usd,
-                event.unmeasured_requests,
-                event.peak_context_window_used,
-                event.history_tokens_estimate,
+        case RuntimeUsage():
+            return InferenceUsageRecord(
+                run_id.value, EXECUTION_PURPOSE, model_usage(event)
             )
+        case RuntimeMetrics():
+            return agent_metrics(event)
         case ToolExecutionQueued(id, call_id, name, arguments):
             return ToolCall(name, tool_detail(arguments), call_id, ToolExecutionId(id))
         case ToolExecutionStarted(_, call_id, name):
@@ -130,7 +125,9 @@ class XiAgentObserver(AgentObserver):
                     raise asyncio.CancelledError
                 if run is None or run.status != "running":
                     raise ConflictError("Tools can only be launched by a running run.")
-            await self._record(RunObservation(self._run_id, _observation(event)))
+            await self._record(
+                RunObservation(self._run_id, _observation(self._run_id, event))
+            )
 
     def on_preview(self, preview: AgentPreview | None) -> None:
         if self._publish_preview is None:

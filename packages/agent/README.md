@@ -18,3 +18,9 @@ and generation preview notifications are best-effort. Usage is published as
 the run progresses; the history size estimate is calculated only when it ends.
 A run drains its tool tasks before returning or propagating an error. Tools
 must support cancellation and must not leave detached work behind.
+
+`Agent.run` accepts a typed output for supporting inference
+without tools or an additional prompt receiver. Tools and their control machinery
+are only created when supplied. Callers without tools or additional prompts may
+disable streaming with `stream_events=False`. Model usage and agent metrics are
+separate cumulative observations, including on failure.

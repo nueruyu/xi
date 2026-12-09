@@ -2,14 +2,18 @@ import json
 from collections.abc import Collection
 from typing import cast
 
-from aiosqlite import Connection
+from aiosqlite import Connection, Row
+from pydantic import TypeAdapter
 
 from ...application.run import (
+    AgentMetrics,
+    InferenceUsageRecord,
     InstructionDeliveryView,
     RunQueryService,
     RunView,
     SessionRunPage,
     SessionUsage,
+    UsageBreakdown,
 )
 from ...domain.run import (
     Instruction,
@@ -20,8 +24,29 @@ from ...domain.run import (
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
-from ._observations import usage_json
+from ._observations import metrics_json
 from ._rows import instruction_from_row, session_exists
+
+_inference_usage_json = TypeAdapter(list[InferenceUsageRecord])
+_USAGE_COLUMNS = """(
+    SELECT json_group_array(json_object(
+        'inference_id', u.inference_id, 'purpose', u.purpose, 'usage', json(u.summary)
+    )) FROM (
+        SELECT inference_id, purpose, summary FROM inference_usage
+        WHERE run_id = r.id ORDER BY rowid
+    ) u
+) AS inference_usage,
+    (SELECT metrics FROM run_metrics WHERE run_id = r.id) AS agent_metrics"""
+
+
+def _read_usage(row: Row) -> UsageBreakdown | None:
+    items = _inference_usage_json.validate_json(row["inference_usage"])
+    return UsageBreakdown.for_run(items, cast(RunStatus, row["status"]))
+
+
+def _read_metrics(row: Row) -> AgentMetrics | None:
+    data = row["agent_metrics"]
+    return metrics_json.validate_json(data) if data is not None else None
 
 
 async def read_run_views(
@@ -84,9 +109,8 @@ async def read_run_views(
                 )
             )
     async with connection.execute(
-        f"""SELECT r.id, {columns}, r.status, r.created_at, u.summary
+        f"""SELECT r.id, {columns}, r.status, r.created_at, {_USAGE_COLUMNS}
            FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-           LEFT JOIN run_usage u ON u.run_id=r.id
            WHERE r.session_id = ?"""
         + (" AND r.id" + predicate if predicate else "")
         + " ORDER BY r.rowid",
@@ -100,7 +124,8 @@ async def read_run_views(
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
                 InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
-                usage_json.validate_json(row["summary"]) if row["summary"] else None,
+                _read_usage(row),
+                _read_metrics(row),
             )
             async for row in cursor
         ]
@@ -111,13 +136,15 @@ async def read_session_usage(
     connection: Connection, session_id: str
 ) -> SessionUsage | None:
     rows = await connection.execute_fetchall(
-        "SELECT r.status, u.summary FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id WHERE r.session_id = ? ORDER BY r.rowid",
+        f"""SELECT r.status, {_USAGE_COLUMNS} FROM runs r
+            WHERE r.session_id = ? ORDER BY r.rowid""",
         (session_id,),
     )
     return SessionUsage.from_runs(
         (
             cast(RunStatus, row["status"]),
-            usage_json.validate_json(row["summary"]) if row["summary"] else None,
+            _read_usage(row),
+            _read_metrics(row),
         )
         for row in rows
     )
@@ -226,7 +253,9 @@ class SqliteRunQueryService(RunQueryService):
                 return None
             runs = await read_run_views(connection, params, after=after)
             if after is None:
-                usage = SessionUsage.from_runs((run.status, run.usage) for run in runs)
+                usage = SessionUsage.from_runs(
+                    (run.status, run.usage, run.metrics) for run in runs
+                )
             else:
                 # A delta carries totals for the whole session, without loading older instructions.
                 usage = await read_session_usage(connection, session_id.value)

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from xi.application.run import (
-    InferenceRequest,
+    CodingAgentRequest,
     WorkspaceDiff,
 )
 from xi.composition import AppContainer, Settings
@@ -75,6 +75,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
+    from xi.infrastructure.agent_context import ObserveUsage
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -82,13 +83,15 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     release_summary = asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def infer(self, request: InferenceRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> str:
             if not self.runs:
                 started.set()
                 await release.wait()
-            return await super().infer(request)
+            return await super().run(request)
 
-    async def summarize(content: str, instructions: str) -> Summary:
+    async def summarize(
+        content: str, instructions: str, observe: ObserveUsage
+    ) -> Summary:
         summarizing.set()
         await release_summary.wait()
         return Summary("Worktree inspection", "Inspected the worktree.")
@@ -343,7 +346,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
     deliver, delivered = Event(), Event()
 
     class StoppableAgent(RecordingAgent):
-        async def infer(self, request: InferenceRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> str:
             if request.instruction == "Start long work":
                 started.set()
                 assert await asyncio.to_thread(deliver.wait, 5)
@@ -362,7 +365,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
                 )
                 delivered.set()
                 await asyncio.Event().wait()
-            return await super().infer(request)
+            return await super().run(request)
 
     @asynccontextmanager
     async def open_workspace(run_id: RunId, _: Session) -> AsyncGenerator[None]:
@@ -564,10 +567,10 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
     started, release = asyncio.Event(), asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def infer(self, request: InferenceRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> str:
             started.set()
             await release.wait()
-            return await super().infer(request)
+            return await super().run(request)
 
     container = make_container(Settings(tmp_path), agent=BlockingAgent())
     await container.database.initialize()
@@ -724,22 +727,36 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
 ) -> None:
     from decimal import Decimal
 
-    from xi.application.run import ModelUsage
+    from xi.application.run import (
+        EXECUTION_PURPOSE,
+        AgentMetrics,
+        InferenceUsageRecord,
+        ModelUsage,
+    )
 
     class MeteredAgent(RecordingAgent):
-        async def infer(self, request: InferenceRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> str:
             for n in (1, 2):
                 await container.run_observations.record(
                     request.run_id,
-                    ModelUsage(
-                        n,
+                    InferenceUsageRecord(
+                        request.run_id.value,
+                        EXECUTION_PURPOSE,
+                        ModelUsage(
+                            n,
+                            12 * n,
+                            5 * n,
+                            n,
+                            0,
+                            n,
+                            Decimal("0.00003") * n,
+                        ),
+                    ),
+                )
+                await container.run_observations.record(
+                    request.run_id,
+                    AgentMetrics(
                         1,
-                        12 * n,
-                        5 * n,
-                        n,
-                        0,
-                        n,
-                        Decimal("0.00003") * n,
                         peak_context_window_used=n / 10,
                         history_tokens_estimate=(
                             0 if request.instruction == "one" else 1_000
@@ -766,16 +783,20 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
         delta = client.get(f"{path}/runs?after={cursor}").json()
         assert delta["partial"] and len(delta["runs"]) == 1
         usage = delta["runs"][0]["usage"]
-        assert usage["requests"] == 2 and Decimal(usage["cost_usd"]) == Decimal(
+        total = usage["total"]
+        assert total["requests"] == 2 and Decimal(total["cost_usd"]) == Decimal(
             "0.00006"
         )
-        assert usage["peak_context_window_used"] == 0.2
-        assert usage["history_tokens_estimate"] == 1_200
+        metrics = delta["runs"][0]["metrics"]
+        assert metrics["peak_context_window_used"] == 0.2
+        assert metrics["history_tokens_estimate"] == 1_200
         assert delta["session_usage"]["missing_runs"] == 0
-        totals = delta["session_usage"]["recorded"]
+        totals = delta["session_usage"]["recorded"]["total"]
+        session_metrics = delta["session_usage"]["metrics"]
         assert totals["requests"] == 4 and totals["input_tokens"] == 48
-        assert totals["peak_context_window_used"] == 0.2
-        assert totals["history_tokens_estimate"] == 1_200
+        assert session_metrics["tool_calls"] == 2
+        assert session_metrics["peak_context_window_used"] == 0.2
+        assert session_metrics["history_tokens_estimate"] == 1_200
         assert Decimal(totals["cost_usd"]) == Decimal("0.00012")
 
     with TestClient(
@@ -785,6 +806,6 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
         base_url="http://localhost",
     ) as client:
         assert client.get(path).json()["session_usage"] == delta["session_usage"]
-        assert (
-            client.get(f"{path}/runs/{delta['runs'][0]['id']}").json()["usage"] == usage
-        )
+        restored = client.get(f"{path}/runs/{delta['runs'][0]['id']}").json()
+        assert restored["usage"] == usage
+        assert restored["metrics"] == metrics

@@ -27,7 +27,7 @@ class PydanticStreamHandler:
     def __init__(
         self,
         observer: AgentObserver,
-        prompts: PromptDeliveryTracker,
+        prompts: PromptDeliveryTracker | None,
         accepted: set[str],
     ) -> None:
         self._observer = observer
@@ -66,7 +66,8 @@ class PydanticStreamHandler:
                 elif isinstance(event, PartEndEvent):
                     preview.finish(event.index)
             if isinstance(event, EnqueuedMessagesEvent):
-                await self._prompts.delivered(event.enqueue_id)
+                if self._prompts is not None:
+                    await self._prompts.delivered(event.enqueue_id)
             elif isinstance(event, FunctionToolCallEvent):
                 part = event.part
                 self._proposed[part.tool_call_id] = part

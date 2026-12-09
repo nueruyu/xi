@@ -1,5 +1,5 @@
 import { UsageDisclosure, UsagePanel, UsageMetrics } from 'coding-agent-ui'
-import type { ModelUsage } from '@/domain/run'
+import type { AgentMetrics, ModelUsage, UsageBreakdown } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -13,10 +13,12 @@ const count = new Intl.NumberFormat('en-US')
 export function UsageDetails({
   scope,
   usage,
+  metrics,
   missing = 0,
   runId,
 }: ({ scope: 'Session'; runId?: never } | { scope: 'Run'; runId: string }) & {
-  usage?: ModelUsage
+  usage?: UsageBreakdown
+  metrics?: AgentMetrics
   missing?: number
 }) {
   const foldout = useHistoryFoldout(
@@ -24,41 +26,79 @@ export function UsageDetails({
     scope === 'Session',
   )
   return (
-    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage?.costUsd)}`}>
-      <UsageBreakdown usage={usage} missing={missing} estimateLabel />
+    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage?.total)}`}>
+      <UsageContent usage={usage} metrics={metrics} missing={missing} estimateLabel />
     </UsageDisclosure>
   )
 }
 
-export function SessionUsage({ usage, missing }: { usage?: ModelUsage; missing?: number }) {
+export function SessionUsage({
+  usage,
+  metrics,
+  missing,
+}: {
+  usage?: UsageBreakdown
+  metrics?: AgentMetrics
+  missing?: number
+}) {
   return (
     <UsagePanel
       label="Session usage"
       costTitle="Estimated model cost (USD)"
-      cost={formatCost(usage?.costUsd)}
+      cost={formatCost(usage?.total)}
     >
-      <UsageBreakdown usage={usage} missing={missing} />
+      <UsageContent usage={usage} metrics={metrics} missing={missing} />
     </UsagePanel>
   )
 }
 
-function formatCost(price?: number | null) {
-  let amount = 'Unavailable'
-  if (price != null) amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
-  return amount
+function formatCost(usage?: ModelUsage) {
+  const price = usage?.costUsd
+  if (price == null) return 'Unavailable'
+  const amount = price > 0 && price < 1e-8 ? '< $0.00000001' : dollars.format(price)
+  return usage?.costIncomplete ? `${amount} (partial)` : amount
 }
 
-function UsageBreakdown({
+function formatUsageCount(value: number, incomplete?: boolean) {
+  if (!incomplete) return value
+  return value ? `${count.format(value)} (partial)` : 'Unavailable'
+}
+
+const purposeLabels: Readonly<Record<string, string>> = {
+  execution: 'Agent execution',
+  run_summary: 'Run summary',
+}
+
+function purposeRows(usage: UsageBreakdown): (readonly [string, string | number])[] {
+  const purposes = Object.entries(usage.byPurpose)
+  if (purposes.length === 1 && purposes[0][0] === 'execution') return []
+  return purposes.flatMap(([purpose, item]) => {
+    const label = purposeLabels[purpose] ?? purpose.replaceAll('_', ' ')
+    return [
+      [
+        `${label} tokens (included)`,
+        formatUsageCount(item.inputTokens + item.outputTokens, item.usageIncomplete),
+      ],
+      [`${label} requests (included)`, formatUsageCount(item.requests, item.usageIncomplete)],
+      [`${label} cost (included)`, formatCost(item)],
+    ] as const
+  })
+}
+
+function UsageContent({
   usage,
+  metrics,
   missing = 0,
   estimateLabel = false,
 }: {
-  usage?: ModelUsage
+  usage?: UsageBreakdown
+  metrics?: AgentMetrics
   missing?: number
   estimateLabel?: boolean
 }) {
-  const peakContextWindow = usage?.peakContextWindowUsed
-  const historyTokensEstimate = usage?.historyTokensEstimate
+  const total = usage?.total
+  const peakContextWindow = metrics?.peakContextWindowUsed
+  const historyTokensEstimate = metrics?.historyTokensEstimate
   const peakContextWindowPercent =
     peakContextWindow == null
       ? undefined
@@ -66,47 +106,58 @@ function UsageBreakdown({
           style: 'percent',
           maximumFractionDigits: 1,
         }).format(peakContextWindow)
-  const rows =
-    usage &&
-    ([
-      ['Total tokens', usage.inputTokens + usage.outputTokens],
-      ['Input tokens', usage.inputTokens],
-      ...(historyTokensEstimate == null
-        ? []
-        : [['History tokens (estimated)', historyTokensEstimate] as const]),
-      ['Output tokens', usage.outputTokens],
-      ['Cache read tokens', usage.cacheReadTokens],
-      ['Cache write tokens', usage.cacheWriteTokens],
-      ['Reasoning tokens', usage.reasoningTokens],
-      ['Model requests', usage.requests],
-      ['Successful tool calls', usage.toolCalls],
-      ...(peakContextWindowPercent === undefined
-        ? []
-        : [['Peak context window', peakContextWindowPercent] as const]),
-    ] as const)
+  const rows = [
+    ...(total && usage
+      ? ([
+          [
+            'Total tokens',
+            formatUsageCount(total.inputTokens + total.outputTokens, total.usageIncomplete),
+          ],
+          ['Input tokens', formatUsageCount(total.inputTokens, total.usageIncomplete)],
+          ['Output tokens', formatUsageCount(total.outputTokens, total.usageIncomplete)],
+          ['Cache read tokens', formatUsageCount(total.cacheReadTokens, total.usageIncomplete)],
+          ['Cache write tokens', formatUsageCount(total.cacheWriteTokens, total.usageIncomplete)],
+          ['Reasoning tokens', formatUsageCount(total.reasoningTokens, total.usageIncomplete)],
+          ['Model requests', formatUsageCount(total.requests, total.usageIncomplete)],
+          ...purposeRows(usage),
+        ] as const)
+      : []),
+    ...(metrics ? ([['Successful tool calls', metrics.toolCalls]] as const) : []),
+    ...(historyTokensEstimate == null
+      ? []
+      : ([['History tokens (estimated)', historyTokensEstimate]] as const)),
+    ...(peakContextWindowPercent === undefined
+      ? []
+      : ([['Peak context window', peakContextWindowPercent]] as const)),
+  ]
   return (
     <UsageMetrics
       title={estimateLabel ? 'Estimated model cost (USD)' : undefined}
-      rows={rows?.map(([label, value]) => [
+      rows={rows.map(([label, value]) => [
         label,
         typeof value === 'number' ? count.format(value) : value,
       ])}
     >
-      {!usage && <p>No model usage recorded.</p>}
-      {usage && usage.unmeasuredRequests > 0 && (
+      {!total && <p>No model usage recorded.</p>}
+      {total && total.unmeasuredRequests > 0 && (
         <p>
-          The provider omitted token counts for {count.format(usage.unmeasuredRequests)} model
+          The provider omitted token counts for {count.format(total.unmeasuredRequests)} model
           request(s).
         </p>
       )}
-      {usage && usage.costUsd == null && <p>Pricing is incomplete.</p>}
-      {usage && peakContextWindow != null && (
+      {total && (total.costIncomplete || total.costUsd == null) && (
+        <p>Pricing is incomplete. Shown costs include only measured or estimated amounts.</p>
+      )}
+      {total?.usageIncomplete && (
+        <p>Some usage is unavailable. Token and request counts include only known values.</p>
+      )}
+      {peakContextWindow != null && (
         <p>
           Peak context window is estimated from model responses and the model&apos;s known context
           limit.
         </p>
       )}
-      {usage && historyTokensEstimate != null && (
+      {historyTokensEstimate != null && (
         <p>
           History tokens are a rough size-based estimate of model messages at the end of a run,
           distinct from cumulative input tokens.

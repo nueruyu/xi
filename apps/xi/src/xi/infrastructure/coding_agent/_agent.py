@@ -9,8 +9,8 @@ from ...application.exceptions import RunRecoveryRequiredError
 from ...application.run import (
     AcknowledgeInstructionDelivery,
     CodingAgent,
+    CodingAgentRequest,
     GenerationPreview,
-    InferenceRequest,
     ListPendingInstructions,
     RecordObservation,
 )
@@ -52,7 +52,7 @@ class XiCodingAgent(CodingAgent):
         self._record = record
         self._publish_preview = publish_preview
 
-    async def infer(self, request: InferenceRequest) -> str:
+    async def run(self, request: CodingAgentRequest) -> str:
         repositories = ", ".join(request.repositories)
         instructions = (
             f"{_CONTEXT_INSTRUCTIONS}\n{INSTRUCTIONS}\n"

@@ -1,6 +1,6 @@
 import { exceedsCodePoints } from '@/lib/text-length'
-import type { ModelUsage } from './usage'
-export type { SessionUsage, ModelUsage } from './usage'
+import type { AgentMetrics, UsageBreakdown } from './usage'
+export type { AgentMetrics, SessionUsage, ModelUsage, UsageBreakdown } from './usage'
 
 export type RunStatus =
   | 'queued'
@@ -31,7 +31,8 @@ export interface FollowUp extends InstructionText {
 }
 
 export interface Run extends InstructionText {
-  readonly usage?: ModelUsage
+  readonly usage?: UsageBreakdown
+  readonly metrics?: AgentMetrics
   readonly id: string
   readonly status: RunStatus
   readonly createdAt: string

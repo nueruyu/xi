@@ -10,6 +10,7 @@ from xi_config import (
     DEFAULT_CODING_MODEL,
     ModelProfile,
     ModelProfiles,
+    ModelProfileSettings,
 )
 from xi_github import GitHubApp, GitHubPullRequests, parse_repository
 from xi_sandbox.guest_bridge import Handler
@@ -32,9 +33,8 @@ from ..domain.session import Session, SessionId
 from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
 from ..infrastructure.agent_context import (
     AgentContextService,
-    PydanticRunSummarizer,
+    RunHistorySummarizer,
     RunSummaryInference,
-    coding_model_settings,
     context_budget,
 )
 from ..infrastructure.coding_agent import CodingTools, XiCodingAgent
@@ -82,6 +82,13 @@ _RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
     "cancelled": "cancelled",
     "interrupted": "interrupted",
 }
+
+
+def _agent_config(profile: ModelProfileSettings) -> AgentConfig:
+    effort = profile.reasoning_effort
+    if effort is None and profile.model == DEFAULT_CODING_MODEL:
+        effort = "low"
+    return AgentConfig(profile.model, effort, profile.temperature, profile.max_tokens)
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,16 +340,11 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
-        return PydanticRunSummarizer(
-            profile.model,
-            coding_model_settings(
-                profile.model,
-                profile.reasoning_effort,
-                temperature=profile.temperature,
-                max_tokens=profile.max_tokens,
-            ),
+        return RunHistorySummarizer(
+            _agent_config(profile),
             context_budget(profile),
             self.run_history,
+            self.run_observations.record,
             infer=self._summary_inference,
         )
 
@@ -368,18 +370,8 @@ class AppContainer:
         if self._agent is not None:
             return self._agent
         profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
-        effort = profile.reasoning_effort
-        if effort is None and profile.model == DEFAULT_CODING_MODEL:
-            effort = "low"
         return XiCodingAgent(
-            Agent(
-                AgentConfig(
-                    profile.model,
-                    effort,
-                    profile.temperature,
-                    profile.max_tokens,
-                )
-            ),
+            Agent(_agent_config(profile)),
             CodingTools(self.execute_workspace_command).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,

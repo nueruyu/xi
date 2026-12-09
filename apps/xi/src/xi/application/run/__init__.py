@@ -1,4 +1,4 @@
-from ._agent import CodingAgent, GenerationPreview, InferenceRequest
+from ._agent import CodingAgent, CodingAgentRequest, GenerationPreview
 from ._context_service import ContextService
 from ._dto import (
     ListSessionRunsResponse,
@@ -9,6 +9,7 @@ from ._dto import (
     run_dto,
 )
 from ._instruction_submission import InstructionSubmissions, SubmittedInstruction
+from ._metrics import AgentMetrics
 from ._observations import (
     AgentReasoning,
     AgentText,
@@ -30,8 +31,15 @@ from ._observations import (
 )
 from ._query_service import RunQueryService
 from ._run_observation_service import RunObservationService
-from ._run_summarizer import RunSummarizer, RunSummaryResult
-from ._usage import ModelUsage, SessionUsage
+from ._run_summarizer import RunSummarizer
+from ._usage import (
+    EXECUTION_PURPOSE,
+    RUN_SUMMARY_PURPOSE,
+    InferenceUsageRecord,
+    ModelUsage,
+    SessionUsage,
+    UsageBreakdown,
+)
 from ._use_cases.acknowledge_instruction_delivery import AcknowledgeInstructionDelivery
 from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.execute_run import ExecuteRun
@@ -52,7 +60,11 @@ from ._view import (
 __all__ = [
     "ContextService",
     "RunSummarizer",
-    "RunSummaryResult",
+    "InferenceUsageRecord",
+    "AgentMetrics",
+    "EXECUTION_PURPOSE",
+    "RUN_SUMMARY_PURPOSE",
+    "UsageBreakdown",
     "SummarizeRun",
     "ToolFinished",
     "ModelUsage",
@@ -63,7 +75,7 @@ __all__ = [
     "ListSessionRunsResponse",
     "RunQueryService",
     "AcknowledgeInstructionDelivery",
-    "InferenceRequest",
+    "CodingAgentRequest",
     "ListPendingInstructions",
     "RunObservationService",
     "AgentReasoning",

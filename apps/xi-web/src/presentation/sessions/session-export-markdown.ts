@@ -17,7 +17,7 @@ function renderSessionMarkdown({ session, sessionUsage, runs }: SessionExportDat
         `- Environment: ${session.environmentName}`,
         ...session.repositories.map((repo) => `- Repository: ${repo}`),
       ].join('\n'),
-      sessionUsage?.recorded ? usageBlock('Session usage', sessionUsage) : undefined,
+      sessionUsage ? usageBlock('Session usage', sessionUsage) : undefined,
       ...runs.map(renderRun),
     ]) + '\n'
   )
@@ -31,6 +31,7 @@ function renderRun({ run, entries }: SessionExportRun, index: number) {
     run.prompt,
     ...entries.map(renderEntry),
     run.usage ? usageBlock('Run usage', run.usage) : undefined,
+    run.metrics ? usageBlock('Agent metrics', run.metrics) : undefined,
   ])
 }
 

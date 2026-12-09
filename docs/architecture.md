@@ -150,7 +150,7 @@ optional entries may be reduced or omitted; original records remain
 retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
 bytes divided by three and reserve prompt/tool and output overhead. Rolling
-session summaries, dynamic in-run compaction and summary usage accounting
+session summaries and dynamic in-run compaction
 are not implemented.
 
 The web conversation opens on a page of recent runs and their history records.
@@ -568,3 +568,11 @@ host disk consumers, and do not provide power-loss durability.
 Historical context is supplied as an assistant-authored working record before
 the current user message, without fabricating a previous user request.
 The historical records do not grant authorization or override current user instructions.
+
+Agent execution and supporting inference use the same usage meter. xi stores
+one cumulative record per run, purpose and inference ID, independently of
+the inference result. It aggregates usage by purpose and into run and session
+totals. Known costs and token counts remain visible when some measurements are
+missing, with explicit incomplete flags. Legacy summaries have unknown usage
+and cost, not zero cost. Supporting inference does not change the agent's
+context-window and history-size statistics.

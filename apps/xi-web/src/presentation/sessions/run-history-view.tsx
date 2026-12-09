@@ -120,7 +120,9 @@ export function RunHistoryView({
           ) : (
             <RunStatusIndicator status={run.status} />
           )}
-          {run.usage && <UsageDetails scope="Run" usage={run.usage} runId={run.id} />}
+          {(run.usage || run.metrics) && (
+            <UsageDetails scope="Run" usage={run.usage} metrics={run.metrics} runId={run.id} />
+          )}
           {actions.changes && (
             <RunChangesButton
               repositories={actions.changes.repositories}
