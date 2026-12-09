@@ -215,7 +215,6 @@ Table(
     Column("metrics", Text, nullable=False),
 )
 
-
 session_summary_inputs = Table(
     "session_summary_inputs",
     metadata,

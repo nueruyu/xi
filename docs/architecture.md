@@ -158,9 +158,8 @@ available to maximize each higher-priority entry before the next one. Older
 optional entries may be reduced or omitted; original records remain
 retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
-bytes divided by three and reserve prompt/tool and output overhead. Rolling
-session summaries and dynamic in-run compaction
-are not implemented.
+bytes divided by three and reserve prompt/tool and output overhead. The rolling session overview is not part of agent context; dynamic in-run
+compaction is not implemented.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and

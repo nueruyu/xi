@@ -89,7 +89,7 @@ class SqliteSessionQueryService(SessionQueryService):
                    LEFT JOIN session_summaries summary ON summary.session_id = s.id
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
                    ORDER BY julianday(coalesce(s.updated_at, s.created_at)) DESC,
-                            s.created_at DESC, s.id DESC"""
+                            s.created_at DESC, s.id DESC""",
             )
             return [
                 SessionListItem(
@@ -114,8 +114,7 @@ class SqliteSessionQueryService(SessionQueryService):
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             sessions = await fetch_rows(
-                connection,
-                _session_columns + " WHERE s.id = ?", params
+                connection, _session_columns + " WHERE s.id = ?", params
             )
             session = next(iter(sessions), None)
             if session is None:
@@ -128,9 +127,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 )
                 latest_row = next(iter(latest), None)
                 if latest_row is None:
-                    return SessionDetail(
-                    _session_view(session), (), (), summary=_summary(session)
-                )
+                    return SessionDetail(_session_view(session), (), ())
                 run_id = RunId(latest_row["id"])
             runs = await read_run_views(
                 connection, params, run_id.value, previews=page_size is not None
@@ -141,9 +138,7 @@ class SqliteSessionQueryService(SessionQueryService):
             if page_size is not None:
                 values += (page_size,)
             select = (
-                summarized_timeline_sql()
-                if summarize_patches
-                else timeline_sql(False)
+                summarized_timeline_sql() if summarize_patches else timeline_sql(False)
             )
             rows = await fetch_rows(
                 connection,
@@ -161,9 +156,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 last_id = int(last.scalar())
                 if last_id > timeline[-1].cursor:
                     through = last_id
-            return SessionDetail(
-                _session_view(session), runs, timeline, through, summary=_summary(session)
-            )
+            return SessionDetail(_session_view(session), runs, timeline, through)
 
     async def detail(
         self,
@@ -185,8 +178,7 @@ class SqliteSessionQueryService(SessionQueryService):
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             sessions = await fetch_rows(
-                connection,
-                _session_columns + " WHERE s.id = ?", params
+                connection, _session_columns + " WHERE s.id = ?", params
             )
             session_row = next(iter(sessions), None)
             if session_row is None:

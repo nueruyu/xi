@@ -14,9 +14,7 @@ class SqliteSessionSummaries(SessionSummaryRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    async def checkpoint(
-        self, session_id: SessionId
-    ) -> SessionSummaryCheckpoint | None:
+    async def checkpoint(self, session_id: SessionId) -> SessionSummaryCheckpoint | None:
         async with self._db.connection() as connection:
             rows = await fetch_rows(
                 connection,
