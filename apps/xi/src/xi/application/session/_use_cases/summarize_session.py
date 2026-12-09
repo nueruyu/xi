@@ -19,6 +19,15 @@ class SummarizeSession:
         self._summarizer = summarizer
         self._transaction_scope = transaction_scope
 
+    async def initialize(self, session_id: SessionId) -> None:
+        source = await self._summaries.initial_prompt(session_id)
+        if source is None:
+            return
+        run_id, prompt = source
+        summary = await self._summarizer.summarize_initial(run_id, prompt)
+        async with self._transaction_scope():
+            await self._summaries.initialize(session_id, summary)
+
     async def execute(self, session_id: SessionId, run_id: RunId) -> None:
         async with self._transaction_scope():
             previous = await self._summaries.checkpoint(session_id)

@@ -1,27 +1,20 @@
-import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
-from uuid import uuid4
 
-from agent import AgentConfig, ModelUsage
+from agent import AgentConfig
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
     RUN_SUMMARY_PURPOSE,
     ExecutionObservation,
-    InferenceUsageRecord,
     RunSummarizer,
 )
 from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
-from ..agent_usage import UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
-from ._summary_inference import SummaryInference, summary_inference
-
-_SUMMARY_ATTEMPTS = 2
-_RETRY_DELAY_SECONDS = 0.5
+from ._summary_inference import SummaryInference, infer_summary, summary_inference
 
 _INSTRUCTIONS = """Summarize only this Run as a working record for the next Run.
 Generate a short descriptive title and concise Markdown content. Include the
@@ -96,36 +89,8 @@ class RunHistorySummarizer(RunSummarizer):
         content, instructions = _request(batch)
         return self._budget.estimate(content) + self._budget.estimate(instructions)
 
-    async def _infer_attempt(
-        self, run_id: RunId, content: str, instructions: str
-    ) -> Summary:
-        inference_id = uuid4().hex
-
-        async def observe(usage: ModelUsage) -> None:
-            try:
-                await self._record(
-                    run_id,
-                    InferenceUsageRecord(
-                        inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)
-                    ),
-                )
-            except Exception as error:
-                raise UsageRecordingError(
-                    "Could not record summary inference usage."
-                ) from error
-
-        return await self._infer(content, instructions, observe)
-
     async def _infer_batch(self, run_id: RunId, batch: SummaryBatch) -> Summary:
         content, instructions = _request(batch)
-        for attempt in range(_SUMMARY_ATTEMPTS):
-            try:
-                return await self._infer_attempt(run_id, content, instructions)
-            except UsageRecordingError:
-                # Retrying a paid inference cannot repair a failed usage write.
-                raise
-            except Exception:
-                if attempt + 1 == _SUMMARY_ATTEMPTS:
-                    raise
-                await asyncio.sleep(_RETRY_DELAY_SECONDS)
-        raise AssertionError("Summary attempts exhausted.")
+        return await infer_summary(
+            self._infer, self._record, run_id, RUN_SUMMARY_PURPOSE, content, instructions
+        )

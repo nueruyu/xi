@@ -17,6 +17,7 @@ from xi.application.run import (
     SESSION_SUMMARY_PURPOSE,
     AgentMetrics,
     AgentText,
+    CodingAgentRequest,
     InferenceUsageRecord,
     ModelUsage,
     SendMessageRequest,
@@ -495,22 +496,52 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
 
 
 async def test_run_worker_refreshes_session_title_suggestion(tmp_path: Path) -> None:
-    summarizing = asyncio.Event()
+    started, release = asyncio.Event(), asyncio.Event()
+    initial_generated, summarizing = asyncio.Event(), asyncio.Event()
+    attempts = 0
+
+    class BlockingAgent(RecordingAgent):
+        async def run(self, request: CodingAgentRequest) -> str:
+            started.set()
+            await release.wait()
+            return await super().run(request)
 
     async def summarize(
         content: str, instructions: str, observe: ObserveUsage
     ) -> Summary:
+        nonlocal attempts
+        if "initial_prompt" in json.loads(content):
+            initial_generated.set()
+            return Summary("Repair the parser", "Add parser validation.")
+        attempts += 1
+        await observe(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
+        if attempts == 1:
+            raise RuntimeError("Temporary provider failure")
         summarizing.set()
         return Summary("Repair the parser", "Added parser validation.")
 
     container = make_container(
-        Settings(tmp_path), agent=RecordingAgent(), session_summary_inference=summarize
+        Settings(tmp_path), agent=BlockingAgent(), session_summary_inference=summarize
     )
     await container.database.initialize()
     session = await _session(container)
     run_id = await _queue(container, session, "Add parser validation")
     worker = asyncio.create_task(container.session_job_worker.run())
     try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await asyncio.wait_for(initial_generated.wait(), timeout=5)
+        async with asyncio.timeout(5):
+            while True:
+                initial = await container.get_session.execute(session.value)
+                if initial.summary is not None:
+                    break
+                await asyncio.sleep(0.01)
+        assert initial.session.title is None
+        assert initial.session.summary_title == "Repair the parser"
+        assert initial.runs[0].status == "running"
+        checkpoint = await container.session_summaries.checkpoint(session)
+        assert checkpoint is not None and checkpoint.run_id is None
+        release.set()
         await asyncio.wait_for(summarizing.wait(), timeout=5)
         job = next(
             job
@@ -524,6 +555,10 @@ async def test_run_worker_refreshes_session_title_suggestion(tmp_path: Path) -> 
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
+    assert attempts == 2
+    run = await container.get_session_run.execute(session.value, run_id.value)
+    assert run.usage is not None
+    assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.04")
     detail = await container.get_session.execute(session.value, run_previews=True)
     assert detail.session.title is None
     assert detail.session.summary_title == "Repair the parser"

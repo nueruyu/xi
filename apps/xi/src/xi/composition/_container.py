@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
@@ -83,6 +85,8 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
+_INITIAL_SUMMARY_TIMEOUT_SECONDS = 15
+_logger = logging.getLogger(__name__)
 _RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
     "completed": "completed",
     "failed": "failed",
@@ -591,11 +595,22 @@ class AppContainer:
 
     @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
+        async def initialize_summary(session_id: SessionId) -> None:
+            try:
+                async with asyncio.timeout(_INITIAL_SUMMARY_TIMEOUT_SECONDS):
+                    await self.summarize_session.initialize(session_id)
+            except Exception:
+                _logger.exception(
+                    "Initial session summary failed for %s", session_id.value
+                )
+
         async def execute_run(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, RunExecution)
-            status = await self.execute_run.execute(
-                job.session_id, job.operation.run_id
-            )
+            async with asyncio.TaskGroup() as tasks:
+                tasks.create_task(initialize_summary(job.session_id))
+                status = await self.execute_run.execute(
+                    job.session_id, job.operation.run_id
+                )
             return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
 
         async def summarize_run(job: SessionJob) -> session_job.JobResult:

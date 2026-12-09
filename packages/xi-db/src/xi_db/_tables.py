@@ -220,7 +220,10 @@ session_summary_inputs = Table(
     metadata,
     Column("id", Integer, primary_key=True, nullable=True),
     Column(
-        "session_id", Text, ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False
+        "session_id",
+        Text,
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
     ),
     Column(
         "run_id",
@@ -250,7 +253,6 @@ Table(
         "through_input_id",
         Integer,
         ForeignKey("session_summary_inputs.id", ondelete="CASCADE"),
-        nullable=False,
     ),
     Column("title", Text, nullable=False),
     Column("content", Text, nullable=False),

@@ -71,6 +71,12 @@ export class MockRunApi implements RunApi {
       ...model.runs,
       run,
     ])
+    if (!model.summary && model.runs.length === 0) {
+      const title = [...prompt.split(/\s+/).filter(Boolean).join(' ')]
+        .slice(0, mockSummaryTitleLimit)
+        .join('')
+      this.store.put({ ...this.store.get(id), summary: { title, content: prompt } })
+    }
     this.startNext(id)
     return { run: runDto(run) }
   }

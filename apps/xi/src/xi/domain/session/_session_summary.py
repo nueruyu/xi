@@ -19,5 +19,5 @@ class SessionSummaryInput:
 
 @dataclass(frozen=True, slots=True)
 class SessionSummaryCheckpoint:
-    run_id: RunId
+    run_id: RunId | None
     summary: SessionSummary

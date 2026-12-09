@@ -14,13 +14,45 @@ class SqliteSessionSummaries(SessionSummaryRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 
-    async def checkpoint(self, session_id: SessionId) -> SessionSummaryCheckpoint | None:
+    async def initial_prompt(self, session_id: SessionId) -> tuple[RunId, str] | None:
+        async with self._db.connection() as connection:
+            rows = await fetch_rows(
+                connection,
+                """SELECT runs.id, instructions.prompt
+                   FROM sessions
+                   JOIN runs ON runs.session_id = sessions.id
+                   JOIN instructions ON instructions.id = runs.initial_instruction_id
+                   WHERE sessions.id = ? AND sessions.deleting = 0
+                     AND NOT EXISTS (
+                         SELECT 1 FROM session_summaries WHERE session_id = sessions.id
+                     )
+                     AND NOT EXISTS (
+                         SELECT 1 FROM session_summary_inputs WHERE session_id = sessions.id
+                     )
+                   ORDER BY runs.rowid LIMIT 1""",
+                (session_id.value,),
+            )
+        row = next(iter(rows), None)
+        return (RunId(row["id"]), row["prompt"]) if row is not None else None
+
+    async def initialize(self, session_id: SessionId, summary: SessionSummary) -> None:
+        async with self._db.write_connection() as connection:
+            await connection.exec_driver_sql(
+                """INSERT INTO session_summaries (session_id, title, content)
+                   SELECT id, ?, ? FROM sessions WHERE id = ? AND deleting = 0
+                   ON CONFLICT (session_id) DO NOTHING""",
+                (summary.title, summary.content, session_id.value),
+            )
+
+    async def checkpoint(
+        self, session_id: SessionId
+    ) -> SessionSummaryCheckpoint | None:
         async with self._db.connection() as connection:
             rows = await fetch_rows(
                 connection,
                 """SELECT incoming.run_id, summary.title, summary.content
                    FROM session_summaries summary
-                   JOIN session_summary_inputs incoming ON incoming.id = summary.through_input_id
+                   LEFT JOIN session_summary_inputs incoming ON incoming.id = summary.through_input_id
                    WHERE summary.session_id = ?""",
                 (session_id.value,),
             )
@@ -28,7 +60,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
         if row is None:
             return None
         return SessionSummaryCheckpoint(
-            RunId(row["run_id"]), SessionSummary(row["title"], row["content"])
+            RunId(row["run_id"]) if row["run_id"] is not None else None,
+            SessionSummary(row["title"], row["content"]),
         )
 
     async def next_input(self, session_id: SessionId) -> SessionSummaryInput | None:
@@ -67,7 +100,7 @@ class SqliteSessionSummaries(SessionSummaryRepository):
                        WHERE candidate.session_id = sessions.id
                          AND candidate.id > coalesce(summary.through_input_id, 0)
                    )
-                   WHERE sessions.deleting = 0"""
+                   WHERE sessions.deleting = 0""",
             )
         return {SessionId(row["session_id"]): RunId(row["run_id"]) for row in rows}
 
@@ -78,6 +111,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
         *,
         after: RunId | None,
     ) -> None:
+        if checkpoint.run_id is None:
+            raise ValueError("An advanced summary must identify its source Run.")
         previous = await self.checkpoint(session_id)
         if (previous.run_id if previous is not None else None) != after:
             return

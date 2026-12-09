@@ -1,10 +1,22 @@
 from abc import ABC, abstractmethod
 
 from .._ids import RunId, SessionId
-from ._session_summary import SessionSummaryCheckpoint, SessionSummaryInput
+from ._session_summary import (
+    SessionSummary,
+    SessionSummaryCheckpoint,
+    SessionSummaryInput,
+)
 
 
 class SessionSummaryRepository(ABC):
+    @abstractmethod
+    async def initial_prompt(self, session_id: SessionId) -> tuple[RunId, str] | None: ...
+
+    @abstractmethod
+    async def initialize(
+        self, session_id: SessionId, summary: SessionSummary
+    ) -> None: ...
+
     @abstractmethod
     async def checkpoint(
         self, session_id: SessionId

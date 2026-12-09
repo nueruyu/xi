@@ -44,7 +44,7 @@ def upgrade() -> None:
     connection.exec_driver_sql(
         """CREATE TABLE IF NOT EXISTS session_summaries (
             session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-            through_input_id INTEGER NOT NULL REFERENCES session_summary_inputs(id) ON DELETE CASCADE,
+            through_input_id INTEGER REFERENCES session_summary_inputs(id) ON DELETE CASCADE,
             title TEXT NOT NULL,
             content TEXT NOT NULL
         )"""
