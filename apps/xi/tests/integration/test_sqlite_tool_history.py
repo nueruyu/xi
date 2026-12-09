@@ -22,6 +22,7 @@ async def test_legacy_tool_history_survives_upgrade(
     await db.initialize()
     with sqlite3.connect(path) as old:
         old.executescript("""
+            DROP TABLE alembic_version;
             INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
             INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
                 VALUES ('session','env','Env','python','[]','Test','now');
@@ -109,6 +110,7 @@ async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) ->
     await db.initialize()
     with sqlite3.connect(path) as old:
         old.executescript("""
+            DROP TABLE alembic_version;
             INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
             INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
                 VALUES ('session','env','Env','python','[]','Test','now');

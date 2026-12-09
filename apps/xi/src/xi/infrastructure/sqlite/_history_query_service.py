@@ -2,6 +2,8 @@ import json
 from collections.abc import Mapping
 from typing import Literal
 
+from sqlalchemy import bindparam, text
+
 from ...application.history import (
     HistoryQueryService,
     RunHistoryPage,
@@ -10,10 +12,10 @@ from ...application.history import (
 )
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ._activity_grouping import TOOL_EVENTS
 from ._database import SqliteDatabase
-from ._rows import session_exists
+from ._rows import fetch_rows, session_exists
 from ._timeline_projection import (
+    TOOL_EVENTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,
@@ -23,10 +25,14 @@ from ._timeline_projection import (
 _timeline_page_size = 100
 
 
-def _message_sql(ids: list[int]) -> str:
-    placeholders = ", ".join("?" for _ in ids)
-    return f"""SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
-               WHERE runs.session_id = ? AND e.id IN ({placeholders}) AND e.kind IN ('text', 'completed')"""
+_INSTRUCTION_SQL = text(
+    "SELECT id, prompt FROM instructions WHERE session_id = :session AND id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
+_MESSAGE_SQL = text(
+    """SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
+       WHERE runs.session_id = :session AND e.id IN :ids AND e.kind IN ('text', 'completed')"""
+).bindparams(bindparam("ids", expanding=True))
+_BODY_BATCH_SIZE = 8
 
 
 class SqliteHistoryQueryService(HistoryQueryService):
@@ -46,14 +52,12 @@ class SqliteHistoryQueryService(HistoryQueryService):
         *,
         bucketed: bool = False,
     ) -> dict[str, str | None]:
-        placeholders = ", ".join("?" for _ in ids)
         result: dict[str, str | None] = {}
         async with self._db.connection() as connection:
-            async with connection.execute(
-                f"SELECT id, prompt FROM instructions WHERE session_id = ? AND id IN ({placeholders})",
-                (session_id.value, *ids),
+            async with connection.stream(
+                _INSTRUCTION_SQL, {"session": session_id.value, "ids": ids}
             ) as cursor:
-                while rows := await cursor.fetchmany(8):
+                async for rows in cursor.mappings().partitions(_BODY_BATCH_SIZE):
                     for row in rows:
                         result[row["id"]] = (
                             search_characters(row["prompt"], bucketed)
@@ -66,20 +70,20 @@ class SqliteHistoryQueryService(HistoryQueryService):
         self, session_id: SessionId, ids: list[int]
     ) -> dict[int, str]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                _message_sql(ids), (session_id.value, *ids)
+            rows = await connection.execute(
+                _MESSAGE_SQL, {"session": session_id.value, "ids": ids}
             )
-        return {row["id"]: row["text"] for row in rows}
+            return {row["id"]: row["text"] for row in rows.mappings()}
 
     async def message_characters(
         self, session_id: SessionId, ids: list[int], *, bucketed: bool = False
     ) -> dict[int, str | None]:
         result: dict[int, str | None] = {}
         async with self._db.connection() as connection:
-            async with connection.execute(
-                _message_sql(ids), (session_id.value, *ids)
+            async with connection.stream(
+                _MESSAGE_SQL, {"session": session_id.value, "ids": ids}
             ) as cursor:
-                while rows := await cursor.fetchmany(8):
+                async for rows in cursor.mappings().partitions(_BODY_BATCH_SIZE):
                     for row in rows:
                         result[row["id"]] = search_characters(row["text"], bucketed)
         return result
@@ -88,7 +92,8 @@ class SqliteHistoryQueryService(HistoryQueryService):
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 timeline_sql(False) + " WHERE runs.session_id = ? AND e.id = ?",
                 (session_id.value, event_id),
             )
@@ -96,7 +101,8 @@ class SqliteHistoryQueryService(HistoryQueryService):
 
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT e.text FROM run_events e JOIN runs ON runs.id = e.run_id
                    WHERE e.id = ? AND runs.session_id = ?
                      AND e.kind IN ('diff', 'run_diff') AND e.detail IS NULL""",
@@ -118,7 +124,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
         summarize_patches: bool = False,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
+            await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
                 return None
             values: dict[str, str | int] = {
@@ -139,7 +145,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 filters.append(VISIBLE_MESSAGES)
 
             select = (
-                await summarized_timeline_sql(connection)
+                summarized_timeline_sql()
                 if summarize_patches and not (compact or defer_patches)
                 else timeline_sql(
                     defer_patches,
@@ -147,7 +153,8 @@ class SqliteHistoryQueryService(HistoryQueryService):
                     defer_patch_inputs,
                 )
             )
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 select
                 + " WHERE "
                 + " AND ".join(filters)
@@ -165,10 +172,11 @@ class SqliteHistoryQueryService(HistoryQueryService):
         defer_patch_inputs: bool = False,
     ) -> RunHistoryPage | None:
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
+            await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
                 return None
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 timeline_sql(
                     False, True, defer_patch_inputs, defer_message_bodies="all"
                 )

@@ -46,6 +46,14 @@ source = "src"
 [projects.xi-config.options]
 module = "xi_config"
 
+[projects.xi-db]
+root = "packages/xi-db"
+language = "python"
+source = "src"
+
+[projects.xi-db.options]
+module = "xi_db"
+
 [projects.xi-web]
 root = "apps/xi-web"
 language = "typescript"
@@ -307,6 +315,12 @@ filename_pattern = "!(_*)"
 filename_pattern = "!(_*)"
 
 # Rules that connect different projects.
+
+[[architecture.workspace.dependencies.forbidden]]
+name = "xi-db does not depend on the Xi application"
+from = [{ project = "xi-db" }]
+to = [{ project = "xi" }]
+scope = "transitive"
 
 [[architecture.workspace.dependencies.forbidden]]
 name = "Persistent storage is independent of xi and sandbox operations"

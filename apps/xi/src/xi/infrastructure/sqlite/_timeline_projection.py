@@ -1,11 +1,16 @@
 from typing import Literal
 
-from aiosqlite import Connection, Row
+from sqlalchemy.engine import RowMapping as Row
 
-from ...application.history import SessionTimelineEntry, ToolHistorySummary
+from ...application.history import (
+    TOOL_EVENT_STATES,
+    SessionTimelineEntry,
+    ToolHistorySummary,
+)
 from ...domain.run import RunId
-from ._activity_grouping import TOOL_EVENTS
-from ._observations import patch_line_count
+
+_TOOL_EVENT_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
+TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in _TOOL_EVENT_KINDS) + ")"
 
 RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"
 
@@ -67,11 +72,12 @@ def timeline_sql(
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
-async def summarized_timeline_sql(connection: Connection) -> str:
-    # Count older patches individually on SQLite's worker thread, without a history backfill.
-    await connection.create_function(  # pyright: ignore[reportUnknownMemberType]
-        "xi_patch_lines", 1, patch_line_count, deterministic=True
-    )
+def patch_line_count(patch: str) -> int:
+    return len(patch.splitlines())
+
+
+def summarized_timeline_sql() -> str:
+    # Count only queried legacy patches that lack stored line counts.
     patch = "e.kind IN ('diff', 'run_diff') AND e.detail IS NULL"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
         CASE WHEN {patch} THEN '' ELSE e.text END AS text,

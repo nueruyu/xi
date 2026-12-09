@@ -3,7 +3,8 @@ from bisect import bisect_right
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 
-from aiosqlite import Connection
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...application.history import HistoryEntry, HistoryPage
 from ...application.tool_execution import OutputPage, OutputStream, ToolOutputStore
@@ -13,6 +14,7 @@ from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
 from ._raw_history_cursor import HistoryCursor
 from ._raw_history_records import HISTORY_RECORDS, HistoryRecord
+from ._rows import fetch_rows
 
 _MAX_RECORDS_PER_PAGE = 64
 _HISTORY_PAGE_ITEMS = 20
@@ -47,7 +49,7 @@ class SqliteRunHistory:
 
     async def _snapshot(
         self,
-        connection: Connection,
+        connection: AsyncConnection,
         session: SessionId,
         run: RunId | None,
         token: str | None,
@@ -55,22 +57,23 @@ class SqliteRunHistory:
         if token is not None:
             snapshot = HistoryCursor.decode(token)
             if run is not None:
-                rows = await connection.execute_fetchall(
+                rows = await fetch_rows(
+                    connection,
                     "SELECT rowid FROM runs WHERE session_id = ? AND id = ?",
                     (session.value, run.value),
                 )
                 row = next(iter(rows), None)
-                if row is None or snapshot.run_order != row[0]:
+                if row is None or snapshot.run_order != row["rowid"]:
                     raise ValueError("History cursor does not refer to this run.")
             return snapshot
-        rows = await connection.execute_fetchall(
+        result = await connection.exec_driver_sql(
             """SELECT coalesce(max(r.rowid),0), coalesce(max(e.id),0)
                FROM runs r LEFT JOIN run_events e ON e.run_id = r.id
                WHERE r.session_id = ?""",
             (session.value,),
         )
-        row = next(iter(rows))
-        return HistoryCursor(0, -1, "", 0, 0, row[0], row[1])
+        through_run, through_event = result.one()
+        return HistoryCursor(0, -1, "", 0, 0, through_run, through_event)
 
     @asynccontextmanager
     async def _records(
@@ -82,10 +85,10 @@ class SqliteRunHistory:
         token: str | None,
     ) -> AsyncGenerator[tuple[HistoryCursor, AsyncGenerator[HistoryRecord, None]]]:
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
+            await connection.exec_driver_sql("BEGIN")
             snapshot = await self._snapshot(connection, session, run, token)
-            async with connection.execute(
-                HISTORY_RECORDS,
+            async with connection.stream(
+                text(HISTORY_RECORDS),
                 {
                     "session": session.value,
                     "run": run.value if run is not None else None,
@@ -101,7 +104,7 @@ class SqliteRunHistory:
             ) as rows:
 
                 async def records() -> AsyncGenerator[HistoryRecord, None]:
-                    while row := await rows.fetchone():
+                    async for row in rows.mappings():
                         yield HistoryRecord.from_row(row)
 
                 yield snapshot, records()

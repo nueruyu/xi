@@ -7,6 +7,7 @@ from ...domain.session import (
     SessionSummaryRepository,
 )
 from ._database import SqliteDatabase
+from ._rows import fetch_rows
 
 
 class SqliteSessionSummaries(SessionSummaryRepository):
@@ -17,7 +18,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
         self, session_id: SessionId
     ) -> SessionSummaryCheckpoint | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT incoming.run_id, summary.title, summary.content
                    FROM session_summaries summary
                    JOIN session_summary_inputs incoming ON incoming.id = summary.through_input_id
@@ -33,7 +35,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
 
     async def next_input(self, session_id: SessionId) -> SessionSummaryInput | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT incoming.run_id, runs.created_at, runs.summary_title, runs.summary
                    FROM sessions
                    LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
@@ -56,7 +59,8 @@ class SqliteSessionSummaries(SessionSummaryRepository):
 
     async def pending_sessions(self) -> dict[SessionId, RunId]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT sessions.id AS session_id, incoming.run_id
                    FROM sessions
                    LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
@@ -80,7 +84,7 @@ class SqliteSessionSummaries(SessionSummaryRepository):
         if (previous.run_id if previous is not None else None) != after:
             return
         async with self._db.write_connection() as connection:
-            await connection.execute(
+            await connection.exec_driver_sql(
                 """INSERT INTO session_summaries (session_id, through_input_id, title, content)
                    SELECT sessions.id, incoming.id, ?, ?
                    FROM sessions

@@ -25,7 +25,10 @@ from xi.infrastructure.sqlite import (
 
 
 async def test_transaction_scope_commits_and_rolls_back(tmp_path: Path) -> None:
-    db = SqliteDatabase(tmp_path / "xi.sqlite3")
+    notifications: list[str] = []
+    db = SqliteDatabase(
+        tmp_path / "xi.sqlite3", on_commit=lambda: notifications.append("committed")
+    )
     await db.initialize()
     repository = SqliteEnvironments(db)
     spec = EnvironmentSpec("Test", "python", (RepositorySource("example/project"),))
@@ -40,9 +43,17 @@ async def test_transaction_scope_commits_and_rolls_back(tmp_path: Path) -> None:
         async with db.transaction_scope():
             await repository.save(second)
             assert await repository.get(second.id) == second
+            async with db.connection() as connection:
+                rows = await connection.exec_driver_sql(
+                    "SELECT id FROM environments ORDER BY id"
+                )
+                assert rows.scalars().all() == ["first", "second"]
             raise RuntimeError("cancel write")
 
     assert await repository.list() == [first]
+    async with db.transaction_scope():
+        assert await repository.get(first.id) == first
+    assert notifications == ["committed"]
     with pytest.raises(RuntimeError, match="require a transaction scope"):
         await repository.save(second)
 
@@ -155,7 +166,7 @@ async def test_committed_job_registration_survives_request_cancellation(
 ) -> None:
     import asyncio
 
-    import aiosqlite
+    from sqlalchemy.ext.asyncio import AsyncConnection
 
     db = SqliteDatabase(tmp_path / "state.sqlite3")
     await db.initialize()
@@ -164,14 +175,14 @@ async def test_committed_job_registration_survives_request_cancellation(
     session = SessionId("session")
     operation = RunExecution(RunId("run"))
     committed, release = asyncio.Event(), asyncio.Event()
-    original_commit = aiosqlite.Connection.commit
+    original_commit = AsyncConnection.commit
 
-    async def delayed_commit(connection: aiosqlite.Connection) -> None:
+    async def delayed_commit(connection: AsyncConnection) -> None:
         await original_commit(connection)
         committed.set()
         await release.wait()
 
-    monkeypatch.setattr(aiosqlite.Connection, "commit", delayed_commit)
+    monkeypatch.setattr(AsyncConnection, "commit", delayed_commit)
 
     async def submit() -> None:
         async with db.transaction_scope():
@@ -194,6 +205,8 @@ async def test_committed_job_registration_survives_request_cancellation(
 async def test_transaction_runner_retries_only_contention(tmp_path: Path) -> None:
     db = SqliteDatabase(tmp_path / "state.sqlite3")
     await db.initialize()
+    from sqlalchemy.exc import OperationalError
+
     runner = SqliteTransactionRunner(SqliteTransactionScope(db))
     attempts = 0
 
@@ -203,7 +216,7 @@ async def test_transaction_runner_retries_only_contention(tmp_path: Path) -> Non
         if attempts == 1:
             error = sqlite3.OperationalError("database is locked")
             error.sqlite_errorcode = sqlite3.SQLITE_LOCKED
-            raise error
+            raise OperationalError(None, None, error)
         return "done"
 
     assert await runner.run(busy_once) == "done"

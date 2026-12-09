@@ -1,3 +1,4 @@
+# Frozen pre-Alembic DDL. Define new schema changes in _tables and a revision.
 from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
 INSTRUCTION_TABLE = """
@@ -37,7 +38,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     name TEXT NOT NULL,
     image TEXT NOT NULL,
     repositories TEXT NOT NULL,
-    title TEXT,
+    title TEXT NOT NULL,
     created_at TEXT NOT NULL,
     deleting INTEGER NOT NULL DEFAULT 0,
     active_run_id TEXT REFERENCES runs(id),
@@ -123,30 +124,4 @@ CREATE TABLE IF NOT EXISTS run_metrics (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
     metrics TEXT NOT NULL
 )
-"""
-
-
-SESSION_SUMMARY_TABLES = (
-    """CREATE TABLE IF NOT EXISTS session_summary_inputs (
-           id INTEGER PRIMARY KEY,
-           session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-           run_id TEXT NOT NULL UNIQUE REFERENCES runs(id) ON DELETE CASCADE
-       )""",
-    """CREATE INDEX IF NOT EXISTS session_summary_inputs_by_session
-       ON session_summary_inputs(session_id, id)""",
-    """CREATE TABLE IF NOT EXISTS session_summaries (
-           session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-           through_input_id INTEGER NOT NULL REFERENCES session_summary_inputs(id) ON DELETE CASCADE,
-           title TEXT NOT NULL,
-           content TEXT NOT NULL
-       )""",
-)
-
-SESSION_SUMMARY_INPUT_PROJECTION = """
-CREATE TRIGGER IF NOT EXISTS session_summary_input_created
-AFTER UPDATE OF summary ON runs
-WHEN OLD.summary IS NULL AND NEW.summary IS NOT NULL AND NEW.summary_title IS NOT NULL
-BEGIN
-    INSERT INTO session_summary_inputs (session_id, run_id) VALUES (NEW.session_id, NEW.id);
-END;
 """

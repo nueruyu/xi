@@ -5,7 +5,7 @@ from ._database import SqliteDatabase
 async def record_publication(db: SqliteDatabase, effect: PublishedEffect) -> None:
     pull_request = isinstance(effect, PublishedPullRequest)
     async with db.write_connection() as connection:
-        await connection.execute(
+        await connection.exec_driver_sql(
             """INSERT INTO run_publications
                (run_id, action, repository, branch, commit_sha, pull_request_url, title)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",

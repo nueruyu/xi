@@ -1,44 +1,32 @@
 from aiosqlite import Connection
-from pydantic import TypeAdapter
 
-from ....application.run import EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE, ModelUsage
 from .._schema import INFERENCE_USAGE_TABLE, RUN_METRICS_TABLE
 from ._columns import column_names
 
+_EXECUTION_PURPOSE = "execution"
+_RUN_SUMMARY_PURPOSE = "run_summary"
 _LEGACY_INFERENCE_ID = "legacy"
+_UNKNOWN_USAGE = (
+    '{"requests":0,"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,'
+    '"cache_write_tokens":0,"reasoning_tokens":0,"cost_usd":null,'
+    '"unmeasured_requests":0,"cost_incomplete":true,"usage_incomplete":true}'
+)
 
 
 async def _migrate_usage_records(connection: Connection) -> None:
-    unknown = (
-        TypeAdapter(ModelUsage)
-        .dump_json(
-            ModelUsage(
-                requests=0,
-                input_tokens=0,
-                output_tokens=0,
-                cache_read_tokens=0,
-                cache_write_tokens=0,
-                reasoning_tokens=0,
-                cost_usd=None,
-                cost_incomplete=True,
-                usage_incomplete=True,
-            )
-        )
-        .decode()
-    )
     await connection.execute(INFERENCE_USAGE_TABLE)
     if await column_names(connection, "run_usage"):
         await connection.execute(
             """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
                SELECT run_id, ?, run_id, summary FROM run_usage""",
-            (EXECUTION_PURPOSE,),
+            (_EXECUTION_PURPOSE,),
         )
         await connection.execute("DROP TABLE run_usage")
     if await column_names(connection, "run_summary_usage"):
         await connection.execute(
             """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
                SELECT run_id, ?, inference_id, summary FROM run_summary_usage""",
-            (RUN_SUMMARY_PURPOSE,),
+            (_RUN_SUMMARY_PURPOSE,),
         )
         await connection.execute("DROP TABLE run_summary_usage")
     await connection.execute(
@@ -47,7 +35,12 @@ async def _migrate_usage_records(connection: Connection) -> None:
            WHERE r.summary IS NOT NULL AND NOT EXISTS (
                SELECT 1 FROM inference_usage u WHERE u.run_id = r.id AND u.purpose = ?
            )""",
-        (RUN_SUMMARY_PURPOSE, _LEGACY_INFERENCE_ID, unknown, RUN_SUMMARY_PURPOSE),
+        (
+            _RUN_SUMMARY_PURPOSE,
+            _LEGACY_INFERENCE_ID,
+            _UNKNOWN_USAGE,
+            _RUN_SUMMARY_PURPOSE,
+        ),
     )
 
 
@@ -62,7 +55,7 @@ async def _separate_agent_metrics(connection: Connection) -> None:
                'history_tokens_estimate', json_extract(summary, '$.history_tokens_estimate')
            ) FROM inference_usage
            WHERE purpose = ? AND json_type(summary, '$.tool_calls') = 'integer'""",
-        (EXECUTION_PURPOSE,),
+        (_EXECUTION_PURPOSE,),
     )
     await connection.execute(
         """UPDATE inference_usage SET summary = json_remove(
