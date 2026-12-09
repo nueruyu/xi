@@ -46,7 +46,8 @@ async def infer_summary(
         async def observe(usage: ModelUsage, identifier: str = inference_id) -> None:
             try:
                 await record(
-                    run_id, InferenceUsageRecord(identifier, purpose, model_usage(usage))
+                    run_id,
+                    InferenceUsageRecord(identifier, purpose, model_usage(usage)),
                 )
             except Exception as error:
                 raise UsageRecordingError(

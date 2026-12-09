@@ -10,7 +10,9 @@ from ._session_summary import (
 
 class SessionSummaryRepository(ABC):
     @abstractmethod
-    async def initial_prompt(self, session_id: SessionId) -> tuple[RunId, str] | None: ...
+    async def initial_prompt(
+        self, session_id: SessionId
+    ) -> tuple[RunId, str] | None: ...
 
     @abstractmethod
     async def initialize(

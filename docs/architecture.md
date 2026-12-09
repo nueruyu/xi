@@ -57,8 +57,9 @@ Composition wires and starts the worker; it does not implement scheduling.
 
 A session summary is a workspace overview, not an input to the coding agent.
 The first Run starts an independent, time-bounded initial summary inference from
-the first instruction, without delaying agent startup. Its checkpoint is empty
-until the first Run summary is incorporated. A failed inference is retried once;
+the first instruction, without delaying agent startup. If the Run finishes first,
+that inference is cancelled and the Run summary supplies the overview instead.
+Its checkpoint is empty until the first Run summary is incorporated. A failed inference is retried once;
 a failed initial overview does not change the Run outcome.
 Saving a Run summary makes it available to the next session summarization job.
 Each job rewrites the previous bounded session summary with one Run summary and

@@ -607,10 +607,13 @@ class AppContainer:
         async def execute_run(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, RunExecution)
             async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(initialize_summary(job.session_id))
-                status = await self.execute_run.execute(
-                    job.session_id, job.operation.run_id
-                )
+                initial = tasks.create_task(initialize_summary(job.session_id))
+                try:
+                    status = await self.execute_run.execute(
+                        job.session_id, job.operation.run_id
+                    )
+                finally:
+                    initial.cancel()
             return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
 
         async def summarize_run(job: SessionJob) -> session_job.JobResult:
