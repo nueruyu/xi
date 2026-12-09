@@ -27,6 +27,7 @@ from ...application.run import (
 from ...domain.exceptions import ConflictError
 from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
+from ._timeline_projection import patch_line_count
 
 usage_json = TypeAdapter(ModelUsage)
 metrics_json = TypeAdapter(AgentMetrics)
@@ -92,10 +93,6 @@ def _activity_columns(
             return "diff_unavailable", reason, None, repository
         case _:
             assert_never(observed)
-
-
-def patch_line_count(patch: str) -> int:
-    return len(patch.splitlines())
 
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:

@@ -8,13 +8,14 @@ from typing import TypeVar
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection
-from xi_db import create_sqlite_engine, sqlite_driver, upgrade_database
+from xi_db import create_sqlite_engine, upgrade_database
 
 from ...application import (
     TransactionRunner,
     TransactionScope,
     complete_before_cancellation,
 )
+from ._timeline_projection import patch_line_count
 
 
 @dataclass(slots=True)
@@ -29,7 +30,7 @@ class SqliteDatabase:
     ) -> None:
         self._on_commit = on_commit
         self._path = path
-        self._engine = create_sqlite_engine(path)
+        self._engine = create_sqlite_engine(path, patch_line_count=patch_line_count)
         self._transactions: dict[asyncio.Task[object], _Transaction] = {}
         self._write_lock = asyncio.Lock()
 
@@ -82,13 +83,13 @@ class SqliteDatabase:
 
     async def _commit(self, transaction: _Transaction) -> None:
         connection = transaction.connection
+        changed = self._on_commit is not None and bool(
+            (await connection.exec_driver_sql("SELECT total_changes()")).scalar_one()
+        )
         await connection.commit()
         for callback in transaction.callbacks:
             callback()
-        if (
-            self._on_commit is not None
-            and (await sqlite_driver(connection)).total_changes
-        ):
+        if self._on_commit is not None and changed:
             self._on_commit()
 
     @asynccontextmanager

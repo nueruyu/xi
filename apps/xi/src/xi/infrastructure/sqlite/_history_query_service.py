@@ -145,7 +145,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 filters.append(VISIBLE_MESSAGES)
 
             select = (
-                await summarized_timeline_sql(connection)
+                summarized_timeline_sql()
                 if summarize_patches and not (compact or defer_patches)
                 else timeline_sql(
                     defer_patches,

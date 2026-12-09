@@ -127,9 +127,7 @@ class SqliteSessionQueryService(SessionQueryService):
             if page_size is not None:
                 values += (page_size,)
             select = (
-                await summarized_timeline_sql(connection)
-                if summarize_patches
-                else timeline_sql(False)
+                summarized_timeline_sql() if summarize_patches else timeline_sql(False)
             )
             rows = await fetch_rows(
                 connection,

@@ -6,7 +6,6 @@ from alembic.script import ScriptDirectory
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from ._engine import sqlite_driver
 from ._migrations import initialize_schema
 
 _BASELINE = "0001_xi_sqlite"
@@ -36,7 +35,10 @@ async def upgrade_database(engine: AsyncEngine) -> None:
         if legacy:
             # The old upgrades own their transaction and PRAGMA boundaries. Run
             # them before handing this same database to revision management.
-            driver = await sqlite_driver(connection)
+            raw = await connection.get_raw_connection()
+            driver: object = raw.driver_connection
+            if not isinstance(driver, aiosqlite.Connection):
+                raise RuntimeError("The legacy Xi upgrade requires aiosqlite.")
             driver.row_factory = aiosqlite.Row
             try:
                 await initialize_schema(driver)

@@ -1,4 +1,4 @@
-from ._engine import create_sqlite_engine, sqlite_driver
+from ._engine import create_sqlite_engine
 from ._tables import environments, metadata, sessions
 from ._upgrade import upgrade_database
 
@@ -7,6 +7,5 @@ __all__ = [
     "environments",
     "metadata",
     "sessions",
-    "sqlite_driver",
     "upgrade_database",
 ]

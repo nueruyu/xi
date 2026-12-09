@@ -1,10 +1,15 @@
 import tomllib
+from argparse import Namespace
 from collections.abc import Sequence
 from pathlib import Path
 
 import aiosqlite
+import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
+from sqlalchemy.exc import IntegrityError, OperationalError
 from xi_db import create_sqlite_engine, metadata, upgrade_database
 from xi_db._migrations import initialize_schema
 
@@ -86,3 +91,54 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             assert environments.scalars().all() == (["old"] if path == legacy else [])
 
     assert schemas[0] == schemas[1]
+
+
+async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "xi #workbench.sqlite3"
+    async with aiosqlite.connect(path, isolation_level=None) as connection:
+        connection.row_factory = aiosqlite.Row
+        await initialize_schema(connection)
+        await connection.executescript("""
+            DROP TABLE inference_usage;
+            DROP TABLE run_metrics;
+            CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL);
+            """)
+
+    config = Config(
+        str(Path(__file__).resolve().parents[2] / "alembic.ini"),
+        cmd_opts=Namespace(x=[f"database={path}"]),
+    )
+    with pytest.raises(RuntimeError, match="Start Xi to upgrade"):
+        command.upgrade(config, "head")
+    async with aiosqlite.connect(path) as connection:
+        assert not await connection.execute_fetchall(
+            "SELECT name FROM sqlite_master "
+            "WHERE name IN ('inference_usage', 'run_metrics', 'alembic_version')"
+        )
+
+    engine = create_sqlite_engine(path)
+    await upgrade_database(engine)
+    command.check(config)
+    with pytest.raises(OperationalError, match="readonly database"):
+        command.stamp(config, "base", purge=True)
+    async with engine.connect() as connection:
+        versions = await connection.exec_driver_sql(
+            "SELECT version_num FROM alembic_version"
+        )
+        assert versions.scalar_one() == "0001_xi_sqlite"
+
+
+async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
+    engine = create_sqlite_engine(tmp_path / "test.sqlite3")
+    await upgrade_database(engine)
+    async with engine.connect() as connection:
+        with pytest.raises(
+            IntegrityError, match="FOREIGN KEY constraint failed"
+        ) as error:
+            await connection.exec_driver_sql(
+                "INSERT INTO run_events (run_id, kind, text) VALUES (?, ?, ?)",
+                ("missing-run", "text", "private message marker"),
+            )
+    assert "private message marker" not in str(error.value)

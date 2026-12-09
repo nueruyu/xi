@@ -18,6 +18,9 @@ uv run alembic -c packages/xi-db/alembic.ini -x database=/path/to/xi.sqlite3 rev
 
 Review the generated migration and add data transformations or trigger changes
 explicitly. A SQLite batch migration that rebuilds a table must recreate its
-triggers and preserve any row IDs used as history cursors. The startup path upgrades versioned databases to head. Pre-Alembic
-databases first pass through the frozen legacy upgrade code, then join the
-revision history at the initial revision. New databases start at that revision.
+triggers and preserve any row IDs used as history cursors.
+
+The standalone Alembic CLI opens the database read-only. Start Xi to apply
+migrations. At startup, pre-Alembic databases pass through the frozen legacy
+upgrade code before joining the revision history. New databases start at the
+initial revision.
