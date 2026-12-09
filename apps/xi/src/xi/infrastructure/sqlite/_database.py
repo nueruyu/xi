@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import TypeVar
 
 import aiosqlite
+from xi_db import initialize_schema
 
 from ...application import (
     TransactionRunner,
     TransactionScope,
     complete_before_cancellation,
 )
-from ._migrations import initialize_schema
 
 
 @dataclass(slots=True)

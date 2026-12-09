@@ -5,7 +5,7 @@ from dataclasses import replace
 from aiosqlite import Connection, Row
 
 from ...application.history import ToolHistoryGroup, ToolHistorySummary
-from ._activity_grouping import TOOL_EVENTS
+from ._timeline_projection import TOOL_EVENTS
 
 _OUTCOMES = {"tool_result", "tool_error", "tool_cancelled", "tool_interrupted"}
 

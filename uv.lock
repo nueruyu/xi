@@ -17,6 +17,7 @@ members = [
     "repository-analysis",
     "xi",
     "xi-config",
+    "xi-db",
     "xi-git",
     "xi-github",
     "xi-sandbox",
@@ -3364,6 +3365,7 @@ dependencies = [
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "uvicorn" },
     { name = "xi-config" },
+    { name = "xi-db" },
     { name = "xi-git" },
     { name = "xi-github" },
     { name = "xi-sandbox" },
@@ -3386,6 +3388,7 @@ requires-dist = [
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.77,<3" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
     { name = "xi-config", editable = "packages/xi-config" },
+    { name = "xi-db", editable = "packages/xi-db" },
     { name = "xi-git", editable = "packages/xi-git" },
     { name = "xi-github", editable = "packages/xi-github" },
     { name = "xi-sandbox", editable = "packages/xi-sandbox" },
@@ -3402,6 +3405,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "tomlkit", specifier = "==0.13.3" }]
+
+[[package]]
+name = "xi-db"
+version = "0.1.0"
+source = { editable = "packages/xi-db" }
+dependencies = [
+    { name = "aiosqlite" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiosqlite", specifier = ">=0.22,<1" },
+    { name = "pydantic", specifier = ">=2,<3" },
+]
 
 [[package]]
 name = "xi-git"
