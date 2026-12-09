@@ -2,8 +2,6 @@ import json
 from collections.abc import Mapping
 from typing import Literal
 
-from xi_db import TOOL_EVENTS
-
 from ...application.history import (
     HistoryQueryService,
     RunHistoryPage,
@@ -15,6 +13,7 @@ from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import session_exists
 from ._timeline_projection import (
+    TOOL_EVENTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,

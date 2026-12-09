@@ -3,7 +3,6 @@ from collections.abc import Mapping
 from typing import Literal, cast
 
 from aiosqlite import Connection, Row
-from xi_db import TOOL_EVENTS
 
 from ...application.exceptions import NotFoundError
 from ...application.history import ToolHistorySummary
@@ -18,6 +17,7 @@ from ...application.session import (
 from ...domain.run import RunId
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
+    TOOL_EVENTS,
     TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     timeline_entry,
