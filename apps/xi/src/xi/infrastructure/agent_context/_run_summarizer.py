@@ -92,5 +92,10 @@ class RunHistorySummarizer(RunSummarizer):
     async def _infer_batch(self, run_id: RunId, batch: SummaryBatch) -> Summary:
         content, instructions = _request(batch)
         return await infer_summary(
-            self._infer, self._record, run_id, RUN_SUMMARY_PURPOSE, content, instructions
+            self._infer,
+            self._record,
+            run_id,
+            RUN_SUMMARY_PURPOSE,
+            content,
+            instructions,
         )
