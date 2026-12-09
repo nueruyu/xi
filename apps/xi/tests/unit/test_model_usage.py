@@ -79,7 +79,11 @@ def test_run_and_session_share_purpose_aggregation() -> None:
     assert total.cost_usd == Decimal("0.06")
     assert total.cost_incomplete
     assert not total.usage_incomplete
-    assert usage.by_purpose[RUN_SUMMARY_PURPOSE] == ModelUsage.total([summary, summary])
+    assert usage.by_purpose == {
+        EXECUTION_PURPOSE: execution,
+        RUN_SUMMARY_PURPOSE: ModelUsage(6, 40, 10, 0, 0, 0, Decimal("0.02")),
+        "routing": replace(routing, cost_incomplete=True),
+    }
     metrics = AgentMetrics(1, 0.2, 300)
     session = SessionUsage.from_runs([("completed", usage, metrics)])
     assert session == SessionUsage(usage, 0, metrics)

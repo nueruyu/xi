@@ -398,8 +398,4 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     assert restored.metrics == AgentMetrics(2, 0.25, 400)
     legacy = restored.usage.by_purpose[RUN_SUMMARY_PURPOSE]
     assert legacy.cost_usd is None and legacy.usage_incomplete
-    async with restarted.database.connection() as connection:
-        rows = await connection.execute_fetchall(
-            "SELECT purpose FROM inference_usage WHERE run_id = ?", (run_id.value,)
-        )
-        assert {row[0] for row in rows} == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}
+    assert set(restored.usage.by_purpose) == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}

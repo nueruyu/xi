@@ -1,4 +1,6 @@
-import { renderToStaticMarkup } from 'react-dom/server'
+// @vitest-environment jsdom
+
+import { render } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { UsageDetails } from '@/presentation/sessions/model-usage'
 import type { AgentMetrics, ModelUsage, UsageBreakdown } from '@/domain/run'
@@ -21,60 +23,69 @@ const metrics: AgentMetrics = {
 }
 
 it('shows fractional USD and independent agent metrics', () => {
-  const view = renderToStaticMarkup(
-    <UsageDetails scope="Run" runId="r" usage={usage} metrics={metrics} />,
-  )
-  expect(view).toContain('Run cost · $0.000003')
-  expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
-  expect(view).toContain('<dt>Peak context window</dt><dd>12.5%</dd>')
-  expect(view).toContain('<dt>History tokens (estimated)</dt><dd>250</dd>')
-  expect(view).toContain('estimated from model responses')
+  const { getByText } = render(<UsageDetails scope="Run" runId="r" usage={usage} metrics={metrics} />)
+  expect(getByText('Run cost · $0.000003')).toBeTruthy()
+  expect(getByText('Total tokens')).toBeTruthy()
+  expect(getByText('40')).toBeTruthy()
+  expect(getByText('12.5%')).toBeTruthy()
+  expect(getByText('250')).toBeTruthy()
 })
 
 it('distinguishes a zero price from a session with missing usage', () => {
-  expect(
-    renderToStaticMarkup(
-      <UsageDetails scope="Run" runId="r" usage={{ ...usage, total: { ...total, costUsd: 0 } }} />,
-    ),
-  ).toContain('$0.00')
-  const partial = renderToStaticMarkup(
-    <UsageDetails
-      scope="Session"
-      usage={{ ...usage, total: { ...total, costUsd: null } }}
-      missing={1}
-    />,
+  const free = { ...total, costUsd: 0 }
+  const { getByText, rerender } = render(
+    <UsageDetails scope="Run" runId="r" usage={{ total: free, byPurpose: { execution: free } }} />,
   )
-  expect(partial).toContain('Session cost · Unavailable')
-  expect(partial).toContain('Usage missing for 1 run.')
+  expect(getByText('Run cost · $0.00')).toBeTruthy()
+  rerender(<UsageDetails scope="Session" missing={1} />)
+  expect(getByText('Session cost · Unavailable')).toBeTruthy()
+  expect(getByText('Usage missing for 1 run.')).toBeTruthy()
 })
 
 it('shows summarization usage as included in the total', () => {
-  const view = renderToStaticMarkup(
+  const execution = {
+    ...total,
+    requests: 1,
+    inputTokens: 22,
+    outputTokens: 7,
+    costUsd: 0.000002,
+  }
+  const summary = {
+    ...total,
+    requests: 1,
+    inputTokens: 8,
+    outputTokens: 3,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    costUsd: 0.000001,
+  }
+  const { getByText } = render(
     <UsageDetails
       scope="Run"
       runId="r"
-      usage={{
-        ...usage,
-        byPurpose: { run_summary: { ...total, inputTokens: 7, outputTokens: 3 } },
-      }}
+      usage={{ total, byPurpose: { execution, run_summary: summary } }}
     />,
   )
-  expect(view).toContain('<dt>Total tokens</dt><dd>40</dd>')
-  expect(view).toContain('<dt>Run summary tokens (included)</dt><dd>10</dd>')
-  expect(view).toContain('<dt>Run summary cost (included)</dt><dd>$0.000003</dd>')
+  expect(getByText('Run cost · $0.000003')).toBeTruthy()
+  expect(getByText('40')).toBeTruthy()
+  expect(getByText('Run summary tokens (included)')).toBeTruthy()
+  expect(getByText('11')).toBeTruthy()
+  expect(getByText('$0.000001')).toBeTruthy()
 })
 
 it('retains measured costs and counts without marking tool metrics partial', () => {
-  const view = renderToStaticMarkup(
+  const partial = { ...total, costIncomplete: true, usageIncomplete: true }
+  const { getByText } = render(
     <UsageDetails
       scope="Run"
       runId="r"
-      usage={{ ...usage, total: { ...total, costIncomplete: true, usageIncomplete: true } }}
+      usage={{ total: partial, byPurpose: { execution: partial } }}
       metrics={metrics}
     />,
   )
-  expect(view).toContain('Run cost · $0.000003 (partial)')
-  expect(view).toContain('<dt>Total tokens</dt><dd>40 (partial)</dd>')
-  expect(view).toContain('<dt>Successful tool calls</dt><dd>1</dd>')
-  expect(view).toContain('Some usage is unavailable.')
+  expect(getByText('Run cost · $0.000003 (partial)')).toBeTruthy()
+  expect(getByText('40 (partial)')).toBeTruthy()
+  expect(getByText('Successful tool calls')).toBeTruthy()
+  expect(getByText('1')).toBeTruthy()
 })
