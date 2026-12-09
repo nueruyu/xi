@@ -1,3 +1,7 @@
+from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
+from xi_db import environments
+
 from ...domain.environment import Environment, EnvironmentId, EnvironmentRepository
 from ._database import SqliteDatabase
 from ._rows import environment_spec, repository_slugs
@@ -9,38 +13,38 @@ class SqliteEnvironments(EnvironmentRepository):
 
     async def get(self, environment_id: EnvironmentId) -> Environment | None:
         async with self._db.connection() as connection:
-            async with connection.execute(
-                "SELECT * FROM environments WHERE id = ?", (environment_id.value,)
-            ) as cursor:
-                row = await cursor.fetchone()
-                return (
-                    None
-                    if row is None
-                    else Environment(EnvironmentId(row["id"]), environment_spec(row))
-                )
+            result = await connection.execute(
+                select(environments).where(environments.c.id == environment_id.value)
+            )
+            row = result.mappings().one_or_none()
+            return (
+                None
+                if row is None
+                else Environment(EnvironmentId(row["id"]), environment_spec(row))
+            )
 
     async def list(self) -> list[Environment]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                "SELECT * FROM environments ORDER BY name, id"
+            result = await connection.execute(
+                select(environments).order_by(environments.c.name, environments.c.id)
             )
             return [
                 Environment(EnvironmentId(row["id"]), environment_spec(row))
-                for row in rows
+                for row in result.mappings()
             ]
 
     async def save(self, environment: Environment) -> None:
         spec = environment.spec
+        values = {
+            "name": spec.name,
+            "image": spec.image,
+            "repositories": repository_slugs(spec),
+            "environment_policy": spec.policy,
+        }
+        statement = insert(environments).values(id=environment.id.value, **values)
         async with self._db.write_connection() as connection:
             await connection.execute(
-                """INSERT INTO environments (id, name, image, repositories, environment_policy) VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET name=excluded.name,
-                   image=excluded.image, repositories=excluded.repositories, environment_policy=excluded.environment_policy""",
-                (
-                    environment.id.value,
-                    spec.name,
-                    spec.image,
-                    repository_slugs(spec),
-                    spec.policy,
-                ),
+                statement.on_conflict_do_update(
+                    index_elements=(environments.c.id,), set_=values
+                )
             )

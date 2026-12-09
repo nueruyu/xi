@@ -6,19 +6,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-import aiosqlite
-from xi_db import initialize_schema
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import create_sqlite_engine, upgrade_database
 
 from ...application import (
     TransactionRunner,
     TransactionScope,
     complete_before_cancellation,
 )
+from ._timeline_projection import patch_line_count
 
 
 @dataclass(slots=True)
 class _Transaction:
-    connection: aiosqlite.Connection
+    connection: AsyncConnection
     callbacks: list[Callable[[], None]]
 
 
@@ -28,34 +30,24 @@ class SqliteDatabase:
     ) -> None:
         self._on_commit = on_commit
         self._path = path
+        self._engine = create_sqlite_engine(path, patch_line_count=patch_line_count)
         self._transactions: dict[asyncio.Task[object], _Transaction] = {}
         self._write_lock = asyncio.Lock()
 
-    def _active_connection(self) -> aiosqlite.Connection | None:
+    def _active_connection(self) -> AsyncConnection | None:
         owner = asyncio.current_task()
         transaction = self._transactions.get(owner) if owner is not None else None
         return transaction.connection if transaction is not None else None
 
-    @asynccontextmanager
-    async def _open(self) -> AsyncGenerator[aiosqlite.Connection]:
-        async with aiosqlite.connect(
-            self._path, isolation_level=None, timeout=10
-        ) as connection:
-            connection.row_factory = aiosqlite.Row
-            await connection.execute("PRAGMA foreign_keys = ON")
-            yield connection
-
     async def initialize(self) -> None:
         self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        async with self._open() as connection:
-            await connection.execute("PRAGMA journal_mode = WAL")
-            await initialize_schema(connection)
+        await upgrade_database(self._engine)
 
     @asynccontextmanager
-    async def connection(self) -> AsyncGenerator[aiosqlite.Connection]:
+    async def connection(self) -> AsyncGenerator[AsyncConnection]:
         connection = self._active_connection()
         if connection is None:
-            async with self._open() as reader:
+            async with self._engine.connect() as reader:
                 yield reader
         else:
             yield connection
@@ -68,8 +60,8 @@ class SqliteDatabase:
         if owner in self._transactions:
             raise RuntimeError("Transaction scopes must not overlap in the same task.")
         # Publish in-memory effects before the next writer can commit.
-        async with self._write_lock, self._open() as connection:
-            await connection.execute("BEGIN IMMEDIATE")
+        async with self._write_lock, self._engine.connect() as connection:
+            await connection.exec_driver_sql("BEGIN IMMEDIATE")
             transaction = _Transaction(connection, [])
             self._transactions[owner] = transaction
             try:
@@ -90,14 +82,18 @@ class SqliteDatabase:
         transaction.callbacks.append(callback)
 
     async def _commit(self, transaction: _Transaction) -> None:
-        await transaction.connection.commit()
+        connection = transaction.connection
+        changed = self._on_commit is not None and bool(
+            (await connection.exec_driver_sql("SELECT total_changes()")).scalar_one()
+        )
+        await connection.commit()
         for callback in transaction.callbacks:
             callback()
-        if self._on_commit is not None and transaction.connection.total_changes:
+        if self._on_commit is not None and changed:
             self._on_commit()
 
     @asynccontextmanager
-    async def write_connection(self) -> AsyncGenerator[aiosqlite.Connection]:
+    async def write_connection(self) -> AsyncGenerator[AsyncConnection]:
         connection = self._active_connection()
         if connection is None:
             raise RuntimeError("Database writes require a transaction scope.")
@@ -129,8 +125,9 @@ class SqliteTransactionRunner(TransactionRunner):
             try:
                 async with self._scope():
                     return await operation()
-            except sqlite3.OperationalError as error:
-                code = getattr(error, "sqlite_errorcode", None)
+            except (OperationalError, sqlite3.OperationalError) as error:
+                original = error.orig if isinstance(error, OperationalError) else error
+                code = getattr(original, "sqlite_errorcode", None)
                 if (
                     not isinstance(code, int)
                     or code & 0xFF not in _RETRYABLE_SQLITE_ERRORS

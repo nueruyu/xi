@@ -2,7 +2,9 @@ import json
 from collections import Counter
 from dataclasses import replace
 
-from aiosqlite import Connection, Row
+from sqlalchemy import text
+from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...application.history import ToolHistoryGroup, ToolHistorySummary
 from ._timeline_projection import TOOL_EVENTS
@@ -57,21 +59,23 @@ class _ToolGroups:
 
 
 async def with_tool_history_groups(
-    connection: Connection, summaries: list[ToolHistorySummary]
+    connection: AsyncConnection, summaries: list[ToolHistorySummary]
 ) -> list[ToolHistorySummary]:
     if not summaries:
         return summaries
     groups = {summary.run_id.value: _ToolGroups() for summary in summaries}
     # Read only ordering metadata and tool names, never arguments or output bodies.
-    async with connection.execute(
+    statement = text(
         f"""SELECT e.run_id, e.id, e.kind, e.tool_call_id, e.activity_id,
                    CASE WHEN {TOOL_EVENTS} THEN e.text ELSE '' END AS tool_name
             FROM run_events e
-            WHERE e.run_id IN (SELECT value FROM json_each(?)) AND e.activity_id IS NOT NULL
-            ORDER BY e.run_id, e.id""",
-        (json.dumps(list(groups)),),
+            WHERE e.run_id IN (SELECT value FROM json_each(:runs)) AND e.activity_id IS NOT NULL
+            ORDER BY e.run_id, e.id"""
+    )
+    async with connection.stream(
+        statement, {"runs": json.dumps(list(groups))}
     ) as cursor:
-        async for row in cursor:
+        async for row in cursor.mappings():
             groups[str(row["run_id"])].record(row)
     return [
         replace(summary, groups=groups[summary.run_id.value].summaries())

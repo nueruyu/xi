@@ -2,7 +2,7 @@ import json
 from collections.abc import Mapping
 from typing import Literal, cast
 
-from aiosqlite import Row
+from sqlalchemy.engine import RowMapping as Row
 
 from ...application.history import ToolHistorySummary
 from ...application.session import (
@@ -18,7 +18,7 @@ from ...domain.run import RunId
 from ...domain.session import SessionId
 from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
-from ._rows import repository_names
+from ._rows import fetch_rows, repository_names
 from ._run_query_service import read_run_views
 from ._timeline_projection import (
     OLD_TOOLS,
@@ -67,7 +67,8 @@ class SqliteSessionQueryService(SessionQueryService):
 
     async def list_sessions(self) -> list[SessionListItem]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
                           active.status AS active_state,
                           (SELECT count(*) FROM runs
@@ -77,7 +78,7 @@ class SqliteSessionQueryService(SessionQueryService):
                    FROM sessions AS s
                    LEFT JOIN runs AS active ON active.id = s.active_run_id
                    ORDER BY julianday(coalesce(s.updated_at, s.created_at)) DESC,
-                            s.created_at DESC, s.id DESC"""
+                            s.created_at DESC, s.id DESC""",
             )
             return [
                 SessionListItem(
@@ -100,15 +101,16 @@ class SqliteSessionQueryService(SessionQueryService):
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
-            sessions = await connection.execute_fetchall(
-                _session_columns + " WHERE id = ?", params
+            await connection.exec_driver_sql("BEGIN")
+            sessions = await fetch_rows(
+                connection, _session_columns + " WHERE id = ?", params
             )
             session = next(iter(sessions), None)
             if session is None:
                 return None
             if run_id is None:
-                latest = await connection.execute_fetchall(
+                latest = await fetch_rows(
+                    connection,
                     "SELECT id FROM runs WHERE session_id = ? ORDER BY rowid DESC LIMIT 1",
                     params,
                 )
@@ -125,11 +127,10 @@ class SqliteSessionQueryService(SessionQueryService):
             if page_size is not None:
                 values += (page_size,)
             select = (
-                await summarized_timeline_sql(connection)
-                if summarize_patches
-                else timeline_sql(False)
+                summarized_timeline_sql() if summarize_patches else timeline_sql(False)
             )
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 select
                 + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id"
                 + (" LIMIT ?" if page_size is not None else ""),
@@ -138,10 +139,10 @@ class SqliteSessionQueryService(SessionQueryService):
             timeline = tuple(timeline_entry(row) for row in rows)
             through = None
             if page_size is not None and len(timeline) == page_size:
-                last = await connection.execute_fetchall(
+                last = await connection.exec_driver_sql(
                     "SELECT max(id) FROM run_events WHERE run_id = ?", (run_id.value,)
                 )
-                last_id = int(next(iter(last))[0])
+                last_id = int(last.scalar())
                 if last_id > timeline[-1].cursor:
                     through = last_id
             return SessionDetail(_session_view(session), runs, timeline, through)
@@ -164,9 +165,9 @@ class SqliteSessionQueryService(SessionQueryService):
     ) -> SessionDetail | None:
         params = (session_id.value,)
         async with self._db.connection() as connection:
-            await connection.execute("BEGIN")
-            sessions = await connection.execute_fetchall(
-                _session_columns + " WHERE id = ?", params
+            await connection.exec_driver_sql("BEGIN")
+            sessions = await fetch_rows(
+                connection, _session_columns + " WHERE id = ?", params
             )
             session_row = next(iter(sessions), None)
             if session_row is None:
@@ -184,7 +185,8 @@ class SqliteSessionQueryService(SessionQueryService):
                 else None,
             )
             if changes_index:
-                rows = await connection.execute_fetchall(
+                rows = await fetch_rows(
+                    connection,
                     timeline_sql(False, True)
                     + """ WHERE runs.session_id = :session
                           AND e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
@@ -222,7 +224,8 @@ class SqliteSessionQueryService(SessionQueryService):
                     filters.append(f"NOT ({OLD_TOOLS})")
                     summarize_old_tools = True
 
-            events = await connection.execute_fetchall(
+            events = await fetch_rows(
+                connection,
                 timeline_sql(
                     defer_patches,
                     compact,
@@ -236,7 +239,8 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
             if summarize_old_tools:
-                summaries = await connection.execute_fetchall(
+                summaries = await fetch_rows(
+                    connection,
                     f"""SELECT e.run_id, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS}
                         FROM run_events e JOIN runs ON runs.id=e.run_id
                         WHERE runs.session_id=:session AND {OLD_TOOLS}
@@ -252,7 +256,7 @@ class SqliteSessionQueryService(SessionQueryService):
             if compact and limit_activity:
                 # This is the live high-water mark of the SQLite snapshot, even if
                 # its last event belongs to an old run omitted from the response.
-                marks = await connection.execute_fetchall(
+                marks = await connection.exec_driver_sql(
                     """SELECT coalesce(max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id)), 0)
                        FROM runs r WHERE r.session_id = ?""",
                     params,
@@ -263,7 +267,7 @@ class SqliteSessionQueryService(SessionQueryService):
                         for index, run in enumerate(runs)
                         if index >= first_recent or run.status in _active_run_statuses
                     ),
-                    int(next(iter(marks))[0]),
+                    int(marks.scalar()),
                 )
             return SessionDetail(
                 _session_view(session_row),

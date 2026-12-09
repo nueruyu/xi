@@ -121,7 +121,7 @@ async def test_read_pages_preserve_utf8_and_instruction_sources(
     # The original instruction is not dependent on the queued event projection.
     async with history.db.transaction_scope():
         async with history.db.write_connection() as connection:
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "DELETE FROM run_events WHERE run_id = ? AND kind = 'queued'",
                 (_OLD.value,),
             )

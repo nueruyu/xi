@@ -1,25 +1,25 @@
 from weakref import WeakKeyDictionary
 
-from aiosqlite import Connection
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._rows import input_from_row, run_details, run_from_row, run_inputs
+from ._rows import fetch_rows, input_from_row, run_details, run_from_row, run_inputs
 
 
 class SqliteRuns(RunRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
         # Each write transaction owns a fresh connection. Never compare across transactions.
-        self._originals: WeakKeyDictionary[Connection, dict[RunId, Run]] = (
+        self._originals: WeakKeyDictionary[AsyncConnection, dict[RunId, Run]] = (
             WeakKeyDictionary()
         )
 
     async def add(self, run: Run) -> None:
         initial = run.initial_instruction
         async with self._db.write_connection() as connection:
-            await connection.execute(
+            await connection.exec_driver_sql(
                 """INSERT INTO instructions (id, session_id, prompt, created_at)
                    VALUES (?, ?, ?, ?)""",
                 (
@@ -29,7 +29,7 @@ class SqliteRuns(RunRepository):
                     initial.created_at,
                 ),
             )
-            await connection.execute(
+            await connection.exec_driver_sql(
                 """INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at, summary_title, summary)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
@@ -50,18 +50,18 @@ class SqliteRuns(RunRepository):
             originals[run.id] = run
 
     async def _save_changes(
-        self, connection: Connection, run: Run, previous: Run | None
+        self, connection: AsyncConnection, run: Run, previous: Run | None
     ) -> None:
         if previous is None or (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
         ):
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
                 (run.status, run.outcome_text, run.id.value),
             )
         if previous is None or run.summary != previous.summary:
-            await connection.execute(
+            await connection.exec_driver_sql(
                 "UPDATE runs SET summary_title = ?, summary = ? WHERE id = ?",
                 (
                     run.summary.title if run.summary is not None else None,
@@ -73,10 +73,10 @@ class SqliteRuns(RunRepository):
             previous is not None and previous.live_inputs is run.live_inputs
         ):
             return
-        await connection.executemany(
+        await connection.exec_driver_sql(
             """INSERT INTO instructions (id, session_id, prompt, created_at)
                VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
-            (
+            [
                 (
                     entry.instruction.id.value,
                     run.session_id.value,
@@ -84,17 +84,17 @@ class SqliteRuns(RunRepository):
                     entry.instruction.created_at,
                 )
                 for entry in run.live_inputs
-            ),
+            ],
         )
-        await connection.executemany(
+        await connection.exec_driver_sql(
             """INSERT INTO run_follow_ups (run_id, instruction_id, delivered) VALUES (?, ?, ?)
                ON CONFLICT(instruction_id) DO UPDATE SET delivered = excluded.delivered
                WHERE run_follow_ups.run_id = excluded.run_id
                  AND run_follow_ups.delivered = 0 AND excluded.delivered = 1""",
-            (
+            [
                 (run.id.value, entry.instruction.id.value, entry.delivered)
                 for entry in run.live_inputs
-            ),
+            ],
         )
 
     async def get(self, run_id: RunId) -> Run | None:
@@ -107,15 +107,16 @@ class SqliteRuns(RunRepository):
 
     async def _find(self, condition: str, parameters: tuple[str, ...]) -> Run | None:
         async with self._db.connection() as connection:
-            if not connection.in_transaction:
-                await connection.execute("BEGIN")
-            rows = await connection.execute_fetchall(
-                run_details + " WHERE " + condition, parameters
+            if not connection.in_transaction():
+                await connection.exec_driver_sql("BEGIN")
+            rows = await fetch_rows(
+                connection, run_details + " WHERE " + condition, parameters
             )
             row = next(iter(rows), None)
             if row is None:
                 return None
-            inputs = await connection.execute_fetchall(
+            inputs = await fetch_rows(
+                connection,
                 run_inputs + " WHERE f.run_id = ? ORDER BY f.rowid",
                 (row["id"],),
             )
@@ -128,7 +129,8 @@ class SqliteRuns(RunRepository):
 
     async def has_queued(self, session_id: SessionId) -> bool:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 "SELECT 1 FROM runs WHERE session_id = ? AND status = 'queued' LIMIT 1",
                 (session_id.value,),
             )
@@ -136,7 +138,8 @@ class SqliteRuns(RunRepository):
 
     async def has_queued_before(self, run: Run) -> bool:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 """SELECT 1 FROM runs WHERE session_id = ? AND status = 'queued'
                    AND rowid < (SELECT rowid FROM runs WHERE id = ?) LIMIT 1""",
                 (run.session_id.value, run.id.value),
@@ -145,7 +148,8 @@ class SqliteRuns(RunRepository):
 
     async def queued(self) -> list[Run]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 run_details
                 + """
                 JOIN sessions AS s ON s.id = r.session_id
@@ -156,7 +160,8 @@ class SqliteRuns(RunRepository):
 
     async def unsummarized(self) -> list[Run]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
+            rows = await fetch_rows(
+                connection,
                 run_details
                 + """ JOIN sessions AS s ON s.id = r.session_id
                 WHERE r.status IN ('completed', 'failed', 'stopped', 'interrupted')
@@ -167,7 +172,8 @@ class SqliteRuns(RunRepository):
 
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:
-            rows = await connection.execute_fetchall(
-                "SELECT id FROM runs WHERE status IN ('running', 'stopping')"
+            rows = await fetch_rows(
+                connection,
+                "SELECT id FROM runs WHERE status IN ('running', 'stopping')",
             )
             return [RunId(row["id"]) for row in rows]

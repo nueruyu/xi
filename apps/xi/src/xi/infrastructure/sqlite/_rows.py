@@ -1,7 +1,9 @@
 import json
+from collections.abc import Mapping, Sequence
 from typing import cast
 
-from aiosqlite import Connection, Row
+from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
@@ -17,6 +19,18 @@ from ...domain.run import (
 from ...domain.session import Session, SessionId
 
 
+async def fetch_rows(
+    connection: AsyncConnection,
+    statement: str,
+    parameters: tuple[object, ...] | Mapping[str, object] = (),
+) -> Sequence[Row]:
+    return (
+        (await connection.exec_driver_sql(statement, parameters or None))
+        .mappings()
+        .all()
+    )
+
+
 def environment_spec(row: Row) -> EnvironmentSpec:
     repositories = repository_names(row)
     return EnvironmentSpec(
@@ -30,9 +44,9 @@ def environment_spec(row: Row) -> EnvironmentSpec:
     )
 
 
-async def session_exists(connection: Connection, session_id: SessionId) -> bool:
-    rows = await connection.execute_fetchall(
-        "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
+async def session_exists(connection: AsyncConnection, session_id: SessionId) -> bool:
+    rows = await fetch_rows(
+        connection, "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
     )
     return bool(rows)
 

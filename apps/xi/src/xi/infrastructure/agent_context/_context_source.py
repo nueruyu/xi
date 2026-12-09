@@ -46,7 +46,7 @@ class SqliteContextSource(ContextSource):
 
     async def list_entries(self) -> Sequence[ContextEntry]:
         async with self._database.connection() as connection:
-            rows = await connection.execute_fetchall(
+            result = await connection.exec_driver_sql(
                 """SELECT id, status,
                           summary_title IS NOT NULL AND summary IS NOT NULL AS summarized
                    FROM runs WHERE session_id = ?
@@ -57,7 +57,7 @@ class SqliteContextSource(ContextSource):
             )
         self._sources = {
             str(row["id"]): _RunSource(str(row["status"]), bool(row["summarized"]))
-            for row in rows
+            for row in result.mappings()
         }
         return tuple(
             ContextEntry(
@@ -111,12 +111,12 @@ class SqliteContextSource(ContextSource):
 
     async def _summary(self, reference: str, header: str, *, full: bool) -> str | None:
         async with self._database.connection() as connection:
-            rows = await connection.execute_fetchall(
+            result = await connection.exec_driver_sql(
                 """SELECT summary_title, CASE WHEN ? THEN summary END AS body
                    FROM runs WHERE session_id = ? AND id = ?""",
                 (full, self._session_id.value, reference),
             )
-        row = next(iter(rows), None)
+            row = result.mappings().one_or_none()
         if row is None or row["summary_title"] is None:
             return None
         title = f"{header}\n{row['summary_title']}"
@@ -126,13 +126,13 @@ class SqliteContextSource(ContextSource):
 
     async def _preview(self, reference: str, label: str) -> str | None:
         async with self._database.connection() as connection:
-            rows = await connection.execute_fetchall(
+            result = await connection.exec_driver_sql(
                 """SELECT substr(i.prompt, 1, ?) AS preview, length(i.prompt) AS length
                    FROM runs r JOIN instructions i ON i.id = r.initial_instruction_id
                    WHERE r.session_id = ? AND r.id = ?""",
                 (_INSTRUCTION_PREVIEW_CHARS, self._session_id.value, reference),
             )
-        row = next(iter(rows), None)
+            row = result.mappings().one_or_none()
         if row is None:
             return None
         text = str(row["preview"])

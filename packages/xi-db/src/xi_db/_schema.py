@@ -1,3 +1,4 @@
+# Frozen pre-Alembic DDL. Define new schema changes in _tables and a revision.
 from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
 INSTRUCTION_TABLE = """
