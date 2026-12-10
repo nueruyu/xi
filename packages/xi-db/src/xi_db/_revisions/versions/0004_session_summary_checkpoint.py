@@ -14,7 +14,9 @@ def upgrade() -> None:
         "PRAGMA table_info(session_summaries)"
     ).mappings()
     if any(column["name"] == "last_run_id" for column in columns):
-        connection.exec_driver_sql("DROP TRIGGER IF EXISTS session_summary_input_created")
+        connection.exec_driver_sql(
+            "DROP TRIGGER IF EXISTS session_summary_input_created"
+        )
         connection.exec_driver_sql("DROP TABLE IF EXISTS session_summary_inputs")
         return
     connection.exec_driver_sql(
