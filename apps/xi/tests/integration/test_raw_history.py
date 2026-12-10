@@ -24,11 +24,11 @@ from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
-    SqliteRuns,
-    SqliteSessions,
+    SqliteRunRepository,
+    SqliteSessionRepository,
     record_observation,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
@@ -46,7 +46,7 @@ _LIMITS = StorageLimits(4 << 20, 8 << 20, 16 << 20, 0, 20)
 class HistoryFixture:
     def __init__(self, path: Path) -> None:
         self.db = SqliteDatabase(path / "state.sqlite3")
-        self.runs = SqliteRuns(self.db)
+        self.runs = SqliteRunRepository(self.db)
         self.outputs = FileToolOutputStore(path / "outputs", _LIMITS)
         self.queries = SqliteRunHistoryQueryService(
             SqliteRunHistory(self.db, self.outputs)
@@ -76,9 +76,9 @@ class HistoryFixture:
         spec = EnvironmentSpec("Test", "python:3.11", (RepositorySource("test/repo"),))
         environment = Environment(EnvironmentId("env"), spec)
         async with self.db.transaction_scope():
-            await SqliteEnvironments(self.db).save(environment)
+            await SqliteEnvironmentRepository(self.db).save(environment)
             for session_id in (_SESSION, _OTHER_SESSION):
-                await SqliteSessions(self.db).add(
+                await SqliteSessionRepository(self.db).add(
                     Session(session_id, environment.id, spec, "Test", "now")
                 )
         await self.add_run(_SESSION, _OLD, "earlier instruction: needle")

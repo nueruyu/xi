@@ -65,6 +65,15 @@ package boundaries.
   or `DTO` suffix. Define layer exceptions in `exceptions.py`.
 - Give each use case, aggregate, and repository contract or implementation
   its own file. Plain data models may share a file. Use value objects for domain IDs.
+- Use the `Repository` suffix for repository contracts and implementations,
+  such as `SqliteSessionRepository`. Do not abbreviate the responsibility or
+  replace the suffix with a plural entity name.
+- Name behavioral objects by the role they perform, not as though they were
+  data or the operation itself. Names should make the responsibility clear.
+- Before introducing a new concept, check whether existing concepts can serve
+  the purpose. Explain the proposed concept, its responsibility, and why the
+  existing concepts are insufficient, and obtain the user's approval before
+  implementing it.
 - Use named constants for limits, timeouts, and application-specific protocol
   values whose meaning is not evident at the point of use. Share a constant
   when multiple components enforce the same rule.

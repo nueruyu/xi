@@ -21,7 +21,7 @@ _PENDING_RUNS = """SELECT sessions.id AS session_id, candidate.id AS run_id
     WHERE sessions.deleting = 0"""
 
 
-class SqliteSessionSummaries(SessionSummaryRepository):
+class SqliteSessionSummaryRepository(SessionSummaryRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 

@@ -57,16 +57,16 @@ from ..infrastructure.runtime import (
 )
 from ..infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRunQueryService,
-    SqliteRuns,
+    SqliteRunRepository,
     SqliteSessionQueryService,
-    SqliteSessions,
-    SqliteSessionSummaries,
+    SqliteSessionRepository,
+    SqliteSessionSummaryRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
@@ -173,24 +173,24 @@ class AppContainer:
         return SqliteTransactionScope(self.database)
 
     @cached_property
-    def environment_repository(self) -> SqliteEnvironments:
-        return SqliteEnvironments(self.database)
+    def environment_repository(self) -> SqliteEnvironmentRepository:
+        return SqliteEnvironmentRepository(self.database)
 
     @cached_property
-    def session_repository(self) -> SqliteSessions:
-        return SqliteSessions(self.database)
+    def session_repository(self) -> SqliteSessionRepository:
+        return SqliteSessionRepository(self.database)
 
     @cached_property
-    def session_summaries(self) -> SqliteSessionSummaries:
-        return SqliteSessionSummaries(self.database)
+    def session_summaries(self) -> SqliteSessionSummaryRepository:
+        return SqliteSessionSummaryRepository(self.database)
 
     @cached_property
     def instruction_submissions(self) -> SqliteInstructionSubmissions:
         return SqliteInstructionSubmissions(self.database)
 
     @cached_property
-    def run_repository(self) -> SqliteRuns:
-        return SqliteRuns(self.database)
+    def run_repository(self) -> SqliteRunRepository:
+        return SqliteRunRepository(self.database)
 
     @cached_property
     def record_observation(self) -> run.RecordObservation:

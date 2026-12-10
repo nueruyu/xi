@@ -100,13 +100,13 @@ from xi.infrastructure.runtime import (
 )
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunQueryService,
-    SqliteRuns,
-    SqliteSessions,
+    SqliteRunRepository,
+    SqliteSessionRepository,
     SqliteTransactionScope,
     record_observation,
 )
@@ -132,7 +132,7 @@ class _Workbench:
     def __init__(self, path: Path) -> None:
         self.db = SqliteDatabase(path / "test.sqlite3")
         self.transaction = SqliteTransactionScope(self.db)
-        self.runs = SqliteRuns(self.db)
+        self.runs = SqliteRunRepository(self.db)
         self.queries = SqliteRunQueryService(self.db)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
@@ -168,10 +168,10 @@ class _Workbench:
     async def initialize(self) -> None:
         await self.db.initialize()
         async with self.transaction():
-            await SqliteEnvironments(self.db).save(
+            await SqliteEnvironmentRepository(self.db).save(
                 EnvironmentConfig(self.session.environment_id, self.session.environment)
             )
-            await SqliteSessions(self.db).add(self.session)
+            await SqliteSessionRepository(self.db).add(self.session)
 
     async def start(self, identifier: str, prompt: str) -> CodingAgentRequest:
         run = Run.queue(

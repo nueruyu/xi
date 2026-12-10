@@ -18,7 +18,7 @@ from xi.infrastructure.runtime import (
 )
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
 )
@@ -30,7 +30,7 @@ async def test_transaction_scope_commits_and_rolls_back(tmp_path: Path) -> None:
         tmp_path / "xi.sqlite3", on_commit=lambda: notifications.append("committed")
     )
     await db.initialize()
-    repository = SqliteEnvironments(db)
+    repository = SqliteEnvironmentRepository(db)
     spec = EnvironmentSpec("Test", "python", (RepositorySource("example/project"),))
     first, second = (
         Environment(EnvironmentId("first"), spec),
@@ -65,7 +65,7 @@ async def test_background_task_has_its_own_transaction_after_parent_rollback(
 
     db = SqliteDatabase(tmp_path / "state.sqlite3")
     await db.initialize()
-    repository = SqliteEnvironments(db)
+    repository = SqliteEnvironmentRepository(db)
     spec = EnvironmentSpec("Test", "python", (RepositorySource("example/project"),))
     parent = Environment(EnvironmentId("parent"), spec)
     child = Environment(EnvironmentId("child"), spec)
