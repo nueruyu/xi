@@ -1,7 +1,7 @@
 import json
 from collections.abc import AsyncIterable
+from itertools import groupby
 from typing import cast
-from uuid import uuid4
 
 from pydantic_ai import RunContext
 from pydantic_ai.messages import (
@@ -29,6 +29,35 @@ from ._prompts import PromptDeliveryTracker
 _RESPONSE_ID = "agent_stream_response_id"
 
 
+def _output_id(response_id: str, first_index: int) -> str:
+    return f"{response_id}:{first_index}"
+
+
+def _event_output_id(
+    origin: ModelResponseOrigin | None, first_index: int | None
+) -> str | None:
+    if origin is None or first_index is None:
+        return None
+    return _output_id(origin.response_id, first_index)
+
+
+def _text_outputs(response: ModelResponse) -> list[tuple[int, str]]:
+    outputs: list[tuple[int, str]] = []
+    for is_text, parts in groupby(
+        enumerate(response.parts), key=lambda item: isinstance(item[1], TextPart)
+    ):
+        if not is_text:
+            continue
+        group = list(parts)
+        outputs.append(
+            (
+                group[0][0],
+                "".join(part.content for _, part in group if isinstance(part, TextPart)),
+            )
+        )
+    return outputs
+
+
 class PydanticStreamHandler:
     def __init__(
         self,
@@ -40,7 +69,6 @@ class PydanticStreamHandler:
         self._prompts = prompts
         self._accepted = accepted
         self._proposed: dict[str, ToolCallPart] = {}
-        self._response_outputs: dict[str, list[str]] = {}
 
     async def observe(
         self, _context: RunContext, events: AsyncIterable[AgentStreamEvent]
@@ -77,7 +105,11 @@ class PydanticStreamHandler:
         identifier = (response.metadata or {}).get(_RESPONSE_ID)
         if not isinstance(identifier, str):
             return ()
-        return tuple(self._response_outputs.get(identifier, ()))
+        return tuple(
+            _output_id(identifier, start)
+            for start, text in _text_outputs(response)
+            if text.strip()
+        )
 
     def _preview_for(
         self, events: AsyncIterable[AgentStreamEvent]
@@ -93,17 +125,19 @@ class PydanticStreamHandler:
         events: AsyncIterable[AgentStreamEvent],
         preview: GenerationPreviewPublisher | None,
     ) -> None:
-        output_id: str | None = None
         first_index: int | None = None
         text_parts: list[str] = []
         async for event in events:
             if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
-                if output_id is None:
-                    output_id = str(uuid4())
+                if first_index is None:
                     first_index = event.index
             if preview is not None:
                 if isinstance(event, (PartStartEvent, PartDeltaEvent)):
-                    preview.update(event.index, output_id, first_index)
+                    preview.update(
+                        event.index,
+                        _event_output_id(event.origin, first_index),
+                        first_index,
+                    )
                 elif isinstance(event, PartEndEvent) and not isinstance(
                     event.part, TextPart
                 ):
@@ -141,13 +175,8 @@ class PydanticStreamHandler:
                         continue
                     text = "".join(text_parts)
                     if text.strip():
-                        identifier = output_id or str(uuid4())
+                        identifier = _event_output_id(event.origin, first_index)
                         await self._observer.on_event(TextGenerated(text, identifier))
-                        if event.origin is not None:
-                            self._response_outputs.setdefault(
-                                event.origin.response_id, []
-                            ).append(identifier)
-                    output_id = None
                     first_index = None
                     text_parts.clear()
                     if preview is not None:

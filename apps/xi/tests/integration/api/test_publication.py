@@ -4,9 +4,7 @@ from time import monotonic, sleep
 
 import pytest
 from fastapi.testclient import TestClient
-from xi.application.run import (
-    CodingAgentRequest,
-)
+from xi.application.run import CodingAgentRequest, CodingAgentResult
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.presentation.api.main import create_app
@@ -67,15 +65,15 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     class PublishingAgent(RecordingAgent):
         publish: PublishChanges
 
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             if request.instruction == "inspect":
-                return "Inspected."
+                return CodingAgentResult("Inspected.")
             result = await self.publish.open_pull_request(
                 request.run_id, "example/one", "Review changes", "Notes"
             )
             if result is not None and request.instruction == "fail after publication":
                 raise RuntimeError("Model did not finish.")
-            return "Finished."
+            return CodingAgentResult("Finished.")
 
     def publishing_container(path: Path) -> AppContainer:
         agent = PublishingAgent()
