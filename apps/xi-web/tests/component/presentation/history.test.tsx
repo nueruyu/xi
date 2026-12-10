@@ -359,7 +359,7 @@ it('keeps the same assistant row from streaming through commit and completion', 
   )
   const first = { ...wireEvent(1, 'text'), text: 'Same', output_id: 'first' }
   const last = { ...wireEvent(2, 'text'), text: 'Same', output_id: 'last' }
-  const complete = { ...wireEvent(3, 'completed'), text: 'Same', final_output_ids: ['last'] }
+  const complete = { ...wireEvent(3, 'completed'), text: '', final_output_ids: ['last'] }
   const preview: GenerationPreview = {
     runId: 'r',
     kind: 'text',

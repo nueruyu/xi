@@ -8,6 +8,7 @@ import {
 import { useMemo } from 'react'
 import {
   CopyButton,
+  AssistantMessage,
   ActivityIndicator,
   RunView,
   RunChangesButton,
@@ -15,7 +16,6 @@ import {
 } from 'coding-agent-ui'
 import { useRunActivity, type useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview } from '@/domain/run'
-import { StreamingPreview } from './streaming-preview'
 import { UsageDetails } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { InstructionMessage } from './instruction-message'
@@ -63,16 +63,9 @@ export function RunHistoryView({
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
-  const activityPreview = preview && preview.kind !== 'text' ? preview : null
-  const hasActivityPreview = activityPreview !== null
-  const textPreview =
-    preview?.kind === 'text' &&
-    !records.some((event) => event.outputId && event.outputId === preview.outputId)
-      ? preview
-      : null
   const timeline = useMemo(
-    () => buildRunTimeline(run, activity.entries, activity.summary, hasActivityPreview),
-    [run, activity.entries, activity.summary, hasActivityPreview],
+    () => buildRunTimeline(run, activity.entries, activity.summary, preview),
+    [run, activity.entries, activity.summary, preview],
   )
 
   function followUp({ input, eventId }: FollowUpMessage, delivered: boolean) {
@@ -142,44 +135,39 @@ export function RunHistoryView({
         </>
       }
     >
-      {[
-        ...timeline.items.map((item) => {
-          if (item.kind === 'activity')
-            return (
-              <RunActivity
-                key={`activity-${item.id}`}
-                sessionId={sessionId}
-                runId={run.id}
-                status={run.status}
-                activityId={item.id}
-                records={item.records}
-                counts={item.counts}
-                archive={item.archived ? activity : undefined}
-                preview={item.id === timeline.previewActivityId ? activityPreview : null}
-              />
-            )
-          if (item.kind === 'follow-up') return followUp(item, true)
-          const event = item.event
+      {timeline.items.map((item) => {
+        if (item.kind === 'activity')
           return (
-            <HistoryRecordRow
-              key={event.outputId ? `output-${event.outputId}` : event.id}
-              event={event}
-              loading={bodies.isLoading(event.id)}
-              requestMessage={bodies.request}
+            <RunActivity
+              key={`activity-${item.id}`}
+              sessionId={sessionId}
+              runId={run.id}
+              status={run.status}
+              activityId={item.id}
+              records={item.records}
+              counts={item.counts}
+              archive={item.archived ? activity : undefined}
+              preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
             />
           )
-        }),
-        textPreview?.outputId ? (
-          <HistoryRecordRow
-            key={`output-${textPreview.outputId}`}
-            preview={textPreview}
-            loading={false}
-            requestMessage={bodies.request}
-          />
-        ) : textPreview ? (
-          <StreamingPreview key={textPreview.kind} preview={textPreview} />
-        ) : null,
-      ]}
+        if (item.kind === 'follow-up') return followUp(item, true)
+        if (item.kind === 'assistant') {
+          const deferred = item.deferredId
+          return (
+            <AssistantMessage
+              key={item.key}
+              id={item.eventId === undefined ? item.key : eventMessageId(item.eventId)}
+              text={item.text}
+              streaming={item.streaming}
+              final={item.final}
+              deferredId={deferred}
+              loading={deferred !== undefined && bodies.isLoading(deferred)}
+              load={deferred === undefined ? undefined : () => bodies.request(deferred)}
+            />
+          )
+        }
+        return <HistoryRecordRow key={item.event.id} event={item.event} />
+      })}
       {timeline.pendingFollowUps.map((item) => followUp(item, false))}
     </RunView>
   )

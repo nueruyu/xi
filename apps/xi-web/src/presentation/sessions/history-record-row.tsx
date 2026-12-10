@@ -1,22 +1,20 @@
 import { terminalToolLabels, formatToolDetail } from './tool-activity'
-import { isAssistantMessage, toolOutcome } from '@/domain/history'
+import { toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import type { RunHistoryRecord } from '@/domain/history'
-import type { GenerationPreview, RunStatus } from '@/domain/run'
+import type { RunStatus } from '@/domain/run'
 import {
   ActivityEntry,
   ActivityDisclosure,
   ActivityError,
   ActivityLink,
-  AssistantMessage,
   ReasoningActivity,
   Text,
   PreformattedText,
 } from 'coding-agent-ui'
 import { DeferredToolDetail, ToolStep } from './tool-step'
 import { useHistoryFoldout } from './history-foldouts'
-import { eventMessageId } from './history-message-id'
 
 function StandaloneTool({ sessionId, event }: { sessionId: string; event: RunHistoryRecord }) {
   const foldout = useHistoryFoldout(`event-${event.id}`)
@@ -118,47 +116,7 @@ export function ReasoningActivityRow({
   return <ReasoningActivity text={text} {...foldout} />
 }
 
-export function HistoryRecordRow({
-  event,
-  preview,
-  loading,
-  requestMessage,
-}: {
-  event?: RunHistoryRecord
-  preview?: GenerationPreview
-  loading: boolean
-  requestMessage: (id: number) => void
-}) {
-  if (!event) {
-    return preview ? (
-      <AssistantMessage id={`output-${preview.outputId}`} text={preview.text} streaming />
-    ) : null
-  }
-  if (
-    [
-      'queued',
-      'started',
-      'diff',
-      'diff_unavailable',
-      'diff_summary',
-      'run_diff_summary',
-      'run_diff',
-      'run_diff_unavailable',
-    ].includes(event.kind)
-  )
-    return null
-  if (isAssistantMessage(event)) {
-    return (
-      <AssistantMessage
-        id={eventMessageId(event.id)}
-        text={event.text}
-        final={event.final || event.kind === 'completed'}
-        deferredId={event.textDeferred ? event.id : undefined}
-        loading={loading}
-        load={event.textDeferred ? () => requestMessage(event.id) : undefined}
-      />
-    )
-  }
+export function HistoryRecordRow({ event }: { event: RunHistoryRecord }) {
   if (event.kind === 'pull_request') {
     return (
       <ActivityLink

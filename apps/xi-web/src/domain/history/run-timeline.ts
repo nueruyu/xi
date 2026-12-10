@@ -1,6 +1,11 @@
-import type { FollowUp, Run } from '@/domain/run'
+import type { FollowUp, GenerationPreview, Run } from '@/domain/run'
 import type { ToolHistoryCounts, ToolHistorySummary } from './models'
-import { isRunActivity, type RunHistory, type RunHistoryRecord } from './run-history'
+import {
+  isAssistantMessage,
+  isRunActivity,
+  type RunHistory,
+  type RunHistoryRecord,
+} from './run-history'
 
 const firstActivityId = 1
 
@@ -32,7 +37,18 @@ type ActivityItem = {
   archived: boolean
 }
 
+type AssistantItem = {
+  kind: 'assistant'
+  key: string
+  eventId?: number
+  text: string
+  final: boolean
+  streaming: boolean
+  deferredId?: number
+}
+
 export type RunTimelineItem =
+  | AssistantItem
   | ActivityItem
   | { kind: 'event'; event: RunHistoryRecord }
   | (FollowUpMessage & { kind: 'follow-up'; deliveryEventId: number })
@@ -40,6 +56,7 @@ export type RunTimelineItem =
 function itemPosition(item: RunTimelineItem) {
   if (item.kind === 'activity') return item.firstEventId
   if (item.kind === 'follow-up') return item.deliveryEventId
+  if (item.kind === 'assistant') return item.eventId
   return item.event.id
 }
 
@@ -47,7 +64,7 @@ export function buildRunTimeline(
   run: Run,
   records: RunHistory,
   summary: ToolHistorySummary | undefined,
-  hasActivityPreview: boolean,
+  preview: GenerationPreview | null,
 ) {
   const activities = new Map<number, ActivityItem>()
   let nextActivityId = firstActivityId
@@ -100,7 +117,17 @@ export function buildRunTimeline(
           eventId: accepted.get(id) ?? record.id,
           deliveryEventId: record.id,
         })
-    } else if (record.kind === 'completed' && record.finalOutputIds?.length) {
+    } else if (isAssistantMessage(record)) {
+      items.push({
+        kind: 'assistant',
+        key: record.outputId ? `output-${record.outputId}` : `event-${record.id}`,
+        eventId: record.id,
+        text: record.text,
+        final: record.final ?? record.kind === 'completed',
+        streaming: false,
+        deferredId: record.textDeferred ? record.id : undefined,
+      })
+    } else if (record.kind === 'completed') {
       continue
     } else if (!hiddenKinds.has(record.kind)) {
       items.push({ kind: 'event', event: record })
@@ -117,8 +144,9 @@ export function buildRunTimeline(
     return left - right
   })
 
+  const activityPreview = preview?.kind === 'text' ? null : preview
   let previewActivityId: number | null = null
-  if (hasActivityPreview) {
+  if (activityPreview) {
     const last = items.at(-1)
     if (last?.kind === 'activity') {
       previewActivityId = last.id
@@ -128,9 +156,21 @@ export function buildRunTimeline(
       items.push(group(previewActivityId))
     }
   }
+  if (
+    preview?.kind === 'text' &&
+    !records.some((record) => record.outputId && record.outputId === preview.outputId)
+  ) {
+    items.push({
+      kind: 'assistant',
+      key: preview.outputId ? `output-${preview.outputId}` : 'text-preview',
+      text: preview.text,
+      final: false,
+      streaming: true,
+    })
+  }
   const pendingFollowUps = run.followUps
     .filter((input) => !delivered.has(input.id))
     .map((input) => ({ input, eventId: accepted.get(input.id) }))
 
-  return { items, pendingFollowUps, previewActivityId }
+  return { items, pendingFollowUps, previewActivityId, activityPreview }
 }
