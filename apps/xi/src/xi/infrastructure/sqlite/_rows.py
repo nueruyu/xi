@@ -1,9 +1,7 @@
 import json
-from collections.abc import Mapping, Sequence
 from typing import cast
 
 from sqlalchemy.engine import RowMapping as Row
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
@@ -19,18 +17,6 @@ from ...domain.run import (
 from ...domain.session import Session, SessionId
 
 
-async def fetch_rows(
-    connection: AsyncConnection,
-    statement: str,
-    parameters: tuple[object, ...] | Mapping[str, object] = (),
-) -> Sequence[Row]:
-    return (
-        (await connection.exec_driver_sql(statement, parameters or None))
-        .mappings()
-        .all()
-    )
-
-
 def environment_spec(row: Row) -> EnvironmentSpec:
     repositories = repository_names(row)
     return EnvironmentSpec(
@@ -42,13 +28,6 @@ def environment_spec(row: Row) -> EnvironmentSpec:
         if "default_https_hosts" in row.keys()
         else DEFAULT_HTTPS_HOSTS,
     )
-
-
-async def session_exists(connection: AsyncConnection, session_id: SessionId) -> bool:
-    rows = await fetch_rows(
-        connection, "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
-    )
-    return bool(rows)
 
 
 def repository_names(row: Row) -> list[str]:
@@ -72,18 +51,6 @@ def session_from_row(row: Row) -> Session:
         row["session_policy"],
         row["updated_at"] or row["created_at"],
     )
-
-
-run_details = """
-SELECT r.*, i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at
-FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-"""
-
-
-run_inputs = """
-SELECT f.run_id, i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at, f.delivered
-FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-"""
 
 
 def instruction_from_row(row: Row) -> Instruction:

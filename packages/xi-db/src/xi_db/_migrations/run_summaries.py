@@ -1,10 +1,12 @@
-from aiosqlite import Connection
+from alembic.operations import Operations
+from sqlalchemy import Column, Text
+from sqlalchemy.engine import Connection
 
 from ._columns import column_names
 
 
-async def migrate_run_summaries(connection: Connection) -> None:
-    columns = await column_names(connection, "runs")
+def migrate_run_summaries(connection: Connection, ops: Operations) -> None:
+    columns = column_names(connection, "runs")
     for name in ("summary_title", "summary"):
         if name not in columns:
-            await connection.execute(f"ALTER TABLE runs ADD COLUMN {name} TEXT")
+            ops.add_column("runs", Column(name, Text))

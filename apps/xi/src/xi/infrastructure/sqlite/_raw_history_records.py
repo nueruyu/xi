@@ -7,6 +7,8 @@ from ._raw_history_cursor import HistoryCursor
 
 # Instructions are independent sources, including legacy runs without a queued
 # event. Follow-ups are positioned at acceptance, not at later delivery.
+# Keep the CTE and union in SQL so the ordering and cursor for each record
+# source can be read together.
 HISTORY_RECORDS = """
 WITH selected_runs AS (
     SELECT r.rowid AS run_order, r.id, r.initial_instruction_id

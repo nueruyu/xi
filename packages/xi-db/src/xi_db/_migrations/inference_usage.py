@@ -1,6 +1,8 @@
-from aiosqlite import Connection
+from alembic.operations import Operations
+from sqlalchemy import Text, column, func, literal, select, table
+from sqlalchemy.engine import Connection
 
-from .._schema import INFERENCE_USAGE_TABLE, RUN_METRICS_TABLE
+from .._schema import create_inference_usage, create_run_metrics
 from ._columns import column_names
 
 _EXECUTION_PURPOSE = "execution"
@@ -12,70 +14,108 @@ _UNKNOWN_USAGE = (
     '"unmeasured_requests":0,"cost_incomplete":true,"usage_incomplete":true}'
 )
 
+_usage = table(
+    "inference_usage",
+    column("run_id", Text),
+    column("purpose", Text),
+    column("inference_id", Text),
+    column("summary", Text),
+)
+_USAGE_COLUMNS = ("run_id", "purpose", "inference_id", "summary")
+_METRIC_FIELDS = ("tool_calls", "peak_context_window_used", "history_tokens_estimate")
 
-async def _migrate_usage_records(connection: Connection) -> None:
-    await connection.execute(INFERENCE_USAGE_TABLE)
-    if await column_names(connection, "run_usage"):
-        await connection.execute(
-            """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
-               SELECT run_id, ?, run_id, summary FROM run_usage""",
-            (_EXECUTION_PURPOSE,),
+
+def _migrate_usage_records(connection: Connection, ops: Operations) -> None:
+    create_inference_usage(ops)
+    if column_names(connection, "run_usage"):
+        legacy = table("run_usage", column("run_id", Text), column("summary", Text))
+        connection.execute(
+            _usage.insert().from_select(
+                _USAGE_COLUMNS,
+                select(
+                    legacy.c.run_id,
+                    literal(_EXECUTION_PURPOSE),
+                    legacy.c.run_id,
+                    legacy.c.summary,
+                ),
+            )
         )
-        await connection.execute("DROP TABLE run_usage")
-    if await column_names(connection, "run_summary_usage"):
-        await connection.execute(
-            """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
-               SELECT run_id, ?, inference_id, summary FROM run_summary_usage""",
-            (_RUN_SUMMARY_PURPOSE,),
+        ops.drop_table("run_usage")
+    if column_names(connection, "run_summary_usage"):
+        legacy = table(
+            "run_summary_usage",
+            column("run_id", Text),
+            column("inference_id", Text),
+            column("summary", Text),
         )
-        await connection.execute("DROP TABLE run_summary_usage")
-    await connection.execute(
-        """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
-           SELECT r.id, ?, ?, ? FROM runs r
-           WHERE r.summary IS NOT NULL AND NOT EXISTS (
-               SELECT 1 FROM inference_usage u WHERE u.run_id = r.id AND u.purpose = ?
-           )""",
-        (
-            _RUN_SUMMARY_PURPOSE,
-            _LEGACY_INFERENCE_ID,
-            _UNKNOWN_USAGE,
-            _RUN_SUMMARY_PURPOSE,
-        ),
+        connection.execute(
+            _usage.insert().from_select(
+                _USAGE_COLUMNS,
+                select(
+                    legacy.c.run_id,
+                    literal(_RUN_SUMMARY_PURPOSE),
+                    legacy.c.inference_id,
+                    legacy.c.summary,
+                ),
+            )
+        )
+        ops.drop_table("run_summary_usage")
+    runs = table("runs", column("id", Text), column("summary", Text))
+    existing = select(1).where(
+        _usage.c.run_id == runs.c.id, _usage.c.purpose == _RUN_SUMMARY_PURPOSE
+    )
+    connection.execute(
+        _usage.insert().from_select(
+            _USAGE_COLUMNS,
+            select(
+                runs.c.id,
+                literal(_RUN_SUMMARY_PURPOSE),
+                literal(_LEGACY_INFERENCE_ID),
+                literal(_UNKNOWN_USAGE),
+            ).where(runs.c.summary.is_not(None), ~existing.exists()),
+        )
     )
 
 
-async def _separate_agent_metrics(connection: Connection) -> None:
-    await connection.execute(RUN_METRICS_TABLE)
+def _separate_agent_metrics(connection: Connection, ops: Operations) -> None:
+    create_run_metrics(ops)
     # Legacy execution usage had one cumulative row per run, including metrics.
-    await connection.execute(
-        """INSERT INTO run_metrics (run_id, metrics)
-           SELECT run_id, json_object(
-               'tool_calls', json_extract(summary, '$.tool_calls'),
-               'peak_context_window_used', json_extract(summary, '$.peak_context_window_used'),
-               'history_tokens_estimate', json_extract(summary, '$.history_tokens_estimate')
-           ) FROM inference_usage
-           WHERE purpose = ? AND json_type(summary, '$.tool_calls') = 'integer'""",
-        (_EXECUTION_PURPOSE,),
+    metrics = table("run_metrics", column("run_id", Text), column("metrics", Text))
+    fields = [
+        item
+        for name in _METRIC_FIELDS
+        for item in (name, func.json_extract(_usage.c.summary, f"$.{name}"))
+    ]
+    connection.execute(
+        metrics.insert().from_select(
+            ("run_id", "metrics"),
+            select(_usage.c.run_id, func.json_object(*fields)).where(
+                _usage.c.purpose == _EXECUTION_PURPOSE,
+                func.json_type(_usage.c.summary, "$.tool_calls") == "integer",
+            ),
+        )
     )
-    await connection.execute(
-        """UPDATE inference_usage SET summary = json_remove(
-               summary, '$.tool_calls', '$.peak_context_window_used', '$.history_tokens_estimate'
-           )"""
+    connection.execute(
+        _usage.update().values(
+            summary=func.json_remove(
+                _usage.c.summary, *(f"$.{name}" for name in _METRIC_FIELDS)
+            )
+        )
     )
 
 
-async def migrate_inference_usage(connection: Connection) -> None:
-    usage_exists = bool(await column_names(connection, "inference_usage"))
-    metrics_exist = bool(await column_names(connection, "run_metrics"))
+def migrate_inference_usage(connection: Connection, ops: Operations) -> None:
+    usage_exists = bool(column_names(connection, "inference_usage"))
+    metrics_exist = bool(column_names(connection, "run_metrics"))
     if usage_exists and metrics_exist:
         return
-    await connection.execute("BEGIN IMMEDIATE")
+    connection.exec_driver_sql("BEGIN IMMEDIATE")
     try:
         if not usage_exists:
-            await _migrate_usage_records(connection)
+            _migrate_usage_records(connection, ops)
         if not metrics_exist:
-            await _separate_agent_metrics(connection)
-        await connection.commit()
+            _separate_agent_metrics(connection, ops)
+        connection.commit()
     except BaseException:
-        await connection.rollback()
+        connection.rollback()
         raise

@@ -3,8 +3,9 @@ from bisect import bisect_right
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import run_events, runs
 
 from ...application.history import HistoryEntry, HistoryPage
 from ...application.tool_execution import OutputPage, OutputStream, ToolOutputStore
@@ -12,9 +13,9 @@ from ...domain.run import RunId
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
+from ._queries import run_rowid
 from ._raw_history_cursor import HistoryCursor
 from ._raw_history_records import HISTORY_RECORDS, HistoryRecord
-from ._rows import fetch_rows
 
 _MAX_RECORDS_PER_PAGE = 64
 _HISTORY_PAGE_ITEMS = 20
@@ -57,20 +58,21 @@ class SqliteRunHistory:
         if token is not None:
             snapshot = HistoryCursor.decode(token)
             if run is not None:
-                rows = await fetch_rows(
-                    connection,
-                    "SELECT rowid FROM runs WHERE session_id = ? AND id = ?",
-                    (session.value, run.value),
+                position = await connection.scalar(
+                    select(run_rowid).where(
+                        runs.c.session_id == session.value, runs.c.id == run.value
+                    )
                 )
-                row = next(iter(rows), None)
-                if row is None or snapshot.run_order != row["rowid"]:
+                if position is None or snapshot.run_order != position:
                     raise ValueError("History cursor does not refer to this run.")
             return snapshot
-        result = await connection.exec_driver_sql(
-            """SELECT coalesce(max(r.rowid),0), coalesce(max(e.id),0)
-               FROM runs r LEFT JOIN run_events e ON e.run_id = r.id
-               WHERE r.session_id = ?""",
-            (session.value,),
+        result = await connection.execute(
+            select(
+                func.coalesce(func.max(run_rowid), 0),
+                func.coalesce(func.max(run_events.c.id), 0),
+            )
+            .outerjoin_from(runs, run_events, run_events.c.run_id == runs.c.id)
+            .where(runs.c.session_id == session.value)
         )
         through_run, through_event = result.one()
         return HistoryCursor(0, -1, "", 0, 0, through_run, through_event)
