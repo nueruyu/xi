@@ -1,3 +1,4 @@
+import json
 from weakref import WeakKeyDictionary
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -52,13 +53,21 @@ class SqliteRunRepository(RunRepository):
     async def _save_changes(
         self, connection: AsyncConnection, run: Run, previous: Run | None
     ) -> None:
-        if previous is None or (run.status, run.outcome_text) != (
+        if previous is None or (run.status, run.outcome_text, run.final_output_ids) != (
             previous.status,
             previous.outcome_text,
+            previous.final_output_ids,
         ):
             await connection.exec_driver_sql(
-                "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
-                (run.status, run.outcome_text, run.id.value),
+                "UPDATE runs SET status = ?, outcome_text = ?, final_output_ids = ? WHERE id = ?",
+                (
+                    run.status,
+                    run.outcome_text,
+                    json.dumps([item.value for item in run.final_output_ids])
+                    if run.final_output_ids is not None
+                    else None,
+                    run.id.value,
+                ),
             )
         if previous is None or run.summary != previous.summary:
             await connection.exec_driver_sql(

@@ -146,8 +146,8 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
         launch = isinstance(observed, ToolCall)
         cursor = await connection.exec_driver_sql(
             """INSERT INTO run_events
-               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
+               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, output_id, observed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
             + (" ON CONFLICT DO NOTHING" if launch else ""),
             (
                 observation.run_id.value,
@@ -155,6 +155,9 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 call_id,
                 observed.execution_id.value if isinstance(observed, ToolCall) else None,
                 lines,
+                observed.output_id.value
+                if isinstance(observed, AgentText) and observed.output_id is not None
+                else None,
             ),
         )
         if launch and cursor.rowcount == 0:
