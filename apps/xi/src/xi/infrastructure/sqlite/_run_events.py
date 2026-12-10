@@ -92,4 +92,3 @@ async def append_run_event(
         statement = statement.on_conflict_do_nothing()
     result = await connection.execute(statement)
     return result.rowcount != 0
-

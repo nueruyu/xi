@@ -651,9 +651,7 @@ async def test_xic_calls_the_publication_use_case(
                     workbench.transaction,
                     queue,
                     SqliteSessionRepository(workbench.db),
-                ).execute(
-                    request.session_id.value, request.run_id.value
-                )
+                ).execute(request.session_id.value, request.run_id.value)
                 task.cancel()
                 await asyncio.sleep(0)
                 complete_push.set()
