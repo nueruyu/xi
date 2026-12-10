@@ -16,7 +16,7 @@ class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     history_changed: bool = True
     opening_run: RunId | None = None
-    summary_updates: set[RunId | None] = field(default_factory=set)
+    summary_updates: set[RunId | None] = field(default_factory=set[RunId | None])
     previews: deque[GenerationPreview | None] = field(
         default_factory=lambda: deque(maxlen=_PREVIEW_QUEUE_LIMIT)
     )
