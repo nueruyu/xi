@@ -1,46 +1,33 @@
 import { useCallback, useRef, useState } from 'react'
 
-export const sessionPaneTabs = {
-  summary: 'Summary',
-  changes: 'Changes',
-  usage: 'Usage',
-  settings: 'Settings',
-} as const
-
-type SessionPaneTab = keyof typeof sessionPaneTabs
-type InspectionTarget = { id: string; number: number } | null
-type Inspection = { target: InspectionTarget; tab: SessionPaneTab }
-
 const minimumSplitWidth = 800
-const minimumConversationWidth = 420
-const minimumDetailsWidth = 320
-const defaultDetailsFraction = 0.46
-const widthKey = 'xi.session-details-width'
+const minimumPrimaryWidth = 420
+const minimumPaneWidth = 320
+const defaultPaneFraction = 0.46
 
-function readDetailsFraction() {
+function readPaneFraction(widthKey: string) {
   try {
     const value = Number(localStorage.getItem(widthKey))
     if (value > 0 && value < 1) return value
   } catch {
     // The current tab can still remember the size.
   }
-  return defaultDetailsFraction
+  return defaultPaneFraction
 }
 
-export function useSessionPane() {
+export function usePaneLayout(widthKey: string) {
   const [open, setOpen] = useState(false)
-  const [{ target, tab }, setInspection] = useState<Inspection>({ target: null, tab: 'summary' })
   const [expanded, setExpanded] = useState(false)
   const [bodyWidth, setBodyWidth] = useState(0)
-  const [preferred, setPreferred] = useState(readDetailsFraction)
+  const [preferred, setPreferred] = useState(() => readPaneFraction(widthKey))
   const [dragWidth, setDragWidth] = useState<number | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLElement | null>(null)
   const canSplit = bodyWidth >= minimumSplitWidth
-  const maxWidth = Math.max(minimumDetailsWidth, bodyWidth - minimumConversationWidth)
+  const maxWidth = Math.max(minimumPaneWidth, bodyWidth - minimumPrimaryWidth)
   const clamp = (value: number) =>
-    Math.min(maxWidth, Math.max(minimumDetailsWidth, Math.round(value)))
+    Math.min(maxWidth, Math.max(minimumPaneWidth, Math.round(value)))
   const width = clamp(dragWidth ?? bodyWidth * preferred)
 
   const measure = useCallback((node: HTMLDivElement | null) => {
@@ -52,30 +39,14 @@ export function useSessionPane() {
     return () => observer.disconnect()
   }, [])
 
+  function focusClose() {
+    requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }))
+  }
+
   function show() {
     origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setOpen(true)
-    requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }))
-  }
-
-  function setTab(tab: SessionPaneTab) {
-    setInspection((current) => ({
-      ...current,
-      tab: current.target && tab === 'settings' ? 'summary' : tab,
-    }))
-  }
-
-  function inspectRun(id: string, number: number, tab?: SessionPaneTab) {
-    setInspection((current) => {
-      const next = tab ?? current.tab
-      return { target: { id, number }, tab: next === 'settings' ? 'summary' : next }
-    })
-    show()
-  }
-
-  function inspectSession() {
-    setInspection((current) => ({ ...current, target: null }))
-    requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }))
+    focusClose()
   }
 
   function hide(restoreFocus = true) {
@@ -100,11 +71,7 @@ export function useSessionPane() {
 
   return {
     open,
-    target,
-    tab,
-    setTab,
-    inspectRun,
-    inspectSession,
+    focusClose,
     expanded,
     canSplit,
     measure,
@@ -113,11 +80,11 @@ export function useSessionPane() {
     trigger,
     closeButton,
     width,
-    coversConversation: open && (expanded || !canSplit),
+    coversPrimary: open && (expanded || !canSplit),
     toggleExpanded: () => setExpanded((value) => !value),
     splitter: {
       value: width,
-      min: minimumDetailsWidth,
+      min: minimumPaneWidth,
       max: maxWidth,
       side: 'end' as const,
       onResize: setDragWidth,

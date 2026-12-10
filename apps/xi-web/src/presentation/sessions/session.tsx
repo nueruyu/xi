@@ -23,6 +23,7 @@ import {
   ConversationPage,
   ResizeHandle,
   SplitPane,
+  usePaneLayout,
   ComposerArea,
   ComposerContext,
 } from 'coding-agent-ui'
@@ -31,11 +32,11 @@ import { PublicationApprovals } from './publication-approvals'
 import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
-import { SessionPane } from './session-pane'
+import { Inspector } from './inspector'
 import { SessionConfigEditor } from './session-config-editor'
 import { InspectorUsage } from './model-usage'
 import { InspectionSummary } from './inspection-summary'
-import { useSessionPane } from './use-session-pane'
+import { useInspector } from './use-inspector'
 import { useConversationViewport } from './use-conversation-viewport'
 
 const noRuns: readonly Run[] = []
@@ -45,7 +46,8 @@ const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = useSessionPane()
+  const pane = usePaneLayout('xi.session-details-width')
+  const inspector = useInspector()
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
     sessionId,
@@ -54,25 +56,25 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
     query.data?.conversationPage,
   )
-  const runId = pane.target?.id ?? null
+  const runId = inspector.target.kind === 'run' ? inspector.target.id : null
   const workspace = useWorkspaceChanges(
     sessionId,
     query.data?.events ?? noEvents,
-    pane.open && pane.tab === 'changes' && query.data?.conversationPage !== undefined,
+    pane.open && inspector.tab === 'changes' && query.data?.conversationPage !== undefined,
   )
   const sessionSummary = useSessionSummary(
     sessionId,
-    pane.open && pane.tab === 'summary' && runId === null,
+    pane.open && inspector.tab === 'summary' && runId === null,
   )
   const inspectedRun = useInspectedRun(
     sessionId,
     runId,
-    pane.open && (pane.tab === 'summary' || pane.tab === 'usage'),
+    pane.open && (inspector.tab === 'summary' || inspector.tab === 'usage'),
   )
-  const viewport = useConversationViewport(history, !pane.coversConversation)
+  const viewport = useConversationViewport(history, !pane.coversPrimary)
   const bodies = useConversationBodies(
     sessionId,
-    !pane.coversConversation,
+    !pane.coversPrimary,
     history.deferredBodyIds,
     viewport.nearby,
   )
@@ -139,7 +141,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       />
       <SplitPane
         ref={pane.measure}
-        mode={pane.open ? (pane.coversConversation ? 'full' : 'split') : 'closed'}
+        mode={pane.open ? (pane.coversPrimary ? 'full' : 'split') : 'closed'}
         secondaryWidth={pane.width}
         handle={
           <ResizeHandle
@@ -149,8 +151,9 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           />
         }
         secondary={
-          <SessionPane
+          <Inspector
             pane={pane}
+            inspector={inspector}
             summary={<InspectionSummary {...(runId === null ? sessionSummary : inspectedRun)} />}
             changes={
               <SessionChanges
@@ -183,7 +186,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
               <SessionConfigEditor
                 key={sessionId}
                 sessionId={sessionId}
-                active={pane.open && pane.tab === 'settings' && runId === null}
+                active={pane.open && inspector.tab === 'settings' && runId === null}
                 environment={session.environmentName}
                 repositories={session.repositories}
               />
@@ -204,7 +207,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           controls={controls}
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
-          onInspectRun={pane.inspectRun}
+          onInspectRun={(id, number, tab) => {
+            inspector.inspectRun(id, number, tab)
+            pane.show()
+          }}
         />
         <ComposerArea jumpToLatest={viewport.awayFromLatest ? viewport.jumpToLatest : undefined}>
           {workState && <RunControls workState={workState} controls={controls} />}
@@ -222,7 +228,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             deleting={session.deleting}
             onSent={() => {
               viewport.jumpToLatest()
-              if (pane.coversConversation) pane.hide(false)
+              if (pane.coversPrimary) pane.hide(false)
             }}
             input={input}
             active={active}
