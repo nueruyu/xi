@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from xi.application.run import (
     AgentText,
     CodingAgentRequest,
-    CodingAgentResult,
     GenerationPreview,
     RunDiff,
     RunObservation,
@@ -408,12 +407,11 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
 
 def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
     class RepeatedTextAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
+        async def run(self, request: CodingAgentRequest) -> None:
             for identifier in (OutputId("first"), OutputId("last")):
                 await container.run_observations.record(
                     request.run_id, AgentText("Same", identifier)
                 )
-            return CodingAgentResult("Same", (OutputId("last"),))
 
     container = make_container(Settings(tmp_path), agent=RepeatedTextAgent())
     with TestClient(create_app(container), base_url="http://localhost") as client:
@@ -428,7 +426,6 @@ def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
         outputs = [e for e in events if e["kind"] == "text"]
         assert [e["output_id"] for e in outputs] == ["first", "last"]
         [completion] = [e for e in events if e["kind"] == "completed"]
-        assert completion["final_output_ids"] == ["last"]
         assert completion["text"] == ""
         import sqlite3
 

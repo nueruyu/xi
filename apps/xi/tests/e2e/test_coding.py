@@ -10,6 +10,7 @@ from agent import Agent, AgentConfig
 from persistent_storage import StorageLimits
 from xi.application.run import (
     AcknowledgeInstructionDelivery,
+    AgentText,
     CodingAgentRequest,
     ListPendingInstructions,
     RunObservation,
@@ -197,10 +198,13 @@ async def test_llm_creates_and_verifies_calculator(
     )
     try:
         async with host.open(run.id, session):
-            answer = await agent.run(
+            await agent.run(
                 CodingAgentRequest(run.id, session.id, _task, (source.slug,))
             )
-            assert answer.text.strip()
+            assert any(
+                isinstance(event.observed, AgentText) and event.observed.text.strip()
+                for event in events
+            )
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch

@@ -197,7 +197,12 @@ class _Workbench:
         )
 
     async def run_agent(self, agent: XiCodingAgent, request: CodingAgentRequest) -> str:
-        return (await agent.run(request)).text
+        await agent.run(request)
+        return "\n\n".join(
+            event.observed.text
+            for event in self.events
+            if event.run_id == request.run_id and isinstance(event.observed, AgentText)
+        )
 
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
