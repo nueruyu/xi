@@ -72,7 +72,6 @@ runs = Table(
     Column("status", Text, nullable=False),
     Column("created_at", Text, nullable=False),
     Column("outcome_text", Text),
-    Column("final_output_ids", Text),
     Column("summary_title", Text),
     Column("summary", Text),
     ForeignKeyConstraint(
@@ -139,7 +138,6 @@ run_events = Table(
     Column("patch_lines", Integer),
     Column("activity_id", Integer),
     Column("output_id", Text),
-    Column("final_output_ids", Text),
     sqlite_autoincrement=True,
 )
 Index("run_events_by_run", run_events.c.run_id, run_events.c.id)

@@ -1,4 +1,3 @@
-import json
 from dataclasses import dataclass
 
 from sqlalchemy.engine import RowMapping as Row
@@ -20,7 +19,7 @@ WITH selected_runs AS (
     SELECT r.run_order, r.id AS run_id, -1 AS position,
         'i:' || i.id AS reference, 'instruction' AS kind, i.prompt AS text,
         NULL AS detail, NULL AS tool, NULL AS execution_id, NULL AS repository,
-        NULL AS delivered, 0 AS saved_output, NULL AS output_id, NULL AS final_output_ids
+        NULL AS delivered, 0 AS saved_output, NULL AS output_id
     FROM selected_runs r JOIN instructions i ON i.id = r.initial_instruction_id
     UNION ALL
     SELECT r.run_order, r.id, coalesce((
@@ -28,7 +27,7 @@ WITH selected_runs AS (
         WHERE e.run_id = r.id AND e.kind = 'follow_up_accepted'
           AND e.detail = i.id
     ), 0) AS position,
-        'i:' || i.id, 'follow_up', i.prompt, NULL, NULL, NULL, NULL, f.delivered, 0, NULL, NULL
+        'i:' || i.id, 'follow_up', i.prompt, NULL, NULL, NULL, NULL, f.delivered, 0, NULL
     FROM selected_runs r JOIN run_follow_ups f ON f.run_id = r.id
     JOIN instructions i ON i.id = f.instruction_id
     UNION ALL
@@ -40,7 +39,7 @@ WITH selected_runs AS (
         coalesce(e.tool_execution_id, launch.tool_execution_id), e.repository, NULL,
         CASE WHEN e.text = 'shell' AND launch.tool_execution_id IS NOT NULL
             AND e.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
-        THEN 1 ELSE 0 END, e.output_id, e.final_output_ids
+        THEN 1 ELSE 0 END, e.output_id
     FROM selected_runs r JOIN run_events e ON e.run_id = r.id
     LEFT JOIN run_events launch ON launch.run_id = e.run_id
         AND launch.tool_call_id = e.tool_call_id AND launch.text = e.text
@@ -76,7 +75,6 @@ class HistoryRecord:
     delivered: bool | None
     saved_output: bool
     output_id: str | None
-    final_output_ids: tuple[str, ...] | None
 
     @classmethod
     def from_row(cls, row: Row) -> "HistoryRecord":
@@ -94,9 +92,6 @@ class HistoryRecord:
             bool(row["delivered"]) if row["delivered"] is not None else None,
             bool(row["saved_output"]),
             row["output_id"],
-            tuple(json.loads(row["final_output_ids"]))
-            if row["final_output_ids"] is not None
-            else None,
         )
 
     def start(self, cursor: HistoryCursor) -> tuple[int, int]:
@@ -136,7 +131,6 @@ class HistoryRecord:
             self.delivered,
             snippet_offset,
             self.output_id,
-            self.final_output_ids,
         )
 
     def content(self, field: int) -> bytes | None:

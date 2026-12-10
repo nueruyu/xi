@@ -1,4 +1,4 @@
-"""Persist text output identity and the Run's final output references."""
+"""Persist text output identity."""
 
 from alembic import op
 from sqlalchemy import Column, Text
@@ -10,9 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("runs", Column("final_output_ids", Text))
     op.add_column("run_events", Column("output_id", Text))
-    op.add_column("run_events", Column("final_output_ids", Text))
 
 
 def downgrade() -> None:

@@ -21,7 +21,6 @@ class HistoryEntry:
     delivered: bool | None = None
     snippet_offset: int | None = None
     output_id: str | None = None
-    final_output_ids: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)

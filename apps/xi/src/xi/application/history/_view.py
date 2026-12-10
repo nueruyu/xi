@@ -18,7 +18,6 @@ class SessionTimelineEntry:
     diff_lines: int | None = None
     activity_id: int | None = None
     output_id: str | None = None
-    final_output_ids: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)

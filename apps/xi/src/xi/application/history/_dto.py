@@ -32,9 +32,6 @@ class SessionTimelineEntryDTO(BaseModel):
         default=None, exclude_if=lambda value: value is None
     )
     output_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
-    final_output_ids: list[str] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
 
 
 class ListSessionEventsResponse(BaseModel):

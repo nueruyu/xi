@@ -19,7 +19,4 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         text_deferred=entry.text_deferred,
         activity_id=entry.activity_id,
         output_id=entry.output_id,
-        final_output_ids=list(entry.final_output_ids)
-        if entry.final_output_ids is not None
-        else None,
     )
