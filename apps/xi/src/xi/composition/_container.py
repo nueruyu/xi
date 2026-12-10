@@ -57,6 +57,7 @@ from ..infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
+    SqliteHistoryRecorder,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
@@ -199,6 +200,10 @@ class AppContainer:
         return SqliteSessionQueryService(self.database, CodingTools.detail_formats)
 
     @cached_property
+    def history_recorder(self) -> SqliteHistoryRecorder:
+        return SqliteHistoryRecorder(self.database)
+
+    @cached_property
     def history_query_service(self) -> SqliteHistoryQueryService:
         return SqliteHistoryQueryService(self.database, CodingTools.detail_formats)
 
@@ -285,7 +290,10 @@ class AppContainer:
     @cached_property
     def acknowledge_instruction_delivery(self) -> run.AcknowledgeInstructionDelivery:
         return run.AcknowledgeInstructionDelivery(
-            self.run_repository, self.transaction_scope, self.session_repository
+            self.run_repository,
+            self.transaction_scope,
+            self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -329,6 +337,7 @@ class AppContainer:
             self.record_publication,
             self.transaction_scope,
             self.session_repository,
+            self.history_recorder,
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
@@ -539,6 +548,7 @@ class AppContainer:
             self.instruction_submissions,
             self.transaction_scope,
             self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -548,6 +558,7 @@ class AppContainer:
             self.transaction_scope,
             self.session_job_queue,
             self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -557,6 +568,7 @@ class AppContainer:
             self.transaction_scope,
             self.session_job_queue,
             self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -567,6 +579,7 @@ class AppContainer:
             self.instruction_submissions,
             self.transaction_scope,
             self.session_job_queue,
+            self.history_recorder,
         )
 
     @cached_property
@@ -588,6 +601,7 @@ class AppContainer:
             self.transaction_scope,
             self.record_observation,
             self.run_query_service.unfinished_tool_calls,
+            self.history_recorder,
         )
 
     @cached_property
@@ -673,4 +687,5 @@ class AppContainer:
             self.event_feed.workspace_opening,
             self.session_job_queue,
             self.context_service,
+            self.history_recorder,
         )

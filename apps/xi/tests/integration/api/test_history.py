@@ -74,6 +74,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                     workspace = await container.session_repository.get(preview_session)
                     assert current is not None and workspace is not None
                     await container.run_repository.save(current.start())
+                    await container.history_recorder.record(current.id, "started", "Run started.")
                     await container.session_repository.save(
                         workspace.reserve_workspace(current.id)
                     )

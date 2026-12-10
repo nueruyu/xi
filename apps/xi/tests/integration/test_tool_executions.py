@@ -40,6 +40,7 @@ from xi.infrastructure.runtime import (
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
+    SqliteHistoryRecorder,
     SqliteRunHistory,
     SqliteRunQueryService,
     SqliteRunRepository,
@@ -101,7 +102,7 @@ def manager_for(
             transaction,
             record or partial(record_observation, db),
             AcknowledgeInstructionDelivery(
-                runs, transaction, SqliteSessionRepository(db)
+                runs, transaction, SqliteSessionRepository(db), SqliteHistoryRecorder(db)
             ),
         )
     )
@@ -140,6 +141,7 @@ def recovery(db: SqliteDatabase) -> RecoverInterruptedRuns:
         SqliteTransactionScope(db),
         partial(record_observation, db),
         SqliteRunQueryService(db).unfinished_tool_calls,
+        SqliteHistoryRecorder(db),
     )
 
 
@@ -288,7 +290,9 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
         runtime,
         lambda _: (slow,),
         ListPendingInstructions(SqliteRunQueryService(database).pending_instructions),
-        AcknowledgeInstructionDelivery(runs, transaction, sessions),
+        AcknowledgeInstructionDelivery(
+            runs, transaction, sessions, SqliteHistoryRecorder(database)
+        ),
         runs,
         transaction,
         partial(record_observation, database),
@@ -308,6 +312,7 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
             SqliteRunHistory(database, FileToolOutputStore(tmp_path / "outputs")),
             ContextBudget(32768),
         ),
+        SqliteHistoryRecorder(database),
     )
     async with asyncio.timeout(5):
         task = asyncio.create_task(execute.execute(session_id, owner))
