@@ -5,6 +5,7 @@ import { queryKeys } from './keys'
 import { historyQueries } from './history'
 import { readLiveCatchUpPage } from './history-reads'
 import { refreshRuns } from './run'
+import { invalidateInspection } from './inspection'
 import { releaseHistoryDetails } from './release-history-details'
 
 import {
@@ -47,7 +48,7 @@ export async function catchUpHistory(
   const key = queryKeys.sessionSnapshot(id)
   const after = client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0
   let cursor = after
-  let runsChanged = false
+  const changedRuns = new Set<string>()
   try {
     while (!signal.aborted && cursor < serverCursor) {
       const page = await readPage(cursor)
@@ -59,11 +60,16 @@ export async function catchUpHistory(
       const next = page.receivedThrough
       if (next <= cursor) break
       cursor = next
-      runsChanged ||= page.events.some((event) => runTransitions.has(event.kind))
+      for (const event of page.events)
+        if (runTransitions.has(event.kind)) changedRuns.add(event.runId)
       client.setQueryData<CachedSession>(key, (data) => data && receiveLiveHistory(data, page))
     }
   } finally {
-    if (runsChanged && !signal.aborted) await refreshRuns()
+    if (changedRuns.size && !signal.aborted)
+      await Promise.all([
+        refreshRuns(),
+        ...[...changedRuns].map((runId) => invalidateInspection(client, id, runId)),
+      ])
   }
   return { after, cursor }
 }
@@ -101,9 +107,13 @@ export function useLiveHistoryCache(id: string) {
           (data) =>
             data && receiveLiveHistory(data, { events: [event], receivedThrough: event.id }),
         )
-        return runTransitions.has(event.kind)
+        const changed = runTransitions.has(event.kind)
+        if (changed) void invalidateInspection(client, id, event.runId)
+        return changed
       },
       refresh,
+      summaryUpdated: (runId: string | null) => void invalidateInspection(client, id, runId),
+      revalidateInspection: () => void invalidateInspection(client, id),
       catchUp: (serverCursor: number, signal: AbortSignal) =>
         catchUpHistory(client, id, serverCursor, signal, {
           readPage: (after) => readLiveCatchUpPage(history, id, after),

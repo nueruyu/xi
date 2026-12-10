@@ -12,13 +12,14 @@ interface SessionHistoryHandlers {
   onConnection?: (status: SessionConnection) => void
   onPreview?: (preview: GenerationPreview | null) => void
   onWorkspaceOpening?: (runId: string | null) => void
+  onSummaryUpdated?: (runId: string | null) => void
 }
 
 export function subscribeToSessionHistory(
   api: SessionHistoryApi,
   id: string,
   after: number,
-  { onEvent, onConnection, onPreview, onWorkspaceOpening }: SessionHistoryHandlers,
+  { onEvent, onConnection, onPreview, onWorkspaceOpening, onSummaryUpdated }: SessionHistoryHandlers,
 ): () => void {
   let disconnect: () => void
   let retry: number | undefined
@@ -99,6 +100,7 @@ export function subscribeToSessionHistory(
             },
           ),
         onWorkspaceOpening,
+        onSummaryUpdated,
         onActivity: (event) => {
           const entry = toHistoryRecord(event)
           cursor = Math.max(cursor, entry.id)

@@ -7,6 +7,7 @@ export const queryKeys = {
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
   sessionSummary: (id: string) => ['session-summary', id] as const,
+  runInspections: (id: string) => ['run-inspection', id] as const,
   runInspection: (id: string, runId: string | null) => ['run-inspection', id, runId] as const,
   conversationPage: (id: string, request: ConversationRequest) =>
     ['conversation-page', id, request] as const,

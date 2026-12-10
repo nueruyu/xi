@@ -194,6 +194,9 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
         if (!query?.run_id || query.run_id === event.runId) handlers.onActivity(eventDto(event))
       },
       handlers.onOpen,
+      (runId) => {
+        if (!query?.run_id || query.run_id === runId) handlers.onSummaryUpdated?.(runId)
+      },
     )
   }
 }

@@ -32,7 +32,11 @@ export function useLiveHistory(id: string) {
   useEffect(() => {
     if (!ready) return
     const unsubscribe = startSessionHistorySync(history, id, cache, {
-      onConnection: setConnection,
+      onConnection: (status) => {
+        setConnection(status)
+        if (status === 'live') cache.revalidateInspection()
+      },
+      onSummaryUpdated: cache.summaryUpdated,
       onPreview: setPreview,
       onWorkspaceOpening: setOpeningRun,
     })
