@@ -483,12 +483,9 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         requests_seen.append(messages.copy())
         yield "Done"
 
-    assert (
-        await workbench.run_agent(
-            workbench.agent(FunctionModel(stream_function=stream)), second
-        )
-        == ["Done"]
-    )
+    assert await workbench.run_agent(
+        workbench.agent(FunctionModel(stream_function=stream)), second
+    ) == ["Done"]
     assert {event.run_id for event in workbench.events} == {second.run_id}
     historical, current = requests_seen[0]
     assert isinstance(historical, ModelResponse)
@@ -1056,12 +1053,9 @@ async def test_continues_after_failure_before_the_first_model_response(
         requests.append(messages)
         yield "Continued"
 
-    assert (
-        await workbench.run_agent(
-            workbench.agent(FunctionModel(stream_function=observe)), second
-        )
-        == ["Continued"]
-    )
+    assert await workbench.run_agent(
+        workbench.agent(FunctionModel(stream_function=observe)), second
+    ) == ["Continued"]
     prompts = [
         p.content
         for message in requests[0]
