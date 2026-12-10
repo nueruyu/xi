@@ -221,7 +221,10 @@ def history_routes(container: AppContainer) -> APIRouter:
                     preview = updates.preview
                     if preview is not None and (
                         (run_id is not None and preview.run_id != run_id)
-                        or (preview.kind == "reasoning" and not include_reasoning_preview)
+                        or (
+                            preview.kind == "reasoning"
+                            and not include_reasoning_preview
+                        )
                     ):
                         preview = None
                     if preview != last_preview:

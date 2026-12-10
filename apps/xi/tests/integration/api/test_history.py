@@ -433,7 +433,9 @@ def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
         import sqlite3
 
         with sqlite3.connect(tmp_path / "xi.sqlite3") as database:
-            assert database.execute("SELECT outcome_text FROM runs").fetchone() == (None,)
+            assert database.execute("SELECT outcome_text FROM runs").fetchone() == (
+                None,
+            )
         replay = client.get(
             path + "/activity", params={"cursor": outputs[0]["id"]}
         ).json()["events"]
