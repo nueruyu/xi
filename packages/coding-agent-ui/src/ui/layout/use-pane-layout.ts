@@ -26,8 +26,7 @@ export function usePaneLayout(widthKey: string) {
   const origin = useRef<HTMLElement | null>(null)
   const canSplit = bodyWidth >= minimumSplitWidth
   const maxWidth = Math.max(minimumPaneWidth, bodyWidth - minimumPrimaryWidth)
-  const clamp = (value: number) =>
-    Math.min(maxWidth, Math.max(minimumPaneWidth, Math.round(value)))
+  const clamp = (value: number) => Math.min(maxWidth, Math.max(minimumPaneWidth, Math.round(value)))
   const width = clamp(dragWidth ?? bodyWidth * preferred)
 
   const measure = useCallback((node: HTMLDivElement | null) => {

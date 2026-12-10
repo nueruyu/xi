@@ -19,7 +19,13 @@ export function subscribeToSessionHistory(
   api: SessionHistoryApi,
   id: string,
   after: number,
-  { onEvent, onConnection, onPreview, onWorkspaceOpening, onSummaryUpdated }: SessionHistoryHandlers,
+  {
+    onEvent,
+    onConnection,
+    onPreview,
+    onWorkspaceOpening,
+    onSummaryUpdated,
+  }: SessionHistoryHandlers,
 ): () => void {
   let disconnect: () => void
   let retry: number | undefined
