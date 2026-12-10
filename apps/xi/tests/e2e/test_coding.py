@@ -45,6 +45,7 @@ from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
+    SqliteHistoryRecorder,
     SqliteRunQueryService,
     SqliteRunRepository,
     SqliteSessionRepository,
@@ -171,7 +172,9 @@ async def test_llm_creates_and_verifies_calculator(
         await record_observation(database, event)
         events.append(event)
 
-    observations = RunObservationService(record, transaction)
+    observations = RunObservationService(
+        record, transaction, SqliteSessionRepository(database)
+    )
     host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     agent = XiCodingAgent(
@@ -182,7 +185,12 @@ async def test_llm_creates_and_verifies_calculator(
             )
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),
-        AcknowledgeInstructionDelivery(runs, transaction),
+        AcknowledgeInstructionDelivery(
+            runs,
+            transaction,
+            SqliteSessionRepository(database),
+            SqliteHistoryRecorder(database),
+        ),
         runs,
         transaction,
         record,
@@ -192,7 +200,7 @@ async def test_llm_creates_and_verifies_calculator(
             answer = await agent.run(
                 CodingAgentRequest(run.id, session.id, _task, (source.slug,))
             )
-            assert answer.strip()
+            assert answer.text.strip()
         assert any(
             isinstance(event.observed, WorkspaceDiff)
             and "diff --git a/calculator.py" in event.observed.patch

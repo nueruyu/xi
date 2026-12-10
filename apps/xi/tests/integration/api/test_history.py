@@ -4,6 +4,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from xi.application.run import (
     AgentText,
+    CodingAgentRequest,
+    CodingAgentResult,
     GenerationPreview,
     RunDiff,
     RunObservation,
@@ -13,7 +15,7 @@ from xi.application.run import (
     WorkspaceDiff,
 )
 from xi.composition import Settings
-from xi.domain.run import RunId
+from xi.domain.run import OutputId, RunId
 from xi.domain.session import SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolExecutionId
 from xi.presentation.api.main import create_app
@@ -24,6 +26,7 @@ from .support import (
     create_environment,
     create_session,
     make_container,
+    wait_completed,
 )
 
 
@@ -74,6 +77,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                     workspace = await container.session_repository.get(preview_session)
                     assert current is not None and workspace is not None
                     await container.run_repository.save(current.start())
+                    await container.history_recorder.record(
+                        current.id, "started", "Run started."
+                    )
                     await container.session_repository.save(
                         workspace.reserve_workspace(current.id)
                     )
@@ -374,6 +380,10 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
                 "UPDATE runs SET status='completed', outcome_text='Answer' WHERE id=?",
                 (first,),
             )
+            db.execute(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'completed', 'Answer')",
+                (first,),
+            )
         full = client.get(path).json()["events"]
         compact = client.get(path + "?compact=true").json()["events"]
         assert [e["id"] for e in compact] == [
@@ -390,34 +400,33 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
 
 
 def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
-    import sqlite3
+    class RepeatedTextAgent(RecordingAgent):
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
+            for identifier in (OutputId("first"), OutputId("last")):
+                await container.run_observations.record(
+                    request.run_id, AgentText("Same", identifier)
+                )
+            return CodingAgentResult("Same", (OutputId("last"),))
 
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        path = "/api/sessions/" + create_session(client, create_environment(client))
-        run = client.post(path + "/messages", json={"prompt": "Answer"}).json()["run"]
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.executemany(
-                "INSERT INTO run_events(run_id, kind, text, output_id) VALUES (?, 'text', ?, ?)",
-                [(run["id"], "Same", "first"), (run["id"], "Same", "last")],
-            )
-            db.execute(
-                "UPDATE runs SET status='completed', outcome_text='Same', final_output_ids=? WHERE id=?",
-                ('["last"]', run["id"]),
-            )
-        compact = client.get(path + "?compact=true").json()["events"]
-        assert [e["output_id"] for e in compact if e["kind"] == "text"] == [
-            "first",
-            "last",
-        ]
-        assert compact[-1]["kind"] == "completed"
-        assert compact[-1]["final_output_ids"] == ["last"]
+    container = make_container(Settings(tmp_path), agent=RepeatedTextAgent())
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        session = create_session(client, create_environment(client))
+        path = f"/api/sessions/{session}"
+        assert (
+            client.post(path + "/messages", json={"prompt": "Answer"}).status_code
+            == 202
+        )
+        wait_completed(client, session)
+        events = client.get(path + "?compact=true").json()["events"]
+        outputs = [e for e in events if e["kind"] == "text"]
+        assert [e["output_id"] for e in outputs] == ["first", "last"]
+        [completion] = [e for e in events if e["kind"] == "completed"]
+        assert completion["final_output_ids"] == ["last"]
         replay = client.get(
-            path + "/activity", params={"cursor": compact[-3]["id"]}
+            path + "/activity", params={"cursor": outputs[0]["id"]}
         ).json()["events"]
-        assert replay == compact[-2:]
+        assert outputs[1] in replay
+        assert completion in replay
 
 
 def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:
@@ -537,6 +546,10 @@ def test_limited_activity_loads_older_runs_by_cursor(tmp_path: Path) -> None:
         long_answer = "An older paragraph.\n" * 100
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (older,))
+            db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?, 'completed', '')",
+                (older,),
+            )
             db.executemany(
                 "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
                 [(older, long_answer)]
@@ -709,7 +722,11 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
                 (failed,),
             )
             db.executemany(
-                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_call', 'shell')",
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?, ?, ?)",
+                [(old, "completed", "Done"), (failed, "failed", "Failed")],
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_call', 'shell', 1)",
                 [(old,)] * 102,
             )
             db.execute(
@@ -717,8 +734,8 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
                 (old,),
             )
             db.executemany(
-                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_result', 'shell')",
-                [(failed,), (latest,), (old,)],
+                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_result', 'shell', ?)",
+                [(failed, 1), (latest, 1), (old, 2)],
             )
         full = client.get(path + "?compact=true&message_window=1").json()["events"]
         compact = client.get(
@@ -1059,8 +1076,8 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
         command = json.dumps({"command": "x" * (65 * 1024)})
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.executemany(
-                """INSERT INTO run_events (run_id, kind, text, detail, tool_call_id)
-                   VALUES (?, ?, 'shell', ?, ?)""",
+                """INSERT INTO run_events (run_id, kind, text, detail, tool_call_id, activity_id)
+                   VALUES (?, ?, 'shell', ?, ?, 1)""",
                 [
                     (run_id, "tool_call", command, "one"),
                     (
@@ -1086,8 +1103,8 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
                 (run_id,),
             )
             db.execute(
-                """INSERT INTO run_events (run_id, kind, text, tool_call_id)
-                   VALUES (?, 'tool_interrupted', 'shell', 'three')""",
+                """INSERT INTO run_events (run_id, kind, text, tool_call_id, activity_id)
+                   VALUES (?, 'tool_interrupted', 'shell', 'three', 1)""",
                 (run_id,),
             )
         snapshot = client.get(path, params={"run_page": "latest"}).json()
@@ -1204,7 +1221,10 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
 def test_activity_group_ids_match_deferred_history_and_cursor_reads(
     tmp_path: Path,
 ) -> None:
+    import asyncio
     import sqlite3
+
+    from xi.application.run import AgentReasoning
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
@@ -1214,25 +1234,34 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         run_id = client.post(path + "/messages", json={"prompt": "Task"}).json()["run"][
             "id"
         ]
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.executemany(
-                """INSERT INTO run_events(run_id, kind, text, detail, tool_call_id)
-                   VALUES (?, ?, ?, ?, ?)""",
-                [
-                    (run_id, "tool_call", "shell", "x" * 70000, "a"),
-                    (run_id, "follow_up_accepted", "", "f", None),
-                    (run_id, "reasoning", "Before delivery", None, None),
-                    (run_id, "tool_call", "shell", "args", "b"),
-                    (run_id, "follow_up_delivered", "", "f", None),
-                    (run_id, "text", "Another message before any activity", None, None),
-                    (run_id, "tool_error", "shell", "failed", "a"),
-                    (run_id, "reasoning", "After delivery", None, None),
-                    (run_id, "tool_call", "shell", "args", "c"),
-                    (run_id, "text", "Progress", None, None),
-                    (run_id, "tool_result", "shell", "result", "b"),
-                    (run_id, "tool_call", "shell", "args", "d"),
-                ],
-            )
+
+        async def record_activity() -> None:
+            run = RunId(run_id)
+            async with container.transaction_scope():
+
+                async def observe(
+                    event: AgentReasoning | AgentText | ToolCall | ToolFinished,
+                ) -> None:
+                    await container.record_observation(RunObservation(run, event))
+
+                await observe(ToolCall("shell", "x" * 70000, "a", ToolExecutionId("a")))
+                await container.history_recorder.record(
+                    run, "follow_up_accepted", "", "f"
+                )
+                await observe(AgentReasoning("Before delivery"))
+                await observe(ToolCall("shell", "args", "b", ToolExecutionId("b")))
+                await container.history_recorder.record(
+                    run, "follow_up_delivered", "", "f"
+                )
+                await observe(AgentText("Another message before any activity"))
+                await observe(ToolFinished("a", "shell", "failed", "failed"))
+                await observe(AgentReasoning("After delivery"))
+                await observe(ToolCall("shell", "args", "c", ToolExecutionId("c")))
+                await observe(AgentText("Progress"))
+                await observe(ToolFinished("b", "shell", "completed", "result"))
+                await observe(ToolCall("shell", "args", "d", ToolExecutionId("d")))
+
+        asyncio.run(record_activity())
         active = client.get(path, params={"run_page": "latest"}).json()["events"]
         by_kind = {event["kind"]: event for event in active}
         delivery_id = by_kind["follow_up_delivered"]["id"]

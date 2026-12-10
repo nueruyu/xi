@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { ArrowUpToLine } from 'lucide-react'
 import { WorkspaceToolbar } from '@/presentation/shell'
 import { useSessionManagement } from '@/application/session'
-import type { Session } from '@/domain/session'
-import { Button, ConversationHeader, Notice } from 'coding-agent-ui'
+import { hasGeneratedSessionTitle, type Session } from '@/domain/session'
+import { Button, ConversationHeader, GeneratedTitleIndicator, Notice } from 'coding-agent-ui'
 
 export function SessionHeader({ session, children }: { session: Session; children: ReactNode }) {
   const management = useSessionManagement(session.id)
@@ -18,7 +18,9 @@ export function SessionHeader({ session, children }: { session: Session; childre
       <WorkspaceToolbar>
         <ConversationHeader
           title={session.title}
+          titleIndicator={hasGeneratedSessionTitle(session) && <GeneratedTitleIndicator />}
           subtitle={suggestion ?? undefined}
+          subtitleIndicator={suggestion && <GeneratedTitleIndicator />}
           subtitleAction={
             suggestion && (
               <Button

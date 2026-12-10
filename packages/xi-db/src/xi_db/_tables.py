@@ -11,7 +11,7 @@ from sqlalchemy import (
     text,
 )
 
-from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
+from ._legacy_activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
 metadata = MetaData()
 
@@ -89,7 +89,7 @@ Index(
     sqlite_where=text("status IN ('running', 'stopping')"),
 )
 
-follow_ups = Table(
+run_follow_ups = Table(
     "run_follow_ups",
     metadata,
     Column(
@@ -102,9 +102,9 @@ follow_ups = Table(
     Column("run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False),
     Column("delivered", Integer, nullable=False, server_default=text("0")),
 )
-Index("run_follow_ups_pending", follow_ups.c.run_id, follow_ups.c.delivered)
+Index("run_follow_ups_pending", run_follow_ups.c.run_id, run_follow_ups.c.delivered)
 
-Table(
+instruction_submissions = Table(
     "instruction_submissions",
     metadata,
     Column(
@@ -183,7 +183,7 @@ Index(
     sqlite_where=text("activity_id IS NOT NULL"),
 )
 
-Table(
+run_publications = Table(
     "run_publications",
     metadata,
     Column("id", Integer, primary_key=True, nullable=True),
@@ -196,7 +196,7 @@ Table(
     Column("title", Text),
 )
 
-Table(
+inference_usage = Table(
     "inference_usage",
     metadata,
     Column("run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True),
@@ -205,7 +205,7 @@ Table(
     Column("summary", Text, nullable=False),
 )
 
-Table(
+run_metrics = Table(
     "run_metrics",
     metadata,
     Column(

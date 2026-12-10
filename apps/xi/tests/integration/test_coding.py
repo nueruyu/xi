@@ -102,6 +102,7 @@ from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
+    SqliteHistoryRecorder,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunQueryService,
@@ -133,6 +134,7 @@ class _Workbench:
         self.db = SqliteDatabase(path / "test.sqlite3")
         self.transaction = SqliteTransactionScope(self.db)
         self.runs = SqliteRunRepository(self.db)
+        self.history = SqliteHistoryRecorder(self.db)
         self.queries = SqliteRunQueryService(self.db)
         self.workspace = MicrosandboxWorkspaces(
             path / "vms",
@@ -148,7 +150,9 @@ class _Workbench:
             ContextBudget(32768),
         )
         self.events: list[RunObservation] = []
-        self.observations = RunObservationService(self.record, self.transaction)
+        self.observations = RunObservationService(
+            self.record, self.transaction, SqliteSessionRepository(self.db)
+        )
         self.workspace_host = WorkspaceChangeObserver(
             self.workspace.attach, self.observations.record
         )
@@ -192,7 +196,7 @@ class _Workbench:
         )
 
     async def run_agent(self, agent: XiCodingAgent, request: CodingAgentRequest) -> str:
-        return await agent.run(request)
+        return (await agent.run(request)).text
 
     def xic(
         self, run: RunId, publication: PublishChanges | None = None
@@ -233,7 +237,12 @@ class _Workbench:
                 )
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
-            AcknowledgeInstructionDelivery(self.runs, self.transaction),
+            AcknowledgeInstructionDelivery(
+                self.runs,
+                self.transaction,
+                SqliteSessionRepository(self.db),
+                self.history,
+            ),
             self.runs,
             self.transaction,
             self.record,
@@ -454,6 +463,7 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
                 RunSummary("Earlier work", "The earlier task was completed.")
             )
         )
+        await workbench.history.record(run.id, "completed", "Done")
     second = await workbench.start("second", "Run two")
     workbench.events.clear()
     requests_seen: list[list[ModelMessage]] = []
@@ -608,6 +618,8 @@ async def test_xic_calls_the_publication_use_case(
         authorization,
         record,
         workbench.transaction,
+        SqliteSessionRepository(workbench.db),
+        workbench.history,
     )
     handler = workbench.xic(request.run_id, publication)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
@@ -641,9 +653,13 @@ async def test_xic_calls_the_publication_use_case(
                     SessionJobService(InMemorySessionJobRepository()),
                     workbench.db.after_commit,
                 )
-                await StopRun(workbench.runs, workbench.transaction, queue).execute(
-                    request.session_id.value, request.run_id.value
-                )
+                await StopRun(
+                    workbench.runs,
+                    workbench.transaction,
+                    queue,
+                    SqliteSessionRepository(workbench.db),
+                    workbench.history,
+                ).execute(request.session_id.value, request.run_id.value)
                 task.cancel()
                 await asyncio.sleep(0)
                 complete_push.set()
@@ -735,6 +751,8 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
         workbench.runs,
         SqliteInstructionSubmissions(workbench.db),
         workbench.transaction,
+        SqliteSessionRepository(workbench.db),
+        workbench.history,
     )
 
     async def send() -> None:
@@ -1012,6 +1030,10 @@ async def test_continues_after_failure_before_the_first_model_response(
         await workbench.runs.save(
             run.accept_instruction(pending).finish("failed", "Provider unavailable")
         )
+        await workbench.history.record(run.id, "failed", "Provider unavailable")
+        await workbench.history.record(
+            run.id, "follow_up_accepted", "", pending.id.value
+        )
 
     second = await workbench.start("second", "Continue from where you stopped")
     requests: list[list[ModelMessage]] = []
@@ -1058,6 +1080,7 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
                 RunSummary("Saved task", "First answer")
             )
         )
+        await workbench.history.record(run.id, "completed", "First answer")
 
     second = await workbench.start("lost", "Second task")
     run = await workbench.runs.get(second.run_id)
@@ -1069,13 +1092,24 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
             .record_delivery(follow.id)
             .finish("process_lost")
         )
+        await workbench.history.record(
+            run.id, "follow_up_accepted", "", follow.id.value
+        )
+        await workbench.history.record(
+            run.id, "follow_up_delivered", "", follow.id.value
+        )
+        await workbench.history.record(run.id, "interrupted", "")
         cancelled = Run.queue(
             RunId("cancelled"),
             run.session_id,
             Instruction(InstructionId("unused"), "Withdrawn task", run.created_at),
         )
         await workbench.runs.add(cancelled)
+        await workbench.history.record(cancelled.id, "queued", "Instruction queued.")
         await workbench.runs.save(cancelled.cancel_queued())
+        await workbench.history.record(
+            cancelled.id, "cancelled", "Cancelled before execution."
+        )
     third = await workbench.start("third", "Continue")
     messages = third.context
     assert (

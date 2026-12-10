@@ -127,7 +127,7 @@ additional_entry_points = ["src/xi/infrastructure/web_research/exceptions.py"]
 [architecture.projects.xi.layers.application]
 path = "src/xi/application"
 feature_entry = "__init__.py"
-allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_transaction.py", "exceptions.py"]
+allowed_entries = ["*/", "__init__.py", "_cancellation.py", "_history.py", "_transaction.py", "exceptions.py"]
 
 [architecture.projects.xi.layers.domain]
 path = "src/xi/domain"

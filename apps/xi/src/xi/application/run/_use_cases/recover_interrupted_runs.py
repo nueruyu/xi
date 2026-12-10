@@ -3,7 +3,8 @@ from collections.abc import Awaitable, Callable
 from ....domain.run import RunId, RunRepository
 from ....domain.session import SessionRepository
 from ....domain.tool_execution import ToolCallReference
-from ... import TransactionScope
+from ... import HistoryRecorder, TransactionScope
+from .._history import record_status
 from .._observations import (
     RecordObservation,
     RunObservation,
@@ -19,9 +20,11 @@ class RecoverInterruptedRuns:
         transaction_scope: TransactionScope,
         record: RecordObservation,
         unfinished_tool_calls: Callable[[RunId], Awaitable[list[ToolCallReference]]],
+        history: HistoryRecorder,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
+        self._history = history
         self._record = record
         self._unfinished_tool_calls = unfinished_tool_calls
         self._transaction_scope = transaction_scope
@@ -47,9 +50,9 @@ class RecoverInterruptedRuns:
                             ),
                         )
                     )
-                await self._runs.save(
-                    run.finish(
-                        "process_lost", "The previous process stopped during this run."
-                    )
+                finished = run.finish(
+                    "process_lost", "The previous process stopped during this run."
                 )
+                await self._runs.save(finished)
+                await record_status(self._history, finished)
                 await self._sessions.save(session.release_workspace(run.id))

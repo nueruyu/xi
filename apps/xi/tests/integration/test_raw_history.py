@@ -25,6 +25,7 @@ from xi.domain.tool_execution import ToolExecutionId
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
+    SqliteHistoryRecorder,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRunRepository,
@@ -47,6 +48,7 @@ class HistoryFixture:
     def __init__(self, path: Path) -> None:
         self.db = SqliteDatabase(path / "state.sqlite3")
         self.runs = SqliteRunRepository(self.db)
+        self.history = SqliteHistoryRecorder(self.db)
         self.outputs = FileToolOutputStore(path / "outputs", _LIMITS)
         self.queries = SqliteRunHistoryQueryService(
             SqliteRunHistory(self.db, self.outputs)
@@ -63,6 +65,7 @@ class HistoryFixture:
                     Instruction(InstructionId(run_id.value), prompt, "now"),
                 )
             )
+            await self.history.record(run_id, "queued", "Instruction queued.")
 
     async def observe(
         self, run_id: RunId, *events: AgentText | ToolCall | ToolFinished

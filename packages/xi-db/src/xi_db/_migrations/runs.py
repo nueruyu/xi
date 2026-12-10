@@ -1,67 +1,128 @@
-from aiosqlite import Connection
+from alembic.operations import Operations
+from sqlalchemy import Column, Integer, Text, column, select, table
+from sqlalchemy.engine import Connection
 
-from .._schema import INSTRUCTION_TABLE, RUN_COLUMNS
+from .._schema import create_instructions, create_runs
 from ._columns import column_names
 
-# The previous workbench stored the original user input on each run.
-# Preserve run IDs and event cursors; an existing run supplies its input ID once.
-_move_legacy_instructions = f"""
-PRAGMA foreign_keys = OFF;
-BEGIN IMMEDIATE;
-{INSTRUCTION_TABLE}
-INSERT INTO instructions (id, session_id, prompt, created_at)
-    SELECT id, session_id, prompt, created_at FROM runs;
-CREATE TABLE upgraded_runs ({RUN_COLUMNS});
-INSERT INTO upgraded_runs (id, session_id, initial_instruction_id, status, created_at)
-    SELECT id, session_id, id, status, created_at FROM runs ORDER BY rowid;
-DROP TABLE runs;
-ALTER TABLE upgraded_runs RENAME TO runs;
-COMMIT;
-PRAGMA foreign_keys = ON;
-"""
+_runs = table(
+    "runs",
+    column("id", Text),
+    column("session_id", Text),
+    column("prompt", Text),
+    column("status", Text),
+    column("created_at", Text),
+    column("rowid", Integer),
+    column("outcome_text", Text),
+)
+_sessions = table("sessions", column("id", Text), column("active_run_id", Text))
+_events = table(
+    "run_events",
+    column("id", Integer),
+    column("run_id", Text),
+    column("kind", Text),
+    column("text", Text),
+)
 
 
-_add_workspace_reservation = """
-BEGIN IMMEDIATE;
-ALTER TABLE sessions ADD COLUMN active_run_id TEXT REFERENCES runs(id);
-UPDATE sessions SET active_run_id = (
-    SELECT runs.id FROM runs
-    WHERE runs.session_id = sessions.id AND runs.status IN ('running', 'stopping')
-);
-COMMIT;
-"""
-
-
-_restore_run_outcomes = """
-UPDATE runs SET outcome_text = (
-    SELECT text FROM run_events
-    WHERE run_id = runs.id AND kind = runs.status ORDER BY id DESC LIMIT 1
-) WHERE status IN ('completed', 'failed', 'interrupted') AND outcome_text IS NULL
-"""
-
-_add_run_outcome = f"""
-BEGIN IMMEDIATE;
-ALTER TABLE runs ADD COLUMN outcome_text TEXT;
-{_restore_run_outcomes};
-COMMIT;
-"""
-
-
-async def migrate_run_instructions(connection: Connection) -> bool:
-    if "prompt" not in await column_names(connection, "runs"):
+def migrate_run_instructions(connection: Connection, ops: Operations) -> bool:
+    if "prompt" not in column_names(connection, "runs"):
         return False
-    await connection.executescript(_move_legacy_instructions)
+    # Preserve the order of the previous runs and their event cursors. Only the
+    # source for the initial instructions moves to its own table.
+    connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    connection.exec_driver_sql("BEGIN IMMEDIATE")
+    try:
+        create_instructions(ops)
+        instructions = table(
+            "instructions",
+            column("id"),
+            column("session_id"),
+            column("prompt"),
+            column("created_at"),
+        )
+        connection.execute(
+            instructions.insert().from_select(
+                ("id", "session_id", "prompt", "created_at"),
+                select(
+                    _runs.c.id, _runs.c.session_id, _runs.c.prompt, _runs.c.created_at
+                ),
+            )
+        )
+        create_runs(ops, "upgraded_runs")
+        upgraded = table(
+            "upgraded_runs",
+            column("id"),
+            column("session_id"),
+            column("initial_instruction_id"),
+            column("status"),
+            column("created_at"),
+        )
+        connection.execute(
+            upgraded.insert().from_select(
+                ("id", "session_id", "initial_instruction_id", "status", "created_at"),
+                select(
+                    _runs.c.id,
+                    _runs.c.session_id,
+                    _runs.c.id,
+                    _runs.c.status,
+                    _runs.c.created_at,
+                ).order_by(_runs.c.rowid),
+            )
+        )
+        ops.drop_table("runs")
+        ops.rename_table("upgraded_runs", "runs")
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+    finally:
+        connection.exec_driver_sql("PRAGMA foreign_keys = ON")
     return True
 
 
-async def migrate_run_history(
-    connection: Connection, *, moved_instructions: bool
+def _restore_outcomes(connection: Connection) -> None:
+    outcome = (
+        select(_events.c.text)
+        .where(_events.c.run_id == _runs.c.id, _events.c.kind == _runs.c.status)
+        .order_by(_events.c.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    connection.execute(
+        _runs.update()
+        .where(
+            _runs.c.status.in_(("completed", "failed", "interrupted")),
+            _runs.c.outcome_text.is_(None),
+        )
+        .values(outcome_text=outcome)
+    )
+
+
+def migrate_run_history(
+    connection: Connection, ops: Operations, *, moved_instructions: bool
 ) -> None:
-    if "publication" in await column_names(connection, "instructions"):
-        await connection.execute("ALTER TABLE instructions DROP COLUMN publication")
-    if "outcome_text" not in await column_names(connection, "runs"):
-        await connection.executescript(_add_run_outcome)
+    if "publication" in column_names(connection, "instructions"):
+        ops.drop_column("instructions", "publication")
+    if "outcome_text" not in column_names(connection, "runs"):
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        ops.add_column("runs", Column("outcome_text", Text))
+        _restore_outcomes(connection)
+        connection.commit()
     elif moved_instructions:
-        await connection.execute(_restore_run_outcomes)
-    if "active_run_id" not in await column_names(connection, "sessions"):
-        await connection.executescript(_add_workspace_reservation)
+        _restore_outcomes(connection)
+    if "active_run_id" not in column_names(connection, "sessions"):
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        # SQLite accepts an inline, nullable reference without rebuilding
+        # sessions. Alembic's supported minimum cannot emit this clause.
+        connection.exec_driver_sql(
+            "ALTER TABLE sessions ADD COLUMN active_run_id TEXT REFERENCES runs(id)"
+        )
+        active_run = select(_runs.c.id).where(
+            _runs.c.session_id == _sessions.c.id,
+            _runs.c.status.in_(("running", "stopping")),
+        )
+        connection.execute(
+            _sessions.update().values(active_run_id=active_run.scalar_subquery())
+        )
+        connection.commit()

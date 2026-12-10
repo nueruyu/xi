@@ -1,3 +1,9 @@
+from ._activity_grouping import (
+    ACTIVITY_BOUNDARY_KINDS,
+    ACTIVITY_KINDS,
+    ACTIVITY_UPDATE_KINDS,
+    assign_activity_id,
+)
 from ._dto import (
     InstructionTextRequest,
     ListSessionEventsResponse,
@@ -31,6 +37,10 @@ from ._view import (
 )
 
 __all__ = [
+    "ACTIVITY_BOUNDARY_KINDS",
+    "ACTIVITY_KINDS",
+    "ACTIVITY_UPDATE_KINDS",
+    "assign_activity_id",
     "DEFAULT_HISTORY_PAGE_ITEMS",
     "HistoryEntry",
     "HistoryPage",

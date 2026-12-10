@@ -11,22 +11,30 @@ export function ConversationPage({ children }: { children: ReactNode }) {
 
 export function ConversationHeader({
   title,
+  titleIndicator,
   subtitle,
+  subtitleIndicator,
   subtitleAction,
   children,
 }: {
   title: string
+  titleIndicator?: ReactNode
   subtitle?: string
+  subtitleIndicator?: ReactNode
   subtitleAction?: ReactNode
   children: ReactNode
 }) {
   return (
     <header className="session-header">
       <div className="session-heading">
-        <h1 title={title}>{title}</h1>
+        <Row gap="xs">
+          <h1 title={title}>{title}</h1>
+          {titleIndicator}
+        </Row>
         {subtitle && (
           <Row gap="xs" data-slot="session-subtitle">
             <span title={subtitle}>{subtitle}</span>
+            {subtitleIndicator}
             {subtitleAction}
           </Row>
         )}

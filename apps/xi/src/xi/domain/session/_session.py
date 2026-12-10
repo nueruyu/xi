@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 
 from .._ids import RunId, SessionId
 from ..environment import EnvironmentId, EnvironmentSpec
@@ -28,6 +29,14 @@ class Session:
     active_run_id: RunId | None = None
 
     policy: str = ""
+    updated_at: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.updated_at:
+            object.__setattr__(self, "updated_at", self.created_at)
+
+    def record_activity(self) -> "Session":
+        return replace(self, updated_at=datetime.now(UTC).isoformat())
 
     @property
     def config(self) -> EnvironmentConfig:
@@ -47,7 +56,7 @@ class Session:
         self.require_open()
         updated = replace(self, policy=text)
         updated.config.network.allowed_hosts(self.environment.https_hosts)
-        return updated
+        return updated.record_activity() if text != self.policy else self
 
     def repository_decision(
         self, repository: str, action: RepositoryOperation, branch: str
@@ -74,18 +83,20 @@ class Session:
             raise ValueError(
                 f"Enter a session title of 1 to {SESSION_TITLE_LIMIT} characters."
             )
-        return replace(self, title=title)
+        if title == self.title:
+            return self
+        return replace(self, title=title).record_activity()
 
     def reserve_workspace(self, run_id: RunId) -> "Session":
         self.require_open()
         if self.active_run_id is not None:
             raise ConflictError("A run already uses the session workspace.")
-        return replace(self, active_run_id=run_id)
+        return replace(self, active_run_id=run_id).record_activity()
 
     def release_workspace(self, run_id: RunId) -> "Session":
         if self.active_run_id != run_id:
             raise ConflictError("This run does not hold the session workspace.")
-        return replace(self, active_run_id=None)
+        return replace(self, active_run_id=None).record_activity()
 
     def begin_deletion(self, *, has_queued_runs: bool) -> "Session":
         if has_queued_runs or self.active_run_id is not None:

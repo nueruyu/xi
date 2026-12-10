@@ -57,6 +57,7 @@ from ..infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
+    SqliteHistoryRecorder,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
@@ -192,11 +193,15 @@ class AppContainer:
 
     @cached_property
     def record_observation(self) -> run.RecordObservation:
-        return partial(record_observation, self.database)
+        return self.run_observations.record_in_transaction
 
     @cached_property
     def session_query_service(self) -> SqliteSessionQueryService:
         return SqliteSessionQueryService(self.database, CodingTools.detail_formats)
+
+    @cached_property
+    def history_recorder(self) -> SqliteHistoryRecorder:
+        return SqliteHistoryRecorder(self.database)
 
     @cached_property
     def history_query_service(self) -> SqliteHistoryQueryService:
@@ -273,7 +278,9 @@ class AppContainer:
     @cached_property
     def run_observations(self) -> run.RunObservationService:
         return run.RunObservationService(
-            self.record_observation, self.transaction_scope
+            partial(record_observation, self.database),
+            self.transaction_scope,
+            self.session_repository,
         )
 
     @cached_property
@@ -283,7 +290,10 @@ class AppContainer:
     @cached_property
     def acknowledge_instruction_delivery(self) -> run.AcknowledgeInstructionDelivery:
         return run.AcknowledgeInstructionDelivery(
-            self.run_repository, self.transaction_scope
+            self.run_repository,
+            self.transaction_scope,
+            self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -326,6 +336,8 @@ class AppContainer:
             self.publication_authorization,
             self.record_publication,
             self.transaction_scope,
+            self.session_repository,
+            self.history_recorder,
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
@@ -532,13 +544,21 @@ class AppContainer:
     @cached_property
     def send_follow_up(self) -> run.SendFollowUp:
         return run.SendFollowUp(
-            self.run_repository, self.instruction_submissions, self.transaction_scope
+            self.run_repository,
+            self.instruction_submissions,
+            self.transaction_scope,
+            self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
     def cancel_queued_run(self) -> run.CancelQueuedRun:
         return run.CancelQueuedRun(
-            self.run_repository, self.transaction_scope, self.session_job_queue
+            self.run_repository,
+            self.transaction_scope,
+            self.session_job_queue,
+            self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -547,6 +567,8 @@ class AppContainer:
             self.run_repository,
             self.transaction_scope,
             self.session_job_queue,
+            self.session_repository,
+            self.history_recorder,
         )
 
     @cached_property
@@ -557,6 +579,7 @@ class AppContainer:
             self.instruction_submissions,
             self.transaction_scope,
             self.session_job_queue,
+            self.history_recorder,
         )
 
     @cached_property
@@ -578,6 +601,7 @@ class AppContainer:
             self.transaction_scope,
             self.record_observation,
             self.run_query_service.unfinished_tool_calls,
+            self.history_recorder,
         )
 
     @cached_property
@@ -663,4 +687,5 @@ class AppContainer:
             self.event_feed.workspace_opening,
             self.session_job_queue,
             self.context_service,
+            self.history_recorder,
         )
