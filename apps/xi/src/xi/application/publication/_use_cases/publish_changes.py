@@ -1,5 +1,6 @@
 from ....domain.publication import (
     PublicationProposal,
+    PublishedEffect,
     PublishedCommit,
     PublishedPullRequest,
     PullRequestProposal,
@@ -7,7 +8,7 @@ from ....domain.publication import (
 )
 from ....domain.run import Run, RunId, RunRepository
 from ....domain.session import SessionRepository
-from ... import TransactionScope
+from ... import HistoryRecorder, TransactionScope
 from ..._cancellation import complete_before_cancellation
 from .._authorization_service import PublicationAuthorizationService
 from .._gateway import PublicationGateway
@@ -23,12 +24,14 @@ class PublishChanges:
         record: RecordPublication,
         transaction_scope: TransactionScope,
         sessions: SessionRepository,
+        history: HistoryRecorder,
     ) -> None:
         self._runs = runs
         self._sessions = sessions
         self._gateway = gateway
         self._authorization = authorization
         self._record = record
+        self._history = history
         self._transaction_scope = transaction_scope
 
     async def push(self, run_id: RunId, repository: str) -> str | None:
@@ -78,7 +81,7 @@ class PublishChanges:
     async def _push(self, run_id: RunId, proposal: PublicationProposal) -> str:
         commit = await self._gateway.push(run_id, proposal)
         async with self._transaction_scope():
-            await self._record(PublishedCommit(run_id, proposal.target, commit))
+            await self._record_effect(PublishedCommit(run_id, proposal.target, commit))
             await self._record_activity(run_id)
         return commit
 
@@ -87,7 +90,7 @@ class PublishChanges:
     ) -> str:
         pull_request = await self._gateway.open_pull_request(run_id, proposal)
         async with self._transaction_scope():
-            await self._record(
+            await self._record_effect(
                 PublishedPullRequest(
                     run_id,
                     proposal.target,
@@ -98,6 +101,16 @@ class PublishChanges:
             )
             await self._record_activity(run_id)
         return pull_request.url
+
+    async def _record_effect(self, effect: PublishedEffect) -> None:
+        await self._record(effect)
+        if isinstance(effect, PublishedPullRequest):
+            kind, text, detail = "pull_request", effect.url, effect.title
+        else:
+            kind, text, detail = "pushed", effect.commit, None
+        await self._history.record(
+            effect.run_id, kind, text, detail, repository=effect.target.repository
+        )
 
     async def _record_activity(self, run_id: RunId) -> None:
         session = await self._sessions.get_for_run(run_id)

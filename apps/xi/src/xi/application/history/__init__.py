@@ -10,7 +10,6 @@ from ._dto import (
     RunHistoryPageResponse,
     SessionTimelineEntryDTO,
 )
-from ._event_projection import publication_history, run_history_changes
 from ._mapping import timeline_entry_dto
 from ._query_service import HistoryQueryService
 from ._raw_history import (
@@ -42,8 +41,6 @@ __all__ = [
     "ACTIVITY_KINDS",
     "ACTIVITY_UPDATE_KINDS",
     "next_activity_id",
-    "publication_history",
-    "run_history_changes",
     "DEFAULT_HISTORY_PAGE_ITEMS",
     "HistoryEntry",
     "HistoryPage",

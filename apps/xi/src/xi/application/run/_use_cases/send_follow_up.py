@@ -9,9 +9,10 @@ from ....domain.run import (
     RunRepository,
 )
 from ....domain.session import SessionId, SessionRepository
-from ... import TransactionScope
+from ... import HistoryRecorder, TransactionScope
 from ...exceptions import NotFoundError
 from .._dto import SendFollowUpRequest
+from .._history import record_follow_up
 from .._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from .._session_activity import record_run_activity
 
@@ -23,8 +24,10 @@ class SendFollowUp:
         submissions: InstructionSubmissions,
         transaction_scope: TransactionScope,
         sessions: SessionRepository,
+        history: HistoryRecorder,
     ) -> None:
         self._runs = runs
+        self._history = history
         self._sessions = sessions
         self._submissions = submissions
         self._transaction_scope = transaction_scope
@@ -57,6 +60,9 @@ class SendFollowUp:
                         )
                     return
             await self._runs.save(current.accept_instruction(instruction))
+            await record_follow_up(
+                self._history, current.id, instruction.id, delivered=False
+            )
             await record_run_activity(self._sessions, current.id)
             if request.submission_id is not None:
                 await self._submissions.record(

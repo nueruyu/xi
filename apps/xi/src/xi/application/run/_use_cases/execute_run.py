@@ -12,11 +12,12 @@ from ....domain.exceptions import ConflictError
 from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
 from ....domain.session import Session, SessionId, SessionRepository
 from ....domain.session_job import RunSummarization
-from ... import TransactionRunner, complete_before_cancellation
+from ... import HistoryRecorder, TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
 from .._agent import CodingAgent, CodingAgentRequest
 from .._context_service import ContextService
+from .._history import record_status
 
 _logger = logging.getLogger(__name__)
 _INTERRUPTED_TEXT = "Execution was interrupted."
@@ -36,9 +37,11 @@ class ExecuteRun:
         workspace_opening: WorkspaceOpening,
         queue: SessionJobQueue,
         context: ContextService,
+        history: HistoryRecorder,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
+        self._history = history
         self._transactions = transactions
         self._agent = agent
         self._workspace = open_workspace
@@ -90,6 +93,7 @@ class ExecuteRun:
 
             finished = current.finish(result, output)
             await self._runs.save(finished)
+            await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
             await self._queue.enqueue_next(session_id, RunSummarization(run_id))
             return finished.status
@@ -113,6 +117,7 @@ class ExecuteRun:
             running = run.start()
             reserved = session.reserve_workspace(run_id)
             await self._runs.save(running)
+            await record_status(self._history, running)
             await self._sessions.save(reserved)
             return running, reserved
 
