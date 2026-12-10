@@ -2,7 +2,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy.engine import Connection
 
-from .._activity_projection import create_activity_projection
+from .._legacy_activity_projection import create_activity_projection
 from .._schema import create_tool_indexes, create_workbench
 from .activity_ids import migrate_activity_ids
 from .environment_policy import migrate_environment_policies

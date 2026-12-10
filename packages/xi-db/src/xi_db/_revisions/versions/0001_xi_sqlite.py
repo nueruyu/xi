@@ -2,8 +2,8 @@
 
 from alembic import op
 from alembic.operations import Operations
-from xi_db._activity_grouping import ACTIVITY_ID_TRIGGER
-from xi_db._activity_projection import create_activity_projection
+from xi_db._legacy_activity_grouping import ACTIVITY_ID_TRIGGER
+from xi_db._legacy_activity_projection import create_activity_projection
 from xi_db._schema import (
     create_activity_indexes,
     create_inference_usage,

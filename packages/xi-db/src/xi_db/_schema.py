@@ -11,7 +11,7 @@ from sqlalchemy import (
     text,
 )
 
-from ._activity_grouping import ACTIVITY_BOUNDARY_KINDS
+from ._legacy_activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
 
 def create_instructions(ops: Operations) -> None:

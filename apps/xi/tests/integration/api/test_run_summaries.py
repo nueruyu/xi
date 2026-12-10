@@ -55,6 +55,7 @@ async def _complete(container: AppContainer, run_id: RunId) -> None:
         run = await container.run_repository.get(run_id)
         assert run is not None
         await container.run_repository.save(run.start().finish("completed", "Done"))
+        await container.history_recorder.record(run_id, "completed", "Done")
 
 
 async def test_recovery_schedules_unsummarized_runs_before_queued_work(

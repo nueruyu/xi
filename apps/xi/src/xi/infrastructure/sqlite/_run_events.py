@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import literal, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from xi_db import run_events
@@ -7,7 +7,7 @@ from ...application.history import (
     ACTIVITY_BOUNDARY_KINDS,
     ACTIVITY_KINDS,
     ACTIVITY_UPDATE_KINDS,
-    next_activity_id,
+    assign_activity_id,
 )
 from ...domain.run import RunId
 
@@ -36,7 +36,7 @@ async def _activity_id(
         )
         original_id = original.scalar_one_or_none()
         if original_id is not None:
-            return int(original_id)
+            return assign_activity_id(kind, call_activity_id=int(original_id))
     latest = await connection.execute(
         select(events.activity_id, events.id)
         .where(events.run_id == run_id.value, events.activity_id.is_not(None))
@@ -45,18 +45,24 @@ async def _activity_id(
     )
     row = latest.mappings().one_or_none()
     if row is None:
-        return next_activity_id(None, boundary_after_start=False)
+        return assign_activity_id(kind)
     boundary = await connection.execute(
         select(events.id)
         .where(
             events.run_id == run_id.value,
-            events.kind.in_(ACTIVITY_BOUNDARY_KINDS),
+            events.kind.in_(
+                [
+                    literal(kind, literal_execute=True)
+                    for kind in ACTIVITY_BOUNDARY_KINDS
+                ]
+            ),
             events.id > row["id"],
         )
         .limit(1)
     )
-    return next_activity_id(
-        int(row["activity_id"]),
+    return assign_activity_id(
+        kind,
+        latest_activity_id=int(row["activity_id"]),
         boundary_after_start=boundary.scalar_one_or_none() is not None,
     )
 

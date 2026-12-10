@@ -45,6 +45,7 @@ from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
+    SqliteHistoryRecorder,
     SqliteRunQueryService,
     SqliteRunRepository,
     SqliteSessionRepository,
@@ -185,7 +186,10 @@ async def test_llm_creates_and_verifies_calculator(
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),
         AcknowledgeInstructionDelivery(
-            runs, transaction, SqliteSessionRepository(database)
+            runs,
+            transaction,
+            SqliteSessionRepository(database),
+            SqliteHistoryRecorder(database),
         ),
         runs,
         transaction,

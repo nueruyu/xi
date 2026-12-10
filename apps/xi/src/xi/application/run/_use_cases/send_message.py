@@ -11,10 +11,11 @@ from ....domain.run import (
 )
 from ....domain.session import SessionId, SessionRepository
 from ....domain.session_job import RunExecution
-from ... import TransactionScope
+from ... import HistoryRecorder, TransactionScope
 from ...exceptions import NotFoundError
 from ...session_job import SessionJobQueue
 from .._dto import SendMessageRequest, SendMessageResponse, run_dto
+from .._history import record_status
 from .._instruction_submission import InstructionSubmissions, SubmittedInstruction
 from .._view import run_view
 
@@ -27,9 +28,11 @@ class SendMessage:
         submissions: InstructionSubmissions,
         transaction_scope: TransactionScope,
         queue: SessionJobQueue,
+        history: HistoryRecorder,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
+        self._history = history
         self._submissions = submissions
         self._transaction_scope = transaction_scope
         self._queue = queue
@@ -66,6 +69,7 @@ class SendMessage:
             session.require_open()
             run = Run.queue(RunId(uuid4().hex), session.id, instruction)
             await self._runs.add(run)
+            await record_status(self._history, run)
             await self._sessions.save(session.record_activity())
             if request.submission_id is not None:
                 await self._submissions.record(

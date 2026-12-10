@@ -2,7 +2,7 @@ from alembic.operations import Operations
 from sqlalchemy import Column, Integer, bindparam, column, select, table, text
 from sqlalchemy.engine import Connection
 
-from .._activity_grouping import (
+from .._legacy_activity_grouping import (
     ACTIVITY_ID_TRIGGER,
     ACTIVITY_ID_TRIGGER_NAME,
     ACTIVITY_KINDS,
