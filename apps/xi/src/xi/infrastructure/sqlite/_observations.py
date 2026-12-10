@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from typing import assert_never
 
 from pydantic import TypeAdapter
@@ -27,6 +28,7 @@ from ...application.run import (
 from ...domain.exceptions import ConflictError
 from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
+from ._run_events import append_run_event, record_run_activity
 from ._timeline_projection import patch_line_count
 
 usage_json = TypeAdapter(ModelUsage)
@@ -144,18 +146,21 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 (observation.run_id.value, call_id),
             )
         launch = isinstance(observed, ToolCall)
-        cursor = await connection.exec_driver_sql(
-            """INSERT INTO run_events
-               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
-            + (" ON CONFLICT DO NOTHING" if launch else ""),
-            (
-                observation.run_id.value,
-                *_activity_columns(observed),
-                call_id,
-                observed.execution_id.value if isinstance(observed, ToolCall) else None,
-                lines,
-            ),
+        kind, text, detail, repository = _activity_columns(observed)
+        inserted = await append_run_event(
+            connection,
+            observation.run_id,
+            kind,
+            text,
+            detail,
+            repository=repository,
+            tool_call_id=call_id,
+            tool_execution_id=observed.execution_id.value if launch else None,
+            patch_lines=lines,
+            observed_at=datetime.now(UTC).isoformat(),
+            ignore_conflict=launch,
         )
-        if launch and cursor.rowcount == 0:
+        if launch and not inserted:
             raise ConflictError("This tool call or execution ID was already used.")
+        if inserted and observation.records_session_activity:
+            await record_run_activity(db, observation.run_id)

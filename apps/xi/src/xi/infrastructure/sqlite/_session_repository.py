@@ -14,6 +14,7 @@ def _editable_values(session: Session) -> dict[str, str | bool | None]:
         "deleting": session.deleting,
         "active_run_id": session.active_run_id.value if session.active_run_id else None,
         "session_policy": session.policy,
+        "updated_at": session.updated_at,
     }
 
 
@@ -42,7 +43,6 @@ class SqliteSessionRepository(SessionRepository):
                     created_at=session.created_at,
                     environment_policy=spec.policy,
                     default_https_hosts=json.dumps(spec.default_https_hosts),
-                    updated_at=session.created_at,
                     **_editable_values(session),
                 )
             )

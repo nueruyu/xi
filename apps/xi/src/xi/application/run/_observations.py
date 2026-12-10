@@ -124,5 +124,9 @@ class RunObservation:
     run_id: RunId
     observed: ExecutionObservation
 
+    @property
+    def records_session_activity(self) -> bool:
+        return not isinstance(self.observed, (InferenceUsageRecord, AgentMetrics))
+
 
 RecordObservation = Callable[[RunObservation], Awaitable[None]]

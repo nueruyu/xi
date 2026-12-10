@@ -68,7 +68,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0005_ignore_usage_for_recency"
+            assert revision == "0006_remove_activity_triggers"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -127,10 +127,10 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0005_ignore_usage_for_recency"
+        assert versions.scalar_one() == "0006_remove_activity_triggers"
 
 
-async def test_usage_events_do_not_change_session_recency(tmp_path: Path) -> None:
+async def test_database_has_no_activity_triggers(tmp_path: Path) -> None:
     engine = create_sqlite_engine(tmp_path / "recency.sqlite3")
     await upgrade_database(engine)
     async with engine.begin() as connection:
@@ -167,7 +167,12 @@ async def test_usage_events_do_not_change_session_recency(tmp_path: Path) -> Non
         )
         assert (
             await connection.exec_driver_sql("SELECT updated_at FROM sessions")
-        ).scalar_one() > "2026-01-01"
+        ).scalar_one() == "2026-01-01"
+        assert not (
+            await connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+            )
+        ).scalars().all()
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:

@@ -47,9 +47,9 @@ class RecoverInterruptedRuns:
                             ),
                         )
                     )
+                await self._sessions.save(session.release_workspace(run.id))
                 await self._runs.save(
                     run.finish(
                         "process_lost", "The previous process stopped during this run."
                     )
                 )
-                await self._sessions.save(session.release_workspace(run.id))
