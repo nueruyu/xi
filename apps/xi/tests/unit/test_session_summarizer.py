@@ -2,7 +2,7 @@ import json
 from typing import cast
 from unittest.mock import create_autospec, patch
 
-from agent import Agent, AgentRequest, AgentResult
+from agent import Agent, AgentRequest
 from agent_context import ContextBudget, ContextEntry, Summary
 from xi.application.run import RunObservationService
 from xi.domain.run import RunId
@@ -14,7 +14,7 @@ from xi.infrastructure.sqlite import SqliteDatabase, SqliteRunHistory
 async def test_session_summary_respects_budget_and_bounds_generated_content() -> None:
     budget = ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8")))
     agent = create_autospec(Agent, instance=True)
-    agent.run.return_value = AgentResult(Summary("Unused", "\U0001f680" * 3000))
+    agent.run.return_value = Summary("Unused", "\U0001f680" * 3000)
     summarizer = SessionHistorySummarizer(
         agent,
         create_autospec(RunObservationService, instance=True),

@@ -3,7 +3,6 @@ from typing import Any, TypeVar
 
 from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai import FunctionToolset, UsageLimits
-from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     ModelMessage,
     ModelResponse,
@@ -16,7 +15,6 @@ from .._config import AgentConfig
 from .._observer import AgentObserver
 from .._prompt import UserPromptReceiver
 from .._request import AgentRequest
-from .._result import AgentResult
 from .._tools import ToolExecutionManager
 from ._metrics import PydanticAgentMetricsMeter
 from ._prompts import PromptDeliveryTracker
@@ -61,7 +59,7 @@ class PydanticAgentRunner:
         *,
         output_type: type[_T],
         stream_events: bool,
-    ) -> AgentResult[_T]:
+    ) -> _T:
         prompts = PromptDeliveryTracker(receiver, observer) if receiver else None
         meter = PydanticUsageMeter(observer.on_event)
         metrics = PydanticAgentMetricsMeter(observer.on_event)
@@ -94,11 +92,6 @@ class PydanticAgentRunner:
                 *([prompts.hooks()] if prompts is not None else []),
                 meter.hooks(),
                 metrics.hooks(),
-                *(
-                    [Hooks(after_model_request=stream.identify_response)]
-                    if stream_events
-                    else []
-                ),
             ],
             defer_model_check=True,
             max_concurrency=1,
@@ -116,12 +109,7 @@ class PydanticAgentRunner:
                     request_limit=None, tool_calls_limit=_TOOL_CALL_LIMIT
                 ),
             )
-            return AgentResult(
-                result.output,
-                stream.final_output_ids(result.response)
-                if stream_events and output_type is str
-                else (),
-            )
+            return result.output
         finally:
             try:
                 await complete_before_cancellation(meter.publish())

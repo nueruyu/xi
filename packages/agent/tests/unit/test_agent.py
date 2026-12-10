@@ -68,7 +68,7 @@ async def test_plain_function_schema_and_execution() -> None:
         observer=observer,
         prompt_receiver=Receiver(),
     )
-    assert result.output == "Done"
+    assert result == "Done"
     request = model.last_model_request_parameters
     assert request is not None
     tool = next(tool for tool in request.function_tools if tool.name == "read_file")
@@ -81,7 +81,6 @@ async def test_plain_function_schema_and_execution() -> None:
     assert finished.outcome == "completed" and finished.result == "file"
     [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
     assert answer.output_id is not None
-    assert result.output_ids == (answer.output_id,)
 
 
 async def test_adjacent_text_parts_share_an_output_and_final_identity() -> None:
@@ -131,8 +130,7 @@ async def test_adjacent_text_parts_share_an_output_and_final_identity() -> None:
     first, final = outputs
     assert first.output_id != final.output_id
     assert final.output_id is not None
-    assert result.output == "**Same**"
-    assert result.output_ids == (final.output_id,)
+    assert result == "**Same**"
 
 
 async def test_preview_notification_failure_does_not_fail_inference() -> None:
@@ -152,7 +150,7 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
         observer=observer,
         prompt_receiver=Receiver(),
     )
-    assert result.output == "Done"
+    assert result == "Done"
     assert observer.notifications > 0
 
 

@@ -1,6 +1,5 @@
 import json
 from collections.abc import AsyncIterable
-from itertools import groupby
 from typing import cast
 
 from pydantic_ai import RunContext
@@ -9,7 +8,6 @@ from pydantic_ai.messages import (
     EnqueuedMessagesEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
-    ModelResponse,
     ModelResponseOrigin,
     PartDeltaEvent,
     PartEndEvent,
@@ -18,16 +16,12 @@ from pydantic_ai.messages import (
     ThinkingPart,
     ToolCallPart,
 )
-from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.result import AgentStream
 
 from .._observer import AgentObserver
 from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
 from ._preview import GenerationPreviewPublisher
 from ._prompts import PromptDeliveryTracker
-
-_RESPONSE_ID = "agent_stream_response_id"
-
 
 def _output_id(response_id: str, first_index: int) -> str:
     return f"{response_id}:{first_index}"
@@ -39,25 +33,6 @@ def _event_output_id(
     if origin is None or first_index is None:
         return None
     return _output_id(origin.response_id, first_index)
-
-
-def _text_outputs(response: ModelResponse) -> list[tuple[int, str]]:
-    outputs: list[tuple[int, str]] = []
-    for is_text, parts in groupby(
-        enumerate(response.parts), key=lambda item: isinstance(item[1], TextPart)
-    ):
-        if not is_text:
-            continue
-        group = list(parts)
-        outputs.append(
-            (
-                group[0][0],
-                "".join(
-                    part.content for _, part in group if isinstance(part, TextPart)
-                ),
-            )
-        )
-    return outputs
 
 
 class PydanticStreamHandler:
@@ -81,37 +56,6 @@ class PydanticStreamHandler:
         finally:
             if preview is not None:
                 preview.clear()
-
-    def identify_response(
-        self,
-        ctx: RunContext,
-        *,
-        request_context: ModelRequestContext,
-        response: ModelResponse,
-    ) -> ModelResponse:
-        # Associate the SDK's accepted response with its stream origin. Metadata
-        # is local to the SDK history and is never sent to the model.
-        if ctx.run_id is not None:
-            origin = ModelResponseOrigin(
-                run_id=ctx.run_id,
-                run_step=ctx.run_step,
-                attempt=request_context.attempt,
-            )
-            response.metadata = {
-                **(response.metadata or {}),
-                _RESPONSE_ID: origin.response_id,
-            }
-        return response
-
-    def final_output_ids(self, response: ModelResponse) -> tuple[str, ...]:
-        identifier = (response.metadata or {}).get(_RESPONSE_ID)
-        if not isinstance(identifier, str):
-            return ()
-        return tuple(
-            _output_id(identifier, start)
-            for start, text in _text_outputs(response)
-            if text.strip()
-        )
 
     def _preview_for(
         self, events: AsyncIterable[AgentStreamEvent]

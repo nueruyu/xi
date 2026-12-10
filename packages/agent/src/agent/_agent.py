@@ -7,7 +7,6 @@ from ._observer import AgentObserver
 from ._prompt import UserPromptReceiver
 from ._pydantic import PydanticAgentRunner
 from ._request import AgentRequest
-from ._result import AgentResult
 from ._tools import ToolExecutionControls, ToolExecutionManager
 
 _T = TypeVar("_T")
@@ -29,7 +28,7 @@ class Agent:
         observer: AgentObserver,
         prompt_receiver: UserPromptReceiver | None = None,
         stream_events: bool = True,
-    ) -> AgentResult[_T]: ...
+    ) -> _T: ...
 
     @overload
     async def run(
@@ -40,7 +39,7 @@ class Agent:
         observer: AgentObserver,
         prompt_receiver: UserPromptReceiver | None = None,
         stream_events: bool = True,
-    ) -> AgentResult[str]: ...
+    ) -> str: ...
 
     async def run(
         self,
@@ -51,7 +50,7 @@ class Agent:
         observer: AgentObserver,
         prompt_receiver: UserPromptReceiver | None = None,
         stream_events: bool = True,
-    ) -> AgentResult[object]:
+    ) -> object:
         if not stream_events and (tools or prompt_receiver is not None):
             raise ValueError("Tools and additional prompts require streamed events.")
         executions = ToolExecutionManager(observer) if tools else None
