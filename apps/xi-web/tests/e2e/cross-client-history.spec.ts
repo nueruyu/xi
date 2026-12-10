@@ -51,7 +51,7 @@ test('loads nearby archived answers while reading a search result and scrolling'
   expect(await page.getByRole('article').count()).toBeLessThan(20)
   expect(requested.length).toBeLessThan(15)
   expect(requested).not.toContain('48')
-  await page.getByRole('button', { name: 'Show 50 later runs' }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Show later runs' }).scrollIntoViewIfNeeded()
   await expect(page.locator('#event-48')).toContainText('Archive 48')
   expect(requested.length).toBeLessThan(30)
 })
