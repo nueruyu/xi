@@ -1,6 +1,7 @@
 import json
 from collections.abc import AsyncIterable
 from typing import cast
+from uuid import uuid4
 
 from pydantic_ai import RunContext
 from pydantic_ai.messages import (
@@ -8,6 +9,7 @@ from pydantic_ai.messages import (
     EnqueuedMessagesEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
+    ModelResponse,
     PartDeltaEvent,
     PartEndEvent,
     PartStartEvent,
@@ -34,16 +36,37 @@ class PydanticStreamHandler:
         self._prompts = prompts
         self._accepted = accepted
         self._proposed: dict[str, ToolCallPart] = {}
+        self._output_ids: dict[int, str] = {}
+        self._committed_ids: dict[int, str] = {}
+        self._response: ModelResponse | None = None
 
     async def observe(
         self, _context: RunContext, events: AsyncIterable[AgentStreamEvent]
     ) -> None:
+        self._output_ids.clear()
+        self._committed_ids.clear()
+        self._response = None
         preview = self._preview_for(events)
         try:
             await self._consume(events, preview)
+            if isinstance(events, AgentStream):
+                self._response = events.response
         finally:
             if preview is not None:
                 preview.clear()
+
+    def final_output_ids(self, response: ModelResponse) -> tuple[str, ...]:
+        # The SDK preserves the response timestamp across snapshots and history.
+        if self._response is None or self._response.timestamp != response.timestamp:
+            return ()
+        indices = [
+            index
+            for index, part in enumerate(response.parts)
+            if isinstance(part, TextPart) and part.content.strip()
+        ]
+        if any(index not in self._committed_ids for index in indices):
+            return ()
+        return tuple(self._committed_ids[index] for index in indices)
 
     def _preview_for(
         self, events: AsyncIterable[AgentStreamEvent]
@@ -60,11 +83,10 @@ class PydanticStreamHandler:
         preview: GenerationPreviewPublisher | None,
     ) -> None:
         async for event in events:
-            if preview is not None:
-                if isinstance(event, (PartStartEvent, PartDeltaEvent)):
-                    preview.update(event.index)
-                elif isinstance(event, PartEndEvent):
-                    preview.finish(event.index)
+            if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                self._output_ids[event.index] = str(uuid4())
+            if preview is not None and isinstance(event, (PartStartEvent, PartDeltaEvent)):
+                preview.update(event.index, self._output_ids.get(event.index))
             if isinstance(event, EnqueuedMessagesEvent):
                 if self._prompts is not None:
                     await self._prompts.delivered(event.enqueue_id)
@@ -91,8 +113,11 @@ class PydanticStreamHandler:
             elif isinstance(event, PartEndEvent):
                 part = event.part
                 if isinstance(part, (TextPart, ThinkingPart)) and part.content.strip():
-                    await self._observer.on_event(
-                        ReasoningGenerated(part.content)
-                        if isinstance(part, ThinkingPart)
-                        else TextGenerated(part.content)
-                    )
+                    if isinstance(part, ThinkingPart):
+                        await self._observer.on_event(ReasoningGenerated(part.content))
+                    else:
+                        output_id = self._output_ids.get(event.index) or str(uuid4())
+                        await self._observer.on_event(TextGenerated(part.content, output_id))
+                        self._committed_ids[event.index] = output_id
+                if preview is not None:
+                    preview.finish(event.index)

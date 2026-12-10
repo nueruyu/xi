@@ -109,6 +109,8 @@ class PydanticAgentRunner:
                     request_limit=None, tool_calls_limit=_TOOL_CALL_LIMIT
                 ),
             )
+            if stream_events and output_type is str:
+                observer.on_final_text(stream.final_output_ids(result.response))
             return result.output
         finally:
             try:
