@@ -1201,6 +1201,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         async def record_activity() -> None:
             run = RunId(run_id)
             async with container.transaction_scope():
+
                 async def observe(
                     event: AgentReasoning | AgentText | ToolCall | ToolFinished,
                 ) -> None:

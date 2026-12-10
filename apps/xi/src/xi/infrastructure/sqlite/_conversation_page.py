@@ -2,8 +2,10 @@ import json
 from collections.abc import Mapping
 from typing import Literal, cast
 
+from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import runs, sessions
 
 from ...application.exceptions import NotFoundError
 from ...application.history import ToolHistorySummary
@@ -16,7 +18,7 @@ from ...application.session import (
     SessionView,
 )
 from ...domain.run import RunId
-from ._rows import fetch_rows
+from ._queries import fetch_rows, run_rowid, session_event_cursor
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
     TOOL_EVENTS,
@@ -37,31 +39,27 @@ _workspace_changes = "('diff', 'diff_summary', 'diff_unavailable')"
 async def _candidates(
     connection: AsyncConnection, session_id: str, page: ConversationPageRequest
 ) -> list[Row]:
-    if page.anchor is None:
-        boundary = ""
-        params: tuple[str | int, ...] = (session_id, _max_runs)
-    else:
-        matches = await fetch_rows(
-            connection,
-            "SELECT rowid FROM runs WHERE session_id = ? AND id = ?",
-            (session_id, page.anchor.value),
-        )
-        match = next(iter(matches), None)
-        if match is None:
-            raise NotFoundError("Run not found.")
-        operator = {"before": "<", "after": ">", "at": ">=", "latest": ">="}[
-            page.direction
-        ]
-        boundary = f" AND rowid {operator} ?"
-        params = (session_id, int(match["rowid"]), _max_runs)
-    order = "ASC" if page.direction in ("after", "at") else "DESC"
-    return list(
-        await fetch_rows(
-            connection,
-            f"SELECT id, rowid FROM runs WHERE session_id = ?{boundary} ORDER BY rowid {order} LIMIT ?",
-            params,
-        )
+    statement = select(runs.c.id, run_rowid.label("rowid")).where(
+        runs.c.session_id == session_id
     )
+    if page.anchor is not None:
+        position = await connection.scalar(
+            select(run_rowid).where(
+                runs.c.session_id == session_id, runs.c.id == page.anchor.value
+            )
+        )
+        if position is None:
+            raise NotFoundError("Run not found.")
+        boundary = {
+            "before": run_rowid < position,
+            "after": run_rowid > position,
+            "at": run_rowid >= position,
+            "latest": run_rowid >= position,
+        }
+        statement = statement.where(boundary[page.direction])
+    order = run_rowid.asc() if page.direction in ("after", "at") else run_rowid.desc()
+    result = await connection.execute(statement.order_by(order).limit(_max_runs))
+    return list(result.mappings())
 
 
 def _run_bytes(run: RunView) -> int:
@@ -81,13 +79,13 @@ async def read_conversation_page(
     session_id = session.id.value
     candidates = await _candidates(connection, session_id, page)
     run_ids = tuple(str(row["id"]) for row in candidates)
-    runs = {
+    views = {
         run.id.value: run
         for run in await read_run_views(
-            connection, (session_id,), run_ids=run_ids, defer_long_instructions=True
+            connection, session_id, run_ids=run_ids, defer_long_instructions=True
         )
     }
-    select = (
+    projection = (
         timeline_sql(False, True, True, defer_message_bodies="all")
         + " WHERE e.run_id IN (SELECT value FROM json_each(:ids)) AND "
         + VISIBLE_MESSAGES
@@ -98,7 +96,7 @@ async def read_conversation_page(
         f"""SELECT e.run_id, ({TOOL_EVENTS}) AS tool, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS},
                    sum(192 + length(CAST(coalesce(e.text, '') AS BLOB))
                        + length(CAST(coalesce(e.detail, '') AS BLOB))) AS bytes
-            FROM ({select}) e GROUP BY e.run_id, tool""",
+            FROM ({projection}) e GROUP BY e.run_id, tool""",
         {"formats": formats, "ids": json.dumps(run_ids)},
     )
     event_sizes = {
@@ -113,7 +111,7 @@ async def read_conversation_page(
                 tool_history_summary(row)
                 for run_id, row in tool_sizes.items()
                 if int(row["bytes"]) > _tool_detail_budget
-                and runs[run_id].status not in ("queued", "running", "stopping")
+                and views[run_id].status not in ("queued", "running", "stopping")
             ],
         )
     }
@@ -121,7 +119,7 @@ async def read_conversation_page(
     summaries: list[ToolHistorySummary] = []
     size = 0
     for row in candidates:
-        run = runs[row["id"]]
+        run = views[row["id"]]
         tools = tool_sizes.get(run.id.value)
         summary = deferred.get(run.id.value)
         weight = (
@@ -146,16 +144,18 @@ async def read_conversation_page(
     ids = tuple(str(row["id"]) for row in chosen)
 
     first = int(chosen[0]["rowid"]) if chosen else 0
-    counts = next(
-        iter(
-            await fetch_rows(
-                connection,
-                """SELECT count(*) AS total, count(*) FILTER (WHERE rowid < ?) AS earlier,
-                  count(*) FILTER (WHERE status = 'queued') AS queued
-           FROM runs WHERE session_id = ?""",
-                (first, session_id),
+    counts = (
+        (
+            await connection.execute(
+                select(
+                    func.count().label("total"),
+                    func.count().filter(run_rowid < first).label("earlier"),
+                    func.count().filter(runs.c.status == "queued").label("queued"),
+                ).where(runs.c.session_id == session_id)
             )
         )
+        .mappings()
+        .one()
     )
     records = await _page_records(connection, session_id, page, formats, ids, summaries)
 
@@ -163,24 +163,20 @@ async def read_conversation_page(
     usage = None
     active = None
     if page.direction == "latest":
-        marks = await connection.exec_driver_sql(
-            """SELECT coalesce(max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id)), 0)
-               FROM runs r WHERE r.session_id = ?""",
-            (session_id,),
-        )
-        cursor = int(marks.scalar())
+        cursor = await session_event_cursor(connection, session_id)
         usage = await read_session_usage(connection, session_id)
-        active_rows = await fetch_rows(
-            connection,
-            """SELECT r.id, r.status FROM sessions s JOIN runs r ON r.id = s.active_run_id
-               WHERE s.id = ? AND r.status IN ('running', 'stopping')""",
-            (session_id,),
+        result = await connection.execute(
+            select(runs.c.id, runs.c.status)
+            .join_from(sessions, runs, runs.c.id == sessions.c.active_run_id)
+            .where(
+                sessions.c.id == session_id, runs.c.status.in_(("running", "stopping"))
+            )
         )
-        active = next(iter(active_rows), None)
+        active = result.mappings().first()
 
     return SessionDetail(
         session,
-        tuple(runs[id] for id in ids),
+        tuple(views[id] for id in ids),
         tuple(timeline_entry(record) for record in records),
         conversation_start=ConversationStart(tuple(RunId(id) for id in ids), cursor),
         tool_history_summaries=tuple(summaries),

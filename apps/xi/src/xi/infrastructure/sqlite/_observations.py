@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 from typing import assert_never
 
 from pydantic import TypeAdapter
+from sqlalchemy.dialects.sqlite import insert
+from xi_db import inference_usage, run_events, run_metrics
 
 from ...application.history import tool_event_kind
 from ...application.run import (
@@ -113,40 +115,51 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     async with db.write_connection() as connection:
         if isinstance(observed, (InferenceUsageRecord, AgentMetrics)):
             # Only the latest cursor is needed to refresh the cumulative snapshot.
-            await connection.exec_driver_sql(
-                "DELETE FROM run_events WHERE run_id = ? AND kind = 'usage_updated'",
-                (observation.run_id.value,),
+            await connection.execute(
+                run_events.delete().where(
+                    run_events.c.run_id == observation.run_id.value,
+                    run_events.c.kind == "usage_updated",
+                )
             )
             if isinstance(observed, InferenceUsageRecord):
-                await connection.exec_driver_sql(
-                    """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
-                       VALUES (?, ?, ?, ?)
-                       ON CONFLICT(run_id, purpose, inference_id)
-                       DO UPDATE SET summary=excluded.summary""",
-                    (
-                        observation.run_id.value,
-                        observed.purpose,
-                        observed.inference_id,
-                        usage_json.dump_json(observed.usage).decode(),
-                    ),
+                usage = insert(inference_usage).values(
+                    run_id=observation.run_id.value,
+                    purpose=observed.purpose,
+                    inference_id=observed.inference_id,
+                    summary=usage_json.dump_json(observed.usage).decode(),
+                )
+                await connection.execute(
+                    usage.on_conflict_do_update(
+                        index_elements=[
+                            inference_usage.c.run_id,
+                            inference_usage.c.purpose,
+                            inference_usage.c.inference_id,
+                        ],
+                        set_={"summary": usage.excluded.summary},
+                    )
                 )
             else:
-                await connection.exec_driver_sql(
-                    """INSERT INTO run_metrics (run_id, metrics) VALUES (?, ?)
-                       ON CONFLICT(run_id) DO UPDATE SET metrics=excluded.metrics""",
-                    (
-                        observation.run_id.value,
-                        metrics_json.dump_json(observed).decode(),
-                    ),
+                metrics = insert(run_metrics).values(
+                    run_id=observation.run_id.value,
+                    metrics=metrics_json.dump_json(observed).decode(),
+                )
+                await connection.execute(
+                    metrics.on_conflict_do_update(
+                        index_elements=[run_metrics.c.run_id],
+                        set_={"metrics": metrics.excluded.metrics},
+                    )
                 )
         if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
-            await connection.exec_driver_sql(
-                "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
-                (observation.run_id.value, call_id),
+            await connection.execute(
+                run_events.delete().where(
+                    run_events.c.run_id == observation.run_id.value,
+                    run_events.c.kind == "tool_progress",
+                    run_events.c.tool_call_id == call_id,
+                )
             )
-        launch = isinstance(observed, ToolCall)
         kind, text, detail, repository = _activity_columns(observed)
+        launch = isinstance(observed, ToolCall)
         inserted = await append_run_event(
             connection,
             observation.run_id,

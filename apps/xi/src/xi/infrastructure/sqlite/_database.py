@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from xi_db import create_sqlite_engine, upgrade_database
@@ -84,7 +85,7 @@ class SqliteDatabase:
     async def _commit(self, transaction: _Transaction) -> None:
         connection = transaction.connection
         changed = self._on_commit is not None and bool(
-            (await connection.exec_driver_sql("SELECT total_changes()")).scalar_one()
+            await connection.scalar(select(func.total_changes()))
         )
         await connection.commit()
         for callback in transaction.callbacks:

@@ -1,16 +1,15 @@
 """Create the SQLite schema supported before revision tracking."""
 
-import sqlite3
-
 from alembic import op
+from alembic.operations import Operations
 from xi_db._legacy_activity_grouping import ACTIVITY_ID_TRIGGER
-from xi_db._legacy_activity_projection import activity_projection
+from xi_db._legacy_activity_projection import create_activity_projection
 from xi_db._schema import (
-    ACTIVITY_INDEXES,
-    EVENT_INDEXES,
-    INFERENCE_USAGE_TABLE,
-    RUN_METRICS_TABLE,
-    TABLES,
+    create_activity_indexes,
+    create_inference_usage,
+    create_run_metrics,
+    create_tool_indexes,
+    create_workbench,
 )
 
 revision = "0001_xi_sqlite"
@@ -20,27 +19,15 @@ depends_on = None
 
 
 def upgrade() -> None:
-    script = "\n".join(
-        (
-            TABLES,
-            EVENT_INDEXES,
-            *(f"{statement};" for statement in ACTIVITY_INDEXES),
-            f"{INFERENCE_USAGE_TABLE};",
-            f"{RUN_METRICS_TABLE};",
-            f"{ACTIVITY_ID_TRIGGER};",
-            activity_projection,
-        )
-    )
-    # Unlike executescript(), individual statements do not implicitly commit
-    # the transaction containing the schema and its Alembic revision.
-    statement = ""
-    for line in script.splitlines(keepends=True):
-        statement += line
-        if sqlite3.complete_statement(statement):
-            op.get_bind().exec_driver_sql(statement)
-            statement = ""
-    if statement.strip():
-        raise RuntimeError("Incomplete baseline SQL.")
+    operations = Operations(op.get_context())
+    create_workbench(operations)
+    create_tool_indexes(operations)
+    create_activity_indexes(operations)
+    create_inference_usage(operations)
+    create_run_metrics(operations)
+    connection = op.get_bind()
+    connection.exec_driver_sql(ACTIVITY_ID_TRIGGER)
+    create_activity_projection(connection)
 
 
 def downgrade() -> None:

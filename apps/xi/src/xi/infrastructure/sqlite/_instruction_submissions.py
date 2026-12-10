@@ -1,10 +1,12 @@
 from uuid import UUID
 
+from sqlalchemy import select
+from xi_db import instruction_submissions
+
 from ...application.run import InstructionSubmissions, SubmittedInstruction
 from ...domain.run import InstructionId, RunId
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._rows import fetch_rows
 
 
 class SqliteInstructionSubmissions(InstructionSubmissions):
@@ -15,13 +17,16 @@ class SqliteInstructionSubmissions(InstructionSubmissions):
         self, session_id: SessionId, submission_id: UUID
     ) -> SubmittedInstruction | None:
         async with self._database.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT run_id, instruction_id FROM instruction_submissions
-                   WHERE session_id = ? AND submission_id = ?""",
-                (session_id.value, submission_id.hex),
+            result = await connection.execute(
+                select(
+                    instruction_submissions.c.run_id,
+                    instruction_submissions.c.instruction_id,
+                ).where(
+                    instruction_submissions.c.session_id == session_id.value,
+                    instruction_submissions.c.submission_id == submission_id.hex,
+                )
             )
-        row = next(iter(rows), None)
+        row = result.mappings().first()
         if row is None:
             return None
         return SubmittedInstruction(
@@ -35,14 +40,11 @@ class SqliteInstructionSubmissions(InstructionSubmissions):
         submitted: SubmittedInstruction,
     ) -> None:
         async with self._database.write_connection() as connection:
-            await connection.exec_driver_sql(
-                """INSERT INTO instruction_submissions
-                       (session_id, submission_id, run_id, instruction_id)
-                   VALUES (?, ?, ?, ?)""",
-                (
-                    session_id.value,
-                    submission_id.hex,
-                    submitted.run_id.value,
-                    submitted.instruction_id.value,
-                ),
+            await connection.execute(
+                instruction_submissions.insert().values(
+                    session_id=session_id.value,
+                    submission_id=submission_id.hex,
+                    run_id=submitted.run_id.value,
+                    instruction_id=submitted.instruction_id.value,
+                )
             )

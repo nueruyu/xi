@@ -1,127 +1,252 @@
-# Frozen pre-Alembic DDL. Define new schema changes in _tables and a revision.
+"""Frozen schema for revision 0001 and the unversioned upgrade path."""
+
+from alembic.operations import Operations
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    Text,
+    UniqueConstraint,
+    text,
+)
+
 from ._legacy_activity_grouping import ACTIVITY_BOUNDARY_KINDS
 
-INSTRUCTION_TABLE = """
-CREATE TABLE IF NOT EXISTS instructions (
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    prompt TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (id, session_id)
-);
-"""
 
-RUN_COLUMNS = """
-    id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    initial_instruction_id TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    outcome_text TEXT,
-    summary_title TEXT,
-    summary TEXT,
-    FOREIGN KEY (initial_instruction_id, session_id)
-        REFERENCES instructions(id, session_id) ON DELETE CASCADE
-"""
-
-TABLES = f"""
-CREATE TABLE IF NOT EXISTS environments (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    image TEXT NOT NULL,
-    repositories TEXT NOT NULL,
-    environment_policy TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY,
-    environment_id TEXT NOT NULL REFERENCES environments(id),
-    name TEXT NOT NULL,
-    image TEXT NOT NULL,
-    repositories TEXT NOT NULL,
-    title TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    deleting INTEGER NOT NULL DEFAULT 0,
-    active_run_id TEXT REFERENCES runs(id),
-    environment_policy TEXT NOT NULL DEFAULT '',
-    session_policy TEXT NOT NULL DEFAULT '',
-    default_https_hosts TEXT NOT NULL DEFAULT '[]',
-    updated_at TEXT
-);
-{INSTRUCTION_TABLE}
-CREATE TABLE IF NOT EXISTS runs ({RUN_COLUMNS});
-CREATE INDEX IF NOT EXISTS runs_by_session ON runs(session_id, created_at);
-CREATE UNIQUE INDEX IF NOT EXISTS one_executing_run_per_session ON runs(session_id)
-    WHERE status IN ('running', 'stopping');
-CREATE TABLE IF NOT EXISTS run_follow_ups (
-    instruction_id TEXT PRIMARY KEY REFERENCES instructions(id) ON DELETE CASCADE,
-    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    delivered INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS run_follow_ups_pending ON run_follow_ups(run_id, delivered);
-CREATE TABLE IF NOT EXISTS instruction_submissions (
-    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    submission_id TEXT NOT NULL,
-    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    instruction_id TEXT NOT NULL REFERENCES instructions(id) ON DELETE CASCADE,
-    PRIMARY KEY (session_id, submission_id)
-);
-CREATE TABLE IF NOT EXISTS run_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL,
-    text TEXT NOT NULL,
-    detail TEXT,
-    repository TEXT,
-    tool_call_id TEXT,
-    tool_execution_id TEXT,
-    observed_at TEXT,
-    patch_lines INTEGER,
-    activity_id INTEGER
-);
-CREATE INDEX IF NOT EXISTS run_events_by_run ON run_events(run_id, id);
-CREATE INDEX IF NOT EXISTS completed_events_by_run ON run_events(run_id, id) WHERE kind = 'completed';
-CREATE TABLE IF NOT EXISTS run_publications (
-    id INTEGER PRIMARY KEY,
-    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    action TEXT NOT NULL,
-    repository TEXT NOT NULL,
-    branch TEXT NOT NULL,
-    commit_sha TEXT NOT NULL,
-    pull_request_url TEXT,
-    title TEXT
-);
-"""
-
-EVENT_INDEXES = """
-CREATE INDEX IF NOT EXISTS tool_events_by_call
-    ON run_events(run_id,tool_call_id,kind) WHERE tool_call_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_call
-    ON run_events(run_id,tool_call_id) WHERE tool_execution_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS tool_launch_by_execution
-    ON run_events(tool_execution_id) WHERE tool_execution_id IS NOT NULL;
-"""
+def create_instructions(ops: Operations) -> None:
+    ops.create_table(
+        "instructions",
+        Column("id", Text, primary_key=True, nullable=True),
+        Column(
+            "session_id",
+            Text,
+            ForeignKey("sessions.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        Column("prompt", Text, nullable=False),
+        Column("created_at", Text, nullable=False),
+        UniqueConstraint("id", "session_id"),
+        if_not_exists=True,
+    )
 
 
-ACTIVITY_INDEXES = (
-    f"""CREATE INDEX IF NOT EXISTS activity_boundaries_by_run
-        ON run_events(run_id, id) WHERE kind IN {ACTIVITY_BOUNDARY_KINDS}""",
-    """CREATE INDEX IF NOT EXISTS activity_ids_by_run
-        ON run_events(run_id, activity_id DESC, id) WHERE activity_id IS NOT NULL""",
-)
+def create_runs(ops: Operations, name: str = "runs") -> None:
+    ops.create_table(
+        name,
+        Column("id", Text, primary_key=True, nullable=True),
+        Column(
+            "session_id",
+            Text,
+            ForeignKey("sessions.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        Column("initial_instruction_id", Text, nullable=False),
+        Column("status", Text, nullable=False),
+        Column("created_at", Text, nullable=False),
+        Column("outcome_text", Text),
+        Column("summary_title", Text),
+        Column("summary", Text),
+        ForeignKeyConstraint(
+            ("initial_instruction_id", "session_id"),
+            ("instructions.id", "instructions.session_id"),
+            ondelete="CASCADE",
+        ),
+        if_not_exists=name == "runs",
+    )
 
-INFERENCE_USAGE_TABLE = """
-CREATE TABLE IF NOT EXISTS inference_usage (
-    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    purpose TEXT NOT NULL,
-    inference_id TEXT NOT NULL,
-    summary TEXT NOT NULL,
-    PRIMARY KEY (run_id, purpose, inference_id)
-)
-"""
 
-RUN_METRICS_TABLE = """
-CREATE TABLE IF NOT EXISTS run_metrics (
-    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
-    metrics TEXT NOT NULL
-)
-"""
+def create_workbench(ops: Operations) -> None:
+    ops.create_table(
+        "environments",
+        Column("id", Text, primary_key=True, nullable=True),
+        Column("name", Text, nullable=False),
+        Column("image", Text, nullable=False),
+        Column("repositories", Text, nullable=False),
+        Column("environment_policy", Text, nullable=False, server_default=""),
+        if_not_exists=True,
+    )
+    ops.create_table(
+        "sessions",
+        Column("id", Text, primary_key=True, nullable=True),
+        Column("environment_id", Text, ForeignKey("environments.id"), nullable=False),
+        Column("name", Text, nullable=False),
+        Column("image", Text, nullable=False),
+        Column("repositories", Text, nullable=False),
+        Column("title", Text, nullable=False),
+        Column("created_at", Text, nullable=False),
+        Column("deleting", Integer, nullable=False, server_default=text("0")),
+        Column("active_run_id", Text, ForeignKey("runs.id")),
+        Column("environment_policy", Text, nullable=False, server_default=""),
+        Column("session_policy", Text, nullable=False, server_default=""),
+        Column("default_https_hosts", Text, nullable=False, server_default="[]"),
+        Column("updated_at", Text),
+        if_not_exists=True,
+    )
+    create_instructions(ops)
+    create_runs(ops)
+    ops.create_index(
+        "runs_by_session", "runs", ["session_id", "created_at"], if_not_exists=True
+    )
+    ops.create_index(
+        "one_executing_run_per_session",
+        "runs",
+        ["session_id"],
+        unique=True,
+        sqlite_where=text("status IN ('running', 'stopping')"),
+        if_not_exists=True,
+    )
+    ops.create_table(
+        "run_follow_ups",
+        Column(
+            "instruction_id",
+            Text,
+            ForeignKey("instructions.id", ondelete="CASCADE"),
+            primary_key=True,
+            nullable=True,
+        ),
+        Column(
+            "run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False
+        ),
+        Column("delivered", Integer, nullable=False, server_default=text("0")),
+        if_not_exists=True,
+    )
+    ops.create_index(
+        "run_follow_ups_pending",
+        "run_follow_ups",
+        ["run_id", "delivered"],
+        if_not_exists=True,
+    )
+    ops.create_table(
+        "instruction_submissions",
+        Column(
+            "session_id",
+            Text,
+            ForeignKey("sessions.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        Column("submission_id", Text, primary_key=True),
+        Column(
+            "run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False
+        ),
+        Column(
+            "instruction_id",
+            Text,
+            ForeignKey("instructions.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        if_not_exists=True,
+    )
+    ops.create_table(
+        "run_events",
+        Column("id", Integer, primary_key=True, nullable=True),
+        Column(
+            "run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False
+        ),
+        Column("kind", Text, nullable=False),
+        Column("text", Text, nullable=False),
+        Column("detail", Text),
+        Column("repository", Text),
+        Column("tool_call_id", Text),
+        Column("tool_execution_id", Text),
+        Column("observed_at", Text),
+        Column("patch_lines", Integer),
+        Column("activity_id", Integer),
+        sqlite_autoincrement=True,
+        if_not_exists=True,
+    )
+    ops.create_index(
+        "run_events_by_run", "run_events", ["run_id", "id"], if_not_exists=True
+    )
+    ops.create_index(
+        "completed_events_by_run",
+        "run_events",
+        ["run_id", "id"],
+        sqlite_where=text("kind = 'completed'"),
+        if_not_exists=True,
+    )
+    ops.create_table(
+        "run_publications",
+        Column("id", Integer, primary_key=True, nullable=True),
+        Column(
+            "run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False
+        ),
+        Column("action", Text, nullable=False),
+        Column("repository", Text, nullable=False),
+        Column("branch", Text, nullable=False),
+        Column("commit_sha", Text, nullable=False),
+        Column("pull_request_url", Text),
+        Column("title", Text),
+        if_not_exists=True,
+    )
+
+
+def create_tool_indexes(ops: Operations) -> None:
+    ops.create_index(
+        "tool_events_by_call",
+        "run_events",
+        ["run_id", "tool_call_id", "kind"],
+        sqlite_where=text("tool_call_id IS NOT NULL"),
+        if_not_exists=True,
+    )
+    ops.create_index(
+        "tool_launch_by_call",
+        "run_events",
+        ["run_id", "tool_call_id"],
+        unique=True,
+        sqlite_where=text("tool_execution_id IS NOT NULL"),
+        if_not_exists=True,
+    )
+    ops.create_index(
+        "tool_launch_by_execution",
+        "run_events",
+        ["tool_execution_id"],
+        unique=True,
+        sqlite_where=text("tool_execution_id IS NOT NULL"),
+        if_not_exists=True,
+    )
+
+
+def create_activity_indexes(ops: Operations) -> None:
+    ops.create_index(
+        "activity_boundaries_by_run",
+        "run_events",
+        ["run_id", "id"],
+        sqlite_where=text(f"kind IN {ACTIVITY_BOUNDARY_KINDS}"),
+        if_not_exists=True,
+    )
+    ops.create_index(
+        "activity_ids_by_run",
+        "run_events",
+        ["run_id", text("activity_id DESC"), "id"],
+        sqlite_where=text("activity_id IS NOT NULL"),
+        if_not_exists=True,
+    )
+
+
+def create_inference_usage(ops: Operations) -> None:
+    ops.create_table(
+        "inference_usage",
+        Column(
+            "run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True
+        ),
+        Column("purpose", Text, primary_key=True),
+        Column("inference_id", Text, primary_key=True),
+        Column("summary", Text, nullable=False),
+        if_not_exists=True,
+    )
+
+
+def create_run_metrics(ops: Operations) -> None:
+    ops.create_table(
+        "run_metrics",
+        Column(
+            "run_id",
+            Text,
+            ForeignKey("runs.id", ondelete="CASCADE"),
+            primary_key=True,
+            nullable=True,
+        ),
+        Column("metrics", Text, nullable=False),
+        if_not_exists=True,
+    )

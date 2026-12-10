@@ -1,6 +1,7 @@
+import sqlite3
 import tomllib
 from argparse import Namespace
-from collections.abc import Sequence
+from contextlib import closing
 from pathlib import Path
 
 import aiosqlite
@@ -11,11 +12,66 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy.exc import IntegrityError, OperationalError
 from xi_db import create_sqlite_engine, metadata, upgrade_database
-from xi_db._migrations import initialize_schema
+
+_BASELINE_SQL = (
+    Path(__file__).with_name("fixtures") / "0001_xi_sqlite.sql"
+).read_text()
 
 
-async def test_initialize_schema_migrates_stored_environment_policy() -> None:
-    async with aiosqlite.connect(":memory:", isolation_level=None) as connection:
+def _schema_snapshot(path: Path) -> dict[str, object]:
+    with closing(sqlite3.connect(path)) as db:
+        return _read_schema(db)
+
+
+def _read_schema(db: sqlite3.Connection) -> dict[str, object]:
+    schema: dict[str, object] = {}
+    for kind, name, owner, sql in db.execute(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+    ):
+        if kind == "table":
+            columns = db.execute(
+                "SELECT * FROM pragma_table_info(?)", (name,)
+            ).fetchall()
+            constraints: dict[int, list[tuple[object, ...]]] = {}
+            for group, *reference in db.execute(
+                "SELECT * FROM pragma_foreign_key_list(?) ORDER BY id, seq", (name,)
+            ):
+                constraints.setdefault(group, []).append(tuple(reference))
+            unique_keys = {
+                tuple(
+                    column[2]
+                    for column in db.execute(
+                        "SELECT * FROM pragma_index_info(?)", (index,)
+                    )
+                )
+                for (index,) in db.execute(
+                    "SELECT name FROM pragma_index_list(?) WHERE origin = 'u'", (name,)
+                )
+            }
+            schema[name] = (
+                columns,
+                set(tuple(key) for key in constraints.values()),
+                unique_keys,
+                "AUTOINCREMENT" in sql,
+            )
+        elif kind == "index":
+            columns = db.execute(
+                "SELECT * FROM pragma_index_xinfo(?)", (name,)
+            ).fetchall()
+            indexes = db.execute(
+                "SELECT name, `unique`, origin, partial FROM pragma_index_list(?)",
+                (owner,),
+            )
+            index = next(row for row in indexes if row[0] == name)
+            schema[name] = (columns, index, sql.partition(" WHERE ")[2])
+        else:
+            schema[name] = sql
+    return schema
+
+
+async def test_upgrade_migrates_stored_environment_policy(tmp_path: Path) -> None:
+    path = tmp_path / "environment.sqlite3"
+    async with aiosqlite.connect(path, isolation_level=None) as connection:
         connection.row_factory = aiosqlite.Row
         await connection.executescript("""
             CREATE TABLE environments (
@@ -27,9 +83,11 @@ async def test_initialize_schema_migrates_stored_environment_policy() -> None:
                 ('offline', 'Offline', 'image', '[]', '[]');
             """)
 
-        await initialize_schema(connection)
-        await initialize_schema(connection)
-
+    engine = create_sqlite_engine(path)
+    await upgrade_database(engine)
+    await upgrade_database(engine)
+    async with aiosqlite.connect(path, isolation_level=None) as connection:
+        connection.row_factory = aiosqlite.Row
         rows = await connection.execute_fetchall(
             "SELECT id, environment_policy FROM environments ORDER BY id"
         )
@@ -54,13 +112,13 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
     legacy = tmp_path / "legacy.sqlite3"
     async with aiosqlite.connect(legacy, isolation_level=None) as connection:
         connection.row_factory = aiosqlite.Row
-        await initialize_schema(connection)
+        await connection.executescript(_BASELINE_SQL)
         await connection.execute(
             "INSERT INTO environments(id,name,image,repositories) VALUES ('old','Old','python','[]')"
         )
 
-    schemas: list[Sequence[tuple[str, str]]] = []
-    for path in (tmp_path / "new.sqlite3", legacy):
+    fresh = tmp_path / "new.sqlite3"
+    for path in (fresh, legacy):
         engine = create_sqlite_engine(path)
         await upgrade_database(engine)
         await upgrade_database(engine)
@@ -81,16 +139,12 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             assert (
                 await connection.exec_driver_sql("PRAGMA journal_mode")
             ).scalar() == "wal"
-            schema = await connection.exec_driver_sql(
-                "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name"
-            )
-            schemas.append([(name, sql) for name, sql in schema.tuples()])
             environments = await connection.exec_driver_sql(
                 "SELECT id FROM environments"
             )
             assert environments.scalars().all() == (["old"] if path == legacy else [])
 
-    assert schemas[0] == schemas[1]
+    assert _schema_snapshot(fresh) == _schema_snapshot(legacy)
 
 
 async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
@@ -99,7 +153,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
     path = tmp_path / "xi #workbench.sqlite3"
     async with aiosqlite.connect(path, isolation_level=None) as connection:
         connection.row_factory = aiosqlite.Row
-        await initialize_schema(connection)
+        await connection.executescript(_BASELINE_SQL)
         await connection.executescript("""
             DROP TABLE inference_usage;
             DROP TABLE run_metrics;
@@ -194,7 +248,7 @@ async def test_versioned_database_preserves_names_and_run_summaries(
     path = tmp_path / "versioned.sqlite3"
     async with aiosqlite.connect(path, isolation_level=None) as connection:
         connection.row_factory = aiosqlite.Row
-        await initialize_schema(connection)
+        await connection.executescript(_BASELINE_SQL)
         await connection.executescript("""
             CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY);
             INSERT INTO alembic_version VALUES ('0001_xi_sqlite');
@@ -232,3 +286,50 @@ async def test_versioned_database_preserves_names_and_run_summaries(
         assert (
             await connection.exec_driver_sql("SELECT title FROM sessions")
         ).scalar_one() is None
+
+
+async def test_unversioned_workbench_preserves_runs_events_and_usage(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "workbench.sqlite3"
+    fixture = Path(__file__).with_name("fixtures") / "legacy_workbench.sql"
+    async with aiosqlite.connect(path, isolation_level=None) as db:
+        await db.executescript(fixture.read_text())
+
+    engine = create_sqlite_engine(path)
+    await upgrade_database(engine)
+    await upgrade_database(engine)
+    async with engine.connect() as db:
+        results = await db.exec_driver_sql(
+            "SELECT r.id, i.prompt, r.outcome_text FROM runs r "
+            "JOIN instructions i ON i.id = r.initial_instruction_id ORDER BY r.rowid"
+        )
+        assert results.tuples().all() == [
+            ("finished", "Original prompt", "Finished result"),
+            ("active", "Next prompt", None),
+        ]
+        results = await db.exec_driver_sql(
+            "SELECT active_run_id, updated_at FROM sessions"
+        )
+        assert results.tuples().one() == ("active", "2026-01-02T00:00:00.000Z")
+        results = await db.exec_driver_sql(
+            "SELECT id, kind, activity_id FROM run_events ORDER BY id"
+        )
+        assert results.tuples().all() == [
+            (10, "completed", None),
+            (20, "reasoning", 1),
+            (21, "tool_call", 1),
+            (22, "tool_started", 1),
+            (23, "tool_progress", 1),
+        ]
+        results = await db.exec_driver_sql(
+            "SELECT purpose, inference_id, json_extract(summary, '$.requests'), "
+            "json_type(summary, '$.tool_calls') FROM inference_usage"
+        )
+        assert results.tuples().one() == ("execution", "active", 2, None)
+        assert (
+            await db.exec_driver_sql(
+                "SELECT json_extract(metrics, '$.tool_calls') FROM run_metrics"
+            )
+        ).scalar_one() == 1
+        assert not (await db.exec_driver_sql("PRAGMA foreign_key_check")).all()

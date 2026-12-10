@@ -1,6 +1,9 @@
-from aiosqlite import Connection
+from sqlalchemy import inspect
+from sqlalchemy.engine import Connection
 
 
-async def column_names(connection: Connection, table: str) -> set[str]:
-    rows = await connection.execute_fetchall(f"PRAGMA table_info({table})")
-    return {row["name"] for row in rows}
+def column_names(connection: Connection, table: str) -> set[str]:
+    inspector = inspect(connection)
+    if not inspector.has_table(table):
+        return set()
+    return {column["name"] for column in inspector.get_columns(table)}

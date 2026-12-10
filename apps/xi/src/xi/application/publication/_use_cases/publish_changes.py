@@ -81,9 +81,7 @@ class PublishChanges:
     async def _push(self, run_id: RunId, proposal: PublicationProposal) -> str:
         commit = await self._gateway.push(run_id, proposal)
         async with self._transaction_scope():
-            await self._record_effect(
-                PublishedCommit(run_id, proposal.target, commit)
-            )
+            await self._record_effect(PublishedCommit(run_id, proposal.target, commit))
             await self._record_activity(run_id)
         return commit
 

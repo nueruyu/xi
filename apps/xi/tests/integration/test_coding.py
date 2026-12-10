@@ -1092,7 +1092,9 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
             .record_delivery(follow.id)
             .finish("process_lost")
         )
-        await workbench.history.record(run.id, "follow_up_accepted", "", follow.id.value)
+        await workbench.history.record(
+            run.id, "follow_up_accepted", "", follow.id.value
+        )
         await workbench.history.record(
             run.id, "follow_up_delivered", "", follow.id.value
         )
