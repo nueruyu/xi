@@ -383,20 +383,32 @@ class AppContainer:
         )
 
     @cached_property
-    def summarize_session(self) -> session.SummarizeSession:
+    def session_summarizer(self) -> session.SessionSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
         config = _agent_config(profile)
         inference = self._session_summary_inference or AgentSummaryInference(config)
-        return session.SummarizeSession(
+        return SessionHistorySummarizer(
+            inference,
+            self.run_observations,
+            self.database,
+            self.run_history,
+            context_budget(profile),
+        )
+
+    @cached_property
+    def refresh_session_title(self) -> session.RefreshSessionTitle:
+        return session.RefreshSessionTitle(
             self.session_summaries,
             self.run_repository,
-            SessionHistorySummarizer(
-                inference,
-                self.run_observations,
-                self.database,
-                self.run_history,
-                context_budget(profile),
-            ),
+            self.session_summarizer,
+            self.transaction_scope,
+        )
+
+    @cached_property
+    def summarize_session(self) -> session.SummarizeSession:
+        return session.SummarizeSession(
+            self.session_summaries,
+            self.session_summarizer,
             self.transaction_scope,
         )
 
@@ -602,7 +614,7 @@ class AppContainer:
         async def refresh_title(session_id: SessionId, run_id: RunId) -> None:
             try:
                 async with asyncio.timeout(_SESSION_TITLE_TIMEOUT_SECONDS):
-                    await self.summarize_session.refresh_title(session_id, run_id)
+                    await self.refresh_session_title.execute(session_id, run_id)
             except Exception:
                 _logger.exception(
                     "Session title generation failed for %s", session_id.value

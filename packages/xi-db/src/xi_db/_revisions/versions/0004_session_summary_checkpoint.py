@@ -1,7 +1,5 @@
 """Track rolling session summaries by Run execution order."""
 
-from typing import cast
-
 from alembic import op
 from sqlalchemy import (
     Column,
@@ -13,7 +11,6 @@ from sqlalchemy import (
     select,
     table,
 )
-from sqlalchemy.engine import Inspector
 
 revision = "0004_session_summary_checkpoint"
 down_revision = "0003_nullable_summary_title"
@@ -23,7 +20,7 @@ depends_on = None
 
 def upgrade() -> None:
     connection = op.get_bind()
-    columns = cast(Inspector, inspect(connection)).get_columns("session_summaries")
+    columns = inspect(connection).get_columns("session_summaries")
     if any(item["name"] == "last_run_id" for item in columns):
         connection.exec_driver_sql(
             "DROP TRIGGER IF EXISTS session_summary_input_created"

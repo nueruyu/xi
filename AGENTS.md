@@ -60,7 +60,9 @@ package boundaries.
   are exported from the package's `__init__.py`. Leave names unprefixed for
   modules that callers import directly.
 - Group Python use cases under each feature's `_use_cases/` package. Export
-  them through the feature's `__init__.py`.
+  them through the feature's `__init__.py`. Each use case exposes only one
+  public operation, `execute`. Keep helper methods private; split independent
+  operations into separate use cases.
 - Name classes in application `_dto.py` files with the `Request`, `Response`,
   or `DTO` suffix. Define layer exceptions in `exceptions.py`.
 - Give each use case, aggregate, and repository contract or implementation
