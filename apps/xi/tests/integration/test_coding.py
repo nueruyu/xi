@@ -1210,7 +1210,7 @@ async def test_interrupted_stream_records_partial_context_window_usage(
     )
     model._system = "openai"
     request = await workbench.start("interrupted", "Stream and stop")
-    task: asyncio.Task[str] | None = None
+    task: asyncio.Task[list[str]] | None = None
     record = workbench.record
 
     async def cancel_after_text(event: RunObservation) -> None:
