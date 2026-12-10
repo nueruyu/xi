@@ -74,25 +74,17 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   }
   const usage = { total, by_purpose: { execution: total } }
   const metrics = { tool_calls: 1 }
-  const detail = vi.fn(() =>
-    Response.json({
-      ...wireConversationPage(
-        wireSession,
-        [
-          restarted
-            ? { ...wireRun('r', 'interrupted'), usage, metrics }
-            : wireRun('r', 'running'),
-        ],
-        [
-          wireEvent(1, 'started'),
-          ...(restarted
-            ? [{ ...wireEvent(2, 'interrupted'), text: 'Stopped during restart' }]
-            : []),
-        ],
-      ),
+  const detail = vi.fn(() => {
+    const run = restarted
+      ? { ...wireRun('r', 'interrupted'), usage, metrics }
+      : wireRun('r', 'running')
+    const events = [wireEvent(1, 'started')]
+    if (restarted) events.push({ ...wireEvent(2, 'interrupted'), text: 'Stopped during restart' })
+    return Response.json({
+      ...wireConversationPage(wireSession, [run], events),
       session_usage: restarted ? { recorded: usage, metrics, missing_runs: 0 } : undefined,
-    }),
-  )
+    })
+  })
   const api = testApi((url) => {
     if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {
@@ -138,18 +130,12 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   let changed = false
   const pages: string[] = []
   const cursors: number[] = []
-  const detail = vi.fn(() =>
-    Response.json(
-      wireConversationPage(
-        wireSession,
-        [wireRun('r', changed ? 'completed' : 'running')],
-        [
-          wireEvent(1, 'started'),
-          ...(changed ? [{ ...wireEvent(2, 'completed'), text: 'Finished offline' }] : []),
-        ],
-      ),
-    ),
-  )
+  const detail = vi.fn(() => {
+    const events = [wireEvent(1, 'started')]
+    if (changed) events.push({ ...wireEvent(2, 'completed'), text: 'Finished offline' })
+    const runs = [wireRun('r', changed ? 'completed' : 'running')]
+    return Response.json(wireConversationPage(wireSession, runs, events))
+  })
   const api = testApi((url) => {
     if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {

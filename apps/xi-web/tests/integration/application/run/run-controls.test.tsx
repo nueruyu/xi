@@ -55,7 +55,11 @@ it('cancels only the queued run and keeps the active approval until it is decide
   const { result } = renderHook(
     () => {
       const history = useLiveHistory('s')
-      const controls = useRunControls('s', history.data?.runs ?? noRuns, history.data?.conversationPage)
+      const controls = useRunControls(
+        's',
+        history.data?.runs ?? noRuns,
+        history.data?.conversationPage,
+      )
       const approvals = usePublicationApprovals('s', controls)
       return { history, controls, approvals }
     },

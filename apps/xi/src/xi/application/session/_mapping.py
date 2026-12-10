@@ -101,7 +101,7 @@ def conversation_dto(detail: ConversationSnapshot) -> GetConversationResponse:
         session_usage=page.session_usage,
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
-        events=_timeline_dtos(detail),
+        events=_conversation_events(detail),
         conversation_page=ConversationPageDTO(
             first_run_number=page.first_run_number,
             total_runs=page.total_runs,

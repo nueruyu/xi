@@ -54,12 +54,9 @@ function Changes({ open }: { open: boolean }) {
 }
 
 it('does not fetch a deferred patch until review and reuses it after reopening the pane', async () => {
+  const events = [{ ...wireEvent(42, 'diff'), text: '', detail: 'deferred', repository }]
   const detail = vi.fn(() =>
-    Response.json(
-      wireConversationPage(wireSession, [wireRun('r', 'completed')], [
-        { ...wireEvent(42, 'diff'), text: '', detail: 'deferred', repository },
-      ]),
-    ),
+    Response.json(wireConversationPage(wireSession, [wireRun('r', 'completed')], events)),
   )
   const patch = vi.fn(() => Response.json(patchFor('demo.py')))
   const api = testApi((url) => {
@@ -95,11 +92,8 @@ it('renders renamed and modified files separately and opens only the selected fi
   ].join('\n')
   const api = testApi((url) => {
     if (url.pathname.endsWith('/conversation')) {
-      return Response.json(
-        wireConversationPage(wireSession, [wireRun('r', 'completed')], [
-          { ...wireEvent(1, 'diff'), text: patch, repository },
-        ]),
-      )
+      const events = [{ ...wireEvent(1, 'diff'), text: patch, repository }]
+      return Response.json(wireConversationPage(wireSession, [wireRun('r', 'completed')], events))
     }
     throw new Error('Unexpected request: ' + url)
   })

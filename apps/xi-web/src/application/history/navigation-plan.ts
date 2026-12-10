@@ -28,8 +28,9 @@ export function planEarlierNavigation(
   { earlier }: NavigationBounds,
   focusAddedRun: boolean,
 ): ConversationNavigationPlan | undefined {
-  if (earlier && runs[0])
+  if (earlier && runs[0]) {
     return { page: { direction: 'before', anchor: runs[0].id }, focusAddedRun }
+  }
 }
 
 export function planLaterNavigation(
@@ -53,9 +54,7 @@ export function planMatchNavigation(
   const matchText = entries && {
     runs: entries.runs.filter((run) => run.id === target.runId),
     events:
-      target.kind === 'event'
-        ? entries.events.filter((event) => event.id === target.eventId)
-        : [],
+      target.kind === 'event' ? entries.events.filter((event) => event.id === target.eventId) : [],
   }
   if (runs.some((run) => run.id === target.runId)) return { kind: 'focus', focus, matchText }
   return {
