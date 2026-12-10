@@ -7,7 +7,7 @@ from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import fetch_rows, input_from_row, run_details, run_from_row, run_inputs
-from ._run_events import append_run_event, record_run_activity
+from ._run_events import append_run_event
 
 
 class SqliteRunRepository(RunRepository):
@@ -64,8 +64,6 @@ class SqliteRunRepository(RunRepository):
         events = run_history_changes(previous, run)
         for kind, text, detail in events:
             await append_run_event(connection, run.id, kind, text, detail)
-        if events:
-            await record_run_activity(self._db, run.id)
 
     async def _save_changes(
         self, connection: AsyncConnection, run: Run, previous: Run

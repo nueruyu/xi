@@ -28,7 +28,7 @@ from ...application.run import (
 from ...domain.exceptions import ConflictError
 from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
-from ._run_events import append_run_event, record_run_activity
+from ._run_events import append_run_event
 from ._timeline_projection import patch_line_count
 
 usage_json = TypeAdapter(ModelUsage)
@@ -164,5 +164,3 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
         )
         if launch and not inserted:
             raise ConflictError("This tool call or execution ID was already used.")
-        if inserted and observation.records_session_activity:
-            await record_run_activity(db, observation.run_id)

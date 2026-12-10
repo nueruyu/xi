@@ -1,7 +1,7 @@
 from ...application.history import publication_history
 from ...domain.publication import PublishedEffect, PublishedPullRequest
 from ._database import SqliteDatabase
-from ._run_events import append_run_event, record_run_activity
+from ._run_events import append_run_event
 
 
 async def record_publication(db: SqliteDatabase, effect: PublishedEffect) -> None:
@@ -30,4 +30,3 @@ async def record_publication(db: SqliteDatabase, effect: PublishedEffect) -> Non
             detail,
             repository=effect.target.repository,
         )
-        await record_run_activity(db, effect.run_id)

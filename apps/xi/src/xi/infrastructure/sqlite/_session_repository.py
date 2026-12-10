@@ -1,8 +1,9 @@
 import json
 
 from sqlalchemy import delete, insert, select, update
-from xi_db import sessions
+from xi_db import runs, sessions
 
+from ...domain.run import RunId
 from ...domain.session import Session, SessionId, SessionRepository
 from ._database import SqliteDatabase
 from ._rows import repository_slugs, session_from_row
@@ -26,6 +27,16 @@ class SqliteSessionRepository(SessionRepository):
         async with self._db.connection() as connection:
             result = await connection.execute(
                 select(sessions).where(sessions.c.id == session_id.value)
+            )
+            row = result.mappings().one_or_none()
+            return None if row is None else session_from_row(row)
+
+    async def get_for_run(self, run_id: RunId) -> Session | None:
+        async with self._db.connection() as connection:
+            result = await connection.execute(
+                select(sessions)
+                .join(runs, runs.c.session_id == sessions.c.id)
+                .where(runs.c.id == run_id.value)
             )
             row = result.mappings().one_or_none()
             return None if row is None else session_from_row(row)

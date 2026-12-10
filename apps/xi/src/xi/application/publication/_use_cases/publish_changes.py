@@ -6,6 +6,7 @@ from ....domain.publication import (
     PushProposal,
 )
 from ....domain.run import Run, RunId, RunRepository
+from ....domain.session import SessionRepository
 from ... import TransactionScope
 from ..._cancellation import complete_before_cancellation
 from .._authorization_service import PublicationAuthorizationService
@@ -21,8 +22,10 @@ class PublishChanges:
         authorization: PublicationAuthorizationService,
         record: RecordPublication,
         transaction_scope: TransactionScope,
+        sessions: SessionRepository,
     ) -> None:
         self._runs = runs
+        self._sessions = sessions
         self._gateway = gateway
         self._authorization = authorization
         self._record = record
@@ -76,6 +79,7 @@ class PublishChanges:
         commit = await self._gateway.push(run_id, proposal)
         async with self._transaction_scope():
             await self._record(PublishedCommit(run_id, proposal.target, commit))
+            await self._record_activity(run_id)
         return commit
 
     async def _open_pull_request(
@@ -92,4 +96,11 @@ class PublishChanges:
                     pull_request.title,
                 )
             )
+            await self._record_activity(run_id)
         return pull_request.url
+
+    async def _record_activity(self, run_id: RunId) -> None:
+        session = await self._sessions.get_for_run(run_id)
+        if session is None:
+            raise RuntimeError("A published run must belong to a session.")
+        await self._sessions.save(session.record_activity())

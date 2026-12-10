@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
-from xi_db import run_events, runs, sessions
+from xi_db import run_events
 
 from ...application.history import (
     ACTIVITY_BOUNDARY_KINDS,
@@ -10,9 +10,6 @@ from ...application.history import (
     next_activity_id,
 )
 from ...domain.run import RunId
-from ._database import SqliteDatabase
-from ._rows import session_from_row
-from ._session_repository import SqliteSessionRepository
 
 
 async def _activity_id(
@@ -96,13 +93,3 @@ async def append_run_event(
     result = await connection.execute(statement)
     return result.rowcount != 0
 
-
-async def record_run_activity(db: SqliteDatabase, run_id: RunId) -> None:
-    async with db.write_connection() as connection:
-        result = await connection.execute(
-            select(sessions)
-            .join(runs, runs.c.session_id == sessions.c.id)
-            .where(runs.c.id == run_id.value)
-        )
-        session = session_from_row(result.mappings().one())
-        await SqliteSessionRepository(db).save(session.record_activity())
