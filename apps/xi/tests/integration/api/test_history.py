@@ -707,9 +707,7 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
         append(214)
         full = client.get(path).json()["events"]
         expected = [
-            {**event, "text": "", "diff_lines": 2}
-            if event["kind"] == "diff"
-            else event
+            {**event, "text": "", "diff_lines": 2} if event["kind"] == "diff" else event
             for event in full
         ]
         default = client.get(

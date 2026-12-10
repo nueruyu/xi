@@ -191,8 +191,7 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             rows = await fetch_rows(
                 connection,
-                projection
-                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id LIMIT ?",
+                projection + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id LIMIT ?",
                 values,
             )
             timeline = tuple(timeline_entry(row) for row in rows)
