@@ -1,10 +1,7 @@
 from abc import ABC, abstractmethod
 
 from .._ids import RunId, SessionId
-from ._session_summary import (
-    SessionSummaryCheckpoint,
-    SessionSummaryInput,
-)
+from ._session_summary import SessionSummaryCheckpoint
 
 
 class SessionSummaryRepository(ABC):
@@ -17,7 +14,7 @@ class SessionSummaryRepository(ABC):
     ) -> SessionSummaryCheckpoint | None: ...
 
     @abstractmethod
-    async def next_input(self, session_id: SessionId) -> SessionSummaryInput | None: ...
+    async def pending_run(self, session_id: SessionId) -> RunId | None: ...
 
     @abstractmethod
     async def pending_sessions(self) -> dict[SessionId, RunId]: ...

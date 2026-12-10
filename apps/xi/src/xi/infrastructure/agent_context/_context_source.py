@@ -36,12 +36,19 @@ class SqliteContextSource(ContextSource):
         session_id: SessionId,
         run_id: RunId,
         budget: ContextBudget,
+        *,
+        summaries_only: bool = False,
+        after_run_id: RunId | None = None,
+        include_current: bool = False,
     ) -> None:
         self._database = database
         self._history = history
         self._session_id = session_id
         self._run_id = run_id
         self._budget = budget
+        self._summaries_only = summaries_only
+        self._after_run_id = after_run_id
+        self._include_current = include_current
         self._sources: dict[str, _RunSource] = {}
 
     async def list_entries(self) -> Sequence[ContextEntry]:
@@ -51,9 +58,23 @@ class SqliteContextSource(ContextSource):
                           summary_title IS NOT NULL AND summary IS NOT NULL AS summarized
                    FROM runs WHERE session_id = ?
                      AND status IN ('completed', 'failed', 'stopped', 'interrupted')
-                     AND rowid < (SELECT rowid FROM runs WHERE id = ? AND session_id = ?)
+                     AND rowid > coalesce(
+                         (SELECT rowid FROM runs WHERE id = ? AND session_id = ?), 0
+                     )
+                     AND rowid <= (
+                         SELECT rowid FROM runs WHERE id = ? AND session_id = ?
+                     ) - ?
+                     AND (NOT ? OR (summary_title IS NOT NULL AND summary IS NOT NULL))
                    ORDER BY rowid""",
-                (self._session_id.value, self._run_id.value, self._session_id.value),
+                (
+                    self._session_id.value,
+                    self._after_run_id.value if self._after_run_id else None,
+                    self._session_id.value,
+                    self._run_id.value,
+                    self._session_id.value,
+                    int(not self._include_current),
+                    self._summaries_only,
+                ),
             )
         self._sources = {
             str(row["id"]): _RunSource(str(row["status"]), bool(row["summarized"]))
@@ -62,20 +83,26 @@ class SqliteContextSource(ContextSource):
         return tuple(
             ContextEntry(
                 reference,
-                (
-                    _Representation.SUMMARY,
-                    _Representation.TITLE,
-                    _Representation.REFERENCE,
-                )
-                if source.summarized
-                else (
-                    _Representation.HISTORY,
-                    _Representation.PREVIEW,
-                    _Representation.REFERENCE,
-                ),
+                self._representations(source),
                 priority=priority,
+                required=self._include_current and reference == self._run_id.value,
             )
             for priority, (reference, source) in enumerate(self._sources.items())
+        )
+
+    def _representations(self, source: _RunSource) -> tuple[str, ...]:
+        if self._summaries_only:
+            return (_Representation.SUMMARY, _Representation.TITLE)
+        if source.summarized:
+            return (
+                _Representation.SUMMARY,
+                _Representation.TITLE,
+                _Representation.REFERENCE,
+            )
+        return (
+            _Representation.HISTORY,
+            _Representation.PREVIEW,
+            _Representation.REFERENCE,
         )
 
     async def load(

@@ -57,17 +57,20 @@ Composition wires and starts the worker; it does not implement scheduling.
 
 A session summary is a workspace overview, not an input to the coding agent.
 Every Run starts a time-bounded title inference after reservation, using the
-latest saved session summary and the new user instruction. It runs alongside
-the agent; a fast Run may finish before the title inference settles. A failed
-title inference leaves the previous title unchanged and does not change Run
-outcome. Saving a Run summary makes it available to the next session
-summarization job. Each job rewrites only the bounded content using one Run
-summary and persists it with its source position; it never changes the title.
-Both inference operations retry once. A recovered session with historical
-summaries can have content without a generated title until its next Run. Startup can resume from
-that position, including Run summaries that became available later than their
-execution order. Session summarization jobs yield to queued Run work between
-updates. The generated title is a display fallback only. It becomes a saved
+latest saved session summary, the new user instruction and recent Run summaries.
+It runs alongside the agent; a fast Run may finish before the title inference
+settles. A failed title inference leaves the previous title unchanged and does
+not change Run outcome. Session summarization jobs rewrite only the bounded
+content with Run summaries newer than the saved checkpoint, up to the latest
+available Run summary. Both operations use agent-context's DETAIL_FIRST
+strategy with the low model profile's context budget. Older entries can be
+represented by titles or omitted; the newest Run summary must be represented.
+The checkpoint advances to the latest Run in execution order after successful
+inference. Run summaries arriving late before the checkpoint are not replayed.
+Startup resumes from the saved Run ID. Both inference operations retry once.
+A recovered session with historical summaries can have content without a
+generated title until its next Run. Session summarization jobs yield to queued
+Run work between updates. The generated title is a display fallback only. It becomes a saved
 session title when a user chooses to apply it.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals

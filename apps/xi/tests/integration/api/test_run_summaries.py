@@ -3,7 +3,6 @@ import json
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from typing import cast
 
 import pytest
 from agent import ModelUsage as RuntimeUsage
@@ -424,7 +423,7 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     assert set(restored.usage.by_purpose) == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}
 
 
-async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previous_summary(
+async def test_session_summary_catches_up_and_resumes_from_last_run(
     tmp_path: Path,
 ) -> None:
     requests: list[dict[str, object]] = []
@@ -448,10 +447,11 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     session = await _session(original)
     older = await _queue(original, session, "Older raw prompt")
     newest = await _queue(original, session, "Newest raw prompt")
-    for run_id in (older, newest):
+    skipped = await _queue(original, session, "Late summary")
+    for run_id in (older, newest, skipped):
         await _complete(original, run_id)
 
-    # The earlier run's summary became available after the later one.
+    # The middle Run is summarized before the first one.
     async def store_summary(run_id: RunId) -> None:
         async with original.transaction_scope():
             run = await original.run_repository.get(run_id)
@@ -461,6 +461,7 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
             )
 
     await store_summary(newest)
+    await store_summary(older)
     await original.summarize_session.execute(session, newest)
     initial = await original.get_session.execute(session.value)
     assert initial.session.title is None
@@ -468,16 +469,18 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     assert initial.summary is not None
     assert len(initial.summary.content.encode("utf-8")) == 4096
     assert requests[0]["previous_summary"] is None
-    run_input = cast(dict[str, str], requests[0]["run_summary"])
-    assert set(run_input) == {"created_at", "title", "content"}
-    assert run_input["title"] == "Run title"
-    assert len(run_input["content"].encode("utf-8")) <= 8192
+    run_context = requests[0]["run_context"]
+    assert isinstance(run_context, dict)
+    assert [entry["reference"] for entry in run_context["entries"]] == [
+        older.value,
+        newest.value,
+    ]
 
     renamed = await original.rename_session.execute(
         session.value, RenameSessionRequest(title="My workspace")
     )
     assert renamed.summary_title is None
-    await store_summary(older)
+    await store_summary(skipped)
 
     restarted = make_container(
         settings,
@@ -487,7 +490,7 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
     (job,) = restarted.session_jobs.list(session)
-    assert job.operation == SessionSummarization(older)
+    assert job.operation == SessionSummarization(skipped)
     worker = asyncio.create_task(restarted.session_job_worker.run())
     try:
         result = await restarted.session_jobs.wait(job.id, timeout=5)
@@ -498,17 +501,19 @@ async def test_session_summary_resumes_with_only_one_run_and_the_bounded_previou
             await worker
 
     checkpoint = await restarted.session_summaries.checkpoint(session)
-    assert checkpoint is not None and checkpoint.run_id == older
+    assert checkpoint is not None and checkpoint.run_id == skipped
     assert len(requests) == 2
     assert requests[1]["previous_summary"] == {
         "title": None,
         "content": initial.summary.content,
     }
-    assert set(requests[1]) == {"previous_summary", "run_summary"}
+    run_context = requests[1]["run_context"]
+    assert isinstance(run_context, dict)
+    assert [entry["reference"] for entry in run_context["entries"]] == [skipped.value]
     (item,) = (await restarted.list_sessions.execute()).sessions
     assert item.title == "My workspace"
     assert item.summary_title is None
-    run = await restarted.get_session_run.execute(session.value, older.value)
+    run = await restarted.get_session_run.execute(session.value, skipped.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
     await restarted.recover_session_jobs.execute()
@@ -600,6 +605,9 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
             "title": "Repair the parser",
             "content": "Updated session content.",
         }
+        run_context = title_requests[1]["run_context"]
+        assert isinstance(run_context, dict)
+        assert [entry["reference"] for entry in run_context["entries"]] == [first.value]
         release.set()
         await wait_summary(second)
         final = await container.get_session.execute(session.value)

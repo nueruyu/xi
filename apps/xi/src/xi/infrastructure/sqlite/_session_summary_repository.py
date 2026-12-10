@@ -1,13 +1,24 @@
-from ...domain.run import RunId, RunSummary
+from ...domain.run import RunId
 from ...domain.session import (
     SessionId,
     SessionSummary,
     SessionSummaryCheckpoint,
-    SessionSummaryInput,
     SessionSummaryRepository,
 )
 from ._database import SqliteDatabase
 from ._rows import fetch_rows
+
+_PENDING_RUNS = """SELECT sessions.id AS session_id, candidate.id AS run_id
+    FROM sessions
+    LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
+    LEFT JOIN runs checkpoint ON checkpoint.id = summary.last_run_id
+    JOIN runs candidate ON candidate.rowid = (
+        SELECT max(r.rowid) FROM runs r
+        WHERE r.session_id = sessions.id
+          AND r.rowid > coalesce(checkpoint.rowid, 0)
+          AND r.summary_title IS NOT NULL AND r.summary IS NOT NULL
+    )
+    WHERE sessions.deleting = 0"""
 
 
 class SqliteSessionSummaries(SessionSummaryRepository):
@@ -29,58 +40,31 @@ class SqliteSessionSummaries(SessionSummaryRepository):
         async with self._db.connection() as connection:
             rows = await fetch_rows(
                 connection,
-                """SELECT incoming.run_id, summary.title, summary.content
-                   FROM session_summaries summary
-                   LEFT JOIN session_summary_inputs incoming ON incoming.id = summary.through_input_id
-                   WHERE summary.session_id = ?""",
+                """SELECT last_run_id, title, content FROM session_summaries
+                   WHERE session_id = ?""",
                 (session_id.value,),
             )
         row = next(iter(rows), None)
         if row is None:
             return None
         return SessionSummaryCheckpoint(
-            RunId(row["run_id"]) if row["run_id"] is not None else None,
+            RunId(row["last_run_id"]) if row["last_run_id"] is not None else None,
             SessionSummary(row["title"], row["content"]),
         )
 
-    async def next_input(self, session_id: SessionId) -> SessionSummaryInput | None:
+    async def pending_run(self, session_id: SessionId) -> RunId | None:
         async with self._db.connection() as connection:
             rows = await fetch_rows(
                 connection,
-                """SELECT incoming.run_id, runs.created_at, runs.summary_title, runs.summary
-                   FROM sessions
-                   LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
-                   JOIN session_summary_inputs incoming
-                     ON incoming.session_id = sessions.id
-                     AND incoming.id > coalesce(summary.through_input_id, 0)
-                   JOIN runs ON runs.id = incoming.run_id
-                   WHERE sessions.id = ? AND sessions.deleting = 0
-                   ORDER BY incoming.id LIMIT 1""",
+                _PENDING_RUNS + " AND sessions.id = ?",
                 (session_id.value,),
             )
         row = next(iter(rows), None)
-        if row is None:
-            return None
-        return SessionSummaryInput(
-            RunId(row["run_id"]),
-            row["created_at"],
-            RunSummary(row["summary_title"], row["summary"]),
-        )
+        return RunId(row["run_id"]) if row is not None else None
 
     async def pending_sessions(self) -> dict[SessionId, RunId]:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT sessions.id AS session_id, incoming.run_id
-                   FROM sessions
-                   LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
-                   JOIN session_summary_inputs incoming ON incoming.id = (
-                       SELECT min(candidate.id) FROM session_summary_inputs candidate
-                       WHERE candidate.session_id = sessions.id
-                         AND candidate.id > coalesce(summary.through_input_id, 0)
-                   )
-                   WHERE sessions.deleting = 0""",
-            )
+            rows = await fetch_rows(connection, _PENDING_RUNS)
         return {SessionId(row["session_id"]): RunId(row["run_id"]) for row in rows}
 
     async def advance(
@@ -96,13 +80,13 @@ class SqliteSessionSummaries(SessionSummaryRepository):
             return
         async with self._db.write_connection() as connection:
             await connection.exec_driver_sql(
-                """INSERT INTO session_summaries (session_id, through_input_id, content)
-                   SELECT sessions.id, incoming.id, ?
-                   FROM sessions
-                   JOIN session_summary_inputs incoming ON incoming.session_id = sessions.id
-                   WHERE sessions.id = ? AND sessions.deleting = 0 AND incoming.run_id = ?
+                """INSERT INTO session_summaries (session_id, last_run_id, content)
+                   SELECT sessions.id, runs.id, ?
+                   FROM sessions JOIN runs ON runs.session_id = sessions.id
+                   WHERE sessions.id = ? AND sessions.deleting = 0 AND runs.id = ?
+                     AND runs.summary_title IS NOT NULL AND runs.summary IS NOT NULL
                    ON CONFLICT (session_id) DO UPDATE SET
-                       through_input_id = excluded.through_input_id,
+                       last_run_id = excluded.last_run_id,
                        content = excluded.content""",
                 (
                     content,

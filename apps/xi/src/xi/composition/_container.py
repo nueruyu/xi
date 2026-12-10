@@ -390,7 +390,13 @@ class AppContainer:
         return session.SummarizeSession(
             self.session_summaries,
             self.run_repository,
-            SessionHistorySummarizer(inference, self.run_observations),
+            SessionHistorySummarizer(
+                inference,
+                self.run_observations,
+                self.database,
+                self.run_history,
+                context_budget(profile),
+            ),
             self.transaction_scope,
         )
 

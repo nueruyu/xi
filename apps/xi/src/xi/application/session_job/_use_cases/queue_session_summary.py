@@ -17,8 +17,6 @@ class QueueSessionSummary:
 
     async def execute(self, session_id: SessionId) -> None:
         async with self._transaction_scope():
-            current = await self._summaries.next_input(session_id)
-            if current is not None:
-                await self._queue.enqueue(
-                    session_id, SessionSummarization(current.run_id)
-                )
+            run_id = await self._summaries.pending_run(session_id)
+            if run_id is not None:
+                await self._queue.enqueue(session_id, SessionSummarization(run_id))

@@ -215,30 +215,6 @@ Table(
     Column("metrics", Text, nullable=False),
 )
 
-session_summary_inputs = Table(
-    "session_summary_inputs",
-    metadata,
-    Column("id", Integer, primary_key=True, nullable=True),
-    Column(
-        "session_id",
-        Text,
-        ForeignKey("sessions.id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "run_id",
-        Text,
-        ForeignKey("runs.id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
-    ),
-)
-Index(
-    "session_summary_inputs_by_session",
-    session_summary_inputs.c.session_id,
-    session_summary_inputs.c.id,
-)
-
 Table(
     "session_summaries",
     metadata,
@@ -250,9 +226,9 @@ Table(
         nullable=True,
     ),
     Column(
-        "through_input_id",
-        Integer,
-        ForeignKey("session_summary_inputs.id", ondelete="CASCADE"),
+        "last_run_id",
+        Text,
+        ForeignKey("runs.id", ondelete="SET NULL"),
     ),
     Column("title", Text),
     Column("content", Text, nullable=False),

@@ -68,7 +68,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0003_nullable_summary_title"
+            assert revision == "0004_session_summary_checkpoint"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -127,7 +127,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0003_nullable_summary_title"
+        assert versions.scalar_one() == "0004_session_summary_checkpoint"
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
@@ -144,7 +144,7 @@ async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
     assert "private message marker" not in str(error.value)
 
 
-async def test_versioned_database_preserves_names_and_backfills_summaries(
+async def test_versioned_database_preserves_names_and_run_summaries(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "versioned.sqlite3"
@@ -169,12 +169,17 @@ async def test_versioned_database_preserves_names_and_backfills_summaries(
         assert (
             await connection.exec_driver_sql("SELECT title FROM sessions")
         ).scalar_one() == "Saved name"
-        inputs = await connection.exec_driver_sql(
-            "SELECT session_id, run_id FROM session_summary_inputs"
-        )
-        assert inputs.tuples().all() == [("s", "r")]
+        assert (
+            await connection.exec_driver_sql("SELECT summary FROM runs WHERE id = 'r'")
+        ).scalar_one() == "Inspected"
+        assert (
+            await connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE name = 'session_summary_inputs'"
+            )
+        ).scalar_one_or_none() is None
         await connection.exec_driver_sql(
-            "INSERT INTO session_summaries (session_id, content) VALUES ('s', 'Work')"
+            "INSERT INTO session_summaries (session_id, last_run_id, content) "
+            "VALUES ('s', 'r', 'Work')"
         )
         assert (
             await connection.exec_driver_sql("SELECT title FROM session_summaries")
