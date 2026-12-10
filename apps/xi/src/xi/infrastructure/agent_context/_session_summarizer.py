@@ -1,7 +1,12 @@
 import json
 from dataclasses import asdict
 
-from agent_context import ContextBudget, ContextBuilder, ContextSelectionStrategy, Summary
+from agent_context import (
+    ContextBudget,
+    ContextBuilder,
+    ContextSelectionStrategy,
+    Summary,
+)
 
 from ...application.run import (
     SESSION_SUMMARY_PURPOSE,

@@ -225,11 +225,7 @@ Table(
         primary_key=True,
         nullable=True,
     ),
-    Column(
-        "last_run_id",
-        Text,
-        ForeignKey("runs.id", ondelete="SET NULL"),
-    ),
+    Column("last_run_id", Text, ForeignKey("runs.id", ondelete="SET NULL")),
     Column("title", Text),
     Column("content", Text, nullable=False),
 )

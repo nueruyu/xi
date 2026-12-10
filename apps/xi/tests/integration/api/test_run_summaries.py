@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import pytest
 from agent import ModelUsage as RuntimeUsage
@@ -30,6 +31,7 @@ from xi.infrastructure.agent_context import (
     AgentContextService,
     ObserveUsage,
     RunHistorySummarizer,
+    SessionHistorySummarizer,
     SummaryInference,
 )
 
@@ -445,13 +447,14 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     )
     await original.database.initialize()
     session = await _session(original)
+    late = await _queue(original, session, "Late older summary")
     older = await _queue(original, session, "Older raw prompt")
     newest = await _queue(original, session, "Newest raw prompt")
-    skipped = await _queue(original, session, "Late summary")
-    for run_id in (older, newest, skipped):
+    subsequent = await _queue(original, session, "Subsequent summary")
+    for run_id in (late, older, newest, subsequent):
         await _complete(original, run_id)
 
-    # The middle Run is summarized before the first one.
+    # Summaries become available out of execution order.
     async def store_summary(run_id: RunId) -> None:
         async with original.transaction_scope():
             run = await original.run_repository.get(run_id)
@@ -469,9 +472,9 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     assert initial.summary is not None
     assert len(initial.summary.content.encode("utf-8")) == 4096
     assert requests[0]["previous_summary"] is None
-    run_context = requests[0]["run_context"]
-    assert isinstance(run_context, dict)
-    assert [entry["reference"] for entry in run_context["entries"]] == [
+    run_context = cast(dict[str, object], requests[0]["run_context"])
+    entries = cast(list[dict[str, object]], run_context["entries"])
+    assert [entry["reference"] for entry in entries] == [
         older.value,
         newest.value,
     ]
@@ -480,7 +483,9 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
         session.value, RenameSessionRequest(title="My workspace")
     )
     assert renamed.summary_title is None
-    await store_summary(skipped)
+    await store_summary(late)
+    assert await original.session_summaries.pending_run(session) is None
+    await store_summary(subsequent)
 
     restarted = make_container(
         settings,
@@ -490,7 +495,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
     (job,) = restarted.session_jobs.list(session)
-    assert job.operation == SessionSummarization(skipped)
+    assert job.operation == SessionSummarization(subsequent)
     worker = asyncio.create_task(restarted.session_job_worker.run())
     try:
         result = await restarted.session_jobs.wait(job.id, timeout=5)
@@ -501,19 +506,19 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
             await worker
 
     checkpoint = await restarted.session_summaries.checkpoint(session)
-    assert checkpoint is not None and checkpoint.run_id == skipped
+    assert checkpoint is not None and checkpoint.run_id == subsequent
     assert len(requests) == 2
     assert requests[1]["previous_summary"] == {
         "title": None,
         "content": initial.summary.content,
     }
-    run_context = requests[1]["run_context"]
-    assert isinstance(run_context, dict)
-    assert [entry["reference"] for entry in run_context["entries"]] == [skipped.value]
+    run_context = cast(dict[str, object], requests[1]["run_context"])
+    entries = cast(list[dict[str, object]], run_context["entries"])
+    assert [entry["reference"] for entry in entries] == [subsequent.value]
     (item,) = (await restarted.list_sessions.execute()).sessions
     assert item.title == "My workspace"
     assert item.summary_title is None
-    run = await restarted.get_session_run.execute(session.value, skipped.value)
+    run = await restarted.get_session_run.execute(session.value, subsequent.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
     await restarted.recover_session_jobs.execute()
@@ -605,9 +610,9 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
             "title": "Repair the parser",
             "content": "Updated session content.",
         }
-        run_context = title_requests[1]["run_context"]
-        assert isinstance(run_context, dict)
-        assert [entry["reference"] for entry in run_context["entries"]] == [first.value]
+        run_context = cast(dict[str, object], title_requests[1]["run_context"])
+        entries = cast(list[dict[str, object]], run_context["entries"])
+        assert [entry["reference"] for entry in entries] == [first.value]
         release.set()
         await wait_summary(second)
         final = await container.get_session.execute(session.value)
@@ -622,3 +627,47 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     run = await container.get_session_run.execute(session.value, first.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.04")
+
+
+async def test_session_summary_context_prioritizes_recent_run_details(
+    tmp_path: Path,
+) -> None:
+    requests: list[dict[str, object]] = []
+
+    class Inference(SummaryInference):
+        async def generate(
+            self, content: str, instructions: str, observe: ObserveUsage
+        ) -> Summary:
+            requests.append(json.loads(content))
+            assert len((content + instructions).encode("utf-8")) <= 5000
+            return Summary("Unused", "Current state.")
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    session = await _session(container)
+    older = await _queue(container, session, "Older")
+    latest = await _queue(container, session, "Latest")
+    for run_id in (older, latest):
+        await _complete(container, run_id)
+        async with container.transaction_scope():
+            run = await container.run_repository.get(run_id)
+            assert run is not None
+            await container.run_repository.save(
+                run.with_summary(RunSummary("Run title", "x" * 3000))
+            )
+
+    summarizer = SessionHistorySummarizer(
+        Inference(),
+        container.run_observations,
+        container.database,
+        container.run_history,
+        ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8"))),
+    )
+    assert await summarizer.summarize(session, None, latest) == "Current state."
+    (request,) = requests
+    run_context = cast(dict[str, object], request["run_context"])
+    entries = cast(list[dict[str, object]], run_context["entries"])
+    assert [(entry["reference"], entry["level"]) for entry in entries] == [
+        (older.value, 1),
+        (latest.value, 0),
+    ]
