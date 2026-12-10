@@ -958,6 +958,10 @@ export interface components {
             detail_deferred?: boolean;
             /** Activity Id */
             activity_id?: number | null;
+            /** Output Id */
+            output_id?: string | null;
+            /** Final Output Ids */
+            final_output_ids?: string[] | null;
         };
         /** SessionUsage */
         SessionUsage: {
@@ -1038,6 +1042,11 @@ export interface components {
              * @enum {string}
              */
             kind?: "text" | "reasoning" | "tool";
+            /**
+             * Output Id
+             * @default null
+             */
+            output_id?: string | null;
         };
     };
     responses: never;

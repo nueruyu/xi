@@ -100,6 +100,8 @@ export function buildRunTimeline(
           eventId: accepted.get(id) ?? record.id,
           deliveryEventId: record.id,
         })
+    } else if (record.kind === 'completed' && record.finalOutputIds?.length) {
+      continue
     } else if (!hiddenKinds.has(record.kind)) {
       items.push({ kind: 'event', event: record })
     }

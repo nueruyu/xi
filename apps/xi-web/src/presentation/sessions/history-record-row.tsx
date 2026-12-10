@@ -3,7 +3,7 @@ import { isAssistantMessage, toolOutcome } from '@/domain/history'
 import { shortCommit } from './format'
 import { CircleDot, GitPullRequest, Terminal } from 'lucide-react'
 import type { RunHistoryRecord } from '@/domain/history'
-import type { RunStatus } from '@/domain/run'
+import type { GenerationPreview, RunStatus } from '@/domain/run'
 import {
   ActivityEntry,
   ActivityDisclosure,
@@ -120,13 +120,20 @@ export function ReasoningActivityRow({
 
 export function HistoryRecordRow({
   event,
+  preview,
   loading,
   requestMessage,
 }: {
-  event: RunHistoryRecord
+  event?: RunHistoryRecord
+  preview?: GenerationPreview
   loading: boolean
   requestMessage: (id: number) => void
 }) {
+  if (!event) {
+    return preview ? (
+      <AssistantMessage id={`output-${preview.outputId}`} text={preview.text} streaming />
+    ) : null
+  }
   if (
     [
       'queued',
@@ -145,7 +152,7 @@ export function HistoryRecordRow({
       <AssistantMessage
         id={eventMessageId(event.id)}
         text={event.text}
-        final={event.kind === 'completed'}
+        final={event.final || event.kind === 'completed'}
         deferredId={event.textDeferred ? event.id : undefined}
         loading={loading}
         load={event.textDeferred ? () => requestMessage(event.id) : undefined}

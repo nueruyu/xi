@@ -3,7 +3,7 @@ import type { Run, RunStatus } from '@/domain/run'
 import type { HistoryRecord, SessionHistory, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: HistoryRecord) {
-  return event.kind === 'text' || event.kind === 'completed'
+  return event.kind === 'text' || (event.kind === 'completed' && !event.finalOutputIds?.length)
 }
 
 export function isToolActivity(event: HistoryRecord) {
@@ -24,6 +24,7 @@ export function acceptedFollowUp(run: Run, event: HistoryRecord) {
 }
 
 export interface RunHistoryRecord extends HistoryRecord {
+  final?: boolean
   started?: HistoryRecord
   progress?: HistoryRecord
   result?: HistoryRecord
@@ -62,12 +63,23 @@ export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, 
   const historyByRun = new Map<string, RunHistory>()
   for (const [id, group] of groupHistoryRecordsForDisplay(history)) {
     const finalText = new Set(
-      group.filter((event) => event.kind === 'completed').map((event) => event.text),
+      group
+        .filter((event) => event.kind === 'completed' && event.finalOutputIds === undefined)
+        .map((event) => event.text),
+    )
+    const finalIds = new Set(
+      group.flatMap((event) => (event.kind === 'completed' ? (event.finalOutputIds ?? []) : [])),
     )
     const calls = new Map<string, RunHistoryRecord>()
     const records: RunHistoryRecord[] = []
     for (const event of group) {
-      if (event.kind === 'text' && !event.textDeferred && finalText.has(event.text)) continue
+      if (event.kind === 'text') {
+        if (event.outputId) {
+          records.push(finalIds.has(event.outputId) ? { ...event, final: true } : event)
+          continue
+        }
+        if (!event.textDeferred && finalText.has(event.text)) continue
+      }
       const callId = event.toolCallId
       if (callId && event.kind === 'tool_call') {
         const call = { ...event }

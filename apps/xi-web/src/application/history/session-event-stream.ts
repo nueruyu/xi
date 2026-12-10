@@ -24,7 +24,8 @@ export function subscribeToSessionHistory(
   let retry: number | undefined
   let cursor = after
   let currentPreview: GenerationPreview | null = null
-  let awaitingReasoning = false
+  let awaitingCommit = false
+  const committedOutputs = new Set<string>()
   let nextPreview: GenerationPreview | null = null
 
   function publishPreview(preview: GenerationPreview | null) {
@@ -33,17 +34,25 @@ export function subscribeToSessionHistory(
   }
 
   function resetPreview() {
-    awaitingReasoning = false
+    awaitingCommit = false
     nextPreview = null
     publishPreview(null)
   }
 
   function receivePreview(preview: GenerationPreview | null) {
-    if (awaitingReasoning) {
+    if (preview?.outputId && committedOutputs.has(preview.outputId)) return
+    if (awaitingCommit) {
+      nextPreview = preview
+    } else if (
+      currentPreview?.outputId &&
+      currentPreview.kind === 'text' &&
+      currentPreview.outputId !== preview?.outputId
+    ) {
+      // A clear or a new part can arrive before the matching durable event.
+      awaitingCommit = true
       nextPreview = preview
     } else if (!preview && currentPreview?.kind === 'reasoning' && currentPreview.text.trim()) {
-      // The preview clear can precede the durable reasoning event on SSE.
-      awaitingReasoning = true
+      awaitingCommit = true
     } else {
       publishPreview(preview)
     }
@@ -51,9 +60,18 @@ export function subscribeToSessionHistory(
 
   function receiveEvent(event: HistoryRecord) {
     onEvent(event)
+    if (event.kind === 'text' && event.outputId) committedOutputs.add(event.outputId)
     if (currentPreview?.runId !== event.runId) return
     if (terminalEvents.has(event.kind)) {
       resetPreview()
+      return
+    }
+    if (currentPreview.kind === 'text' && currentPreview.outputId) {
+      if (event.kind !== 'text' || event.outputId !== currentPreview.outputId) return
+      const pending = nextPreview
+      awaitingCommit = false
+      nextPreview = null
+      publishPreview(pending?.outputId && committedOutputs.has(pending.outputId) ? null : pending)
       return
     }
     if (currentPreview.kind !== 'reasoning' || event.kind !== 'reasoning') return
@@ -62,9 +80,9 @@ export function subscribeToSessionHistory(
     const matches = partial.startsWith('…')
       ? event.text.includes(partial.slice(1))
       : event.text.trimStart().startsWith(partial)
-    if (awaitingReasoning || matches) {
+    if (awaitingCommit || matches) {
       const pending = nextPreview
-      awaitingReasoning = false
+      awaitingCommit = false
       nextPreview = null
       publishPreview(pending)
     }
@@ -93,6 +111,7 @@ export function subscribeToSessionHistory(
           receivePreview(
             preview && {
               runId: preview.run_id,
+              outputId: preview.output_id ?? undefined,
               text: preview.text,
               toolName: preview.tool_name ?? null,
               kind: preview.kind ?? (preview.tool_name ? 'tool' : 'text'),

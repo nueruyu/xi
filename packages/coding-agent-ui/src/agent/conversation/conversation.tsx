@@ -4,6 +4,7 @@ import { Button } from '../../ui/controls/index.js'
 import { CopyButton } from '../../ui/controls/index.js'
 import { MessageMarkdown } from '../../ui/content/index.js'
 import { DeferredMessage } from './deferred-message.js'
+import { StreamingMessage } from './streaming-message.js'
 
 export function UserMessage({
   id,
@@ -52,6 +53,7 @@ export function AssistantMessage({
   id,
   text,
   final,
+  streaming = false,
   deferredId,
   loading,
   load,
@@ -59,6 +61,7 @@ export function AssistantMessage({
   id: string
   text: string
   final?: boolean
+  streaming?: boolean
   deferredId?: number
   loading?: boolean
   load?: () => void
@@ -72,6 +75,8 @@ export function AssistantMessage({
     >
       {load ? (
         <DeferredMessage loading={loading} label="Load message" load={load} />
+      ) : streaming ? (
+        <StreamingMessage kind="text" text={text} />
       ) : (
         <MessageMarkdown text={text} />
       )}

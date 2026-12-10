@@ -64,6 +64,11 @@ export function RunHistoryView({
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
   const activityPreview = preview && preview.kind !== 'text' ? preview : null
   const hasActivityPreview = activityPreview !== null
+  const textPreview =
+    preview?.kind === 'text' &&
+    !records.some((event) => event.outputId && event.outputId === preview.outputId)
+      ? preview
+      : null
   const timeline = useMemo(
     () => buildRunTimeline(run, activity.entries, activity.summary, hasActivityPreview),
     [run, activity.entries, activity.summary, hasActivityPreview],
@@ -136,33 +141,44 @@ export function RunHistoryView({
         </>
       }
     >
-      {timeline.items.map((item) => {
-        if (item.kind === 'activity')
+      {[
+        ...timeline.items.map((item) => {
+          if (item.kind === 'activity')
+            return (
+              <RunActivity
+                key={`activity-${item.id}`}
+                sessionId={sessionId}
+                runId={run.id}
+                status={run.status}
+                activityId={item.id}
+                records={item.records}
+                counts={item.counts}
+                archive={item.archived ? activity : undefined}
+                preview={item.id === timeline.previewActivityId ? activityPreview : null}
+              />
+            )
+          if (item.kind === 'follow-up') return followUp(item, true)
+          const event = item.event
           return (
-            <RunActivity
-              key={`activity-${item.id}`}
-              sessionId={sessionId}
-              runId={run.id}
-              status={run.status}
-              activityId={item.id}
-              records={item.records}
-              counts={item.counts}
-              archive={item.archived ? activity : undefined}
-              preview={item.id === timeline.previewActivityId ? activityPreview : null}
+            <HistoryRecordRow
+              key={event.outputId ? `output-${event.outputId}` : event.id}
+              event={event}
+              loading={bodies.isLoading(event.id)}
+              requestMessage={bodies.request}
             />
           )
-        if (item.kind === 'follow-up') return followUp(item, true)
-        const event = item.event
-        return (
+        }),
+        textPreview?.outputId ? (
           <HistoryRecordRow
-            key={event.id}
-            event={event}
-            loading={bodies.isLoading(event.id)}
+            key={`output-${textPreview.outputId}`}
+            preview={textPreview}
+            loading={false}
             requestMessage={bodies.request}
           />
-        )
-      })}
-      {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
+        ) : textPreview ? (
+          <StreamingPreview key={textPreview.kind} preview={textPreview} />
+        ) : null,
+      ]}
       {timeline.pendingFollowUps.map((item) => followUp(item, false))}
     </RunView>
   )
