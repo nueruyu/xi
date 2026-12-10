@@ -74,7 +74,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                     workspace = await container.session_repository.get(preview_session)
                     assert current is not None and workspace is not None
                     await container.run_repository.save(current.start())
-                    await container.history_recorder.record(current.id, "started", "Run started.")
+                    await container.history_recorder.record(
+                        current.id, "started", "Run started."
+                    )
                     await container.session_repository.save(
                         workspace.reserve_workspace(current.id)
                     )
@@ -1185,9 +1187,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
     import asyncio
     import sqlite3
 
-    from xi.application.run import AgentReasoning, AgentText, ToolCall, ToolFinished, RunObservation
-    from xi.domain.run import RunId
-    from xi.domain.tool_execution import ToolExecutionId
+    from xi.application.run import AgentReasoning
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
@@ -1197,17 +1197,24 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         run_id = client.post(path + "/messages", json={"prompt": "Task"}).json()["run"][
             "id"
         ]
+
         async def record_activity() -> None:
             run = RunId(run_id)
             async with container.transaction_scope():
-                async def observe(event: AgentReasoning | AgentText | ToolCall | ToolFinished) -> None:
+                async def observe(
+                    event: AgentReasoning | AgentText | ToolCall | ToolFinished,
+                ) -> None:
                     await container.record_observation(RunObservation(run, event))
 
                 await observe(ToolCall("shell", "x" * 70000, "a", ToolExecutionId("a")))
-                await container.history_recorder.record(run, "follow_up_accepted", "", "f")
+                await container.history_recorder.record(
+                    run, "follow_up_accepted", "", "f"
+                )
                 await observe(AgentReasoning("Before delivery"))
                 await observe(ToolCall("shell", "args", "b", ToolExecutionId("b")))
-                await container.history_recorder.record(run, "follow_up_delivered", "", "f")
+                await container.history_recorder.record(
+                    run, "follow_up_delivered", "", "f"
+                )
                 await observe(AgentText("Another message before any activity"))
                 await observe(ToolFinished("a", "shell", "failed", "failed"))
                 await observe(AgentReasoning("After delivery"))

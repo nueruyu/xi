@@ -51,7 +51,10 @@ async def _activity_id(
         .where(
             events.run_id == run_id.value,
             events.kind.in_(
-                [literal(kind, literal_execute=True) for kind in ACTIVITY_BOUNDARY_KINDS]
+                [
+                    literal(kind, literal_execute=True)
+                    for kind in ACTIVITY_BOUNDARY_KINDS
+                ]
             ),
             events.id > row["id"],
         )

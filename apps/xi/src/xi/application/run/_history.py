@@ -15,7 +15,11 @@ async def record_status(history: HistoryRecorder, run: Run) -> None:
 
 
 async def record_follow_up(
-    history: HistoryRecorder, run_id: RunId, instruction_id: InstructionId, *, delivered: bool
+    history: HistoryRecorder,
+    run_id: RunId,
+    instruction_id: InstructionId,
+    *,
+    delivered: bool,
 ) -> None:
     kind = "follow_up_delivered" if delivered else "follow_up_accepted"
     await history.record(run_id, kind, "", instruction_id.value)

@@ -101,8 +101,8 @@ from xi.infrastructure.runtime import (
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
-    SqliteHistoryRecorder,
     SqliteHistoryQueryService,
+    SqliteHistoryRecorder,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunQueryService,
@@ -1031,7 +1031,9 @@ async def test_continues_after_failure_before_the_first_model_response(
             run.accept_instruction(pending).finish("failed", "Provider unavailable")
         )
         await workbench.history.record(run.id, "failed", "Provider unavailable")
-        await workbench.history.record(run.id, "follow_up_accepted", "", pending.id.value)
+        await workbench.history.record(
+            run.id, "follow_up_accepted", "", pending.id.value
+        )
 
     second = await workbench.start("second", "Continue from where you stopped")
     requests: list[list[ModelMessage]] = []
@@ -1091,7 +1093,9 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
             .finish("process_lost")
         )
         await workbench.history.record(run.id, "follow_up_accepted", "", follow.id.value)
-        await workbench.history.record(run.id, "follow_up_delivered", "", follow.id.value)
+        await workbench.history.record(
+            run.id, "follow_up_delivered", "", follow.id.value
+        )
         await workbench.history.record(run.id, "interrupted", "")
         cancelled = Run.queue(
             RunId("cancelled"),
@@ -1101,7 +1105,9 @@ async def test_combines_summary_and_raw_fallback_in_run_order(tmp_path: Path) ->
         await workbench.runs.add(cancelled)
         await workbench.history.record(cancelled.id, "queued", "Instruction queued.")
         await workbench.runs.save(cancelled.cancel_queued())
-        await workbench.history.record(cancelled.id, "cancelled", "Cancelled before execution.")
+        await workbench.history.record(
+            cancelled.id, "cancelled", "Cancelled before execution."
+        )
     third = await workbench.start("third", "Continue")
     messages = third.context
     assert (

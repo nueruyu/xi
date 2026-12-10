@@ -102,7 +102,10 @@ def manager_for(
             transaction,
             record or partial(record_observation, db),
             AcknowledgeInstructionDelivery(
-                runs, transaction, SqliteSessionRepository(db), SqliteHistoryRecorder(db)
+                runs,
+                transaction,
+                SqliteSessionRepository(db),
+                SqliteHistoryRecorder(db),
             ),
         )
     )
