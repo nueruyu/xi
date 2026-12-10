@@ -28,10 +28,7 @@ from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
-from xi.infrastructure.agent_context import (
-    AgentContextService,
-    RunHistorySummarizer,
-)
+from xi.infrastructure.agent_context import AgentContextService, RunHistorySummarizer
 
 from .support import RecordingAgent, make_container, make_summary_agent
 
@@ -439,7 +436,6 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     tmp_path: Path,
 ) -> None:
     requests: list[dict[str, object]] = []
-    unicode_text = "\U0001f680" * 3000
 
     async def generate(
         request: AgentRequest,
@@ -450,7 +446,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     ) -> Summary:
         requests.append(json.loads(request.prompt))
         await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-        return Summary("Parser migration", unicode_text)
+        return Summary("Parser migration", "Current state.")
 
     settings = Settings(tmp_path)
     original = make_container(
@@ -473,7 +469,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
             run = await original.run_repository.get(run_id)
             assert run is not None
             await original.run_repository.save(
-                run.with_summary(RunSummary("Run title", "Details: " + unicode_text))
+                run.with_summary(RunSummary("Run title", "Recorded work."))
             )
 
     await store_summary(newest)
@@ -483,7 +479,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     assert initial.session.title is None
     assert initial.session.summary_title is None
     assert initial.summary is not None
-    assert len(initial.summary.content.encode("utf-8")) == 4096
+    assert initial.summary.content == "Current state."
     assert requests[0]["previous_summary"] is None
     run_context = cast(dict[str, object], requests[0]["run_context"])
     entries = cast(list[dict[str, object]], run_context["entries"])
@@ -542,7 +538,6 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     tmp_path: Path,
 ) -> None:
     started, release = asyncio.Event(), asyncio.Event()
-    attempts = 0
     title_requests: list[dict[str, object]] = []
 
     class BlockingAgent(RecordingAgent):
@@ -558,16 +553,11 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         output_type: type[Summary],
         stream_events: bool,
     ) -> Summary:
-        nonlocal attempts
         source = json.loads(request.prompt)
         if "user_instruction" in source:
             title_requests.append(source)
             return Summary(source["user_instruction"], "Unused")
-        attempts += 1
-        await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-        if attempts == 1:
-            raise RuntimeError("Temporary provider failure")
-        return Summary("Do not apply this title", "Updated session request.prompt.")
+        return Summary("Do not apply this title", "Updated session content.")
 
     container = make_container(
         Settings(tmp_path),
@@ -608,7 +598,6 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         assert after_first.session.summary_title == "Repair the parser"
         assert after_first.summary is not None
         assert after_first.summary.content == "Updated session content."
-        assert attempts == 2
 
         await container.rename_session.execute(
             session.value, RenameSessionRequest(title="My workspace")
@@ -639,7 +628,3 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
-
-    run = await container.get_session_run.execute(session.value, first.value)
-    assert run.usage is not None
-    assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.04")

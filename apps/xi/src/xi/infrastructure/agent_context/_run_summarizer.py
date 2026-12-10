@@ -13,8 +13,8 @@ from ...application.run import (
 from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
 from ..sqlite import SqliteRunHistory
-from ._history import history_records
 from ._generate_summary import generate_summary
+from ._history import history_records
 
 _INSTRUCTIONS = """Summarize only this Run as a working record for the next Run.
 Generate a short descriptive title and concise Markdown content. Include the

@@ -1,0 +1,57 @@
+import json
+from typing import cast
+from unittest.mock import create_autospec, patch
+
+from agent import Agent, AgentRequest
+from agent_context import ContextBudget, ContextEntry, Summary
+from xi.application.run import RunObservationService
+from xi.domain.run import RunId
+from xi.domain.session import SessionId, SessionSummary, SessionSummaryCheckpoint
+from xi.infrastructure.agent_context import SessionHistorySummarizer
+from xi.infrastructure.sqlite import SqliteDatabase, SqliteRunHistory
+
+
+async def test_session_summary_respects_budget_and_bounds_generated_content() -> None:
+    budget = ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8")))
+    agent = create_autospec(Agent, instance=True)
+    agent.run.return_value = Summary("Unused", "\U0001f680" * 3000)
+    summarizer = SessionHistorySummarizer(
+        agent,
+        create_autospec(RunObservationService, instance=True),
+        create_autospec(SqliteDatabase, instance=True),
+        create_autospec(SqliteRunHistory, instance=True),
+        budget,
+    )
+    previous = SessionSummaryCheckpoint(RunId("previous"), SessionSummary("Work", "Done"))
+
+    async def load(
+        reference: str, representation: str, *, max_tokens: int
+    ) -> str | None:
+        content = reference + ("x" * 3000 if representation == "summary" else "")
+        return content if budget.estimate(content) <= max_tokens else None
+
+    with patch(
+        "xi.infrastructure.agent_context._session_summarizer.SqliteContextSource",
+        autospec=True,
+    ) as source:
+        source.return_value.list_entries.return_value = (
+            ContextEntry("older", ("summary", "title")),
+            ContextEntry("latest", ("summary", "title"), priority=1, required=True),
+        )
+        source.return_value.load.side_effect = load
+        result = await summarizer.summarize(
+            SessionId("session"), previous, RunId("latest")
+        )
+
+    assert len(result.encode("utf-8")) == 4096
+    request = agent.run.await_args.args[0]
+    assert isinstance(request, AgentRequest)
+    assert budget.allows(request.prompt + request.instructions)
+    payload = cast(dict[str, object], json.loads(request.prompt))
+    assert payload["previous_summary"] == {"title": "Work", "content": "Done"}
+    context = cast(dict[str, object], payload["run_context"])
+    entries = cast(list[dict[str, object]], context["entries"])
+    assert [(entry["reference"], entry["level"]) for entry in entries] == [
+        ("older", 1),
+        ("latest", 0),
+    ]

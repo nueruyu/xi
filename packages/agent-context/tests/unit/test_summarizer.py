@@ -3,12 +3,7 @@ from collections.abc import AsyncIterator
 from dataclasses import asdict
 
 import pytest
-from agent_context import (
-    ContextBudget,
-    Summarizer,
-    Summary,
-    SummaryBatch,
-)
+from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 from agent_context.exceptions import ContextBudgetError
 
 

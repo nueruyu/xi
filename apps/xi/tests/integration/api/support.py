@@ -28,9 +28,7 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-def make_summary_agent(
-    run: Callable[..., Awaitable[Summary]] | None = None,
-) -> Agent:
+def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> Agent:
     agent = create_autospec(Agent, instance=True)
     if run is None:
         agent.run.return_value = Summary("Recorded work", "Summary of recorded work.")
