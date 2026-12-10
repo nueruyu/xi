@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from sqlalchemy import Integer, func, literal, literal_column, select
 from sqlalchemy.dialects.sqlite import insert
 from xi_db import runs, session_summaries, sessions
@@ -42,8 +44,19 @@ _PENDING_RUNS = (
 
 
 class SqliteSessionSummaryRepository(SessionSummaryRepository):
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        *,
+        on_summary_committed: Callable[[SessionId], None] | None = None,
+    ) -> None:
         self._db = db
+        self._on_summary_committed = on_summary_committed
+
+    def _notify_summary_after_commit(self, session_id: SessionId) -> None:
+        notify = self._on_summary_committed
+        if notify is not None:
+            self._db.after_commit(lambda: notify(session_id))
 
     async def update_title(self, session_id: SessionId, title: str) -> None:
         statement = insert(session_summaries).from_select(
@@ -53,12 +66,17 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
             ),
         )
         async with self._db.write_connection() as connection:
-            await connection.execute(
+            result = await connection.execute(
                 statement.on_conflict_do_update(
                     index_elements=[session_summaries.c.session_id],
                     set_={"title": statement.excluded.title},
+                    where=session_summaries.c.title.is_distinct_from(
+                        statement.excluded.title
+                    ),
                 )
             )
+            if result.rowcount > 0:
+                self._notify_summary_after_commit(session_id)
 
     async def checkpoint(
         self, session_id: SessionId
@@ -117,7 +135,7 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
             ),
         )
         async with self._db.write_connection() as connection:
-            await connection.execute(
+            result = await connection.execute(
                 statement.on_conflict_do_update(
                     index_elements=[session_summaries.c.session_id],
                     set_={
@@ -126,3 +144,5 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
                     },
                 )
             )
+            if result.rowcount > 0:
+                self._notify_summary_after_commit(session_id)

@@ -65,3 +65,22 @@ def test_workspace_opening_is_scoped_and_restored_on_reconnect() -> None:
         assert reader.ready.is_set() and reader.opening_run is None
         with feed.subscribe(session, True) as reconnected:
             assert reconnected.opening_run is None
+
+
+def test_summary_notifications_are_scoped_and_coalesced() -> None:
+    feed = SessionEventFeed()
+    session = SessionId("session")
+    run = RunId("run")
+    with (
+        feed.subscribe(session, True) as reader,
+        feed.subscribe(session, False) as history_only,
+        feed.subscribe(SessionId("other"), True) as other,
+    ):
+        feed.summary_committed(session, run)
+        feed.summary_committed(session, run)
+        feed.summary_committed(session)
+        assert reader.summary_updates == history_only.summary_updates == {run, None}
+        assert reader.ready.is_set() and history_only.ready.is_set()
+        assert not other.summary_updates and not other.ready.is_set()
+    with feed.subscribe(session, True) as reconnected:
+        assert not reconnected.summary_updates

@@ -218,6 +218,15 @@ def history_routes(container: AppContainer) -> APIRouter:
                             payload = _preview_json.dump_json(preview).decode()
                             yield f"event: generation_preview\ndata: {payload}\n\n"
 
+                    pending_summaries = tuple(updates.summary_updates)
+                    updates.summary_updates.clear()
+                    if through is None:
+                        for summary_run in pending_summaries:
+                            target = summary_run.value if summary_run else None
+                            if run_id is not None and target != run_id:
+                                continue
+                            yield f"event: summary_updated\ndata: {json.dumps(target)}\n\n"
+
                     if updates.history_changed:
                         updates.history_changed = False
                         try:

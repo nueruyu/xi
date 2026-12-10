@@ -181,7 +181,9 @@ class AppContainer:
 
     @cached_property
     def session_summaries(self) -> SqliteSessionSummaryRepository:
-        return SqliteSessionSummaryRepository(self.database)
+        return SqliteSessionSummaryRepository(
+            self.database, on_summary_committed=self.event_feed.summary_committed
+        )
 
     @cached_property
     def instruction_submissions(self) -> SqliteInstructionSubmissions:
@@ -189,7 +191,9 @@ class AppContainer:
 
     @cached_property
     def run_repository(self) -> SqliteRunRepository:
-        return SqliteRunRepository(self.database)
+        return SqliteRunRepository(
+            self.database, on_summary_committed=self.event_feed.summary_committed
+        )
 
     @cached_property
     def record_observation(self) -> run.RecordObservation:

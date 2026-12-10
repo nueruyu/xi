@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import or_, select, text
@@ -14,8 +15,14 @@ from ._rows import input_from_row, run_from_row
 
 
 class SqliteRunRepository(RunRepository):
-    def __init__(self, db: SqliteDatabase) -> None:
+    def __init__(
+        self,
+        db: SqliteDatabase,
+        *,
+        on_summary_committed: Callable[[SessionId, RunId], None] | None = None,
+    ) -> None:
         self._db = db
+        self._on_summary_committed = on_summary_committed
         # Each write transaction owns a fresh connection. Never compare across transactions.
         self._originals: WeakKeyDictionary[AsyncConnection, dict[RunId, Run]] = (
             WeakKeyDictionary()
@@ -45,6 +52,13 @@ class SqliteRunRepository(RunRepository):
                     summary=run.summary.content if run.summary is not None else None,
                 )
             )
+            if run.summary is not None:
+                self._notify_summary_after_commit(run)
+
+    def _notify_summary_after_commit(self, run: Run) -> None:
+        notify = self._on_summary_committed
+        if notify is not None:
+            self._db.after_commit(lambda: notify(run.session_id, run.id))
 
     async def save(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
@@ -83,6 +97,7 @@ class SqliteRunRepository(RunRepository):
                     summary=run.summary.content if run.summary is not None else None,
                 )
             )
+            self._notify_summary_after_commit(run)
         if not run.live_inputs or previous.live_inputs is run.live_inputs:
             return
         await connection.execute(
