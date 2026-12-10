@@ -52,7 +52,9 @@ def _text_outputs(response: ModelResponse) -> list[tuple[int, str]]:
         outputs.append(
             (
                 group[0][0],
-                "".join(part.content for _, part in group if isinstance(part, TextPart)),
+                "".join(
+                    part.content for _, part in group if isinstance(part, TextPart)
+                ),
             )
         )
     return outputs
