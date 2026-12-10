@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { RefObject } from 'react'
-import type { SessionListItem as SessionSummary } from '@/domain/session'
-import { NavigationItem } from 'coding-agent-ui'
+import { hasGeneratedSessionTitle, type SessionListItem as SessionSummary } from '@/domain/session'
+import { GeneratedTitleIndicator, NavigationItem } from 'coding-agent-ui'
 import { SessionMenu } from './session-menu'
 
 const workLabels = {
@@ -43,6 +43,7 @@ export function SessionListItem({
         />
       }
       title={session.title}
+      titleIndicator={hasGeneratedSessionTitle(session) && <GeneratedTitleIndicator />}
       description={description}
       descriptionId={`state-${session.id}`}
       warning={session.workState === 'approval'}

@@ -102,6 +102,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             container.publication_authorization,
             container.record_publication,
             container.transaction_scope,
+            container.session_repository,
         )
         return container
 

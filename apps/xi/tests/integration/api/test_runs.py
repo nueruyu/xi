@@ -673,6 +673,14 @@ def test_run_refresh_returns_only_changed_runs_in_insertion_order(
             db.execute(
                 "UPDATE run_follow_ups SET delivered=1 WHERE instruction_id='follow'"
             )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text,detail) VALUES (?, ?, ?, ?)",
+                [
+                    (active, "started", "Run started.", None),
+                    (active, "follow_up_accepted", "", "follow"),
+                    (active, "follow_up_delivered", "", "follow"),
+                ],
+            )
         changed = client.get(path + "/runs", params={"after": start}).json()
         assert changed["partial"] and [r["id"] for r in changed["runs"]] == [
             active,

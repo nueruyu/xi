@@ -47,3 +47,14 @@ def test_deleting_session_refuses_new_work_and_allows_cleanup_retry() -> None:
         deleting.require_open()
     with pytest.raises(ConflictError, match="is deleting"):
         deleting.reserve_workspace(RunId("new"))
+
+
+def test_session_owns_its_update_timestamp() -> None:
+    session = _session()
+    assert session.updated_at == session.created_at
+    assert session.rename(session.title or "") == session
+    assert session.with_policy(session.policy) == session
+    renamed = session.rename("Renamed")
+    assert renamed.updated_at > session.updated_at
+    assert session.title == "Test session"
+    assert session.record_activity().updated_at > session.updated_at

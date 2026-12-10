@@ -1,8 +1,8 @@
 import json
+from datetime import UTC, datetime
 from typing import assert_never
 
 from pydantic import TypeAdapter
-from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert
 from xi_db import inference_usage, run_events, run_metrics
 
@@ -30,6 +30,7 @@ from ...application.run import (
 from ...domain.exceptions import ConflictError
 from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
+from ._run_events import append_run_event
 from ._timeline_projection import patch_line_count
 
 usage_json = TypeAdapter(ModelUsage)
@@ -158,22 +159,21 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
                 )
             )
         kind, text, detail, repository = _activity_columns(observed)
-        event = insert(run_events).values(
-            run_id=observation.run_id.value,
-            kind=kind,
-            text=text,
-            detail=detail,
+        launch = isinstance(observed, ToolCall)
+        inserted = await append_run_event(
+            connection,
+            observation.run_id,
+            kind,
+            text,
+            detail,
             repository=repository,
             tool_call_id=call_id,
             tool_execution_id=observed.execution_id.value
             if isinstance(observed, ToolCall)
             else None,
             patch_lines=lines,
-            observed_at=func.strftime("%Y-%m-%dT%H:%M:%fZ", "now"),
+            observed_at=datetime.now(UTC).isoformat(),
+            ignore_conflict=launch,
         )
-        launch = isinstance(observed, ToolCall)
-        cursor = await connection.execute(
-            event.on_conflict_do_nothing() if launch else event
-        )
-        if launch and cursor.rowcount == 0:
+        if launch and not inserted:
             raise ConflictError("This tool call or execution ID was already used.")

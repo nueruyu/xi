@@ -126,7 +126,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0004_session_summary_checkpoint"
+            assert revision == "0006_remove_activity_triggers"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -181,7 +181,51 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0004_session_summary_checkpoint"
+        assert versions.scalar_one() == "0006_remove_activity_triggers"
+
+
+async def test_database_has_no_activity_triggers(tmp_path: Path) -> None:
+    engine = create_sqlite_engine(tmp_path / "recency.sqlite3")
+    await upgrade_database(engine)
+    async with engine.begin() as connection:
+        await connection.exec_driver_sql(
+            "INSERT INTO environments (id, name, image, repositories) "
+            "VALUES ('env', 'Env', 'python', '[]')"
+        )
+        await connection.exec_driver_sql(
+            "INSERT INTO sessions "
+            "(id, environment_id, name, image, repositories, created_at, updated_at) "
+            "VALUES ('s', 'env', 'Env', 'python', '[]', '2026-01-01', '2026-01-01')"
+        )
+        await connection.exec_driver_sql(
+            "INSERT INTO instructions (id, session_id, prompt, created_at) "
+            "VALUES ('i', 's', 'Inspect', '2026-01-01')"
+        )
+        await connection.exec_driver_sql(
+            "INSERT INTO runs (id, session_id, initial_instruction_id, status, created_at) "
+            "VALUES ('r', 's', 'i', 'completed', '2026-01-01')"
+        )
+
+        await connection.exec_driver_sql(
+            "INSERT INTO run_events (run_id, kind, text) VALUES ('r', 'usage_updated', '')"
+        )
+        assert (
+            await connection.exec_driver_sql("SELECT updated_at FROM sessions")
+        ).scalar_one() == "2026-01-01"
+        assert (
+            await connection.exec_driver_sql("SELECT kind FROM run_events")
+        ).scalar_one() == "usage_updated"
+
+        await connection.exec_driver_sql(
+            "INSERT INTO run_events (run_id, kind, text) VALUES ('r', 'text', 'Done')"
+        )
+        assert (
+            await connection.exec_driver_sql("SELECT updated_at FROM sessions")
+        ).scalar_one() == "2026-01-01"
+        triggers = await connection.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+        )
+        assert triggers.scalars().all() == []
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:

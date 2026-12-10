@@ -6,11 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement
 from xi_db import instructions, run_follow_ups, runs, sessions
 
+from ...application.history import run_history_changes
 from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._queries import follow_up_rowid, run_details, run_inputs, run_rowid
 from ._rows import input_from_row, run_from_row
+from ._run_events import append_run_event
 
 
 class SqliteRunRepository(RunRepository):
@@ -46,16 +48,31 @@ class SqliteRunRepository(RunRepository):
                 )
             )
 
+            await self._record_history(connection, None, run)
+
     async def save(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
             originals = self._originals.setdefault(connection, {})
-            await self._save_changes(connection, run, originals.get(run.id))
+            previous = originals.get(run.id)
+            if previous is None:
+                previous = await self.get(run.id)
+            if previous is None:
+                return
+            await self._save_changes(connection, run, previous)
+            await self._record_history(connection, previous, run)
             originals[run.id] = run
 
-    async def _save_changes(
-        self, connection: AsyncConnection, run: Run, previous: Run | None
+    async def _record_history(
+        self, connection: AsyncConnection, previous: Run | None, run: Run
     ) -> None:
-        if previous is None or (run.status, run.outcome_text) != (
+        events = run_history_changes(previous, run)
+        for kind, text, detail in events:
+            await append_run_event(connection, run.id, kind, text, detail)
+
+    async def _save_changes(
+        self, connection: AsyncConnection, run: Run, previous: Run
+    ) -> None:
+        if (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
         ):
@@ -67,7 +84,7 @@ class SqliteRunRepository(RunRepository):
                     outcome_text=run.outcome_text,
                 )
             )
-        if previous is None or run.summary != previous.summary:
+        if run.summary != previous.summary:
             await connection.execute(
                 runs.update()
                 .where(runs.c.id == run.id.value)
@@ -78,9 +95,7 @@ class SqliteRunRepository(RunRepository):
                     summary=run.summary.content if run.summary is not None else None,
                 )
             )
-        if not run.live_inputs or (
-            previous is not None and previous.live_inputs is run.live_inputs
-        ):
+        if not run.live_inputs or previous.live_inputs is run.live_inputs:
             return
         await connection.execute(
             insert(instructions).on_conflict_do_nothing(

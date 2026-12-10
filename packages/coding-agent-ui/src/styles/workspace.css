@@ -21,7 +21,8 @@
 .session-link { display: flex; align-items: center; gap: 8px; padding: 6px 8px; flex: 1; min-width: 0; }
 .session-link > svg { flex: none; }
 .session-link-content { display: grid; min-width: 0; }
-.session-link-content span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
+.session-link-title { display: flex; align-items: center; gap: 4px; }
+.session-link-title > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
 .session-link-content small { color: var(--muted-foreground); font-size: .76rem; }
 .session-link-content small[data-work-state="approval"] { color: var(--warning); font-weight: 650; }
 .approval-shortcut { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; background: var(--warning-fill); color: var(--warning); padding: 3px 8px; font-size: .8rem; }

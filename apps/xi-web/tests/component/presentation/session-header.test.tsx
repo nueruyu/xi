@@ -49,6 +49,7 @@ it('keeps the saved name until the user applies the visible suggestion', async (
     const apply = await screen.findByRole('button', { name: 'Use suggested title' })
     expect(screen.getByRole('heading', { name: 'My workspace' })).toBeTruthy()
     expect(screen.getByText('Parser migration')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Automatically generated title' })).toBeTruthy()
     expect(rename).not.toHaveBeenCalled()
     fireEvent.click(apply)
     await waitFor(() =>
@@ -56,6 +57,7 @@ it('keeps the saved name until the user applies the visible suggestion', async (
     )
     expect(rename).toHaveBeenCalledWith({ title: 'Parser migration' })
     expect(screen.queryByRole('button', { name: 'Use suggested title' })).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Automatically generated title' })).toBeNull()
   } finally {
     toolbar.remove()
   }

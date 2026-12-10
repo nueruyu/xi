@@ -542,3 +542,54 @@ def test_session_preview_uses_captured_defaults_after_restart(tmp_path: Path) ->
             "registry.npmjs.org"
             in api.get("/api/environments").json()["environments"][0]["https_hosts"]
         )
+
+
+async def test_background_usage_does_not_change_session_recency(tmp_path: Path) -> None:
+    from decimal import Decimal
+
+    from xi.application.environment import SaveEnvironmentRequest
+    from xi.application.run import (
+        SESSION_SUMMARY_PURPOSE,
+        AgentText,
+        InferenceUsageRecord,
+        ModelUsage,
+        SendMessageRequest,
+    )
+    from xi.application.session import CreateSessionRequest
+    from xi.domain.run import RunId
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    await container.database.initialize()
+    env = await container.save_environment.execute(
+        SaveEnvironmentRequest(name="Test", repositories=["example/repo"])
+    )
+    old = await container.create_session.execute(
+        CreateSessionRequest(environment_id=env.environment.id)
+    )
+    run = await container.send_message.execute(
+        old.session.id, SendMessageRequest(prompt="Old work")
+    )
+    new = await container.create_session.execute(
+        CreateSessionRequest(environment_id=env.environment.id)
+    )
+    old_id = SessionId(old.session.id)
+    before = await container.session_repository.get(old_id)
+    assert before is not None
+    run_id = RunId(run.run.id)
+    await container.run_observations.record(
+        run_id,
+        InferenceUsageRecord(
+            "summary",
+            SESSION_SUMMARY_PURPOSE,
+            ModelUsage(1, 10, 2, 0, 0, 0, Decimal("0.01")),
+        ),
+    )
+    assert await container.session_repository.get(old_id) == before
+    events = await container.list_session_events.execute(old.session.id, 0)
+    assert events.events[-1].kind == "usage_updated"
+    await container.run_observations.record(run_id, AgentText("New activity"))
+    after = await container.session_repository.get(old_id)
+    assert after is not None
+    latest = await container.session_repository.get(SessionId(new.session.id))
+    assert latest is not None
+    assert after.updated_at > latest.updated_at

@@ -3,7 +3,7 @@ from collections.abc import Collection
 from typing import cast
 
 from pydantic import TypeAdapter
-from sqlalchemy import LargeBinary, case, func, literal_column, null, select
+from sqlalchemy import LargeBinary, Text, case, func, literal_column, null, select
 from sqlalchemy import cast as sql_cast
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -57,7 +57,8 @@ _USAGE_COLUMNS = (
                 SELECT inference_id, purpose, summary FROM inference_usage
                 WHERE run_id = runs.id ORDER BY rowid
             ) u
-        )"""
+        )""",
+        type_=Text(),
     ).label("inference_usage"),
     select(run_metrics.c.metrics)
     .where(run_metrics.c.run_id == runs.c.id)

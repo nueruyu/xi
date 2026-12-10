@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from xi.application.run import RunObservation, ToolCall
+from xi.application.run import AgentReasoning, RunObservation, ToolCall, ToolFinished
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import RunId
 from xi.domain.tool_execution import ToolExecutionId
@@ -118,7 +118,7 @@ async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) ->
             INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at) VALUES
                 ('run','session','initial','completed','now'),
                 ('other','session','second','completed','now');
-            DROP TRIGGER run_event_activity_assigned;
+            DROP TRIGGER IF EXISTS run_event_activity_assigned;
             DROP INDEX activity_ids_by_run;
             ALTER TABLE run_events DROP COLUMN activity_id;
             INSERT INTO run_events (id,run_id,kind,text,tool_call_id) VALUES
@@ -158,13 +158,14 @@ async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) ->
                 == expected
             )
 
+    async with db.transaction_scope():
+        for run_id, event in (
+            (RunId("run"), ToolFinished("next", "shell", "completed", "Done")),
+            (RunId("run"), AgentReasoning("Third group")),
+            (RunId("other"), ToolFinished("first", "shell", "completed", "Done")),
+        ):
+            await record_observation(db, RunObservation(run_id, event))
     with sqlite3.connect(path) as upgraded:
-        upgraded.executescript("""
-            INSERT INTO run_events (id,run_id,kind,text,tool_call_id) VALUES
-                (21,'run','tool_result','shell','next'),
-                (22,'run','reasoning','Third group',NULL),
-                (23,'other','tool_result','shell','first');
-        """)
         assert upgraded.execute(
             "SELECT id, activity_id FROM run_events WHERE id >= 21 ORDER BY id"
         ).fetchall() == [(21, 2), (22, 3), (23, 1)]
