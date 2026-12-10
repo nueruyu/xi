@@ -3,8 +3,11 @@ import { PanelRight } from 'lucide-react'
 import { useRef } from 'react'
 import {
   useConversationBodies,
+  useInspectedRun,
   useLiveHistory,
   useSessionConversation,
+  useSessionSummary,
+  useWorkspaceChanges,
 } from '@/application/history'
 import { usePublicationApprovals } from '@/application/publication'
 import { useRunControls } from '@/application/run'
@@ -30,8 +33,8 @@ import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
 import { SessionPane } from './session-pane'
 import { SessionConfigEditor } from './session-config-editor'
-import { SessionUsage } from './model-usage'
-import { useChangeSelection } from './use-change-selection'
+import { InspectorUsage } from './model-usage'
+import { InspectionSummary } from './inspection-summary'
 import { useSessionPane } from './use-session-pane'
 import { useConversationViewport } from './use-conversation-viewport'
 
@@ -51,12 +54,20 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
     query.data?.conversationPage,
   )
-  const changeSelection = useChangeSelection(
+  const runId = pane.target?.id ?? null
+  const workspace = useWorkspaceChanges(
     sessionId,
-    runs,
     query.data?.events ?? noEvents,
-    query.data?.conversationPage?.firstRunNumber ?? 1,
     pane.open && pane.tab === 'changes' && query.data?.conversationPage !== undefined,
+  )
+  const sessionSummary = useSessionSummary(
+    sessionId,
+    pane.open && pane.tab === 'summary' && runId === null,
+  )
+  const inspectedRun = useInspectedRun(
+    sessionId,
+    runId,
+    pane.open && (pane.tab === 'summary' || pane.tab === 'usage'),
   )
   const viewport = useConversationViewport(history, !pane.coversConversation)
   const bodies = useConversationBodies(
@@ -68,10 +79,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const controls = useRunControls(sessionId, runs, query.data?.conversationPage)
   const approvals = usePublicationApprovals(sessionId, controls)
 
-  function openChanges(runId: string | null) {
-    changeSelection.select(runId)
-    pane.show('changes')
-  }
   if (query.isLoading) return <PageStatus state="loading" message="Loading session…" />
   if (!query.data)
     return (
@@ -105,13 +112,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           ref={pane.trigger}
           variant={pane.open ? 'secondary' : 'outline'}
           size="sm"
-          aria-label="Session details"
+          aria-label="Session inspector"
           aria-expanded={pane.open}
           aria-controls="session-details"
           onClick={() => (pane.open ? pane.hide() : pane.show())}
         >
           <PanelRight />
-          <span>Details</span>
+          <span>Inspector</span>
         </Button>
         <SessionActions sessionId={sessionId} />
       </SessionHeader>
@@ -136,7 +143,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         secondaryWidth={pane.width}
         handle={
           <ResizeHandle
-            aria-label="Resize session details"
+            aria-label="Resize inspector"
             aria-controls="session-details"
             {...pane.splitter}
           />
@@ -144,25 +151,41 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         secondary={
           <SessionPane
             pane={pane}
+            summary={
+              <InspectionSummary {...(runId === null ? sessionSummary : inspectedRun)} />
+            }
             changes={
               <SessionChanges
                 sessionId={sessionId}
-                selection={changeSelection}
-                activeRun={Boolean(current)}
+                workspace={workspace}
+                runId={runId}
+                activeRun={current !== undefined && (runId === null || current.id === runId)}
               />
             }
             usage={
-              <SessionUsage
-                usage={query.data.sessionUsage?.recorded}
-                metrics={query.data.sessionUsage?.metrics}
-                missing={query.data.sessionUsage?.missingRuns}
-              />
+              runId === null ? (
+                <InspectorUsage
+                  scope="Session"
+                  usage={query.data.sessionUsage?.recorded}
+                  metrics={query.data.sessionUsage?.metrics}
+                  missing={query.data.sessionUsage?.missingRuns}
+                />
+              ) : (
+                <InspectorUsage
+                  scope="Run"
+                  usage={inspectedRun.run?.usage}
+                  metrics={inspectedRun.run?.metrics}
+                  loading={inspectedRun.loading}
+                  error={inspectedRun.error}
+                  reload={inspectedRun.reload}
+                />
+              )
             }
             settings={
               <SessionConfigEditor
                 key={sessionId}
                 sessionId={sessionId}
-                active={pane.open && pane.tab === 'settings'}
+                active={pane.open && pane.tab === 'settings' && runId === null}
                 environment={session.environmentName}
                 repositories={session.repositories}
               />
@@ -183,7 +206,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           controls={controls}
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
-          onShowChanges={openChanges}
+          onInspectRun={pane.inspectRun}
         />
         <ComposerArea jumpToLatest={viewport.awayFromLatest ? viewport.jumpToLatest : undefined}>
           {workState && <RunControls workState={workState} controls={controls} />}

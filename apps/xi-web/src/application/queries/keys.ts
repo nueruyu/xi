@@ -6,6 +6,8 @@ export const queryKeys = {
   environments: ['environments'] as const,
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
+  sessionSummary: (id: string) => ['session-summary', id] as const,
+  runInspection: (id: string, runId: string | null) => ['run-inspection', id, runId] as const,
   conversationPage: (id: string, request: ConversationRequest) =>
     ['conversation-page', id, request] as const,
   changesIndex: (id: string, open: boolean) => ['changes-index', id, open] as const,

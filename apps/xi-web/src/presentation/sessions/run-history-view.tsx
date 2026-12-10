@@ -10,12 +10,13 @@ import {
   ActivityIndicator,
   RunView,
   RunChangesButton,
+  RunInspectorButton,
   CancelRunButton,
 } from 'coding-agent-ui'
 import { useRunActivity, type useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview } from '@/domain/run'
 import { StreamingPreview } from './streaming-preview'
-import { UsageDetails } from './model-usage'
+import { RunUsageButton } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { InstructionMessage } from './instruction-message'
 import { ReuseInstruction } from './reuse-instruction'
@@ -46,6 +47,8 @@ export function RunHistoryView({
   toolSummary?: ToolHistorySummary
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
+    inspect: () => void
+    usage: () => void
     changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
     cancelling: boolean
@@ -120,8 +123,9 @@ export function RunHistoryView({
           ) : (
             <RunStatusIndicator status={run.status} />
           )}
+          <RunInspectorButton number={number} onClick={actions.inspect} />
           {(run.usage || run.metrics) && (
-            <UsageDetails scope="Run" usage={run.usage} metrics={run.metrics} runId={run.id} />
+            <RunUsageButton usage={run.usage} onClick={actions.usage} />
           )}
           {actions.changes && (
             <RunChangesButton

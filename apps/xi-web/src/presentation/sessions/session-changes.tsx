@@ -2,19 +2,13 @@ import type { HistoryRecord } from '@/domain/history'
 import {
   FileDiffs,
   RetryNotice,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Grid,
   RepositoryChanges,
   Text,
   Notice,
   PreformattedText,
 } from 'coding-agent-ui'
-import type { useChangeSelection } from './use-change-selection'
-import { useRepositoryPatch } from '@/application/history'
+import { useRepositoryPatch, type useWorkspaceChanges } from '@/application/history'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
   const { patch, error, reload } = useRepositoryPatch(sessionId, eventId)
@@ -54,56 +48,37 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
 
 export function SessionChanges({
   sessionId,
-  selection,
+  workspace,
+  runId,
   activeRun,
 }: {
   sessionId: string
-  selection: ReturnType<typeof useChangeSelection>
+  workspace: ReturnType<typeof useWorkspaceChanges>
+  runId: string | null
   activeRun: boolean
 }) {
-  const { diffs, scopes } = selection
+  const diffs = runId ? workspace.changes.runs.get(runId) : workspace.changes.workspace
   return (
     <Grid>
-      {selection.indexError && (
-        <RetryNotice
-          message={selection.indexError}
-          label="Retry change list"
-          retry={selection.retryIndex}
-        />
+      {workspace.error && (
+        <RetryNotice message={workspace.error} label="Retry change list" retry={workspace.reload} />
       )}
-      {scopes.length > 1 ? (
-        <Select items={scopes} value={selection.runId ?? ''} onValueChange={selection.select}>
-          <SelectTrigger size="sm" aria-label="Change comparison">
-            <SelectValue>
-              {scopes.find((scope) => scope.value === (selection.runId ?? ''))?.shortLabel}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent align="start">
-            {scopes.map((scope) => (
-              <SelectItem key={scope.value} value={scope.value}>
-                {scope.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Text as="p" tone="muted">
-          {scopes[0].label}
-        </Text>
-      )}
-      {activeRun && !selection.runId && (
+      <Text as="p" tone="muted">
+        {runId ? 'Changes in this run' : 'Workspace since session start'}
+      </Text>
+      {activeRun && (
         <Text as="p" tone="muted">
           This run’s workspace snapshot is recorded when it finishes.
         </Text>
       )}
-      {diffs.size === 0 && (
+      {!diffs?.size && (
         <Text as="p" tone="muted">
-          {selection.loadingIndex
+          {workspace.loading
             ? 'Loading changes…'
             : 'No workspace changes have been recorded yet.'}
         </Text>
       )}
-      {[...diffs].map(([repository, event]) => (
+      {[...(diffs ?? [])].map(([repository, event]) => (
         <RepositoryChanges key={repository} repository={repository}>
           <RepositoryPatch key={event.id} sessionId={sessionId} event={event} />
         </RepositoryChanges>

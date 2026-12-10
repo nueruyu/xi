@@ -1,12 +1,15 @@
 import { useCallback, useRef, useState } from 'react'
 
 export const sessionPaneTabs = {
+  summary: 'Summary',
   changes: 'Changes',
   usage: 'Usage',
   settings: 'Settings',
 } as const
 
 type SessionPaneTab = keyof typeof sessionPaneTabs
+type InspectionTarget = { id: string; number: number } | null
+type Inspection = { target: InspectionTarget; tab: SessionPaneTab }
 
 const minimumSplitWidth = 800
 const minimumConversationWidth = 420
@@ -26,7 +29,7 @@ function readDetailsFraction() {
 
 export function useSessionPane() {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<SessionPaneTab>('changes')
+  const [{ target, tab }, setInspection] = useState<Inspection>({ target: null, tab: 'summary' })
   const [expanded, setExpanded] = useState(false)
   const [bodyWidth, setBodyWidth] = useState(0)
   const [preferred, setPreferred] = useState(readDetailsFraction)
@@ -49,11 +52,29 @@ export function useSessionPane() {
     return () => observer.disconnect()
   }, [])
 
-  function show(next: SessionPaneTab = tab) {
+  function show() {
     origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setTab(next)
     setOpen(true)
     requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }))
+  }
+
+  function setTab(tab: SessionPaneTab) {
+    setInspection((current) => ({
+      ...current,
+      tab: current.target && tab === 'settings' ? 'summary' : tab,
+    }))
+  }
+
+  function inspectRun(id: string, number: number, tab?: SessionPaneTab) {
+    setInspection((current) => {
+      const next = tab ?? current.tab
+      return { target: { id, number }, tab: next === 'settings' ? 'summary' : next }
+    })
+    show()
+  }
+
+  function inspectSession() {
+    setInspection((current) => ({ ...current, target: null }))
   }
 
   function hide(restoreFocus = true) {
@@ -78,8 +99,11 @@ export function useSessionPane() {
 
   return {
     open,
+    target,
     tab,
     setTab,
+    inspectRun,
+    inspectSession,
     expanded,
     canSplit,
     measure,

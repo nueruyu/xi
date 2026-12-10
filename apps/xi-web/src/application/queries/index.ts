@@ -41,3 +41,4 @@ export {
   useDiscardConversationSearchIndex,
   type SearchIndexText,
 } from './conversation'
+export { useSessionSummaryQuery, useRunInspectionQuery } from './inspection'
