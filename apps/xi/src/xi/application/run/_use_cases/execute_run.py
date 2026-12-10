@@ -9,13 +9,20 @@ from contextlib import (
 )
 
 from ....domain.exceptions import ConflictError
-from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
+from ....domain.run import (
+    ExecutionResult,
+    OutputId,
+    Run,
+    RunId,
+    RunRepository,
+    RunStatus,
+)
 from ....domain.session import Session, SessionId, SessionRepository
 from ....domain.session_job import RunSummarization
 from ... import TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
-from .._agent import CodingAgent, CodingAgentRequest
+from .._agent import CodingAgent, CodingAgentRequest, CodingAgentResult
 from .._context_service import ContextService
 
 _logger = logging.getLogger(__name__)
@@ -59,6 +66,7 @@ class ExecuteRun:
 
         result: ExecutionResult = "interrupted"
         output = _INTERRUPTED_TEXT
+        final_output_ids: tuple[OutputId, ...] | None = None
         if not interrupted:
             try:
                 if on_started is not None:
@@ -67,7 +75,9 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    output = await self._run_agent(run, session, context)
+                    answer = await self._run_agent(run, session, context)
+                output = answer.text
+                final_output_ids = answer.output_ids
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
@@ -88,7 +98,7 @@ class ExecuteRun:
             if workspace_session is None:
                 raise NotFoundError("Session not found.")
 
-            finished = current.finish(result, output)
+            finished = current.finish(result, output, final_output_ids)
             await self._runs.save(finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
             await self._queue.enqueue_next(session_id, RunSummarization(run_id))
@@ -143,7 +153,9 @@ class ExecuteRun:
         finally:
             await complete_before_cancellation(stack.aclose())
 
-    async def _run_agent(self, run: Run, session: Session, context: str) -> str:
+    async def _run_agent(
+        self, run: Run, session: Session, context: str
+    ) -> CodingAgentResult:
         current = await self._runs.get(run.id)
         if current is None:
             raise NotFoundError("Run not found.")

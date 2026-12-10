@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Literal
 
-from ...domain.run import RunId
+from ...domain.run import OutputId, RunId
 from ...domain.session import SessionId
 
 
@@ -21,8 +21,15 @@ class GenerationPreview:
     text: str
     tool_name: str | None = None
     kind: Literal["text", "reasoning", "tool"] = "text"
+    output_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CodingAgentResult:
+    text: str
+    output_ids: tuple[OutputId, ...] = ()
 
 
 class CodingAgent(ABC):
     @abstractmethod
-    async def run(self, request: CodingAgentRequest) -> str: ...
+    async def run(self, request: CodingAgentRequest) -> CodingAgentResult: ...

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .._ids import InstructionId, RunId, SessionId
+from .._ids import InstructionId, OutputId, RunId, SessionId
 from ..exceptions import ConflictError
 from ._instruction import Instruction
 from ._run_summary import RunSummary
@@ -55,6 +55,7 @@ class Run:
     live_inputs: tuple[RunInput, ...] = ()
     outcome_text: str | None = None
     summary: RunSummary | None = None
+    final_output_ids: tuple[OutputId, ...] | None = None
 
     @classmethod
     def queue(
@@ -124,11 +125,21 @@ class Run:
                 return replace(self, live_inputs=entries)
         return self
 
-    def finish(self, result: RunClosureReason, text: str | None = None) -> "Run":
+    def finish(
+        self,
+        result: RunClosureReason,
+        text: str | None = None,
+        final_output_ids: tuple[OutputId, ...] | None = None,
+    ) -> "Run":
         self._require_executing()
         status = _FINAL_STATUS[self.status, result]
         outcome = self.outcome_text if status == "stopped" else text
-        return replace(self, status=status, outcome_text=outcome)
+        return replace(
+            self,
+            status=status,
+            outcome_text=outcome,
+            final_output_ids=final_output_ids if status == "completed" else None,
+        )
 
     @property
     def has_finished_execution(self) -> bool:

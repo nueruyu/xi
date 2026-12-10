@@ -18,6 +18,7 @@ from xi.application.run import (
     AgentMetrics,
     AgentText,
     CodingAgentRequest,
+    CodingAgentResult,
     InferenceUsageRecord,
     ModelUsage,
     SendMessageRequest,
@@ -541,7 +542,7 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     title_requests: list[dict[str, object]] = []
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             started.set()
             await release.wait()
             return await super().run(request)

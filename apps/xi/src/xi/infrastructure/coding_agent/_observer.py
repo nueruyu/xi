@@ -37,7 +37,7 @@ from ...application.run import (
     ToolStarted,
 )
 from ...domain.exceptions import ConflictError
-from ...domain.run import InstructionId, RunId, RunRepository
+from ...domain.run import InstructionId, OutputId, RunId, RunRepository
 from ...domain.session import SessionId
 from ...domain.tool_execution import ProcessOutput, ToolExecutionId
 from ..agent_usage import agent_metrics, model_usage
@@ -56,8 +56,8 @@ def _detail(value: object) -> str:
 
 def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
     match event:
-        case TextGenerated(text):
-            return AgentText(text)
+        case TextGenerated(text, output_id):
+            return AgentText(text, OutputId(output_id) if output_id is not None else None)
         case ReasoningGenerated(text):
             return AgentReasoning(text)
         case RuntimeUsage():
@@ -111,6 +111,7 @@ class XiAgentObserver(AgentObserver):
         self._record = record
         self._acknowledge = acknowledge
         self._publish_preview = publish_preview
+        self.final_output_ids: tuple[OutputId, ...] = ()
 
     async def on_event(self, event: AgentEvent) -> None:
         if isinstance(event, UserPromptDelivered):
@@ -129,13 +130,20 @@ class XiAgentObserver(AgentObserver):
                 RunObservation(self._run_id, _observation(self._run_id, event))
             )
 
+    def on_final_text(self, output_ids: tuple[str, ...]) -> None:
+        self.final_output_ids = tuple(OutputId(output_id) for output_id in output_ids)
+
     def on_preview(self, preview: AgentPreview | None) -> None:
         if self._publish_preview is None:
             return
         self._publish_preview(
             self._session_id,
             GenerationPreview(
-                preview.run_id, preview.text, preview.tool_name, preview.kind
+                preview.run_id,
+                preview.text,
+                preview.tool_name,
+                preview.kind,
+                preview.output_id,
             )
             if preview is not None
             else None,

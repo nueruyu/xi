@@ -1,4 +1,4 @@
-from .._ids import InstructionId, RunId
+from .._ids import InstructionId, OutputId, RunId
 from ._instruction import Instruction
 from ._run import (
     ExecutionResult,
@@ -14,6 +14,7 @@ __all__ = [
     "ExecutionResult",
     "Instruction",
     "InstructionId",
+    "OutputId",
     "Run",
     "RunClosureReason",
     "RunId",

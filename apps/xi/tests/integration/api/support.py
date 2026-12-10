@@ -8,7 +8,7 @@ from unittest.mock import create_autospec
 from agent import Agent
 from agent_context import Summary
 from fastapi.testclient import TestClient
-from xi.application.run import CodingAgent, CodingAgentRequest
+from xi.application.run import CodingAgent, CodingAgentRequest, CodingAgentResult
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
@@ -18,14 +18,14 @@ class RecordingAgent(CodingAgent):
     def __init__(self) -> None:
         self.runs: list[CodingAgentRequest] = []
 
-    async def run(self, request: CodingAgentRequest) -> str:
+    async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
         self.runs.append(request)
         entries = (
             cast(list[object], json.loads(request.context)["entries"])
             if request.context
             else []
         )
-        return f"Completed with {len(entries)} previous runs."
+        return CodingAgentResult(f"Completed with {len(entries)} previous runs.")
 
 
 def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> Agent:

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from xi.application.run import (
     CodingAgentRequest,
+    CodingAgentResult,
     WorkspaceDiff,
 )
 from xi.composition import AppContainer, Settings
@@ -84,7 +85,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     release_summary = asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             if not self.runs:
                 started.set()
                 await release.wait()
@@ -351,7 +352,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
     deliver, delivered = Event(), Event()
 
     class StoppableAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             if request.instruction == "Start long work":
                 started.set()
                 assert await asyncio.to_thread(deliver.wait, 5)
@@ -572,7 +573,7 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
     started, release = asyncio.Event(), asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             started.set()
             await release.wait()
             return await super().run(request)
@@ -740,7 +741,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
     )
 
     class MeteredAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
             for n in (1, 2):
                 await container.run_observations.record(
                     request.run_id,
@@ -769,7 +770,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
                         + n * 100,
                     ),
                 )
-            return "Done"
+            return CodingAgentResult("Done")
 
     settings = Settings(tmp_path)
     container = make_container(settings, agent=MeteredAgent())
