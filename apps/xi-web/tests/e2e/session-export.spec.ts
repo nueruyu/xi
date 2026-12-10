@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { wireConversationPage } from '../api-fixtures'
 import { sessionResponse } from './session-response'
 
 test('copies and downloads the same complete history, including archived tools', async ({
@@ -32,15 +33,13 @@ test('copies and downloads the same complete history, including archived tools',
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
+    if (url.pathname.endsWith('/conversation'))
+      return route.fulfill({
+        json: wireConversationPage(session, runs, [
+          { ...base, id: 3, kind: 'tool_history', text: '3', detail: null },
+        ]),
+      })
     if (url.pathname.endsWith('/sessions/s')) {
-      if (url.searchParams.has('compact'))
-        return route.fulfill({
-          json: {
-            session,
-            runs,
-            events: [{ ...base, id: 3, kind: 'tool_history', text: '3', detail: null }],
-          },
-        })
       if (++fullReads === 1)
         return route.fulfill({ status: 503, json: { detail: 'History unavailable' } })
       return route.fulfill({ json: { session, runs, events } })

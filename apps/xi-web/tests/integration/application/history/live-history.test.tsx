@@ -6,7 +6,7 @@ import type { SessionHistoryApi } from '@xi/api-client'
 import { useLiveHistory } from '@/application/history'
 import { usePublicationApprovalQueries, useSessions } from '@/application/queries'
 import { queryTest, testApi } from '../../../query-test'
-import { wireEvent, wireRun, wireSession } from '../../../api-fixtures'
+import { wireConversationPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
 
 async function advance(ms: number) {
   await act(async () => {
@@ -22,7 +22,7 @@ it('polls the session title and revoked grants without reloading conversation hi
   vi.useFakeTimers()
   let title = wireSession.title
   let grant = true
-  const detail = vi.fn(() => Response.json({ session: wireSession, runs: [], events: [] }))
+  const detail = vi.fn(() => Response.json(wireConversationPage(wireSession, [], [])))
   const api = testApi((url) => {
     if (url.pathname.endsWith('/publication-approvals')) {
       return Response.json({
@@ -30,7 +30,7 @@ it('polls the session title and revoked grants without reloading conversation hi
         grants: grant ? [{ action: 'push', repository: 'example/one', branch: 'xi/work' }] : [],
       })
     }
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({ sessions: [{ ...wireSession, title }] })
     }
@@ -64,11 +64,9 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   vi.useFakeTimers()
   let restarted = false
   const detail = vi.fn(() =>
-    Response.json({
-      session: wireSession,
-      runs: [wireRun('r', 'running')],
-      events: [wireEvent(1, 'started')],
-    }),
+    Response.json(
+      wireConversationPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
+    ),
   )
   const total = {
     requests: 2,
@@ -82,7 +80,7 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   const usage = { total, by_purpose: { execution: total } }
   const metrics = { tool_calls: 1 }
   const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({
         sessions: [{ ...wireSession, last_event_id: restarted ? 2 : 1 }],
@@ -133,14 +131,12 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   const pages: string[] = []
   const cursors: number[] = []
   const detail = vi.fn(() =>
-    Response.json({
-      session: wireSession,
-      runs: [wireRun('r', 'running')],
-      events: [wireEvent(1, 'started')],
-    }),
+    Response.json(
+      wireConversationPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
+    ),
   )
   const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({
         sessions: [{ ...wireSession, last_event_id: changed ? 2 : 1 }],
@@ -188,12 +184,10 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
 it('retains a reasoning preview until its delayed committed event arrives', async () => {
   vi.useFakeTimers()
   const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s')
-      return Response.json({
-        session: wireSession,
-        runs: [wireRun('r', 'running')],
-        events: [wireEvent(1, 'started')],
-      })
+    if (url.pathname === '/api/sessions/s/conversation')
+      return Response.json(
+        wireConversationPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
+      )
     if (url.pathname === '/api/sessions') return Response.json({ sessions: [wireSession] })
     throw new Error('Unexpected request: ' + url)
   })

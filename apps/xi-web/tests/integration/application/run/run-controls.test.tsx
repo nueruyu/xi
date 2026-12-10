@@ -8,7 +8,7 @@ import { usePublicationApprovals } from '@/application/publication'
 import { useRunControls } from '@/application/run'
 import type { Run } from '@/domain/run'
 import { queryTest, testApi } from '../../../query-test'
-import { wireEvent, wireRun, wireSession } from '../../../api-fixtures'
+import { wireConversationPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
 
 const noRuns: readonly Run[] = []
 
@@ -18,12 +18,8 @@ it('cancels only the queued run and keeps the active approval until it is decide
   let stream: SessionEventHandlers | undefined
   const writes: string[] = []
   const api = testApi((url, init) => {
-    if (url.pathname === '/api/sessions/s') {
-      return Response.json({
-        session: wireSession,
-        runs,
-        events: [wireEvent(1, 'started')],
-      })
+    if (url.pathname === '/api/sessions/s/conversation') {
+      return Response.json(wireConversationPage(wireSession, runs, [wireEvent(1, 'started')]))
     }
     if (init?.method === 'POST') {
       writes.push(url.pathname)

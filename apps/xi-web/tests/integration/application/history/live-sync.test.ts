@@ -104,14 +104,16 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
   const snapshot = {
     ...initial,
     runs: [run('earlier', 'completed'), run('r', 'queued')],
+    conversationPage: { firstRunNumber: 1, totalRuns: 2, queuedCount: 1 },
+    coveredRunIds: ['earlier', 'r'],
   }
   client.setQueryData(key, reconcileInitialSnapshot(snapshot))
-  let release!: (snapshot: ApiSchemas['GetSessionResponse']) => void
-  const pending = new Promise<ApiSchemas['GetSessionResponse']>((resolve) => {
+  let release!: (snapshot: ApiSchemas['GetConversationResponse']) => void
+  const pending = new Promise<ApiSchemas['GetConversationResponse']>((resolve) => {
     release = resolve
   })
   const fetching = client.fetchQuery(
-    historyQueries.initialSnapshot({ getSession: () => pending }, session.id, (s) =>
+    historyQueries.initialSnapshot({ getConversation: () => pending }, session.id, (s) =>
       reconcileInitialSnapshot(s, client.getQueryData<CachedSession>(key)),
     ),
   )
@@ -139,7 +141,14 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
     },
     runs: snapshot.runs.map(wireRun),
     events: snapshot.events.map(wireEvent),
-    conversation_start: { covered_run_ids: [], live_resume_cursor: 1 },
+    conversation_start: { covered_run_ids: ['earlier', 'r'], live_resume_cursor: 1 },
+    conversation_page: {
+      first_run_number: 1,
+      total_runs: 2,
+      active_run_id: null,
+      active_status: null,
+      queued_runs: 1,
+    },
   })
   const result = await fetching
   expect(result.runs.map((r) => r.status)).toEqual(['completed', 'cancelled'])

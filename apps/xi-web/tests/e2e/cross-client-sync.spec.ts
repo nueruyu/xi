@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { wireConversationPage } from '../api-fixtures'
 import { sessionResponse } from './session-response'
 
 test('follows a growing generation preview only while reading the latest run', async ({ page }) => {
@@ -44,8 +45,8 @@ test('follows a growing generation preview only while reading the latest run', a
       expect(url.searchParams.get('include_reasoning_preview')).toBe('true')
       return
     }
-    if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({ json: { session, runs, events } })
+    if (url.pathname.endsWith('/conversation'))
+      return route.fulfill({ json: wireConversationPage(session, runs, events, url.searchParams) })
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })

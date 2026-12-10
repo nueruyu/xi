@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { wireConversationPage } from '../api-fixtures'
 import { sessionResponse } from './session-response'
 
 test('loads nearby archived answers while reading a search result and scrolling', async ({
@@ -26,23 +27,9 @@ test('loads nearby archived answers while reading a search result and scrolling'
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return
-    if (url.pathname.endsWith('/sessions/s'))
-      return route.fulfill({
-        json: {
-          session,
-          runs,
-          events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
-        },
-      })
-    if (url.pathname.endsWith('/activity')) {
-      const runIds = url.searchParams.getAll('run_ids')
-      return route.fulfill({
-        json: {
-          events: events.filter((event) => runIds.includes(event.run_id)),
-          next_cursor: null,
-        },
-      })
-    }
+    if (url.pathname.endsWith('/conversation'))
+      return route.fulfill({ json: wireConversationPage(session, runs, events, url.searchParams) })
+    if (url.pathname.endsWith('/search-index')) return route.fulfill({ json: { runs, events } })
     const ids = url.searchParams.getAll('ids')
     if (url.pathname.endsWith('/message-characters'))
       return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, 'acehilnorstv' + id])) })

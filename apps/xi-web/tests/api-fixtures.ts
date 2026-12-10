@@ -28,3 +28,40 @@ export const wireEnvironment: ApiSchemas['EnvironmentPayload'] = {
   environment_policy: '',
   repository_policy: '',
 }
+
+export function wireConversationPage<
+  S,
+  R extends { id: string; status: string },
+  E extends { id: number; run_id: string },
+>(session: S, runs: readonly R[], events: readonly E[], query?: URLSearchParams) {
+  const direction = query?.get('run_page') ?? 'latest'
+  const anchor = runs.findIndex((run) => run.id === query?.get('run_anchor'))
+  const start =
+    direction === 'before'
+      ? Math.max(0, anchor - 50)
+      : direction === 'at'
+        ? anchor
+        : direction === 'after'
+          ? anchor + 1
+          : Math.max(0, runs.length - 50)
+  const end = direction === 'before' ? anchor : start + 50
+  const page = runs.slice(start, end)
+  const ids = new Set(page.map((run) => run.id))
+  const active = runs.find((run) => run.status === 'running' || run.status === 'stopping')
+  return {
+    session,
+    runs: page,
+    events: events.filter((event) => ids.has(event.run_id)),
+    conversation_start: {
+      covered_run_ids: [...ids],
+      live_resume_cursor: direction === 'latest' ? (events.at(-1)?.id ?? 0) : 0,
+    },
+    conversation_page: {
+      first_run_number: start + 1,
+      total_runs: runs.length,
+      active_run_id: active?.id ?? null,
+      active_status: active?.status ?? null,
+      queued_runs: runs.filter((run) => run.status === 'queued').length,
+    },
+  }
+}
