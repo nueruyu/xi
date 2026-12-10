@@ -185,36 +185,40 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   expect(detail).toHaveBeenCalledTimes(1)
 })
 
-it('retains a reasoning preview until its delayed committed event arrives', async () => {
-  vi.useFakeTimers()
-  const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s')
-      return Response.json({
-        session: wireSession,
-        runs: [wireRun('r', 'running')],
-        events: [wireEvent(1, 'started')],
-      })
-    if (url.pathname === '/api/sessions') return Response.json({ sessions: [wireSession] })
-    throw new Error('Unexpected request: ' + url)
-  })
-  let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
-  api.history.streamEvents = (_id, _query, callbacks) => {
-    handlers = callbacks
-    callbacks.onOpen?.()
-    return () => {}
-  }
-  const { Wrapper } = queryTest(api)
-  const { result } = renderHook(() => useLiveHistory('s'), { wrapper: Wrapper })
-  await advance(100)
-  const reasoning = { run_id: 'r', kind: 'reasoning' as const, text: 'Inspect files' }
-  act(() => handlers.onGenerationPreview?.(reasoning))
-  act(() => handlers.onGenerationPreview?.(null))
-  expect(result.current.preview?.text).toBe(reasoning.text)
-  const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
-  act(() => handlers.onGenerationPreview?.(next))
-  expect(result.current.preview?.text).toBe(reasoning.text)
-  act(() => handlers.onActivity({ ...wireEvent(2, 'reasoning'), text: 'Inspect files first.' }))
-  await advance(50)
-  expect(result.current.preview?.text).toBe(next.text)
-  expect(result.current.data?.events.at(-1)?.kind).toBe('reasoning')
-})
+it.each(['reasoning', 'text'] as const)(
+  'retains a %s preview until its delayed committed event arrives',
+  async (kind) => {
+    vi.useFakeTimers()
+    const api = testApi((url) => {
+      if (url.pathname === '/api/sessions/s')
+        return Response.json({
+          session: wireSession,
+          runs: [wireRun('r', 'running')],
+          events: [wireEvent(1, 'started')],
+        })
+      if (url.pathname === '/api/sessions') return Response.json({ sessions: [wireSession] })
+      throw new Error('Unexpected request: ' + url)
+    })
+    let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
+    api.history.streamEvents = (_id, _query, callbacks) => {
+      handlers = callbacks
+      callbacks.onOpen?.()
+      return () => {}
+    }
+    const { Wrapper } = queryTest(api)
+    const { result } = renderHook(() => useLiveHistory('s'), { wrapper: Wrapper })
+    await advance(100)
+    const output_id = kind === 'text' ? 'output' : undefined
+    const preview = { run_id: 'r', kind, text: 'Inspect files', output_id }
+    act(() => handlers.onGenerationPreview?.(preview))
+    act(() => handlers.onGenerationPreview?.(null))
+    expect(result.current.preview?.text).toBe(preview.text)
+    const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
+    act(() => handlers.onGenerationPreview?.(next))
+    expect(result.current.preview?.text).toBe(preview.text)
+    act(() => handlers.onActivity({ ...wireEvent(2, kind), text: 'Inspect files first.', output_id }))
+    await advance(50)
+    expect(result.current.preview?.text).toBe(next.text)
+    expect(result.current.data?.events.at(-1)?.kind).toBe(kind)
+  },
+)

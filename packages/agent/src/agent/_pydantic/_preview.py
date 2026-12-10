@@ -48,7 +48,7 @@ def _generation_preview(
     if index >= len(parts):
         return None
     part = parts[index]
-    if isinstance(part, TextPart) and part.content:
+    if isinstance(part, TextPart) and part.content.strip():
         return GenerationPreview(stream.run_id, _tail(part.content), output_id=output_id)
     if isinstance(part, ThinkingPart) and part.content:
         return GenerationPreview(stream.run_id, _tail(part.content), kind="reasoning")

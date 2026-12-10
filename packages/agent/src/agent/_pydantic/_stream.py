@@ -85,8 +85,13 @@ class PydanticStreamHandler:
         async for event in events:
             if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
                 self._output_ids[event.index] = str(uuid4())
-            if preview is not None and isinstance(event, (PartStartEvent, PartDeltaEvent)):
-                preview.update(event.index, self._output_ids.get(event.index))
+            if preview is not None:
+                if isinstance(event, (PartStartEvent, PartDeltaEvent)):
+                    preview.update(event.index, self._output_ids.get(event.index))
+                elif isinstance(event, PartEndEvent) and not isinstance(
+                    event.part, TextPart
+                ):
+                    preview.finish(event.index)
             if isinstance(event, EnqueuedMessagesEvent):
                 if self._prompts is not None:
                     await self._prompts.delivered(event.enqueue_id)
@@ -112,12 +117,14 @@ class PydanticStreamHandler:
                     )
             elif isinstance(event, PartEndEvent):
                 part = event.part
-                if isinstance(part, (TextPart, ThinkingPart)) and part.content.strip():
-                    if isinstance(part, ThinkingPart):
-                        await self._observer.on_event(ReasoningGenerated(part.content))
-                    else:
+                if isinstance(part, ThinkingPart) and part.content.strip():
+                    await self._observer.on_event(ReasoningGenerated(part.content))
+                elif isinstance(part, TextPart):
+                    if part.content.strip():
                         output_id = self._output_ids.get(event.index) or str(uuid4())
-                        await self._observer.on_event(TextGenerated(part.content, output_id))
+                        await self._observer.on_event(
+                            TextGenerated(part.content, output_id)
+                        )
                         self._committed_ids[event.index] = output_id
-                if preview is not None:
-                    preview.finish(event.index)
+                    if preview is not None:
+                        preview.finish(event.index)

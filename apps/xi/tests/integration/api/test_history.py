@@ -114,7 +114,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         container.event_feed.publish(preview_session, None)
                         container.event_feed.publish(
                             preview_session,
-                            GenerationPreview(run.run.id, "part one"),
+                            GenerationPreview(run.run.id, "part one", output_id="part-1"),
                         )
                         # The snapshots and clears arrive before the SSE writer resumes.
                         container.event_feed.publish(preview_session, None)
@@ -126,6 +126,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "text": "part one",
                             "tool_name": None,
                             "kind": "text",
+                            "output_id": "part-1",
                         }
                         assert await anext(lines) == ""
                         assert await anext(lines) == "event: generation_preview"
@@ -207,6 +208,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "text": "Reasoning text",
                             "tool_name": None,
                             "kind": "reasoning",
+                            "output_id": None,
                         }
         finally:
             server.should_exit = True
@@ -383,6 +385,37 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
             == compact[-2:]
         )
         assert client.get(path + f"/events/{before[-2]['id']}").json() == before[-2]
+
+
+def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        path = "/api/sessions/" + create_session(client, create_environment(client))
+        run = client.post(path + "/messages", json={"prompt": "Answer"}).json()["run"]
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, output_id) VALUES (?, 'text', ?, ?)",
+                [(run["id"], "Same", "first"), (run["id"], "Same", "last")],
+            )
+            db.execute(
+                "UPDATE runs SET status='completed', outcome_text='Same', final_output_ids=? WHERE id=?",
+                ('["last"]', run["id"]),
+            )
+        compact = client.get(path + "?compact=true").json()["events"]
+        assert [e["output_id"] for e in compact if e["kind"] == "text"] == [
+            "first",
+            "last",
+        ]
+        assert compact[-1]["kind"] == "completed"
+        assert compact[-1]["final_output_ids"] == ["last"]
+        replay = client.get(
+            path + "/activity", params={"cursor": compact[-3]["id"]}
+        ).json()["events"]
+        assert replay == compact[-2:]
 
 
 def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:

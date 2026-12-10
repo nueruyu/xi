@@ -13,7 +13,12 @@ from agent import (
     UserPrompt,
     UserPromptReceiver,
 )
-from agent.events import AgentEvent, ToolExecutionFinished, ToolExecutionQueued
+from agent.events import (
+    AgentEvent,
+    TextGenerated,
+    ToolExecutionFinished,
+    ToolExecutionQueued,
+)
 from openai import AsyncOpenAI
 from pydantic_ai.exceptions import ModelRequestRejectedError
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -31,12 +36,18 @@ class Receiver(UserPromptReceiver):
 class Observer(AgentObserver):
     def __init__(self) -> None:
         self.events: list[AgentEvent] = []
+        self.previews: list[GenerationPreview] = []
+        self.final_output_ids: tuple[str, ...] = ()
 
     async def on_event(self, event: AgentEvent) -> None:
         self.events.append(event)
 
     def on_preview(self, preview: GenerationPreview | None) -> None:
-        pass
+        if preview is not None:
+            self.previews.append(preview)
+
+    def on_final_text(self, output_ids: tuple[str, ...]) -> None:
+        self.final_output_ids = output_ids
 
 
 async def test_plain_function_schema_and_execution() -> None:
@@ -70,6 +81,12 @@ async def test_plain_function_schema_and_execution() -> None:
     [finished] = [e for e in observer.events if isinstance(e, ToolExecutionFinished)]
     assert queued.execution_id == finished.execution_id
     assert finished.outcome == "completed" and finished.result == "file"
+    [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
+    assert answer.output_id is not None
+    assert observer.final_output_ids == (answer.output_id,)
+    assert {p.output_id for p in observer.previews if p.kind == "text"} == {
+        answer.output_id
+    }
 
 
 async def test_preview_notification_failure_does_not_fail_inference() -> None:
