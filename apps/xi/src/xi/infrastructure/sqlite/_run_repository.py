@@ -47,7 +47,6 @@ class SqliteRunRepository(RunRepository):
                     summary=run.summary.content if run.summary is not None else None,
                 )
             )
-
             await self._record_history(connection, None, run)
 
     async def save(self, run: Run) -> None:
@@ -66,8 +65,8 @@ class SqliteRunRepository(RunRepository):
         self, connection: AsyncConnection, previous: Run | None, run: Run
     ) -> None:
         events = run_history_changes(previous, run)
-        for kind, text, detail in events:
-            await append_run_event(connection, run.id, kind, text, detail)
+        for kind, message, detail in events:
+            await append_run_event(connection, run.id, kind, message, detail)
 
     async def _save_changes(
         self, connection: AsyncConnection, run: Run, previous: Run
