@@ -2,10 +2,12 @@ from weakref import WeakKeyDictionary
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from ...application.history import run_history_changes
 from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._rows import fetch_rows, input_from_row, run_details, run_from_row, run_inputs
+from ._run_events import append_run_event
 
 
 class SqliteRunRepository(RunRepository):
@@ -42,17 +44,31 @@ class SqliteRunRepository(RunRepository):
                     run.summary.content if run.summary is not None else None,
                 ),
             )
+            await self._record_history(connection, None, run)
 
     async def save(self, run: Run) -> None:
         async with self._db.write_connection() as connection:
             originals = self._originals.setdefault(connection, {})
-            await self._save_changes(connection, run, originals.get(run.id))
+            previous = originals.get(run.id)
+            if previous is None:
+                previous = await self.get(run.id)
+            if previous is None:
+                return
+            await self._save_changes(connection, run, previous)
+            await self._record_history(connection, previous, run)
             originals[run.id] = run
 
-    async def _save_changes(
-        self, connection: AsyncConnection, run: Run, previous: Run | None
+    async def _record_history(
+        self, connection: AsyncConnection, previous: Run | None, run: Run
     ) -> None:
-        if previous is None or (run.status, run.outcome_text) != (
+        events = run_history_changes(previous, run)
+        for kind, text, detail in events:
+            await append_run_event(connection, run.id, kind, text, detail)
+
+    async def _save_changes(
+        self, connection: AsyncConnection, run: Run, previous: Run
+    ) -> None:
+        if (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
         ):
@@ -60,7 +76,7 @@ class SqliteRunRepository(RunRepository):
                 "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
                 (run.status, run.outcome_text, run.id.value),
             )
-        if previous is None or run.summary != previous.summary:
+        if run.summary != previous.summary:
             await connection.exec_driver_sql(
                 "UPDATE runs SET summary_title = ?, summary = ? WHERE id = ?",
                 (
@@ -69,9 +85,7 @@ class SqliteRunRepository(RunRepository):
                     run.id.value,
                 ),
             )
-        if not run.live_inputs or (
-            previous is not None and previous.live_inputs is run.live_inputs
-        ):
+        if not run.live_inputs or previous.live_inputs is run.live_inputs:
             return
         await connection.exec_driver_sql(
             """INSERT INTO instructions (id, session_id, prompt, created_at)

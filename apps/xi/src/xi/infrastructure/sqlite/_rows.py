@@ -70,6 +70,7 @@ def session_from_row(row: Row) -> Session:
         bool(row["deleting"]),
         RunId(active_run_id) if active_run_id is not None else None,
         row["session_policy"],
+        row["updated_at"] or row["created_at"],
     )
 
 

@@ -370,6 +370,10 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
                 "UPDATE runs SET status='completed', outcome_text='Answer' WHERE id=?",
                 (first,),
             )
+            db.execute(
+                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'completed', 'Answer')",
+                (first,),
+            )
         full = client.get(path).json()["events"]
         compact = client.get(path + "?compact=true").json()["events"]
         assert [e["id"] for e in compact] == [
@@ -502,6 +506,10 @@ def test_limited_activity_loads_older_runs_by_cursor(tmp_path: Path) -> None:
         long_answer = "An older paragraph.\n" * 100
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (older,))
+            db.execute(
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?, 'completed', '')",
+                (older,),
+            )
             db.executemany(
                 "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
                 [(older, long_answer)]
@@ -674,7 +682,11 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
                 (failed,),
             )
             db.executemany(
-                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_call', 'shell')",
+                "INSERT INTO run_events(run_id,kind,text) VALUES (?, ?, ?)",
+                [(old, "completed", "Done"), (failed, "failed", "Failed")],
+            )
+            db.executemany(
+                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_call', 'shell', 1)",
                 [(old,)] * 102,
             )
             db.execute(
@@ -682,8 +694,8 @@ def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
                 (old,),
             )
             db.executemany(
-                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'tool_result', 'shell')",
-                [(failed,), (latest,), (old,)],
+                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_result', 'shell', ?)",
+                [(failed, 1), (latest, 1), (old, 2)],
             )
         full = client.get(path + "?compact=true&message_window=1").json()["events"]
         compact = client.get(
@@ -1024,8 +1036,8 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
         command = json.dumps({"command": "x" * (65 * 1024)})
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.executemany(
-                """INSERT INTO run_events (run_id, kind, text, detail, tool_call_id)
-                   VALUES (?, ?, 'shell', ?, ?)""",
+                """INSERT INTO run_events (run_id, kind, text, detail, tool_call_id, activity_id)
+                   VALUES (?, ?, 'shell', ?, ?, 1)""",
                 [
                     (run_id, "tool_call", command, "one"),
                     (
@@ -1051,8 +1063,8 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
                 (run_id,),
             )
             db.execute(
-                """INSERT INTO run_events (run_id, kind, text, tool_call_id)
-                   VALUES (?, 'tool_interrupted', 'shell', 'three')""",
+                """INSERT INTO run_events (run_id, kind, text, tool_call_id, activity_id)
+                   VALUES (?, 'tool_interrupted', 'shell', 'three', 1)""",
                 (run_id,),
             )
         snapshot = client.get(path, params={"run_page": "latest"}).json()
@@ -1181,21 +1193,28 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         ]
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.executemany(
-                """INSERT INTO run_events(run_id, kind, text, detail, tool_call_id)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO run_events(run_id, kind, text, detail, tool_call_id, activity_id)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 [
-                    (run_id, "tool_call", "shell", "x" * 70000, "a"),
-                    (run_id, "follow_up_accepted", "", "f", None),
-                    (run_id, "reasoning", "Before delivery", None, None),
-                    (run_id, "tool_call", "shell", "args", "b"),
-                    (run_id, "follow_up_delivered", "", "f", None),
-                    (run_id, "text", "Another message before any activity", None, None),
-                    (run_id, "tool_error", "shell", "failed", "a"),
-                    (run_id, "reasoning", "After delivery", None, None),
-                    (run_id, "tool_call", "shell", "args", "c"),
-                    (run_id, "text", "Progress", None, None),
-                    (run_id, "tool_result", "shell", "result", "b"),
-                    (run_id, "tool_call", "shell", "args", "d"),
+                    (run_id, "tool_call", "shell", "x" * 70000, "a", 1),
+                    (run_id, "follow_up_accepted", "", "f", None, None),
+                    (run_id, "reasoning", "Before delivery", None, None, 1),
+                    (run_id, "tool_call", "shell", "args", "b", 1),
+                    (run_id, "follow_up_delivered", "", "f", None, None),
+                    (
+                        run_id,
+                        "text",
+                        "Another message before any activity",
+                        None,
+                        None,
+                        None,
+                    ),
+                    (run_id, "tool_error", "shell", "failed", "a", 1),
+                    (run_id, "reasoning", "After delivery", None, None, 2),
+                    (run_id, "tool_call", "shell", "args", "c", 2),
+                    (run_id, "text", "Progress", None, None, None),
+                    (run_id, "tool_result", "shell", "result", "b", 1),
+                    (run_id, "tool_call", "shell", "args", "d", 3),
                 ],
             )
         active = client.get(path, params={"run_page": "latest"}).json()["events"]

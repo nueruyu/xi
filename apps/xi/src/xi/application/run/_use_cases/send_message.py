@@ -66,6 +66,7 @@ class SendMessage:
             session.require_open()
             run = Run.queue(RunId(uuid4().hex), session.id, instruction)
             await self._runs.add(run)
+            await self._sessions.save(session.record_activity())
             if request.submission_id is not None:
                 await self._submissions.record(
                     session.id,

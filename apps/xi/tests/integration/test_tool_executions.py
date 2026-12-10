@@ -100,7 +100,9 @@ def manager_for(
             runs,
             transaction,
             record or partial(record_observation, db),
-            AcknowledgeInstructionDelivery(runs, transaction),
+            AcknowledgeInstructionDelivery(
+                runs, transaction, SqliteSessionRepository(db)
+            ),
         )
     )
 
@@ -286,7 +288,7 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
         runtime,
         lambda _: (slow,),
         ListPendingInstructions(SqliteRunQueryService(database).pending_instructions),
-        AcknowledgeInstructionDelivery(runs, transaction),
+        AcknowledgeInstructionDelivery(runs, transaction, sessions),
         runs,
         transaction,
         partial(record_observation, database),
