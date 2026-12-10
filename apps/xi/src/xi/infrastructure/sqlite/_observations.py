@@ -155,7 +155,9 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
             detail,
             repository=repository,
             tool_call_id=call_id,
-            tool_execution_id=observed.execution_id.value if launch else None,
+            tool_execution_id=observed.execution_id.value
+            if isinstance(observed, ToolCall)
+            else None,
             patch_lines=lines,
             observed_at=datetime.now(UTC).isoformat(),
             ignore_conflict=launch,

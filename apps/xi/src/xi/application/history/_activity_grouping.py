@@ -27,9 +27,7 @@ ACTIVITY_UPDATE_KINDS = (
 )
 
 
-def next_activity_id(
-    latest: int | None, *, boundary_after_start: bool
-) -> int:
+def next_activity_id(latest: int | None, *, boundary_after_start: bool) -> int:
     if latest is None:
         return 1
     return latest + 1 if boundary_after_start else latest

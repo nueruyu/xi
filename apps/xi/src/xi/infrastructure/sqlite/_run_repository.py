@@ -44,7 +44,6 @@ class SqliteRunRepository(RunRepository):
                     run.summary.content if run.summary is not None else None,
                 ),
             )
-
             await self._record_history(connection, None, run)
 
     async def save(self, run: Run) -> None:
@@ -69,9 +68,9 @@ class SqliteRunRepository(RunRepository):
             await record_run_activity(self._db, run.id)
 
     async def _save_changes(
-        self, connection: AsyncConnection, run: Run, previous: Run | None
+        self, connection: AsyncConnection, run: Run, previous: Run
     ) -> None:
-        if previous is None or (run.status, run.outcome_text) != (
+        if (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
         ):
@@ -79,7 +78,7 @@ class SqliteRunRepository(RunRepository):
                 "UPDATE runs SET status = ?, outcome_text = ? WHERE id = ?",
                 (run.status, run.outcome_text, run.id.value),
             )
-        if previous is None or run.summary != previous.summary:
+        if run.summary != previous.summary:
             await connection.exec_driver_sql(
                 "UPDATE runs SET summary_title = ?, summary = ? WHERE id = ?",
                 (
@@ -88,9 +87,7 @@ class SqliteRunRepository(RunRepository):
                     run.id.value,
                 ),
             )
-        if not run.live_inputs or (
-            previous is not None and previous.live_inputs is run.live_inputs
-        ):
+        if not run.live_inputs or previous.live_inputs is run.live_inputs:
             return
         await connection.exec_driver_sql(
             """INSERT INTO instructions (id, session_id, prompt, created_at)

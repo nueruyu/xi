@@ -83,9 +83,9 @@ class Session:
             raise ValueError(
                 f"Enter a session title of 1 to {SESSION_TITLE_LIMIT} characters."
             )
-        return (
-            replace(self, title=title).record_activity() if title != self.title else self
-        )
+        if title == self.title:
+            return self
+        return replace(self, title=title).record_activity()
 
     def reserve_workspace(self, run_id: RunId) -> "Session":
         self.require_open()

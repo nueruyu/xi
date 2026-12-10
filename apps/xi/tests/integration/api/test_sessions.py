@@ -579,7 +579,9 @@ async def test_background_usage_does_not_change_session_recency(tmp_path: Path) 
     await container.run_observations.record(
         run_id,
         InferenceUsageRecord(
-            "summary", SESSION_SUMMARY_PURPOSE, ModelUsage(1, 10, 2, 0, 0, 0, Decimal("0.01"))
+            "summary",
+            SESSION_SUMMARY_PURPOSE,
+            ModelUsage(1, 10, 2, 0, 0, 0, Decimal("0.01")),
         ),
     )
     assert await container.session_repository.get(old_id) == before
