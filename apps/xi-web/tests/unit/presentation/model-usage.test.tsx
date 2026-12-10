@@ -63,10 +63,7 @@ it('shows summarization usage as included in the total', () => {
     costUsd: 0.000001,
   }
   const { getByText } = render(
-    <InspectorUsage
-      scope="Run"
-      usage={{ total, byPurpose: { execution, run_summary: summary } }}
-    />,
+    <InspectorUsage scope="Run" usage={{ total, byPurpose: { execution, run_summary: summary } }} />,
   )
   expect(getByText('$0.000003')).toBeTruthy()
   expect(getByText('40')).toBeTruthy()
@@ -80,7 +77,6 @@ it('retains measured costs and counts without marking tool metrics partial', () 
   const { getByText } = render(
     <InspectorUsage
       scope="Run"
-
       usage={{ total: partial, byPurpose: { execution: partial } }}
       metrics={metrics}
     />,

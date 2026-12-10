@@ -73,9 +73,7 @@ export function SessionChanges({
       )}
       {!diffs?.size && (
         <Text as="p" tone="muted">
-          {workspace.loading
-            ? 'Loading changes…'
-            : 'No workspace changes have been recorded yet.'}
+          {workspace.loading ? 'Loading changes…' : 'No workspace changes have been recorded yet.'}
         </Text>
       )}
       {[...(diffs ?? [])].map(([repository, event]) => (

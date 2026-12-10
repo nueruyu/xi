@@ -54,7 +54,8 @@ test('keeps session controls on screen and preserves the reader’s scroll posit
   await page.goto('/sessions/long')
   const panel = page.getByRole('region', { name: 'Conversation' })
   await expect(panel.getByText('Instruction 39', { exact: true })).toBeInViewport()
-  await expect(page.getByRole('button', { name: 'Session inspector', exact: true })).toBeInViewport()
+  const inspector = page.getByRole('button', { name: 'Session inspector', exact: true })
+  await expect(inspector).toBeInViewport()
   await expect(page.getByRole('textbox', { name: 'Instruction' })).toBeInViewport()
   await panel.evaluate((node) => {
     node.scrollTop = 0
