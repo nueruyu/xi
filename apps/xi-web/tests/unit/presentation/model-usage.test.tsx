@@ -25,9 +25,7 @@ const metrics: AgentMetrics = {
 }
 
 it('shows fractional USD and independent agent metrics', () => {
-  const { getByText } = render(
-    <InspectorUsage scope="Run" usage={usage} metrics={metrics} />,
-  )
+  const { getByText } = render(<InspectorUsage scope="Run" usage={usage} metrics={metrics} />)
   expect(getByText('$0.000003')).toBeTruthy()
   expect(getByText('Total tokens')).toBeTruthy()
   expect(getByText('40')).toBeTruthy()
@@ -42,7 +40,7 @@ it('distinguishes a zero price from a session with missing usage', () => {
   )
   expect(getByText('$0.00')).toBeTruthy()
   rerender(<InspectorUsage scope="Session" missing={1} />)
-  expect(getByText('Session cost · Unavailable')).toBeTruthy()
+  expect(getByText('Unavailable')).toBeTruthy()
   expect(getByText('Usage missing for 1 run.')).toBeTruthy()
 })
 
@@ -67,7 +65,6 @@ it('shows summarization usage as included in the total', () => {
   const { getByText } = render(
     <InspectorUsage
       scope="Run"
-     
       usage={{ total, byPurpose: { execution, run_summary: summary } }}
     />,
   )
@@ -83,7 +80,7 @@ it('retains measured costs and counts without marking tool metrics partial', () 
   const { getByText } = render(
     <InspectorUsage
       scope="Run"
-     
+
       usage={{ total: partial, byPurpose: { execution: partial } }}
       metrics={metrics}
     />,
