@@ -10,12 +10,11 @@ from ...application.run import (
     AcknowledgeInstructionDelivery,
     CodingAgent,
     CodingAgentRequest,
-    CodingAgentResult,
     GenerationPreview,
     ListPendingInstructions,
     RecordObservation,
 )
-from ...domain.run import OutputId, RunId, RunRepository
+from ...domain.run import RunId, RunRepository
 from ...domain.session import SessionId
 from ._observer import XiAgentObserver
 from ._prompt_receiver import XiUserPromptReceiver
@@ -53,7 +52,7 @@ class XiCodingAgent(CodingAgent):
         self._record = record
         self._publish_preview = publish_preview
 
-    async def run(self, request: CodingAgentRequest) -> CodingAgentResult:
+    async def run(self, request: CodingAgentRequest) -> None:
         repositories = ", ".join(request.repositories)
         instructions = (
             f"{_CONTEXT_INSTRUCTIONS}\n{INSTRUCTIONS}\n"
@@ -69,7 +68,7 @@ class XiCodingAgent(CodingAgent):
             self._publish_preview,
         )
         try:
-            result = await self._agent.run(
+            await self._agent.run(
                 AgentRequest(
                     request.run_id.value,
                     request.session_id.value,
@@ -80,9 +79,6 @@ class XiCodingAgent(CodingAgent):
                 tools=self._tools(request.run_id),
                 observer=observer,
                 prompt_receiver=XiUserPromptReceiver(request.run_id, self._pending),
-            )
-            return CodingAgentResult(
-                result.output, tuple(OutputId(value) for value in result.output_ids)
             )
         except (AgentCleanupError, AgentObservationError) as error:
             raise RunRecoveryRequiredError(

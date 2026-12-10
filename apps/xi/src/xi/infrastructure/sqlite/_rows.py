@@ -8,7 +8,6 @@ from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
 from ...domain.run import (
     Instruction,
     InstructionId,
-    OutputId,
     Run,
     RunId,
     RunInput,
@@ -77,8 +76,5 @@ def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
         row["outcome_text"],
         RunSummary(row["summary_title"], row["summary"])
         if row["summary_title"] is not None and row["summary"] is not None
-        else None,
-        tuple(OutputId(value) for value in json.loads(row["final_output_ids"]))
-        if row["final_output_ids"] is not None
         else None,
     )

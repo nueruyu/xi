@@ -1,9 +1,4 @@
-from ._agent import (
-    CodingAgent,
-    CodingAgentRequest,
-    CodingAgentResult,
-    GenerationPreview,
-)
+from ._agent import CodingAgent, CodingAgentRequest, GenerationPreview
 from ._context_service import ContextService
 from ._dto import (
     ListSessionRunsResponse,
@@ -83,7 +78,6 @@ __all__ = [
     "RunQueryService",
     "AcknowledgeInstructionDelivery",
     "CodingAgentRequest",
-    "CodingAgentResult",
     "ListPendingInstructions",
     "RunObservationService",
     "AgentReasoning",

@@ -9,20 +9,13 @@ from contextlib import (
 )
 
 from ....domain.exceptions import ConflictError
-from ....domain.run import (
-    ExecutionResult,
-    OutputId,
-    Run,
-    RunId,
-    RunRepository,
-    RunStatus,
-)
+from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
 from ....domain.session import Session, SessionId, SessionRepository
 from ....domain.session_job import RunSummarization
 from ... import HistoryRecorder, TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
-from .._agent import CodingAgent, CodingAgentRequest, CodingAgentResult
+from .._agent import CodingAgent, CodingAgentRequest
 from .._context_service import ContextService
 from .._history import record_status
 
@@ -68,8 +61,7 @@ class ExecuteRun:
             return run.status
 
         result: ExecutionResult = "interrupted"
-        output = _INTERRUPTED_TEXT
-        final_output_ids: tuple[OutputId, ...] | None = None
+        output: str | None = _INTERRUPTED_TEXT
         if not interrupted:
             try:
                 if on_started is not None:
@@ -78,9 +70,8 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    answer = await self._run_agent(run, session, context)
-                output = answer.text
-                final_output_ids = answer.output_ids
+                    await self._run_agent(run, session, context)
+                output = None
                 result = "completed"
             except asyncio.CancelledError:
                 result, output = "interrupted", _INTERRUPTED_TEXT
@@ -101,18 +92,7 @@ class ExecuteRun:
             if workspace_session is None:
                 raise NotFoundError("Session not found.")
 
-            references = final_output_ids
-            if (
-                result == "completed"
-                and not current.stop_requested
-                and not references
-                and output
-            ):
-                # A non-streamed result still belongs to history, not the status event.
-                identifier = OutputId(f"{run_id.value}:result")
-                await self._history.record(run_id, "text", output, output_id=identifier)
-                references = (identifier,)
-            finished = current.finish(result, output, references)
+            finished = current.finish(result, output)
             await self._runs.save(finished)
             await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
@@ -169,15 +149,13 @@ class ExecuteRun:
         finally:
             await complete_before_cancellation(stack.aclose())
 
-    async def _run_agent(
-        self, run: Run, session: Session, context: str
-    ) -> CodingAgentResult:
+    async def _run_agent(self, run: Run, session: Session, context: str) -> None:
         current = await self._runs.get(run.id)
         if current is None:
             raise NotFoundError("Run not found.")
         if current.stop_requested:
             raise asyncio.CancelledError
-        return await self._agent.run(
+        await self._agent.run(
             CodingAgentRequest(
                 run.id,
                 run.session_id,

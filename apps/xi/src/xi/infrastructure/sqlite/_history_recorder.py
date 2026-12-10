@@ -1,5 +1,5 @@
 from ...application import HistoryRecorder
-from ...domain.run import OutputId, RunId
+from ...domain.run import RunId
 from ._database import SqliteDatabase
 from ._run_events import append_run_event
 
@@ -16,17 +16,8 @@ class SqliteHistoryRecorder(HistoryRecorder):
         detail: str | None = None,
         *,
         repository: str | None = None,
-        output_id: OutputId | None = None,
-        final_output_ids: tuple[OutputId, ...] | None = None,
     ) -> None:
         async with self._db.write_connection() as connection:
             await append_run_event(
-                connection,
-                run_id,
-                kind,
-                text,
-                detail,
-                repository=repository,
-                output_id=output_id,
-                final_output_ids=final_output_ids,
+                connection, run_id, kind, text, detail, repository=repository
             )

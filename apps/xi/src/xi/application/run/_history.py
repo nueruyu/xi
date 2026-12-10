@@ -11,7 +11,7 @@ _STATUS_TEXT: dict[RunStatus, tuple[str, str]] = {
 
 async def record_status(history: HistoryRecorder, run: Run) -> None:
     kind, text = _STATUS_TEXT.get(run.status, (run.status, run.outcome_text or ""))
-    await history.record(run.id, kind, text, final_output_ids=run.final_output_ids)
+    await history.record(run.id, kind, text)
 
 
 async def record_follow_up(

@@ -1,4 +1,3 @@
-import json
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import or_, select, text
@@ -61,10 +60,9 @@ class SqliteRunRepository(RunRepository):
     async def _save_changes(
         self, connection: AsyncConnection, run: Run, previous: Run
     ) -> None:
-        if (run.status, run.outcome_text, run.final_output_ids) != (
+        if (run.status, run.outcome_text) != (
             previous.status,
             previous.outcome_text,
-            previous.final_output_ids,
         ):
             await connection.execute(
                 runs.update()
@@ -72,11 +70,6 @@ class SqliteRunRepository(RunRepository):
                 .values(
                     status=run.status,
                     outcome_text=run.outcome_text,
-                    final_output_ids=json.dumps(
-                        [item.value for item in run.final_output_ids]
-                    )
-                    if run.final_output_ids is not None
-                    else None,
                 )
             )
         if run.summary != previous.summary:

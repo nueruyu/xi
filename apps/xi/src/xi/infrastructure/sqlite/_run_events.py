@@ -1,5 +1,3 @@
-import json
-
 from sqlalchemy import literal, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -83,7 +81,6 @@ async def append_run_event(
     observed_at: str | None = None,
     ignore_conflict: bool = False,
     output_id: OutputId | None = None,
-    final_output_ids: tuple[OutputId, ...] | None = None,
 ) -> bool:
     activity_id = await _activity_id(connection, run_id, kind, text, tool_call_id)
     statement = insert(run_events).values(
@@ -98,9 +95,6 @@ async def append_run_event(
         observed_at=observed_at,
         activity_id=activity_id,
         output_id=output_id.value if output_id is not None else None,
-        final_output_ids=json.dumps([value.value for value in final_output_ids])
-        if final_output_ids is not None
-        else None,
     )
     if ignore_conflict:
         statement = statement.on_conflict_do_nothing()
