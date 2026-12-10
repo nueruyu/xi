@@ -55,6 +55,7 @@ export function RunHistoryView({
   const active = Run.isActive(run)
   const thinking =
     waitingForResponse &&
+    active &&
     !preview &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)

@@ -3,9 +3,8 @@ import type { Run, RunStatus } from '@/domain/run'
 import type { HistoryRecord, SessionHistory, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: HistoryRecord) {
-  return (
-    event.kind === 'text' || (event.kind === 'completed' && Boolean(event.text || event.textDeferred))
-  )
+  if (event.kind === 'text') return true
+  return event.kind === 'completed' && Boolean(event.text || event.textDeferred)
 }
 
 export function isToolActivity(event: HistoryRecord) {
@@ -63,11 +62,8 @@ export function groupHistoryRecordsForDisplay(
 export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, RunHistory> {
   const historyByRun = new Map<string, RunHistory>()
   for (const [id, group] of groupHistoryRecordsForDisplay(history)) {
-    const finalText = new Set(
-      group
-        .filter((event) => event.kind === 'completed' && event.text)
-        .map((event) => event.text),
-    )
+    const legacyTexts = group.filter((event) => event.kind === 'completed' && event.text)
+    const duplicateTexts = new Set(legacyTexts.map((event) => event.text))
     const calls = new Map<string, RunHistoryRecord>()
     const records: RunHistoryRecord[] = []
     for (const event of group) {
@@ -75,7 +71,7 @@ export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, 
         event.kind === 'text' &&
         !event.outputId &&
         !event.textDeferred &&
-        finalText.has(event.text)
+        duplicateTexts.has(event.text)
       )
         continue
       const callId = event.toolCallId

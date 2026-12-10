@@ -23,16 +23,13 @@ from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
 from ._preview import GenerationPreviewPublisher
 from ._prompts import PromptDeliveryTracker
 
-def _output_id(response_id: str, first_index: int) -> str:
-    return f"{response_id}:{first_index}"
-
 
 def _event_output_id(
     origin: ModelResponseOrigin | None, first_index: int | None
 ) -> str | None:
     if origin is None or first_index is None:
         return None
-    return _output_id(origin.response_id, first_index)
+    return f"{origin.response_id}:{first_index}"
 
 
 class PydanticStreamHandler:
