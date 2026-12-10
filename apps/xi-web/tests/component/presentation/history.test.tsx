@@ -36,7 +36,13 @@ function runView(
       toolSummary={summary}
       preview={preview}
       bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
-      actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+      actions={{
+        cancelling: false,
+        deleting: false,
+        focusComposer: vi.fn(),
+        inspect: vi.fn(),
+        usage: vi.fn(),
+      }}
     />
   )
 }
@@ -197,7 +203,13 @@ it('renders a report and exposes standalone tool arguments only when requested',
           waitingForResponse={false}
           records={records}
           bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
-          actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+          actions={{
+            cancelling: false,
+            deleting: false,
+            focusComposer: vi.fn(),
+            inspect: vi.fn(),
+            usage: vi.fn(),
+          }}
         />
       </HistoryFoldouts>
     </CopyProvider>,
@@ -306,7 +318,13 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
           waitingForResponse={false}
           records={records}
           bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
-          actions={{ cancelling: false, deleting: false, focusComposer: focus }}
+          actions={{
+            cancelling: false,
+            deleting: false,
+            focusComposer: focus,
+            inspect: vi.fn(),
+            usage: vi.fn(),
+          }}
         />
       </CopyProvider>
     </InstructionDraftStoreProvider>,
@@ -388,7 +406,13 @@ it('renders the follow-up at delivery without splitting activity on acceptance',
           records={records}
           preview={null}
           bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
-          actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+          actions={{
+            cancelling: false,
+            deleting: false,
+            focusComposer: vi.fn(),
+            inspect: vi.fn(),
+            usage: vi.fn(),
+          }}
         />
       </HistoryFoldouts>
     </CopyProvider>,

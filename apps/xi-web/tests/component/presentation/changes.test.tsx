@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CopyProvider } from 'coding-agent-ui'
-import { useLiveHistory } from '@/application/history'
+import { useLiveHistory, useWorkspaceChanges } from '@/application/history'
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { buildRunHistories, type HistoryRecord } from '@/domain/history'
-import type { Run } from '@/domain/run'
 import { SessionChanges } from '@/presentation/sessions/session-changes'
-import { useChangeSelection } from '@/presentation/sessions/use-change-selection'
 import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { queryTest, testApi } from '../../query-test'
 import { wireEvent, wireRun, wireSession } from '../../api-fixtures'
 
-const emptyRuns: readonly Run[] = []
 const emptyEvents: readonly HistoryRecord[] = []
 const repository = 'example/one'
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
@@ -39,16 +36,10 @@ function patchFor(file: string) {
 
 function Changes({ open }: { open: boolean }) {
   const history = useLiveHistory('s')
-  const selection = useChangeSelection(
-    's',
-    history.data?.runs ?? emptyRuns,
-    history.data?.events ?? emptyEvents,
-    1,
-    false,
-  )
+  const workspace = useWorkspaceChanges('s', history.data?.events ?? emptyEvents, false)
   return open ? (
     <CopyProvider>
-      <SessionChanges sessionId="s" selection={selection} activeRun={false} />
+      <SessionChanges sessionId="s" workspace={workspace} runId={null} activeRun={false} />
     </CopyProvider>
   ) : null
 }
@@ -123,7 +114,6 @@ it('renders renamed and modified files separately and opens only the selected fi
 })
 
 it('switches between individual run snapshots and cumulative workspace changes', () => {
-  const runs = ['old', 'one', 'all'].map((id) => toRun(wireRun(id, 'completed')))
   const events = [
     { ...wireEvent(1, 'diff'), run_id: 'old', text: patchFor('old.txt') },
     { ...wireEvent(2, 'diff'), run_id: 'one', text: patchFor('one.py') },
@@ -135,20 +125,26 @@ it('switches between individual run snapshots and cumulative workspace changes',
     throw new Error('Unexpected request')
   })
   const { Wrapper } = queryTest(api)
-  const { result } = renderHook(() => useChangeSelection('s', runs, events, 1, false), {
-    wrapper: Wrapper,
-  })
-  expect(result.current.scopes.map((scope) => scope.shortLabel)).toEqual([
-    'Workspace since session start',
-    'Run 3',
-    'Run 2',
-  ])
-  act(() => result.current.select('one'))
-  expect(result.current.diffs.get(repository)?.text).toBe(patchFor('one.py'))
-  act(() => result.current.select('all'))
-  expect(result.current.diffs.get(repository)?.text).toBe('')
-  act(() => result.current.select(''))
-  expect(result.current.diffs.get(repository)?.text).toBe(patchFor('all.py'))
+  function ScopedChanges({ runId }: { runId: string | null }) {
+    const workspace = useWorkspaceChanges('s', events, false)
+    return (
+      <CopyProvider>
+        <SessionChanges sessionId="s" workspace={workspace} runId={runId} activeRun={false} />
+      </CopyProvider>
+    )
+  }
+  const { rerender } = render(<ScopedChanges runId={null} />, { wrapper: Wrapper })
+  expect(screen.getByText('all.py', { exact: true })).toBeTruthy()
+  rerender(<ScopedChanges runId="one" />)
+  expect(screen.getByText('one.py', { exact: true })).toBeTruthy()
+  expect(screen.queryByText('all.py', { exact: true })).toBeNull()
+  rerender(<ScopedChanges runId="all" />)
+  expect(screen.getByText('No changes.')).toBeTruthy()
+  rerender(<ScopedChanges runId="old" />)
+  expect(screen.getByText('No workspace changes have been recorded yet.')).toBeTruthy()
+  expect(screen.queryByText('all.py', { exact: true })).toBeNull()
+  rerender(<ScopedChanges runId={null} />)
+  expect(screen.getByText('all.py', { exact: true })).toBeTruthy()
 })
 
 it('copies original instructions, Markdown, code and the full patch rather than rendered text', async () => {
@@ -185,7 +181,13 @@ it('copies original instructions, Markdown, code and the full patch rather than 
         waitingForResponse={false}
         records={records}
         bodies={{ error: undefined, retry: vi.fn(), isLoading: () => false, request: vi.fn() }}
-        actions={{ cancelling: false, deleting: false, focusComposer: vi.fn() }}
+        actions={{
+          cancelling: false,
+          deleting: false,
+          focusComposer: vi.fn(),
+          inspect: vi.fn(),
+          usage: vi.fn(),
+        }}
       />
       <Changes open />
     </CopyProvider>,

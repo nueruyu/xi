@@ -116,11 +116,7 @@ export function TabbedPane<T extends string>({
             </Button>
           </Row>
         </header>
-        {breadcrumb && (
-          <div className="session-pane-tab-row">
-            {tabList}
-          </div>
-        )}
+        {breadcrumb && <div className="session-pane-tab-row">{tabList}</div>}
         {tabs.map((tab) => (
           <TabsContent
             key={tab.value}

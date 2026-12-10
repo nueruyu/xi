@@ -75,6 +75,7 @@ export function useSessionPane() {
 
   function inspectSession() {
     setInspection((current) => ({ ...current, target: null }))
+    requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }))
   }
 
   function hide(restoreFocus = true) {

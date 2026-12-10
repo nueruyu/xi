@@ -151,9 +151,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         secondary={
           <SessionPane
             pane={pane}
-            summary={
-              <InspectionSummary {...(runId === null ? sessionSummary : inspectedRun)} />
-            }
+            summary={<InspectionSummary {...(runId === null ? sessionSummary : inspectedRun)} />}
             changes={
               <SessionChanges
                 sessionId={sessionId}
