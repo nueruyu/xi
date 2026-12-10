@@ -114,7 +114,9 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         container.event_feed.publish(preview_session, None)
                         container.event_feed.publish(
                             preview_session,
-                            GenerationPreview(run.run.id, "part one", output_id="part-1"),
+                            GenerationPreview(
+                                run.run.id, "part one", output_id="part-1"
+                            ),
                         )
                         # The snapshots and clears arrive before the SSE writer resumes.
                         container.event_feed.publish(preview_session, None)

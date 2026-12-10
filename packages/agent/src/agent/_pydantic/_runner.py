@@ -94,7 +94,11 @@ class PydanticAgentRunner:
                 *([prompts.hooks()] if prompts is not None else []),
                 meter.hooks(),
                 metrics.hooks(),
-                *([Hooks(after_model_request=stream.identify_response)] if stream_events else []),
+                *(
+                    [Hooks(after_model_request=stream.identify_response)]
+                    if stream_events
+                    else []
+                ),
             ],
             defer_model_check=True,
             max_concurrency=1,

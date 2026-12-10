@@ -216,9 +216,15 @@ it.each(['reasoning', 'text'] as const)(
     const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
     act(() => handlers.onGenerationPreview?.(next))
     expect(result.current.preview?.text).toBe(preview.text)
-    act(() => handlers.onActivity({ ...wireEvent(2, kind), text: 'Inspect files first.', output_id }))
+    act(() =>
+      handlers.onActivity({ ...wireEvent(2, kind), text: 'Inspect files first.', output_id }),
+    )
     await advance(50)
     expect(result.current.preview?.text).toBe(next.text)
     expect(result.current.data?.events.at(-1)?.kind).toBe(kind)
+    if (kind === 'text') {
+      act(() => handlers.onGenerationPreview?.(preview))
+      expect(result.current.preview?.text).toBe(next.text)
+    }
   },
 )

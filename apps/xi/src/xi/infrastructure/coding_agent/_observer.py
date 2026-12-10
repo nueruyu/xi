@@ -57,7 +57,9 @@ def _detail(value: object) -> str:
 def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
     match event:
         case TextGenerated(text, output_id):
-            return AgentText(text, OutputId(output_id) if output_id is not None else None)
+            return AgentText(
+                text, OutputId(output_id) if output_id is not None else None
+            )
         case ReasoningGenerated(text):
             return AgentReasoning(text)
         case RuntimeUsage():

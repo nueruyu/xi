@@ -56,7 +56,10 @@ export function restoreDeferredMessages(
   if (!events.some((event) => event.textDeferred)) return events
   const previousMessages = new Map<number, HistoryRecord>()
   for (const event of previous) {
-    if (isAssistantMessage(event) && (!event.textDeferred || event.searchCharacters !== undefined))
+    if (
+      (isAssistantMessage(event) || event.kind === 'completed') &&
+      (!event.textDeferred || event.searchCharacters !== undefined)
+    )
       previousMessages.set(event.id, event)
   }
   return events.map((event) => {

@@ -9,6 +9,7 @@ const terminalEvents = new Set(['completed', 'failed', 'stopped', 'interrupted',
 
 interface SessionHistoryHandlers {
   onEvent: (event: HistoryRecord) => void
+  hasOutput?: (runId: string, outputId: string) => boolean
   onConnection?: (status: SessionConnection) => void
   onPreview?: (preview: GenerationPreview | null) => void
   onWorkspaceOpening?: (runId: string | null) => void
@@ -18,15 +19,14 @@ export function subscribeToSessionHistory(
   api: SessionHistoryApi,
   id: string,
   after: number,
-  { onEvent, onConnection, onPreview, onWorkspaceOpening }: SessionHistoryHandlers,
+  { onEvent, hasOutput, onConnection, onPreview, onWorkspaceOpening }: SessionHistoryHandlers,
 ): () => void {
   let disconnect: () => void
   let retry: number | undefined
   let cursor = after
   let currentPreview: GenerationPreview | null = null
-  let awaitingCommit = false
-  const committedOutputs = new Set<string>()
-  let nextPreview: GenerationPreview | null = null
+  // Undefined means no replacement has arrived; null means the stream cleared.
+  let nextPreview: GenerationPreview | null | undefined
 
   function publishPreview(preview: GenerationPreview | null) {
     currentPreview = preview
@@ -34,33 +34,37 @@ export function subscribeToSessionHistory(
   }
 
   function resetPreview() {
-    awaitingCommit = false
-    nextPreview = null
+    nextPreview = undefined
     publishPreview(null)
   }
 
+  function isCommitted(preview: GenerationPreview | null) {
+    return Boolean(preview?.outputId && hasOutput?.(preview.runId, preview.outputId))
+  }
+
   function receivePreview(preview: GenerationPreview | null) {
-    if (preview?.outputId && committedOutputs.has(preview.outputId)) return
-    if (awaitingCommit) {
-      nextPreview = preview
-    } else if (
+    if (isCommitted(preview)) return
+    const waitingForText =
       currentPreview?.outputId &&
-      currentPreview.kind === 'text' &&
-      currentPreview.outputId !== preview?.outputId
-    ) {
-      // A clear or a new part can arrive before the matching durable event.
-      awaitingCommit = true
+      currentPreview.outputId !== preview?.outputId &&
+      !isCommitted(currentPreview)
+    const waitingForReasoning =
+      !preview && currentPreview?.kind === 'reasoning' && currentPreview.text.trim()
+    if (nextPreview !== undefined || waitingForText || waitingForReasoning) {
       nextPreview = preview
-    } else if (!preview && currentPreview?.kind === 'reasoning' && currentPreview.text.trim()) {
-      awaitingCommit = true
     } else {
       publishPreview(preview)
     }
   }
 
+  function finishPreview() {
+    const pending = nextPreview ?? null
+    nextPreview = undefined
+    publishPreview(isCommitted(pending) ? null : pending)
+  }
+
   function receiveEvent(event: HistoryRecord) {
     onEvent(event)
-    if (event.kind === 'text' && event.outputId) committedOutputs.add(event.outputId)
     if (currentPreview?.runId !== event.runId) return
     if (terminalEvents.has(event.kind)) {
       resetPreview()
@@ -68,10 +72,7 @@ export function subscribeToSessionHistory(
     }
     if (currentPreview.kind === 'text' && currentPreview.outputId) {
       if (event.kind !== 'text' || event.outputId !== currentPreview.outputId) return
-      const pending = nextPreview
-      awaitingCommit = false
-      nextPreview = null
-      publishPreview(pending?.outputId && committedOutputs.has(pending.outputId) ? null : pending)
+      finishPreview()
       return
     }
     if (currentPreview.kind !== 'reasoning' || event.kind !== 'reasoning') return
@@ -80,12 +81,7 @@ export function subscribeToSessionHistory(
     const matches = partial.startsWith('…')
       ? event.text.includes(partial.slice(1))
       : event.text.trimStart().startsWith(partial)
-    if (awaitingCommit || matches) {
-      const pending = nextPreview
-      awaitingCommit = false
-      nextPreview = null
-      publishPreview(pending)
-    }
+    if (nextPreview !== undefined || matches) finishPreview()
   }
 
   const connect = () => {
@@ -135,6 +131,7 @@ export function subscribeToSessionHistory(
 
 interface LiveHistoryCache {
   resumeCursor(): number
+  hasOutput(runId: string, outputId: string): boolean
   receive(event: HistoryRecord): boolean
   refresh(): Promise<void>
 }
@@ -143,7 +140,7 @@ export function startSessionHistorySync(
   api: SessionHistoryApi,
   id: string,
   cache: LiveHistoryCache,
-  handlers: Omit<SessionHistoryHandlers, 'onEvent'>,
+  handlers: Omit<SessionHistoryHandlers, 'onEvent' | 'hasOutput'>,
 ) {
   let alive = true
   let syncing = false
@@ -158,6 +155,7 @@ export function startSessionHistorySync(
   }
   const unsubscribe = subscribeToSessionHistory(api, id, cache.resumeCursor(), {
     ...handlers,
+    hasOutput: (runId, outputId) => cache.hasOutput(runId, outputId),
     onEvent: (event) => {
       if (cache.receive(event)) {
         dirty = true

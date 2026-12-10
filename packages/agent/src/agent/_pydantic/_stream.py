@@ -67,12 +67,16 @@ class PydanticStreamHandler:
                 run_step=ctx.run_step,
                 attempt=request_context.attempt,
             )
-            response.metadata = {**(response.metadata or {}), _RESPONSE_ID: origin.response_id}
+            response.metadata = {
+                **(response.metadata or {}), _RESPONSE_ID: origin.response_id
+            }
         return response
 
     def final_output_ids(self, response: ModelResponse) -> tuple[str, ...]:
         identifier = (response.metadata or {}).get(_RESPONSE_ID)
-        return tuple(self._response_outputs.get(identifier, ())) if isinstance(identifier, str) else ()
+        if not isinstance(identifier, str):
+            return ()
+        return tuple(self._response_outputs.get(identifier, ()))
 
     def _preview_for(
         self, events: AsyncIterable[AgentStreamEvent]

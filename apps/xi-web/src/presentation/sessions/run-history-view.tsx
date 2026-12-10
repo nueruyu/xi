@@ -53,7 +53,12 @@ export function RunHistoryView({
     focusComposer: () => void
   }
 }) {
-  const answer = records.find((event) => event.kind === 'completed')?.text
+  const completion = records.find((event) => event.kind === 'completed')
+  const answer = completion?.text ||
+    completion?.finalOutputIds
+      ?.map((id) => records.find((event) => event.outputId === id)?.text)
+      .filter(Boolean)
+      .join('\n\n')
   const active = Run.isActive(run)
   const thinking =
     waitingForResponse &&

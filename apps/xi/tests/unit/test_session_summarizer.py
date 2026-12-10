@@ -22,7 +22,9 @@ async def test_session_summary_respects_budget_and_bounds_generated_content() ->
         create_autospec(SqliteRunHistory, instance=True),
         budget,
     )
-    previous = SessionSummaryCheckpoint(RunId("previous"), SessionSummary("Work", "Done"))
+    previous = SessionSummaryCheckpoint(
+        RunId("previous"), SessionSummary("Work", "Done")
+    )
 
     async def load(
         reference: str, representation: str, *, max_tokens: int

@@ -45,20 +45,23 @@ def _generation_preview(
     stream: AgentStream[object, object],
     index: int,
     output_id: str | None = None,
-    first_index: int | None = None
+    first_index: int | None = None,
 ) -> GenerationPreview | None:
     parts = stream.response.parts
     if index >= len(parts):
         return None
     part = parts[index]
     if isinstance(part, TextPart):
+        start = first_index if first_index is not None else index
         text = "".join(
             item.content
-            for item in parts[(first_index if first_index is not None else index) : index + 1]
+            for item in parts[start : index + 1]
             if isinstance(item, TextPart)
         )
         if text.strip():
-            return GenerationPreview(stream.run_id, _tail(text), output_id=output_id)
+            return GenerationPreview(
+                stream.run_id, _tail(text), output_id=output_id
+            )
     if isinstance(part, ThinkingPart) and part.content:
         return GenerationPreview(stream.run_id, _tail(part.content), kind="reasoning")
     if isinstance(part, ToolCallPart):
