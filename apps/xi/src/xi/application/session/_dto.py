@@ -2,17 +2,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ...domain.session import SESSION_TITLE_LIMIT
 from ..history import SessionTimelineEntryDTO
 from ..run import RunDTO, SessionUsage
 
 
 class CreateSessionRequest(BaseModel):
     environment_id: str
-    title: str = Field(default="New session", max_length=200)
+    title: str | None = Field(default=None, max_length=SESSION_TITLE_LIMIT)
 
 
 class RenameSessionRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=SESSION_TITLE_LIMIT)
 
 
 class SessionDTO(BaseModel):
@@ -20,7 +21,8 @@ class SessionDTO(BaseModel):
     environment_id: str
     environment_name: str
     repositories: list[str]
-    title: str
+    title: str | None
+    summary_title: str | None = None
     created_at: str
     deleting: bool
 
@@ -52,7 +54,15 @@ class ConversationPageDTO(BaseModel):
     queued_runs: int
 
 
+class SessionSummaryDTO(BaseModel):
+    title: str | None
+    content: str
+
+
 class GetSessionResponse(BaseModel):
+    summary: SessionSummaryDTO | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     conversation_page: ConversationPageDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

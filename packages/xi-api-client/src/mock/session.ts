@@ -36,7 +36,7 @@ export class MockSessionApi implements SessionApi {
                 ? 'queued'
                 : null
         return {
-          ...sessionDto(detail.session),
+          ...sessionDto(detail.session, detail.summary),
           queued_runs: queued,
           last_event_id: detail.events.at(-1)?.id ?? 0,
           work_state: workState,
@@ -47,7 +47,7 @@ export class MockSessionApi implements SessionApi {
 
   async createSession({
     environment_id: environmentId,
-    title = '',
+    title,
   }: ApiSchemas['CreateSessionRequest']) {
     const env = (await this.environments.listEnvironments()).environments.find(
       (item) => item.id === environmentId,
@@ -58,7 +58,7 @@ export class MockSessionApi implements SessionApi {
       environmentId,
       environmentName: env.name,
       repositories: env.repositories,
-      title: title.trim() || 'New session',
+      title: title?.trim() || null,
       createdAt: new Date().toISOString(),
       deleting: false,
     }
@@ -83,7 +83,7 @@ export class MockSessionApi implements SessionApi {
       throw new HttpError(422, `Enter a session title of 1 to ${sessionTitleLimit} characters.`)
     const session = { ...detail.session, title }
     this.store.put({ ...detail, session })
-    return sessionDto(session)
+    return sessionDto(session, detail.summary)
   }
 
   async deleteSession(id: string) {

@@ -67,6 +67,7 @@ function formatUsageCount(value: number, incomplete?: boolean) {
 const purposeLabels: Readonly<Record<string, string>> = {
   execution: 'Agent execution',
   run_summary: 'Run summary',
+  session_summary: 'Session summary',
 }
 
 function purposeRows(usage: UsageBreakdown): (readonly [string, string | number])[] {

@@ -39,11 +39,11 @@ from xi.infrastructure.runtime import (
 )
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteRunHistory,
     SqliteRunQueryService,
-    SqliteRuns,
-    SqliteSessions,
+    SqliteRunRepository,
+    SqliteSessionRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
@@ -66,11 +66,13 @@ async def add_run(
     if running:
         run = run.start()
     async with db.transaction_scope():
-        await SqliteEnvironments(db).save(Environment(session.environment_id, spec))
-        await SqliteSessions(db).add(session)
-        await SqliteRuns(db).add(run)
+        await SqliteEnvironmentRepository(db).save(
+            Environment(session.environment_id, spec)
+        )
+        await SqliteSessionRepository(db).add(session)
+        await SqliteRunRepository(db).add(run)
         if running:
-            await SqliteSessions(db).save(session.reserve_workspace(run_id))
+            await SqliteSessionRepository(db).save(session.reserve_workspace(run_id))
 
 
 @pytest.fixture
@@ -90,7 +92,7 @@ def manager_for(
     transaction: TransactionScope | None = None,
 ) -> ToolExecutionManager:
     transaction = transaction or SqliteTransactionScope(db)
-    runs = SqliteRuns(db)
+    runs = SqliteRunRepository(db)
     return ToolExecutionManager(
         XiAgentObserver(
             run_id,
@@ -131,8 +133,8 @@ async def manager(database: SqliteDatabase) -> AsyncGenerator[ToolExecutionManag
 
 def recovery(db: SqliteDatabase) -> RecoverInterruptedRuns:
     return RecoverInterruptedRuns(
-        SqliteSessions(db),
-        SqliteRuns(db),
+        SqliteSessionRepository(db),
+        SqliteRunRepository(db),
         SqliteTransactionScope(db),
         partial(record_observation, db),
         SqliteRunQueryService(db).unfinished_tool_calls,
@@ -194,7 +196,7 @@ async def test_restart_settles_only_unfinished_calls(
     recover = recovery(db)
     await recover.execute()
     await recover.execute()
-    run = await SqliteRuns(db).get(owner)
+    run = await SqliteRunRepository(db).get(owner)
     assert run is not None and run.status == "interrupted"
     assert await query.unfinished_tool_calls(owner) == []
     assert [
@@ -273,8 +275,8 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
             closing.set()
             await close_release.wait()
 
-    sessions = SqliteSessions(database)
-    runs = SqliteRuns(database)
+    sessions = SqliteSessionRepository(database)
+    runs = SqliteRunRepository(database)
     transaction = SqliteTransactionScope(database)
     runtime = Agent(AgentConfig("openai:test"))
     runtime._runner._model = AgentTestModel(
@@ -475,7 +477,7 @@ async def test_stop_request_racing_tool_admission_is_normal_cancellation(
     calls = 0
 
     async def stop() -> None:
-        runs = SqliteRuns(database)
+        runs = SqliteRunRepository(database)
         async with database.transaction_scope():
             run = await runs.get(owner)
             assert run is not None

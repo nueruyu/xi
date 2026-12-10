@@ -15,7 +15,7 @@ from .support import (
     RecordingAgent,
     create_environment,
     create_session,
-    summarize_history,
+    make_summary_agent,
 )
 
 
@@ -91,7 +91,8 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         container = AppContainer(
             Settings(path),
             agent=agent,
-            summary_inference=summarize_history,
+            summary_agent=make_summary_agent(),
+            session_summary_agent=make_summary_agent(),
             open_workspace=lambda _run, create_session: nullcontext(),
             read_publication_diff=read_diff,
         )

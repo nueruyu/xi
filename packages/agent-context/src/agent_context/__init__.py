@@ -3,7 +3,7 @@ from ._context_budget import ContextBudget
 from ._context_builder import ContextBuilder, ContextSelectionStrategy
 from ._context_source import ContextSource
 from ._excerpt import read_excerpt
-from ._summarizer import DEFAULT_SUMMARY_BYTES, Summarizer, SummaryInference
+from ._summarizer import DEFAULT_SUMMARY_BYTES, Summarizer
 from ._summary import Summary, SummaryBatch
 
 __all__ = [
@@ -18,6 +18,5 @@ __all__ = [
     "Summarizer",
     "Summary",
     "SummaryBatch",
-    "SummaryInference",
     "read_excerpt",
 ]

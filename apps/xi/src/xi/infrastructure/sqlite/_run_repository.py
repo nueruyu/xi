@@ -8,7 +8,7 @@ from ._database import SqliteDatabase
 from ._rows import fetch_rows, input_from_row, run_details, run_from_row, run_inputs
 
 
-class SqliteRuns(RunRepository):
+class SqliteRunRepository(RunRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
         # Each write transaction owns a fresh connection. Never compare across transactions.

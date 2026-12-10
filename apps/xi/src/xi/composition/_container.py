@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
@@ -30,11 +32,17 @@ from ..domain.environment import RepositorySource
 from ..domain.environment_config import WebResearchPolicy
 from ..domain.run import RunId, RunStatus
 from ..domain.session import Session, SessionId
-from ..domain.session_job import JobOutcome, RunExecution, RunSummarization, SessionJob
+from ..domain.session_job import (
+    JobOutcome,
+    RunExecution,
+    RunSummarization,
+    SessionJob,
+    SessionSummarization,
+)
 from ..infrastructure.agent_context import (
     AgentContextService,
     RunHistorySummarizer,
-    RunSummaryInference,
+    SessionHistorySummarizer,
     context_budget,
 )
 from ..infrastructure.coding_agent import CodingTools, XiCodingAgent
@@ -47,15 +55,16 @@ from ..infrastructure.runtime import (
 )
 from ..infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteHistoryQueryService,
     SqliteInstructionSubmissions,
     SqliteRunHistory,
     SqliteRunHistoryQueryService,
     SqliteRunQueryService,
-    SqliteRuns,
+    SqliteRunRepository,
     SqliteSessionQueryService,
-    SqliteSessions,
+    SqliteSessionRepository,
+    SqliteSessionSummaryRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
@@ -75,6 +84,8 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
+_SESSION_TITLE_TIMEOUT_SECONDS = 15
+_logger = logging.getLogger(__name__)
 _RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
     "completed": "completed",
     "failed": "failed",
@@ -130,7 +141,8 @@ class AppContainer:
         *,
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
-        summary_inference: RunSummaryInference | None = None,
+        summary_agent: Agent | None = None,
+        session_summary_agent: Agent | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
@@ -138,7 +150,8 @@ class AppContainer:
         self.settings = settings
         self._delete_workspace = delete_workspace
         self._agent = agent
-        self._summary_inference = summary_inference
+        self._summary_agent = summary_agent
+        self._session_summary_agent = session_summary_agent
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
 
@@ -158,20 +171,24 @@ class AppContainer:
         return SqliteTransactionScope(self.database)
 
     @cached_property
-    def environment_repository(self) -> SqliteEnvironments:
-        return SqliteEnvironments(self.database)
+    def environment_repository(self) -> SqliteEnvironmentRepository:
+        return SqliteEnvironmentRepository(self.database)
 
     @cached_property
-    def session_repository(self) -> SqliteSessions:
-        return SqliteSessions(self.database)
+    def session_repository(self) -> SqliteSessionRepository:
+        return SqliteSessionRepository(self.database)
+
+    @cached_property
+    def session_summaries(self) -> SqliteSessionSummaryRepository:
+        return SqliteSessionSummaryRepository(self.database)
 
     @cached_property
     def instruction_submissions(self) -> SqliteInstructionSubmissions:
         return SqliteInstructionSubmissions(self.database)
 
     @cached_property
-    def run_repository(self) -> SqliteRuns:
-        return SqliteRuns(self.database)
+    def run_repository(self) -> SqliteRunRepository:
+        return SqliteRunRepository(self.database)
 
     @cached_property
     def record_observation(self) -> run.RecordObservation:
@@ -340,12 +357,10 @@ class AppContainer:
     @cached_property
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        config = _agent_config(profile)
+        agent = self._summary_agent or Agent(config)
         return RunHistorySummarizer(
-            _agent_config(profile),
-            context_budget(profile),
-            self.run_history,
-            self.run_observations.record,
-            infer=self._summary_inference,
+            agent, context_budget(profile), self.run_history, self.run_observations
         )
 
     @cached_property
@@ -362,6 +377,36 @@ class AppContainer:
         return run.SummarizeRun(
             self.run_repository,
             self.run_summarizer,
+            self.transaction_scope,
+        )
+
+    @cached_property
+    def session_summarizer(self) -> session.SessionSummarizer:
+        profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
+        config = _agent_config(profile)
+        agent = self._session_summary_agent or Agent(config)
+        return SessionHistorySummarizer(
+            agent,
+            self.run_observations,
+            self.database,
+            self.run_history,
+            context_budget(profile),
+        )
+
+    @cached_property
+    def refresh_session_title(self) -> session.RefreshSessionTitle:
+        return session.RefreshSessionTitle(
+            self.session_summaries,
+            self.run_repository,
+            self.session_summarizer,
+            self.transaction_scope,
+        )
+
+    @cached_property
+    def summarize_session(self) -> session.SummarizeSession:
+        return session.SummarizeSession(
+            self.session_summaries,
+            self.session_summarizer,
             self.transaction_scope,
         )
 
@@ -422,7 +467,9 @@ class AppContainer:
 
     @cached_property
     def rename_session(self) -> session.RenameSession:
-        return session.RenameSession(self.session_repository, self.transaction_scope)
+        return session.RenameSession(
+            self.session_repository, self.session_summaries, self.transaction_scope
+        )
 
     @cached_property
     def create_session(self) -> session.CreateSession:
@@ -546,26 +593,63 @@ class AppContainer:
         return InMemorySessionJobQueue(self.session_jobs, self.database.after_commit)
 
     @cached_property
+    def queue_session_summary(self) -> session_job.QueueSessionSummary:
+        return session_job.QueueSessionSummary(
+            self.session_summaries, self.session_job_queue, self.transaction_scope
+        )
+
+    @cached_property
     def recover_session_jobs(self) -> session_job.RecoverSessionJobs:
         return session_job.RecoverSessionJobs(
-            self.run_repository, self.session_job_queue, self.transaction_scope
+            self.run_repository,
+            self.session_summaries,
+            self.session_job_queue,
+            self.transaction_scope,
         )
 
     @cached_property
     def session_job_worker(self) -> session_job.SessionJobWorker:
+        async def refresh_title(session_id: SessionId, run_id: RunId) -> None:
+            try:
+                async with asyncio.timeout(_SESSION_TITLE_TIMEOUT_SECONDS):
+                    await self.refresh_session_title.execute(session_id, run_id)
+            except Exception:
+                _logger.exception(
+                    "Session title generation failed for %s", session_id.value
+                )
+
         async def execute_run(job: SessionJob) -> session_job.JobResult:
-            status = await self.execute_run.execute(
-                job.session_id, job.operation.run_id
-            )
+            assert isinstance(job.operation, RunExecution)
+            run_id = job.operation.run_id
+            async with asyncio.TaskGroup() as tasks:
+
+                def on_started() -> None:
+                    tasks.create_task(refresh_title(job.session_id, run_id))
+
+                status = await self.execute_run.execute(
+                    job.session_id, run_id, on_started=on_started
+                )
             return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
 
         async def summarize_run(job: SessionJob) -> session_job.JobResult:
+            assert isinstance(job.operation, RunSummarization)
             await self.summarize_run.execute(job.session_id, job.operation.run_id)
+            await self.queue_session_summary.execute(job.session_id)
+            return session_job.JobResult("completed")
+
+        async def summarize_session(job: SessionJob) -> session_job.JobResult:
+            assert isinstance(job.operation, SessionSummarization)
+            await self.summarize_session.execute(job.session_id, job.operation.run_id)
+            await self.queue_session_summary.execute(job.session_id)
             return session_job.JobResult("completed")
 
         return session_job.SessionJobWorker(
             self.session_jobs,
-            {RunExecution: execute_run, RunSummarization: summarize_run},
+            {
+                RunExecution: execute_run,
+                RunSummarization: summarize_run,
+                SessionSummarization: summarize_session,
+            },
         )
 
     @cached_property

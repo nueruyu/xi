@@ -1,31 +1,33 @@
-from collections.abc import AsyncIterable, Awaitable, Callable, Sequence
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterable, Sequence
 
 from ._context_budget import ContextBudget
 from ._summary import Summary, SummaryBatch
 from .exceptions import ContextBudgetError
 
-SummaryInference = Callable[[SummaryBatch], Awaitable[Summary]]
 DEFAULT_SUMMARY_BYTES = 4096
 _MAX_TITLE_CHARS = 120
 
 
-class Summarizer:
+class Summarizer(ABC):
     """Batch source records without owning a model prompt or its encoding."""
 
     def __init__(
         self,
-        infer: SummaryInference,
         budget: ContextBudget,
         *,
-        measure_input: Callable[[SummaryBatch], int],
         max_summary_bytes: int = DEFAULT_SUMMARY_BYTES,
     ) -> None:
         if max_summary_bytes <= 0:
             raise ValueError("The summary size must be positive.")
-        self._infer = infer
         self._budget = budget
-        self._measure_input = measure_input
         self._max_summary_bytes = max_summary_bytes
+
+    @abstractmethod
+    async def _summarize_batch(self, batch: SummaryBatch) -> Summary: ...
+
+    @abstractmethod
+    def _measure_input(self, batch: SummaryBatch) -> int: ...
 
     async def summarize(self, content: str | AsyncIterable[str]) -> Summary:
         previous: Summary | None = None
@@ -63,7 +65,7 @@ class Summarizer:
 
     async def _generate(self, batch: SummaryBatch) -> Summary:
         self._budget.require_tokens(self._measure_input(batch))
-        result = await self._infer(batch)
+        result = await self._summarize_batch(batch)
         if (
             len(result.title) > batch.max_title_chars
             or len(result.title.splitlines()) != 1

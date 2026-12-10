@@ -7,7 +7,7 @@ from ._database import SqliteDatabase
 from ._rows import environment_spec, repository_slugs
 
 
-class SqliteEnvironments(EnvironmentRepository):
+class SqliteEnvironmentRepository(EnvironmentRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 

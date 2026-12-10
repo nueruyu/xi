@@ -89,7 +89,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
   const workState = sessionWorkState(controls, approvals.pending.length > 0, stopping)
   return (
     <ConversationPage>
-      <SessionHeader title={session.title}>
+      <SessionHeader session={session}>
         <FindMessage
           sessionId={sessionId}
           runs={runs}

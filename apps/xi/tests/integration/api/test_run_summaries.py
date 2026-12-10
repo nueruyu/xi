@@ -3,9 +3,10 @@ import json
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import cast
 
 import pytest
-from agent import AgentConfig
+from agent import AgentObserver, AgentRequest
 from agent import ModelUsage as RuntimeUsage
 from agent_context import ContextBudget, Summary
 from pydantic import TypeAdapter
@@ -13,25 +14,23 @@ from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     EXECUTION_PURPOSE,
     RUN_SUMMARY_PURPOSE,
+    SESSION_SUMMARY_PURPOSE,
     AgentMetrics,
     AgentText,
+    CodingAgentRequest,
     InferenceUsageRecord,
     ModelUsage,
     SendMessageRequest,
     SummarizeRun,
 )
-from xi.application.session import CreateSessionRequest
+from xi.application.session import CreateSessionRequest, RenameSessionRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
-from xi.domain.session_job import RunExecution, RunSummarization
-from xi.infrastructure.agent_context import (
-    AgentContextService,
-    ObserveUsage,
-    RunHistorySummarizer,
-)
+from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
+from xi.infrastructure.agent_context import AgentContextService, RunHistorySummarizer
 
-from .support import RecordingAgent, make_container
+from .support import RecordingAgent, make_container, make_summary_agent
 
 
 async def _session(container: AppContainer) -> SessionId:
@@ -89,13 +88,21 @@ async def test_summary_uses_original_records_and_is_persisted_once(
 ) -> None:
     prompts: list[str] = []
 
-    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
-        prompts.append(content)
-        assert "references" in instructions
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        prompts.append(request.prompt)
+        assert "references" in request.instructions
         return Summary("Repair parser", "Parser repaired; verification pending.")
 
     container = make_container(
-        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -123,20 +130,28 @@ async def test_summary_uses_original_records_and_is_persisted_once(
     after = await restarted.run_history_query_service.read(session, run_id, None, 20)
     assert after == before
     await restarted.recover_session_jobs.execute()
-    assert restarted.session_jobs.list() == ()
+    assert [job.operation for job in restarted.session_jobs.list()] == [
+        SessionSummarization(run_id)
+    ]
 
 
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
     tmp_path: Path,
 ) -> None:
-    async def unavailable(
-        content: str, instructions: str, observe: ObserveUsage
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
     ) -> Summary:
         raise RuntimeError("Provider unavailable")
 
     agent = RecordingAgent()
     container = make_container(
-        Settings(tmp_path), agent=agent, summary_inference=unavailable
+        Settings(tmp_path),
+        agent=agent,
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -250,19 +265,27 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     calls = 0
     measured = RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02"))
 
-    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
         nonlocal calls
         calls += 1
-        await observe(replace(measured, cost_usd=None))
-        await observe(measured)
-        await observe(measured)
+        await observer.on_event(replace(measured, cost_usd=None))
+        await observer.on_event(measured)
+        await observer.on_event(measured)
         if calls == 1:
             raise RuntimeError("Failed after a billed request")
         return Summary("Work", "Recorded work.")
 
     settings = Settings(tmp_path)
     container = make_container(
-        settings, agent=RecordingAgent(), summary_inference=infer
+        settings,
+        agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -281,11 +304,10 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
-        AgentConfig("openai:test"),
+        make_summary_agent(generate),
         ContextBudget(3200, estimator=lambda text: len(text.encode("utf-8"))),
         container.run_history,
-        container.run_observations.record,
-        infer=infer,
+        container.run_observations,
     )
     summarize = SummarizeRun(
         container.run_repository, summarizer, container.transaction_scope
@@ -316,15 +338,23 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
 ) -> None:
     calls = 0
 
-    async def infer(content: str, instructions: str, observe: ObserveUsage) -> Summary:
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
         nonlocal calls
         calls += 1
         usage = RuntimeUsage(1, 12, 3, 0, 0, 0, Decimal("0.01"))
-        await observe(usage if calls == 1 else replace(usage, cost_usd=None))
+        await observer.on_event(usage if calls == 1 else replace(usage, cost_usd=None))
         raise RuntimeError("Provider unavailable")
 
     container = make_container(
-        Settings(tmp_path), agent=RecordingAgent(), summary_inference=infer
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -400,3 +430,201 @@ async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> No
     legacy = restored.usage.by_purpose[RUN_SUMMARY_PURPOSE]
     assert legacy.cost_usd is None and legacy.usage_incomplete
     assert set(restored.usage.by_purpose) == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}
+
+
+async def test_session_summary_catches_up_and_resumes_from_last_run(
+    tmp_path: Path,
+) -> None:
+    requests: list[dict[str, object]] = []
+
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        requests.append(json.loads(request.prompt))
+        await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
+        return Summary("Parser migration", "Current state.")
+
+    settings = Settings(tmp_path)
+    original = make_container(
+        settings,
+        agent=RecordingAgent(),
+        session_summary_agent=make_summary_agent(generate),
+    )
+    await original.database.initialize()
+    session = await _session(original)
+    late = await _queue(original, session, "Late older summary")
+    older = await _queue(original, session, "Older raw prompt")
+    newest = await _queue(original, session, "Newest raw prompt")
+    subsequent = await _queue(original, session, "Subsequent summary")
+    for run_id in (late, older, newest, subsequent):
+        await _complete(original, run_id)
+
+    # Summaries become available out of execution order.
+    async def store_summary(run_id: RunId) -> None:
+        async with original.transaction_scope():
+            run = await original.run_repository.get(run_id)
+            assert run is not None
+            await original.run_repository.save(
+                run.with_summary(RunSummary("Run title", "Recorded work."))
+            )
+
+    await store_summary(newest)
+    await store_summary(older)
+    await original.summarize_session.execute(session, newest)
+    initial = await original.get_session.execute(session.value)
+    assert initial.session.title is None
+    assert initial.session.summary_title is None
+    assert initial.summary is not None
+    assert initial.summary.content == "Current state."
+    assert requests[0]["previous_summary"] is None
+    run_context = cast(dict[str, object], requests[0]["run_context"])
+    entries = cast(list[dict[str, object]], run_context["entries"])
+    assert [entry["reference"] for entry in entries] == [
+        older.value,
+        newest.value,
+    ]
+
+    renamed = await original.rename_session.execute(
+        session.value, RenameSessionRequest(title="My workspace")
+    )
+    assert renamed.summary_title is None
+    await store_summary(late)
+    assert await original.session_summaries.pending_run(session) is None
+    await store_summary(subsequent)
+
+    restarted = make_container(
+        settings,
+        agent=RecordingAgent(),
+        session_summary_agent=make_summary_agent(generate),
+    )
+    await restarted.database.initialize()
+    await restarted.recover_session_jobs.execute()
+    (job,) = restarted.session_jobs.list(session)
+    assert job.operation == SessionSummarization(subsequent)
+    worker = asyncio.create_task(restarted.session_job_worker.run())
+    try:
+        result = await restarted.session_jobs.wait(job.id, timeout=5)
+        assert result.status == "completed"
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+
+    checkpoint = await restarted.session_summaries.checkpoint(session)
+    assert checkpoint is not None and checkpoint.run_id == subsequent
+    assert len(requests) == 2
+    assert requests[1]["previous_summary"] == {
+        "title": None,
+        "content": initial.summary.content,
+    }
+    run_context = cast(dict[str, object], requests[1]["run_context"])
+    entries = cast(list[dict[str, object]], run_context["entries"])
+    assert [entry["reference"] for entry in entries] == [subsequent.value]
+    (item,) = (await restarted.list_sessions.execute()).sessions
+    assert item.title == "My workspace"
+    assert item.summary_title is None
+    run = await restarted.get_session_run.execute(session.value, subsequent.value)
+    assert run.usage is not None
+    assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
+    await restarted.recover_session_jobs.execute()
+    assert restarted.session_jobs.list(session) == (result,)
+
+
+async def test_run_worker_updates_titles_at_start_and_content_after_completion(
+    tmp_path: Path,
+) -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+    title_requests: list[dict[str, object]] = []
+
+    class BlockingAgent(RecordingAgent):
+        async def run(self, request: CodingAgentRequest) -> str:
+            started.set()
+            await release.wait()
+            return await super().run(request)
+
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        source = json.loads(request.prompt)
+        if "user_instruction" in source:
+            title_requests.append(source)
+            return Summary(source["user_instruction"], "Unused")
+        return Summary("Do not apply this title", "Updated session content.")
+
+    container = make_container(
+        Settings(tmp_path),
+        agent=BlockingAgent(),
+        session_summary_agent=make_summary_agent(generate),
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    first = await _queue(container, session, "Repair the parser")
+    worker = asyncio.create_task(container.session_job_worker.run())
+
+    async def wait_title(title: str) -> None:
+        async with asyncio.timeout(5):
+            while True:
+                detail = await container.get_session.execute(session.value)
+                if detail.session.summary_title == title:
+                    return
+                await asyncio.sleep(0.01)
+
+    async def wait_summary(run_id: RunId) -> None:
+        async with asyncio.timeout(5):
+            while True:
+                checkpoint = await container.session_summaries.checkpoint(session)
+                if checkpoint is not None and checkpoint.run_id == run_id:
+                    return
+                await asyncio.sleep(0.01)
+
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await wait_title("Repair the parser")
+        initial = await container.get_session.execute(session.value)
+        assert initial.session.title is None
+        assert initial.summary is not None and initial.summary.content == ""
+        assert initial.runs[0].status == "running"
+        release.set()
+        await wait_summary(first)
+        after_first = await container.get_session.execute(session.value)
+        assert after_first.session.summary_title == "Repair the parser"
+        assert after_first.summary is not None
+        assert after_first.summary.content == "Updated session content."
+
+        await container.rename_session.execute(
+            session.value, RenameSessionRequest(title="My workspace")
+        )
+        started.clear()
+        release.clear()
+        second = await _queue(container, session, "Review database access")
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await wait_title("Review database access")
+        during_second = await container.get_session.execute(session.value)
+        assert during_second.session.title == "My workspace"
+        assert during_second.summary is not None
+        assert during_second.summary.content == "Updated session content."
+        assert title_requests[1]["previous_summary"] == {
+            "title": "Repair the parser",
+            "content": "Updated session content.",
+        }
+        run_context = cast(dict[str, object], title_requests[1]["run_context"])
+        entries = cast(list[dict[str, object]], run_context["entries"])
+        assert [entry["reference"] for entry in entries] == [first.value]
+        release.set()
+        await wait_summary(second)
+        final = await container.get_session.execute(session.value)
+        assert final.session.title == "My workspace"
+        assert final.session.summary_title == "Review database access"
+    finally:
+        release.set()
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker

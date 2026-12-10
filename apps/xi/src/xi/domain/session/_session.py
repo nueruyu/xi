@@ -10,6 +10,8 @@ from ..environment_config import (
 from ..exceptions import ConflictError
 from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
 
+SESSION_TITLE_LIMIT = 200
+
 
 def session_branch_name(session_id: str) -> str:
     return f"xi/session-{session_id}"
@@ -20,7 +22,7 @@ class Session:
     id: SessionId
     environment_id: EnvironmentId
     environment: EnvironmentSpec
-    title: str
+    title: str | None
     created_at: str
     deleting: bool = False
     active_run_id: RunId | None = None
@@ -68,8 +70,10 @@ class Session:
     def rename(self, title: str) -> "Session":
         self.require_open()
         title = title.strip()
-        if not title or len(title) > 200:
-            raise ValueError("Enter a session title of 1 to 200 characters.")
+        if not title or len(title) > SESSION_TITLE_LIMIT:
+            raise ValueError(
+                f"Enter a session title of 1 to {SESSION_TITLE_LIMIT} characters."
+            )
         return replace(self, title=title)
 
     def reserve_workspace(self, run_id: RunId) -> "Session":

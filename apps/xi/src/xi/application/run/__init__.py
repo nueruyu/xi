@@ -35,6 +35,7 @@ from ._run_summarizer import RunSummarizer
 from ._usage import (
     EXECUTION_PURPOSE,
     RUN_SUMMARY_PURPOSE,
+    SESSION_SUMMARY_PURPOSE,
     InferenceUsageRecord,
     ModelUsage,
     SessionUsage,
@@ -64,6 +65,7 @@ __all__ = [
     "AgentMetrics",
     "EXECUTION_PURPOSE",
     "RUN_SUMMARY_PURPOSE",
+    "SESSION_SUMMARY_PURPOSE",
     "UsageBreakdown",
     "SummarizeRun",
     "ToolFinished",

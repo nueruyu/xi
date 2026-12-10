@@ -31,7 +31,7 @@ class CreateSession:
                 SessionId(uuid4().hex),
                 environment.id,
                 environment.spec,
-                request.title.strip() or "New session",
+                (request.title or "").strip() or None,
                 datetime.now(UTC).isoformat(),
             )
             await self._sessions.add(session)

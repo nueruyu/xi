@@ -44,10 +44,10 @@ from xi.infrastructure.coding_agent import CodingTools, XiCodingAgent
 from xi.infrastructure.python_tools import package_trust_environment
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
-    SqliteEnvironments,
+    SqliteEnvironmentRepository,
     SqliteRunQueryService,
-    SqliteRuns,
-    SqliteSessions,
+    SqliteRunRepository,
+    SqliteSessionRepository,
     SqliteTransactionScope,
     record_observation,
 )
@@ -158,12 +158,12 @@ async def test_llm_creates_and_verifies_calculator(
     database = SqliteDatabase(tmp_path / "xi.sqlite3")
     await database.initialize()
     transaction = SqliteTransactionScope(database)
-    runs = SqliteRuns(database)
+    runs = SqliteRunRepository(database)
     async with transaction():
-        await SqliteEnvironments(database).save(
+        await SqliteEnvironmentRepository(database).save(
             Environment(session.environment_id, spec)
         )
-        await SqliteSessions(database).add(session)
+        await SqliteSessionRepository(database).add(session)
         await runs.add(run)
     events: list[RunObservation] = []
 

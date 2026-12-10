@@ -46,7 +46,13 @@ class ExecuteRun:
         self._queue = queue
         self._context = context
 
-    async def execute(self, session_id: SessionId, run_id: RunId) -> RunStatus:
+    async def execute(
+        self,
+        session_id: SessionId,
+        run_id: RunId,
+        *,
+        on_started: Callable[[], None] | None = None,
+    ) -> RunStatus:
         run, session, interrupted = await self._reserve_workspace(session_id, run_id)
         if session is None:
             return run.status
@@ -55,6 +61,8 @@ class ExecuteRun:
         output = _INTERRUPTED_TEXT
         if not interrupted:
             try:
+                if on_started is not None:
+                    on_started()
                 context = await self._context.build(
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )

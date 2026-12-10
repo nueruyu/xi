@@ -68,7 +68,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0001_xi_sqlite"
+            assert revision == "0004_session_summary_checkpoint"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -127,7 +127,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0001_xi_sqlite"
+        assert versions.scalar_one() == "0004_session_summary_checkpoint"
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
@@ -142,3 +142,49 @@ async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:
                 ("missing-run", "text", "private message marker"),
             )
     assert "private message marker" not in str(error.value)
+
+
+async def test_versioned_database_preserves_names_and_run_summaries(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "versioned.sqlite3"
+    async with aiosqlite.connect(path, isolation_level=None) as connection:
+        connection.row_factory = aiosqlite.Row
+        await initialize_schema(connection)
+        await connection.executescript("""
+            CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY);
+            INSERT INTO alembic_version VALUES ('0001_xi_sqlite');
+            INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
+            INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
+                VALUES ('s','env','Env','python','[]','Saved name','2026-01-01');
+            INSERT INTO instructions(id,session_id,prompt,created_at)
+                VALUES ('i','s','Inspect','2026-01-01');
+            INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at,summary_title,summary)
+                VALUES ('r','s','i','completed','2026-01-01','Inspect','Inspected');
+            """)
+    engine = create_sqlite_engine(path)
+    await upgrade_database(engine)
+    await upgrade_database(engine)
+    async with engine.connect() as connection:
+        assert (
+            await connection.exec_driver_sql("SELECT title FROM sessions")
+        ).scalar_one() == "Saved name"
+        assert (
+            await connection.exec_driver_sql("SELECT summary FROM runs WHERE id = 'r'")
+        ).scalar_one() == "Inspected"
+        assert (
+            await connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE name = 'session_summary_inputs'"
+            )
+        ).scalar_one_or_none() is None
+        await connection.exec_driver_sql(
+            "INSERT INTO session_summaries (session_id, last_run_id, content) "
+            "VALUES ('s', 'r', 'Work')"
+        )
+        assert (
+            await connection.exec_driver_sql("SELECT title FROM session_summaries")
+        ).scalar_one() is None
+        await connection.exec_driver_sql("UPDATE sessions SET title = NULL")
+        assert (
+            await connection.exec_driver_sql("SELECT title FROM sessions")
+        ).scalar_one() is None

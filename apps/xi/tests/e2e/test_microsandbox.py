@@ -618,8 +618,8 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     from xi.infrastructure.runtime import InMemoryPublicationConfirmationInbox
     from xi.infrastructure.sqlite import (
         SqliteDatabase,
-        SqliteEnvironments,
-        SqliteSessions,
+        SqliteEnvironmentRepository,
+        SqliteSessionRepository,
         SqliteTransactionScope,
     )
 
@@ -640,10 +640,10 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
 
     db = SqliteDatabase(tmp_path / "settings.db")
     await db.initialize()
-    sessions = SqliteSessions(db)
+    sessions = SqliteSessionRepository(db)
     transaction = SqliteTransactionScope(db)
     async with transaction():
-        await SqliteEnvironments(db).save(
+        await SqliteEnvironmentRepository(db).save(
             SavedEnvironment(session.environment_id, session.environment)
         )
         await sessions.add(session)

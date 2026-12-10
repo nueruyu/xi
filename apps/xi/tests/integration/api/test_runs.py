@@ -20,6 +20,7 @@ from .support import (
     create_environment,
     create_session,
     make_container,
+    make_summary_agent,
     wait_completed,
 )
 
@@ -71,11 +72,11 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
 ) -> None:
     import asyncio
 
+    from agent import AgentObserver, AgentRequest
     from agent_context import Summary
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
-    from xi.infrastructure.agent_context import ObserveUsage
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -89,8 +90,12 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                 await release.wait()
             return await super().run(request)
 
-    async def summarize(
-        content: str, instructions: str, observe: ObserveUsage
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
     ) -> Summary:
         summarizing.set()
         await release_summary.wait()
@@ -100,7 +105,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     container = make_container(
         Settings(tmp_path),
         agent=agent,
-        summary_inference=summarize,
+        summary_agent=make_summary_agent(generate),
         delete_workspace=DeletionLog().delete,
     )
     await container.database.initialize()
@@ -216,9 +221,9 @@ async def test_session_jobs_retry_reservation_in_order(
     try:
         await asyncio.wait_for(retrying.wait(), timeout=5)
         jobs = container.session_jobs.list(session_id)
-        assert [job.operation.run_id for job in jobs] == [
-            RunId(first.run.id),
-            RunId(second.run.id),
+        assert [job.operation for job in jobs] == [
+            RunExecution(RunId(first.run.id)),
+            RunExecution(RunId(second.run.id)),
         ]
         assert [job.status for job in jobs] == ["running", "queued"]
         assert not agent.runs
@@ -328,11 +333,11 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
         recovered = [
-            job
+            job.operation
             for job in restarted.session_jobs.list()
             if isinstance(job.operation, RunExecution)
         ]
-        assert [job.operation.run_id.value for job in recovered] == [
+        assert [operation.run_id.value for operation in recovered] == [
             run_ids[0],
             run_ids[2],
         ]

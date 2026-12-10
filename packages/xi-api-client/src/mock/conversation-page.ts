@@ -49,7 +49,7 @@ export function mockConversationPage(
   direction: NonNullable<GetSessionQuery['run_page']>,
   anchor?: string | null,
 ): ApiSchemas['GetSessionResponse'] {
-  const { session, runs, events, sessionUsage } = snapshot
+  const { session, runs, events, sessionUsage, summary } = snapshot
   const index = anchor ? runs.findIndex((run) => run.id === anchor) : -1
   if (direction !== 'latest' && index < 0) throw new HttpError(404, 'Run not found.')
   const firstCandidate = direction === 'at' ? index : direction === 'after' ? index + 1 : 0
@@ -100,7 +100,8 @@ export function mockConversationPage(
       ? runs.find((run) => run.status === 'running' || run.status === 'stopping')
       : undefined
   return {
-    session: sessionDto(session),
+    session: sessionDto(session, summary),
+    summary,
     runs: pageRuns,
     events: pageEvents.sort((a, b) => a.id - b.id),
     session_usage: direction === 'latest' ? sessionUsageDto(sessionUsage) : undefined,

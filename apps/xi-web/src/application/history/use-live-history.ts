@@ -21,7 +21,7 @@ export function useLiveHistory(id: string) {
   const [openingRun, setOpeningRun] = useState<string | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
-  // Observe the list so an external rename does not require another history download.
+  // Observe session metadata without downloading history again.
   const list = useCachedSessionSummary(id)
   const summary = list.data
   const query = useLiveHistorySnapshot(
@@ -72,8 +72,19 @@ export function useLiveHistory(id: string) {
   }, [release, detail, id])
   useEffect(() => () => release(), [release])
   const data =
-    detail && summary && detail.session.title !== summary.title
-      ? { ...detail, session: { ...detail.session, title: summary.title } }
+    detail &&
+    summary &&
+    (detail.session.storedTitle !== summary.storedTitle ||
+      detail.session.summaryTitle !== summary.summaryTitle)
+      ? {
+          ...detail,
+          session: {
+            ...detail.session,
+            title: summary.title,
+            storedTitle: summary.storedTitle,
+            summaryTitle: summary.summaryTitle,
+          },
+        }
       : detail
   return { ...query, data, connection, preview, openingRun }
 }

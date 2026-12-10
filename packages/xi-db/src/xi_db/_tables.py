@@ -33,7 +33,7 @@ sessions = Table(
     Column("name", Text, nullable=False),
     Column("image", Text, nullable=False),
     Column("repositories", Text, nullable=False),
-    Column("title", Text, nullable=False),
+    Column("title", Text),
     Column("created_at", Text, nullable=False),
     Column("deleting", Integer, nullable=False, server_default=text("0")),
     Column("active_run_id", Text, ForeignKey("runs.id", use_alter=True)),
@@ -213,4 +213,19 @@ Table(
         nullable=True,
     ),
     Column("metrics", Text, nullable=False),
+)
+
+session_summaries = Table(
+    "session_summaries",
+    metadata,
+    Column(
+        "session_id",
+        Text,
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        primary_key=True,
+        nullable=True,
+    ),
+    Column("last_run_id", Text, ForeignKey("runs.id", ondelete="SET NULL")),
+    Column("title", Text),
+    Column("content", Text, nullable=False),
 )

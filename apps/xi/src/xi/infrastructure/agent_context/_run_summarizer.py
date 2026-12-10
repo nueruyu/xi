@@ -1,27 +1,20 @@
-import asyncio
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from dataclasses import asdict
-from uuid import uuid4
 
-from agent import Agent, AgentConfig, AgentRequest, ModelUsage
+from agent import Agent
 from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
     RUN_SUMMARY_PURPOSE,
-    ExecutionObservation,
-    InferenceUsageRecord,
+    RunObservationService,
     RunSummarizer,
 )
 from ...domain.run import RunId, RunStatus, RunSummary
 from ...domain.session import SessionId
-from ..agent_usage import ObserveUsage, UsageObserver, UsageRecordingError, model_usage
 from ..sqlite import SqliteRunHistory
+from ._generate_summary import generate_summary
 from ._history import history_records
-
-RunSummaryInference = Callable[[str, str, ObserveUsage], Awaitable[Summary]]
-_SUMMARY_ATTEMPTS = 2
-_RETRY_DELAY_SECONDS = 0.5
 
 _INSTRUCTIONS = """Summarize only this Run as a working record for the next Run.
 Generate a short descriptive title and concise Markdown content. Include the
@@ -58,44 +51,53 @@ def _request(batch: SummaryBatch) -> tuple[str, str]:
     return content, instructions
 
 
+class _RunSummarizer(Summarizer):
+    def __init__(
+        self,
+        run_id: RunId,
+        agent: Agent,
+        budget: ContextBudget,
+        observations: RunObservationService,
+    ) -> None:
+        super().__init__(budget)
+        self._run_id = run_id
+        self._agent = agent
+        self._observations = observations
+
+    def _measure_input(self, batch: SummaryBatch) -> int:
+        content, instructions = _request(batch)
+        return self._budget.estimate(content) + self._budget.estimate(instructions)
+
+    async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+        content, instructions = _request(batch)
+        return await generate_summary(
+            self._agent,
+            self._observations,
+            self._run_id,
+            RUN_SUMMARY_PURPOSE,
+            content,
+            instructions,
+        )
+
+
 class RunHistorySummarizer(RunSummarizer):
     def __init__(
         self,
-        config: AgentConfig,
+        agent: Agent,
         budget: ContextBudget,
         history: SqliteRunHistory,
-        record: Callable[[RunId, ExecutionObservation], Awaitable[None]],
-        *,
-        infer: RunSummaryInference | None = None,
+        observations: RunObservationService,
     ) -> None:
-        if infer is None:
-            agent = Agent(config)
-
-            async def generate(
-                content: str, instructions: str, observe: ObserveUsage
-            ) -> Summary:
-                invocation_id = uuid4().hex
-                return await agent.run(
-                    AgentRequest(invocation_id, invocation_id, content, instructions),
-                    output_type=Summary,
-                    observer=UsageObserver(observe),
-                    stream_events=False,
-                )
-
-            infer = generate
-        self._infer = infer
+        self._agent = agent
         self._budget = budget
         self._history = history
-        self._record = record
+        self._observations = observations
 
     async def summarize(
         self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> RunSummary:
-        async def infer_batch(batch: SummaryBatch) -> Summary:
-            return await self._infer_batch(run_id, batch)
-
-        summarizer = Summarizer(
-            infer_batch, self._budget, measure_input=self._measure_input
+        summarizer = _RunSummarizer(
+            run_id, self._agent, self._budget, self._observations
         )
         summary = await summarizer.summarize(self._records(session_id, run_id, status))
         return RunSummary(summary.title, summary.content)
@@ -106,41 +108,3 @@ class RunHistorySummarizer(RunSummarizer):
         yield f"Run ID: {run_id.value}\nFinal status: {status}"
         async for record in history_records(self._history, session_id, run_id):
             yield record
-
-    def _measure_input(self, batch: SummaryBatch) -> int:
-        content, instructions = _request(batch)
-        return self._budget.estimate(content) + self._budget.estimate(instructions)
-
-    async def _infer_attempt(
-        self, run_id: RunId, content: str, instructions: str
-    ) -> Summary:
-        inference_id = uuid4().hex
-
-        async def observe(usage: ModelUsage) -> None:
-            try:
-                await self._record(
-                    run_id,
-                    InferenceUsageRecord(
-                        inference_id, RUN_SUMMARY_PURPOSE, model_usage(usage)
-                    ),
-                )
-            except Exception as error:
-                raise UsageRecordingError(
-                    "Could not record summary inference usage."
-                ) from error
-
-        return await self._infer(content, instructions, observe)
-
-    async def _infer_batch(self, run_id: RunId, batch: SummaryBatch) -> Summary:
-        content, instructions = _request(batch)
-        for attempt in range(_SUMMARY_ATTEMPTS):
-            try:
-                return await self._infer_attempt(run_id, content, instructions)
-            except UsageRecordingError:
-                # Retrying a paid inference cannot repair a failed usage write.
-                raise
-            except Exception:
-                if attempt + 1 == _SUMMARY_ATTEMPTS:
-                    raise
-                await asyncio.sleep(_RETRY_DELAY_SECONDS)
-        raise AssertionError("Summary attempts exhausted.")

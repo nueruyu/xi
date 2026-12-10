@@ -495,11 +495,8 @@ export interface components {
         CreateSessionRequest: {
             /** Environment Id */
             environment_id: string;
-            /**
-             * Title
-             * @default New session
-             */
-            title?: string;
+            /** Title */
+            title?: string | null;
         };
         /** CreateSessionResponse */
         CreateSessionResponse: {
@@ -583,6 +580,7 @@ export interface components {
         };
         /** GetSessionResponse */
         GetSessionResponse: {
+            summary?: components["schemas"]["SessionSummaryDTO"] | null;
             conversation_page?: components["schemas"]["ConversationPageDTO"] | null;
             session_usage?: components["schemas"]["SessionUsage"] | null;
             /** History Through */
@@ -874,7 +872,9 @@ export interface components {
             /** Repositories */
             repositories: string[];
             /** Title */
-            title: string;
+            title: string | null;
+            /** Summary Title */
+            summary_title?: string | null;
             /** Created At */
             created_at: string;
             /** Deleting */
@@ -891,7 +891,9 @@ export interface components {
             /** Repositories */
             repositories: string[];
             /** Title */
-            title: string;
+            title: string | null;
+            /** Summary Title */
+            summary_title?: string | null;
             /** Created At */
             created_at: string;
             /** Deleting */
@@ -914,6 +916,13 @@ export interface components {
             environment: string;
             /** Inherited Https Hosts */
             inherited_https_hosts: string[];
+        };
+        /** SessionSummaryDTO */
+        SessionSummaryDTO: {
+            /** Title */
+            title: string | null;
+            /** Content */
+            content: string;
         };
         /** SessionTimelineEntryDTO */
         SessionTimelineEntryDTO: {

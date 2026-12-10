@@ -17,6 +17,7 @@ function instructionText(text: string) {
   return prompt
 }
 
+const mockSummaryTitleLimit = 80
 const simulatedRunDelayMs = 550
 
 export class MockRunApi implements RunApi {
@@ -145,6 +146,10 @@ export class MockRunApi implements RunApi {
     if (!run) return
 
     const repository = state.session.repositories[0] ?? null
+    const title = [...run.prompt.split(/\s+/).filter(Boolean).join(' ')]
+      .slice(0, mockSummaryTitleLimit)
+      .join('')
+    this.store.put({ ...state, summary: { title, content: state.summary?.content ?? '' } })
     this.recordRunChange(id, { runId: run.id, kind: 'started', text: 'Run started.' }, (item) => ({
       ...item,
       status: 'running',
@@ -237,6 +242,14 @@ export class MockRunApi implements RunApi {
       },
       (run) => ({ ...run, status: 'completed' }),
     )
+    const detail = this.store.get(id)
+    this.store.put({
+      ...detail,
+      summary: {
+        title: detail.summary?.title ?? null,
+        content: 'Mock run completed. No real VM or GitHub request was used.',
+      },
+    })
     this.startNext(id)
   }
 

@@ -8,7 +8,7 @@ export function useSessionManagement(id: string) {
     return Boolean(title.trim()) && !rename.isPending
   }
 
-  function renameSession(title: string, onRenamed: () => void) {
+  function renameSession(title: string, onRenamed?: () => void) {
     if (!canRename(title)) return
     rename.mutate({ id, title }, { onSuccess: onRenamed })
   }

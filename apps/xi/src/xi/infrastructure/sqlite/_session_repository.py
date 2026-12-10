@@ -17,7 +17,7 @@ def _editable_values(session: Session) -> dict[str, str | bool | None]:
     }
 
 
-class SqliteSessions(SessionRepository):
+class SqliteSessionRepository(SessionRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db
 

@@ -18,8 +18,9 @@ previous representation; optional entries may be omitted. Results retain
 source order and report omissions. The source can use read_excerpt to load
 bounded original records and indicate that more records remain.
 
-Summarization takes source records, an inference callback over structured
-batches, and a callback measuring the caller's complete model input. Prompt
-composition, storage access and provider calls belong to the caller. The default
+Implement Summarizer to generate a summary over each structured batch and
+measure the complete model input. It handles bounded batching; prompt
+composition, storage access and provider calls belong to the implementation.
+The default
 token estimate uses UTF-8 bytes divided by three and can be replaced with a
 caller-supplied estimator.
