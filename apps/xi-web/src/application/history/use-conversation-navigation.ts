@@ -12,6 +12,8 @@ import {
   type SearchFocusTarget,
 } from './navigation-plan'
 
+const navigationReadAttempts = 2
+
 type NavigationState =
   | { status: 'idle' }
   | { status: 'loading'; request: ConversationNavigationPlan }
@@ -35,16 +37,22 @@ export function useConversationNavigation(
     activeRequest.current = request
     setNavigation({ status: 'loading', request })
     try {
-      const result = await queries.readPage(request.page)
-      if (activeRequest.current !== request) return
-      queries.mergePage(result, request.page, request.matchText)
-      if (request.focusAddedRun && result.runs.length) {
-        setPrependedRunFocus({ runId: result.runs.at(-1)!.id })
+      for (let attempt = 0; attempt < navigationReadAttempts; attempt++) {
+        const result = await queries.readPage(request.page)
+        if (activeRequest.current !== request) return
+        if (!queries.mergePage(result, request.page, request.matchText)) continue
+        if (request.focusAddedRun && result.runs.length) {
+          setPrependedRunFocus({ runId: result.runs.at(-1)!.id })
+        }
+        if (request.focus) {
+          setSearchFocusTarget(request.focus)
+          setPrependedRunFocus(null)
+        }
+        activeRequest.current = null
+        setNavigation({ status: 'idle' })
+        return
       }
-      if (request.focus) {
-        setSearchFocusTarget(request.focus)
-        setPrependedRunFocus(null)
-      }
+      throw new Error('Conversation changed while loading. Try again.')
     } catch (error) {
       if (activeRequest.current !== request) return
       activeRequest.current = null
@@ -53,13 +61,7 @@ export function useConversationNavigation(
         request,
         message: error instanceof Error ? error.message : 'Could not load history.',
       })
-      return
     }
-
-    // A superseded request can fill the cache, but it cannot move the reader.
-    if (activeRequest.current !== request) return
-    activeRequest.current = null
-    setNavigation({ status: 'idle' })
   }
 
   function showEarlier(focusAddedRun = false) {

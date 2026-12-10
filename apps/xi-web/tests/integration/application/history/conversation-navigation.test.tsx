@@ -289,3 +289,61 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
   expect(snapshots).toBeGreaterThan(1)
   expect(bodies).toBe(1)
 })
+
+it('retries a latest navigation when a newer live refresh finishes first', async () => {
+  let runs = Array.from({ length: 120 }, (_, i) =>
+    wireRun('r' + i, i === 119 ? 'running' : 'completed'),
+  )
+  const events = [{ ...wireEvent(1, 'started'), run_id: 'r119' }]
+  let latestReads = 0
+  let release!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  let stale!: Response
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/conversation')) {
+      const response = Response.json(
+        wireConversationPage(wireSession, runs, events, url.searchParams),
+      )
+      if (url.searchParams.get('run_page') === 'latest' && ++latestReads === 2) {
+        stale = response
+        return pending
+      }
+      return response
+    }
+    throw new Error('Unexpected request: ' + url)
+  })
+  api.history.streamEvents = vi.fn(() => () => {})
+  const { Wrapper } = queryTest(api)
+  const { result } = renderHook(useConversation, { wrapper: Wrapper })
+  await waitFor(() => expect(result.current.runs.at(-1)?.status).toBe('running'))
+  act(() =>
+    result.current.navigation.showMatch({
+      target: { kind: 'prompt', runId: 'r0' },
+      runIndex: 0,
+      speaker: 'You',
+      query: 'r0',
+      excerpt: 'r0',
+    }),
+  )
+  await waitFor(() => expect(result.current.runs[0]?.id).toBe('r0'))
+  act(() => result.current.navigation.showLatest())
+  await waitFor(() => expect(latestReads).toBe(2))
+  runs = [...runs.slice(0, -1), wireRun('r119', 'completed')]
+  events.push({ ...wireEvent(2, 'completed'), run_id: 'r119' })
+  await act(async () => {
+    await result.current.query.refetch()
+  })
+  expect(result.current.query.data?.runUpdateCursor).toBe(2)
+  expect(result.current.runs[0]?.id).toBe('r0')
+  await act(async () => {
+    release(stale)
+    await pending
+  })
+  await waitFor(() => expect(result.current.navigation.rangeIncludesLatest).toBe(true))
+  expect(latestReads).toBe(4)
+  expect(result.current.runs.at(-1)?.status).toBe('completed')
+  expect(result.current.query.data?.conversationPage.current).toBeUndefined()
+  expect(result.current.events.at(-1)?.kind).toBe('completed')
+})

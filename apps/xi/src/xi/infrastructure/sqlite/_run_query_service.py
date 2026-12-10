@@ -81,6 +81,44 @@ async def read_run_views(
     session_id: str,
     run_id: str | None = None,
     *,
+    run_ids: tuple[str, ...] | None = None,
+    defer_long_instructions: bool = False,
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection,
+        session_id,
+        run_id,
+        run_ids=run_ids,
+        defer_long_instructions=defer_long_instructions,
+        include_usage=True,
+    )
+
+
+async def read_run_previews(
+    connection: AsyncConnection, session_id: str, run_id: str | None = None
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection, session_id, run_id, previews=True, include_usage=False
+    )
+
+
+async def read_search_runs(
+    connection: AsyncConnection, session_id: str, instruction_window: int
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection,
+        session_id,
+        instruction_window=instruction_window,
+        include_usage=False,
+    )
+
+
+async def _read_run_views(
+    connection: AsyncConnection,
+    session_id: str,
+    run_id: str | None = None,
+    *,
+    include_usage: bool,
     previews: bool = False,
     instruction_window: int | None = None,
     run_ids: tuple[str, ...] | None = None,
@@ -162,8 +200,9 @@ async def read_run_views(
                     InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
                 )
             )
+    usage_columns = _USAGE_COLUMNS if include_usage else ()
     statement = (
-        select(runs.c.id, *columns, runs.c.status, runs.c.created_at, *_USAGE_COLUMNS)
+        select(runs.c.id, *columns, runs.c.status, runs.c.created_at, *usage_columns)
         .join_from(
             runs, instructions, instructions.c.id == runs.c.initial_instruction_id
         )
@@ -181,8 +220,8 @@ async def read_run_views(
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
                 InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
-                _read_usage(row),
-                _read_metrics(row),
+                _read_usage(row) if include_usage else None,
+                _read_metrics(row) if include_usage else None,
             )
             async for row in cursor.mappings()
         ]

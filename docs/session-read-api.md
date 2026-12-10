@@ -23,3 +23,7 @@ Navigation and Run state refresh always use conversation pages; the old
 `GET /runs` full/delta listing was removed. Single Run reads remain available
 at `GET /runs/{run_id}`. The CLI continues through the
 captured run-history boundary using the existing event stream.
+
+The search, changes, and run indexes and CLI watch do not load per-run usage
+or metrics. Conversation, complete history, and single-Run detail reads still
+provide their existing usage information.

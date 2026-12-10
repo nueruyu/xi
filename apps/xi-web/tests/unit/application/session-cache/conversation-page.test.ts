@@ -87,3 +87,17 @@ it('releases fetched detail for an evicted run without clearing the retained run
   expect(client.getQueryData(queryKeys.tools(session.id, '82', 82))).toBeUndefined()
   expect(client.getQueryData(queryKeys.event(session.id, 21))).toEqual(older.events[0])
 })
+
+it('does not let an older latest-page navigation overwrite a newer Run snapshot', () => {
+  const stale = page(81, 40)
+  stale.runs = [...stale.runs.slice(0, -1), run('120', 'running')]
+  stale.conversationPage = {
+    ...stale.conversationPage,
+    current: { id: '120', status: 'running' },
+  }
+  const current = reconcileInitialSnapshot({
+    ...page(81, 40, 121),
+    liveResumeCursor: 122,
+  })
+  expect(mergeConversationPage(current, stale, { direction: 'latest' })).toBe(current)
+})

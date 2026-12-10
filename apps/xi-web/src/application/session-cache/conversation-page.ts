@@ -145,6 +145,9 @@ export function mergeConversationPage(
   if (append && previous.firstRunNumber + current.runs.length !== page.firstRunNumber)
     return current
   if (direction === 'latest') {
+    // A navigation read and a live refresh can complete out of order.
+    // Only the cursor of the last applied Run snapshot proves its freshness.
+    if (incoming.liveResumeCursor < current.runUpdateCursor) return current
     const ids = new Set(fresh.runs.map((run) => run.id))
     const preserved = current.events.filter(
       (event) =>

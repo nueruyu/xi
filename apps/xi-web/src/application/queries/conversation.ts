@@ -71,12 +71,16 @@ export function useConversationNavigationQueries(id: string) {
       request: ConversationRequest,
       text?: SearchIndexText,
     ) {
-      client.setQueryData<CachedSession>(
-        snapshotKey,
-        (snapshot) =>
-          snapshot &&
-          mergeConversationPage(snapshot, text ? mergeSearchText(result, text) : result, request),
+      const snapshot = client.getQueryData<CachedSession>(snapshotKey)
+      if (!snapshot) return true
+      const merged = mergeConversationPage(
+        snapshot,
+        text ? mergeSearchText(result, text) : result,
+        request,
       )
+      if (merged === snapshot && request.direction === 'latest') return false
+      client.setQueryData<CachedSession>(snapshotKey, merged)
+      return true
     },
   }
 }

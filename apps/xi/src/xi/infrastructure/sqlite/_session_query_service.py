@@ -26,9 +26,9 @@ from ...domain.run import RunId
 from ...domain.session import SessionId, SessionSummary
 from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
-from ._queries import fetch_rows, run_rowid
+from ._queries import fetch_rows, run_rowid, session_exists
 from ._rows import repository_names
-from ._run_query_service import read_run_views
+from ._run_query_service import read_run_previews, read_run_views, read_search_runs
 from ._timeline_projection import (
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
@@ -164,8 +164,7 @@ class SqliteSessionQueryService(SessionQueryService):
     ) -> RunHistory | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            session = await _read_session(connection, session_id)
-            if session is None:
+            if not await session_exists(connection, session_id):
                 return None
             if run_id is None:
                 latest_id = await connection.scalar(
@@ -177,12 +176,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 if latest_id is None:
                     return RunHistory((), ())
                 run_id = RunId(latest_id)
-            runs = await read_run_views(
-                connection,
-                session_id.value,
-                run_id.value,
-                previews=True,
-            )
+            runs = await read_run_previews(connection, session_id.value, run_id.value)
             if not runs:
                 return RunHistory((), ())
             values = (run_id.value, cursor, page_size)
@@ -242,11 +236,10 @@ class SqliteSessionQueryService(SessionQueryService):
     async def search_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            row = await _read_session(connection, session_id)
-            if row is None:
+            if not await session_exists(connection, session_id):
                 return None
-            runs = await read_run_views(
-                connection, session_id.value, instruction_window=_search_recent_runs
+            runs = await read_search_runs(
+                connection, session_id.value, _search_recent_runs
             )
             bindings = {"session": session_id.value, "formats": self._formats}
             defer_message_bodies: Literal["older"] | None = None
@@ -270,10 +263,9 @@ class SqliteSessionQueryService(SessionQueryService):
     async def changes_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            row = await _read_session(connection, session_id)
-            if row is None:
+            if not await session_exists(connection, session_id):
                 return None
-            runs = await read_run_views(connection, session_id.value, previews=True)
+            runs = await read_run_previews(connection, session_id.value)
             events = await fetch_rows(
                 connection,
                 timeline_sql(False, True)
@@ -293,5 +285,5 @@ class SqliteSessionQueryService(SessionQueryService):
             row = await _read_session(connection, session_id)
             if row is None:
                 return None
-            runs = await read_run_views(connection, session_id.value, previews=True)
+            runs = await read_run_previews(connection, session_id.value)
             return SessionRunIndex(_session_view(row), runs, summary=_summary(row))

@@ -17,9 +17,16 @@ import type { MockSessionStore } from './store.js'
 
 const activityPageSize = 100
 
+function runWithoutUsage(run: StoredRun) {
+  const dto = runDto({ ...run, usage: undefined })
+  delete dto.usage
+  delete dto.metrics
+  return dto
+}
+
 function runPreview(run: StoredRun) {
   return {
-    ...runDto(run),
+    ...runWithoutUsage(run),
     prompt: [...run.prompt.trim().split(/\s+/).join(' ')].slice(0, 160).join(''),
     follow_ups: [],
   }
@@ -46,7 +53,7 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
   async getSessionSearchIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']> {
     const { runs, events } = this.store.get(id)
     return {
-      runs: runs.map(runDto),
+      runs: runs.map(runWithoutUsage),
       events: events
         .filter((event) => ['text', 'completed', 'follow_up_accepted'].includes(event.kind))
         .map(eventDto),
