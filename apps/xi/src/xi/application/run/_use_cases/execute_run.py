@@ -101,7 +101,18 @@ class ExecuteRun:
             if workspace_session is None:
                 raise NotFoundError("Session not found.")
 
-            finished = current.finish(result, output, final_output_ids)
+            references = final_output_ids
+            if (
+                result == "completed"
+                and not current.stop_requested
+                and not references
+                and output
+            ):
+                # A non-streamed result still belongs to history, not the status event.
+                identifier = OutputId(f"{run_id.value}:result")
+                await self._history.record(run_id, "text", output, output_id=identifier)
+                references = (identifier,)
+            finished = current.finish(result, output, references)
             await self._runs.save(finished)
             await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))

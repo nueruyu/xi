@@ -15,5 +15,6 @@ class HistoryRecorder(ABC):
         detail: str | None = None,
         *,
         repository: str | None = None,
+        output_id: OutputId | None = None,
         final_output_ids: tuple[OutputId, ...] | None = None,
     ) -> None: ...

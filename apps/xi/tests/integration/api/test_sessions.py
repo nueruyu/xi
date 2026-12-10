@@ -164,7 +164,9 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
     with TestClient(create_app(restarted), base_url="http://localhost") as client:
         detail = client.get(f"/api/sessions/{session}").json()
         assert [r["status"] for r in detail["runs"]] == ["completed", "completed"]
-        assert detail["events"][-1]["text"] == "Completed with 1 previous runs."
+        assert detail["events"][-2]["text"] == "Completed with 1 previous runs."
+        assert detail["events"][-1]["kind"] == "completed"
+        assert detail["events"][-1]["text"] == ""
         assert client.delete(f"/api/sessions/{session}").status_code == 204
         assert client.get(f"/api/sessions/{session}").status_code == 404
         assert workspaces.deleted == [session]

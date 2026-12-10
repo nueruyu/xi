@@ -140,10 +140,6 @@ class PydanticStreamHandler:
                         _event_output_id(event.origin, first_index),
                         first_index,
                     )
-                elif isinstance(event, PartEndEvent) and not isinstance(
-                    event.part, TextPart
-                ):
-                    preview.finish(event.index)
             if isinstance(event, EnqueuedMessagesEvent):
                 if self._prompts is not None:
                     await self._prompts.delivered(event.enqueue_id)
@@ -181,5 +177,5 @@ class PydanticStreamHandler:
                         await self._observer.on_event(TextGenerated(text, identifier))
                     first_index = None
                     text_parts.clear()
-                    if preview is not None:
-                        preview.finish(event.index)
+                if preview is not None:
+                    preview.finish(event.index)

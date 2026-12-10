@@ -124,8 +124,6 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                                 run.run.id, "part one", output_id="part-1"
                             ),
                         )
-                        # The snapshots and clears arrive before the SSE writer resumes.
-                        container.event_feed.publish(preview_session, None)
                         assert await anext(lines) == "event: generation_preview"
                         assert json.loads(
                             (await anext(lines)).removeprefix("data: ")
@@ -136,6 +134,14 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "kind": "text",
                             "output_id": "part-1",
                         }
+                        assert await anext(lines) == ""
+                        await container.run_observations.record(
+                            RunId(run.run.id), AgentText("part one", OutputId("part-1"))
+                        )
+                        container.event_feed.publish(preview_session, None)
+                        assert await anext(lines) == f"id: {cursor + 2}"
+                        assert await anext(lines) == "event: activity"
+                        assert '"output_id":"part-1"' in await anext(lines)
                         assert await anext(lines) == ""
                         assert await anext(lines) == "event: generation_preview"
                         assert await anext(lines) == "data: null"
@@ -150,7 +156,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                                 ),
                             )
                             remaining = await container.list_session_events.execute(
-                                identifier, cursor + 1
+                                identifier, cursor + 2
                             )
                             assert len(remaining.events) == 1
                             progress = remaining.events[0]
@@ -177,6 +183,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             (event.kind, event.tool_state) for event in finished.events
                         ] == [
                             ("tool_call", "queued"),
+                            ("text", None),
                             ("tool_result", "completed"),
                         ]
                         assert await anext(lines) == f"id: {finished.events[-1].id}"
@@ -422,6 +429,11 @@ def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
         assert [e["output_id"] for e in outputs] == ["first", "last"]
         [completion] = [e for e in events if e["kind"] == "completed"]
         assert completion["final_output_ids"] == ["last"]
+        assert completion["text"] == ""
+        import sqlite3
+
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as database:
+            assert database.execute("SELECT outcome_text FROM runs").fetchone() == (None,)
         replay = client.get(
             path + "/activity", params={"cursor": outputs[0]["id"]}
         ).json()["events"]

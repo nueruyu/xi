@@ -133,12 +133,13 @@ class Run:
     ) -> "Run":
         self._require_executing()
         status = _FINAL_STATUS[self.status, result]
+        references = final_output_ids if status == "completed" else None
         outcome = self.outcome_text if status == "stopped" else text
         return replace(
             self,
             status=status,
-            outcome_text=outcome,
-            final_output_ids=final_output_ids if status == "completed" else None,
+            outcome_text=None if references is not None else outcome,
+            final_output_ids=references,
         )
 
     @property

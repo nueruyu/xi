@@ -16,6 +16,7 @@ class SqliteHistoryRecorder(HistoryRecorder):
         detail: str | None = None,
         *,
         repository: str | None = None,
+        output_id: OutputId | None = None,
         final_output_ids: tuple[OutputId, ...] | None = None,
     ) -> None:
         async with self._db.write_connection() as connection:
@@ -26,5 +27,6 @@ class SqliteHistoryRecorder(HistoryRecorder):
                 text,
                 detail,
                 repository=repository,
+                output_id=output_id,
                 final_output_ids=final_output_ids,
             )
