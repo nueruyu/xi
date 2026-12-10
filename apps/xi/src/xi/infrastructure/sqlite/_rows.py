@@ -2,8 +2,10 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import cast
 
+from sqlalchemy import Integer, func, literal_column, select
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import instructions, run_events, run_follow_ups, runs, sessions
 
 from ...domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
@@ -17,6 +19,9 @@ from ...domain.run import (
     RunSummary,
 )
 from ...domain.session import Session, SessionId
+
+run_rowid = literal_column("runs.rowid", Integer)
+follow_up_rowid = literal_column("run_follow_ups.rowid", Integer)
 
 
 async def fetch_rows(
@@ -45,10 +50,24 @@ def environment_spec(row: Row) -> EnvironmentSpec:
 
 
 async def session_exists(connection: AsyncConnection, session_id: SessionId) -> bool:
-    rows = await fetch_rows(
-        connection, "SELECT 1 FROM sessions WHERE id = ?", (session_id.value,)
+    return (
+        await connection.scalar(
+            select(sessions.c.id).where(sessions.c.id == session_id.value)
+        )
+    ) is not None
+
+
+async def session_event_cursor(connection: AsyncConnection, session_id: str) -> int:
+    # One indexed max per run, rather than visiting every event in the session.
+    last_event = select(func.max(run_events.c.id)).where(
+        run_events.c.run_id == runs.c.id
     )
-    return bool(rows)
+    result = await connection.execute(
+        select(func.coalesce(func.max(last_event.scalar_subquery()), 0))
+        .select_from(runs)
+        .where(runs.c.session_id == session_id)
+    )
+    return int(result.scalar_one())
 
 
 def repository_names(row: Row) -> list[str]:
@@ -73,16 +92,19 @@ def session_from_row(row: Row) -> Session:
     )
 
 
-run_details = """
-SELECT r.*, i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at
-FROM runs AS r JOIN instructions AS i ON i.id = r.initial_instruction_id
-"""
+instruction_columns = (
+    instructions.c.id.label("instruction_id"),
+    instructions.c.prompt,
+    instructions.c.created_at.label("instruction_created_at"),
+)
 
+run_details = select(runs, *instruction_columns).join(
+    instructions, instructions.c.id == runs.c.initial_instruction_id
+)
 
-run_inputs = """
-SELECT f.run_id, i.id AS instruction_id, i.prompt, i.created_at AS instruction_created_at, f.delivered
-FROM run_follow_ups AS f JOIN instructions AS i ON i.id = f.instruction_id
-"""
+run_inputs = select(*instruction_columns, run_follow_ups.c.delivered).join_from(
+    run_follow_ups, instructions, instructions.c.id == run_follow_ups.c.instruction_id
+)
 
 
 def instruction_from_row(row: Row) -> Instruction:

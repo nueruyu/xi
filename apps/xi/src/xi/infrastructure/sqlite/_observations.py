@@ -2,6 +2,9 @@ import json
 from typing import assert_never
 
 from pydantic import TypeAdapter
+from sqlalchemy import func
+from sqlalchemy.dialects.sqlite import insert
+from xi_db import inference_usage, run_events, run_metrics
 
 from ...application.history import tool_event_kind
 from ...application.run import (
@@ -111,51 +114,66 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     async with db.write_connection() as connection:
         if isinstance(observed, (InferenceUsageRecord, AgentMetrics)):
             # Only the latest cursor is needed to refresh the cumulative snapshot.
-            await connection.exec_driver_sql(
-                "DELETE FROM run_events WHERE run_id = ? AND kind = 'usage_updated'",
-                (observation.run_id.value,),
+            await connection.execute(
+                run_events.delete().where(
+                    run_events.c.run_id == observation.run_id.value,
+                    run_events.c.kind == "usage_updated",
+                )
             )
             if isinstance(observed, InferenceUsageRecord):
-                await connection.exec_driver_sql(
-                    """INSERT INTO inference_usage (run_id, purpose, inference_id, summary)
-                       VALUES (?, ?, ?, ?)
-                       ON CONFLICT(run_id, purpose, inference_id)
-                       DO UPDATE SET summary=excluded.summary""",
-                    (
-                        observation.run_id.value,
-                        observed.purpose,
-                        observed.inference_id,
-                        usage_json.dump_json(observed.usage).decode(),
-                    ),
+                usage = insert(inference_usage).values(
+                    run_id=observation.run_id.value,
+                    purpose=observed.purpose,
+                    inference_id=observed.inference_id,
+                    summary=usage_json.dump_json(observed.usage).decode(),
+                )
+                await connection.execute(
+                    usage.on_conflict_do_update(
+                        index_elements=[
+                            inference_usage.c.run_id,
+                            inference_usage.c.purpose,
+                            inference_usage.c.inference_id,
+                        ],
+                        set_={"summary": usage.excluded.summary},
+                    )
                 )
             else:
-                await connection.exec_driver_sql(
-                    """INSERT INTO run_metrics (run_id, metrics) VALUES (?, ?)
-                       ON CONFLICT(run_id) DO UPDATE SET metrics=excluded.metrics""",
-                    (
-                        observation.run_id.value,
-                        metrics_json.dump_json(observed).decode(),
-                    ),
+                metrics = insert(run_metrics).values(
+                    run_id=observation.run_id.value,
+                    metrics=metrics_json.dump_json(observed).decode(),
+                )
+                await connection.execute(
+                    metrics.on_conflict_do_update(
+                        index_elements=[run_metrics.c.run_id],
+                        set_={"metrics": metrics.excluded.metrics},
+                    )
                 )
         if isinstance(observed, (ToolProgress, ToolFinished)):
             # Advancing IDs allow a reconnecting SSE client to observe replacements.
-            await connection.exec_driver_sql(
-                "DELETE FROM run_events WHERE run_id = ? AND kind = 'tool_progress' AND tool_call_id = ?",
-                (observation.run_id.value, call_id),
+            await connection.execute(
+                run_events.delete().where(
+                    run_events.c.run_id == observation.run_id.value,
+                    run_events.c.kind == "tool_progress",
+                    run_events.c.tool_call_id == call_id,
+                )
             )
+        kind, text, detail, repository = _activity_columns(observed)
+        event = insert(run_events).values(
+            run_id=observation.run_id.value,
+            kind=kind,
+            text=text,
+            detail=detail,
+            repository=repository,
+            tool_call_id=call_id,
+            tool_execution_id=observed.execution_id.value
+            if isinstance(observed, ToolCall)
+            else None,
+            patch_lines=lines,
+            observed_at=func.strftime("%Y-%m-%dT%H:%M:%fZ", "now"),
+        )
         launch = isinstance(observed, ToolCall)
-        cursor = await connection.exec_driver_sql(
-            """INSERT INTO run_events
-               (run_id, kind, text, detail, repository, tool_call_id, tool_execution_id, patch_lines, observed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"""
-            + (" ON CONFLICT DO NOTHING" if launch else ""),
-            (
-                observation.run_id.value,
-                *_activity_columns(observed),
-                call_id,
-                observed.execution_id.value if isinstance(observed, ToolCall) else None,
-                lines,
-            ),
+        cursor = await connection.execute(
+            event.on_conflict_do_nothing() if launch else event
         )
         if launch and cursor.rowcount == 0:
             raise ConflictError("This tool call or execution ID was already used.")

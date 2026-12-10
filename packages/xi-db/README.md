@@ -24,3 +24,8 @@ The standalone Alembic CLI opens the database read-only. Start Xi to apply
 migrations. At startup, pre-Alembic databases pass through the frozen legacy
 upgrade code before joining the revision history. New databases start at the
 initial revision.
+
+Revision 0001 and the unversioned upgrade share frozen Alembic operations for
+the baseline schema, not the current Core metadata. The unversioned upgrade
+retains SQL for SQLite triggers, transaction control, the in-place nullable
+reference, and the ordered backfills for tool events and their activity groups.

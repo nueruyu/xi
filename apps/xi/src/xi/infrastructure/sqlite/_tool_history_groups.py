@@ -2,12 +2,13 @@ import json
 from collections import Counter
 from dataclasses import replace
 
-from sqlalchemy import text
+from sqlalchemy import case, func, select
 from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
+from xi_db import run_events
 
 from ...application.history import ToolHistoryGroup, ToolHistorySummary
-from ._timeline_projection import TOOL_EVENTS
+from ._timeline_projection import TOOL_EVENT_KINDS
 
 _OUTCOMES = {"tool_result", "tool_error", "tool_cancelled", "tool_interrupted"}
 
@@ -65,16 +66,25 @@ async def with_tool_history_groups(
         return summaries
     groups = {summary.run_id.value: _ToolGroups() for summary in summaries}
     # Read only ordering metadata and tool names, never arguments or output bodies.
-    statement = text(
-        f"""SELECT e.run_id, e.id, e.kind, e.tool_call_id, e.activity_id,
-                   CASE WHEN {TOOL_EVENTS} THEN e.text ELSE '' END AS tool_name
-            FROM run_events e
-            WHERE e.run_id IN (SELECT value FROM json_each(:runs)) AND e.activity_id IS NOT NULL
-            ORDER BY e.run_id, e.id"""
+    events = run_events.c
+    run_ids = select(
+        func.json_each(json.dumps(list(groups))).table_valued("value").c.value
     )
-    async with connection.stream(
-        statement, {"runs": json.dumps(list(groups))}
-    ) as cursor:
+    statement = (
+        select(
+            events.run_id,
+            events.id,
+            events.kind,
+            events.tool_call_id,
+            events.activity_id,
+            case((events.kind.in_(TOOL_EVENT_KINDS), events.text), else_="").label(
+                "tool_name"
+            ),
+        )
+        .where(events.run_id.in_(run_ids), events.activity_id.is_not(None))
+        .order_by(events.run_id, events.id)
+    )
+    async with connection.stream(statement) as cursor:
         async for row in cursor.mappings():
             groups[str(row["run_id"])].record(row)
     return [

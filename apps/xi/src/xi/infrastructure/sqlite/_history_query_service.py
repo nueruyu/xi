@@ -2,7 +2,8 @@ import json
 from collections.abc import Mapping
 from typing import Literal
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import bindparam, select
+from xi_db import instructions, run_events, runs
 
 from ...application.history import (
     HistoryQueryService,
@@ -25,13 +26,19 @@ from ._timeline_projection import (
 _timeline_page_size = 100
 
 
-_INSTRUCTION_SQL = text(
-    "SELECT id, prompt FROM instructions WHERE session_id = :session AND id IN :ids"
-).bindparams(bindparam("ids", expanding=True))
-_MESSAGE_SQL = text(
-    """SELECT e.id, e.text FROM run_events e JOIN runs ON runs.id = e.run_id
-       WHERE runs.session_id = :session AND e.id IN :ids AND e.kind IN ('text', 'completed')"""
-).bindparams(bindparam("ids", expanding=True))
+_INSTRUCTIONS = select(instructions.c.id, instructions.c.prompt).where(
+    instructions.c.session_id == bindparam("session"),
+    instructions.c.id.in_(bindparam("ids", expanding=True)),
+)
+_MESSAGES = (
+    select(run_events.c.id, run_events.c.text)
+    .join(runs, runs.c.id == run_events.c.run_id)
+    .where(
+        runs.c.session_id == bindparam("session"),
+        run_events.c.id.in_(bindparam("ids", expanding=True)),
+        run_events.c.kind.in_(("text", "completed")),
+    )
+)
 _BODY_BATCH_SIZE = 8
 
 
@@ -55,7 +62,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
         result: dict[str, str | None] = {}
         async with self._db.connection() as connection:
             async with connection.stream(
-                _INSTRUCTION_SQL, {"session": session_id.value, "ids": ids}
+                _INSTRUCTIONS, {"session": session_id.value, "ids": ids}
             ) as cursor:
                 async for rows in cursor.mappings().partitions(_BODY_BATCH_SIZE):
                     for row in rows:
@@ -71,7 +78,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
     ) -> dict[int, str]:
         async with self._db.connection() as connection:
             rows = await connection.execute(
-                _MESSAGE_SQL, {"session": session_id.value, "ids": ids}
+                _MESSAGES, {"session": session_id.value, "ids": ids}
             )
             return {row["id"]: row["text"] for row in rows.mappings()}
 
@@ -81,7 +88,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
         result: dict[int, str | None] = {}
         async with self._db.connection() as connection:
             async with connection.stream(
-                _MESSAGE_SQL, {"session": session_id.value, "ids": ids}
+                _MESSAGES, {"session": session_id.value, "ids": ids}
             ) as cursor:
                 async for rows in cursor.mappings().partitions(_BODY_BATCH_SIZE):
                     for row in rows:
@@ -92,23 +99,28 @@ class SqliteHistoryQueryService(HistoryQueryService):
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                timeline_sql(False) + " WHERE runs.session_id = ? AND e.id = ?",
-                (session_id.value, event_id),
+            result = await connection.execute(
+                select(run_events)
+                .join(runs, runs.c.id == run_events.c.run_id)
+                .where(
+                    runs.c.session_id == session_id.value, run_events.c.id == event_id
+                )
             )
-            return next((timeline_entry(row) for row in rows), None)
+            row = result.mappings().first()
+            return timeline_entry(row) if row is not None else None
 
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT e.text FROM run_events e JOIN runs ON runs.id = e.run_id
-                   WHERE e.id = ? AND runs.session_id = ?
-                     AND e.kind IN ('diff', 'run_diff') AND e.detail IS NULL""",
-                (event_id, session_id.value),
+            return await connection.scalar(
+                select(run_events.c.text)
+                .join(runs, runs.c.id == run_events.c.run_id)
+                .where(
+                    run_events.c.id == event_id,
+                    runs.c.session_id == session_id.value,
+                    run_events.c.kind.in_(("diff", "run_diff")),
+                    run_events.c.detail.is_(None),
+                )
             )
-            return next((row["text"] for row in rows), None)
 
     async def timeline_after(
         self,

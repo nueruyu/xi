@@ -2,8 +2,10 @@ import json
 import re
 import tomllib
 
-from aiosqlite import Connection
+from alembic.operations import Operations
 from pydantic import TypeAdapter
+from sqlalchemy import Column, Text, column, literal, select, table
+from sqlalchemy.engine import Connection
 
 from ._columns import column_names
 
@@ -43,45 +45,55 @@ def _migrated_policy(text: str, hosts: list[str]) -> str:
     return f"{prefix}{network}\n{research}"
 
 
-async def migrate_environment_policies(connection: Connection) -> None:
+def migrate_environment_policies(connection: Connection, ops: Operations) -> None:
     # Update the environment and every independent session snapshot together.
-    await connection.execute("BEGIN IMMEDIATE")
+    connection.exec_driver_sql("BEGIN IMMEDIATE")
     try:
-        for table in ("environments", "sessions"):
-            await _migrate_policy_table(connection, table)
+        for name in ("environments", "sessions"):
+            _migrate_policy_table(connection, ops, name)
     except BaseException:
-        await connection.rollback()
+        connection.rollback()
         raise
-    await connection.commit()
+    connection.commit()
 
 
-async def _migrate_policy_table(connection: Connection, table: str) -> None:
-    columns = await column_names(connection, table)
+def _migrate_policy_table(connection: Connection, ops: Operations, name: str) -> None:
+    columns = column_names(connection, name)
     if "environment_policy" not in columns:
-        await connection.execute(
-            f"ALTER TABLE {table} ADD COLUMN environment_policy TEXT NOT NULL DEFAULT ''"
+        ops.add_column(
+            name, Column("environment_policy", Text, nullable=False, server_default="")
         )
-    if table == "sessions":
+    if name == "sessions":
         if "session_policy" not in columns:
-            await connection.execute(
-                "ALTER TABLE sessions ADD COLUMN session_policy TEXT NOT NULL DEFAULT ''"
+            ops.add_column(
+                name, Column("session_policy", Text, nullable=False, server_default="")
             )
         if "default_https_hosts" not in columns:
-            await connection.execute(
-                "ALTER TABLE sessions ADD COLUMN default_https_hosts TEXT NOT NULL DEFAULT '[]'"
+            ops.add_column(
+                name,
+                Column(
+                    "default_https_hosts", Text, nullable=False, server_default="[]"
+                ),
             )
     if "https_hosts" not in columns and "environment_policy" in columns:
         return
-    # Databases older than the host-list column were offline.
-    host_column = "https_hosts" if "https_hosts" in columns else "'[]'"
-    rows = await connection.execute_fetchall(
-        f"SELECT id, environment_policy, {host_column} AS hosts FROM {table}"
+    stores = table(
+        name,
+        column("id", Text),
+        column("environment_policy", Text),
+        column("https_hosts", Text),
     )
-    for row in rows:
-        hosts = _LEGACY_HTTPS_HOSTS_JSON.validate_json(row["hosts"], strict=True)
-        await connection.execute(
-            f"UPDATE {table} SET environment_policy = ? WHERE id = ?",
-            (_migrated_policy(row["environment_policy"], hosts), row["id"]),
+    # Databases older than the host-list column were offline.
+    hosts_column = stores.c.https_hosts if "https_hosts" in columns else literal("[]")
+    rows = connection.execute(
+        select(stores.c.id, stores.c.environment_policy, hosts_column)
+    ).all()
+    for id_, policy, encoded_hosts in rows:
+        hosts = _LEGACY_HTTPS_HOSTS_JSON.validate_json(encoded_hosts, strict=True)
+        connection.execute(
+            stores.update()
+            .where(stores.c.id == id_)
+            .values(environment_policy=_migrated_policy(policy, hosts))
         )
     if "https_hosts" in columns:
-        await connection.execute(f"ALTER TABLE {table} DROP COLUMN https_hosts")
+        ops.drop_column(name, "https_hosts")
