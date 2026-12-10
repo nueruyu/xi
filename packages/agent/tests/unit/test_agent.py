@@ -83,7 +83,7 @@ async def test_plain_function_schema_and_execution() -> None:
     assert answer.output_id is not None
 
 
-async def test_adjacent_text_parts_share_an_output_and_final_identity() -> None:
+async def test_adjacent_text_parts_share_an_output_identity() -> None:
     class RepeatedTextModel(AgentTestModel):
         calls = 0
 
@@ -127,9 +127,9 @@ async def test_adjacent_text_parts_share_an_output_and_final_identity() -> None:
     )
     outputs = [e for e in observer.events if isinstance(e, TextGenerated)]
     assert [e.text for e in outputs] == ["**Same**", "**Same**"]
-    first, final = outputs
-    assert first.output_id != final.output_id
-    assert final.output_id is not None
+    first, second = outputs
+    assert first.output_id is not None and second.output_id is not None
+    assert first.output_id != second.output_id
     assert result == "**Same**"
 
 

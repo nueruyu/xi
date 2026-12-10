@@ -24,7 +24,6 @@ class GenerationPreview:
     output_id: str | None = None
 
 
-
 class CodingAgent(ABC):
     @abstractmethod
     async def run(self, request: CodingAgentRequest) -> None: ...

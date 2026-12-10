@@ -61,7 +61,7 @@ class ExecuteRun:
             return run.status
 
         result: ExecutionResult = "interrupted"
-        output: str | None = _INTERRUPTED_TEXT
+        outcome: str | None = _INTERRUPTED_TEXT
         if not interrupted:
             try:
                 if on_started is not None:
@@ -71,16 +71,16 @@ class ExecuteRun:
                 )
                 async with self._open_workspace(run, session):
                     await self._run_agent(run, session, context)
-                output = None
+                outcome = None
                 result = "completed"
             except asyncio.CancelledError:
-                result, output = "interrupted", _INTERRUPTED_TEXT
+                result, outcome = "interrupted", _INTERRUPTED_TEXT
             except RunRecoveryRequiredError:
                 # Keep durable state available for interrupted-run recovery.
                 raise
             except Exception as error:
                 _logger.exception("Run %s failed", run_id.value)
-                result, output = "failed", str(error)
+                result, outcome = "failed", str(error)
 
         async def record_outcome() -> RunStatus:
             current = await self._runs.get(run_id)
@@ -92,7 +92,7 @@ class ExecuteRun:
             if workspace_session is None:
                 raise NotFoundError("Session not found.")
 
-            finished = current.finish(result, output)
+            finished = current.finish(result, outcome)
             await self._runs.save(finished)
             await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
