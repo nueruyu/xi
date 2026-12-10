@@ -66,7 +66,9 @@ async def add_run(
     if running:
         run = run.start()
     async with db.transaction_scope():
-        await SqliteEnvironmentRepository(db).save(Environment(session.environment_id, spec))
+        await SqliteEnvironmentRepository(db).save(
+            Environment(session.environment_id, spec)
+        )
         await SqliteSessionRepository(db).add(session)
         await SqliteRunRepository(db).add(run)
         if running:

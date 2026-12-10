@@ -10,6 +10,13 @@ depends_on = None
 
 def upgrade() -> None:
     connection = op.get_bind()
+    columns = connection.exec_driver_sql(
+        "PRAGMA table_info(session_summaries)"
+    ).mappings()
+    if any(column["name"] == "last_run_id" for column in columns):
+        connection.exec_driver_sql("DROP TRIGGER IF EXISTS session_summary_input_created")
+        connection.exec_driver_sql("DROP TABLE IF EXISTS session_summary_inputs")
+        return
     connection.exec_driver_sql(
         """CREATE TABLE session_summaries_next (
             session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
