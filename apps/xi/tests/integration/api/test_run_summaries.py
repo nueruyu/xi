@@ -128,6 +128,12 @@ async def test_summary_uses_original_records_and_is_persisted_once(
         "Repair parser", "Parser repaired; verification pending."
     )
     assert run.status == "completed"
+    detail = await restarted.get_session_run.execute(session.value, run_id.value)
+    assert detail.summary is not None
+    assert detail.summary.title == "Repair parser"
+    assert detail.summary.content == "Parser repaired; verification pending."
+    listed = await restarted.list_session_runs.execute(session.value)
+    assert all(item.summary is None for item in listed.runs)
     after = await restarted.run_history_query_service.read(session, run_id, None, 20)
     assert after == before
     await restarted.recover_session_jobs.execute()
@@ -481,6 +487,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     assert initial.session.summary_title is None
     assert initial.summary is not None
     assert initial.summary.content == "Current state."
+    assert await original.get_session_summary.execute(session.value) == initial.summary
     assert requests[0]["previous_summary"] is None
     run_context = cast(dict[str, object], requests[0]["run_context"])
     entries = cast(list[dict[str, object]], run_context["entries"])

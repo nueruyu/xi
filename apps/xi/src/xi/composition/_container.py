@@ -506,6 +506,12 @@ class AppContainer:
         return session.GetRunHistory(self.session_query_service)
 
     @cached_property
+    def get_session_summary(self) -> session.GetSessionSummary:
+        return session.GetSessionSummary(
+            self.session_repository, self.session_summaries
+        )
+
+    @cached_property
     def get_session(self) -> session.GetSession:
         return session.GetSession(self.session_query_service)
 

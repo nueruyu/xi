@@ -88,6 +88,23 @@ export interface paths {
         patch: operations["rename_session_api_sessions__session_id__patch"];
         trace?: never;
     };
+    "/api/sessions/{session_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session Summary */
+        get: operations["get_session_summary_api_sessions__session_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/environment-policy": {
         parameters: {
             query?: never;
@@ -817,6 +834,7 @@ export interface components {
             metrics?: components["schemas"]["AgentMetrics"] | null;
             /** Prompt Ref */
             prompt_ref?: string | null;
+            summary?: components["schemas"]["RunSummaryDTO"] | null;
             /** Id */
             id: string;
             /** Prompt */
@@ -837,6 +855,13 @@ export interface components {
             events: components["schemas"]["SessionTimelineEntryDTO"][];
             /** Next Cursor */
             next_cursor: number | null;
+        };
+        /** RunSummaryDTO */
+        RunSummaryDTO: {
+            /** Title */
+            title: string;
+            /** Content */
+            content: string;
         };
         /** SaveSessionPolicyRequest */
         SaveSessionPolicyRequest: {
@@ -1318,6 +1343,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_summary_api_sessions__session_id__summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSummaryDTO"] | null;
                 };
             };
             /** @description Validation Error */

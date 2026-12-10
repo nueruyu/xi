@@ -5,6 +5,7 @@ from ...domain.run import (
     Run,
     RunId,
     RunStatus,
+    RunSummary,
 )
 from ._metrics import AgentMetrics
 from ._usage import SessionUsage, UsageBreakdown
@@ -28,6 +29,7 @@ class RunView:
     prompt_ref: InstructionId | None = None
     usage: UsageBreakdown | None = None
     metrics: AgentMetrics | None = None
+    summary: RunSummary | None = None
 
 
 def run_view(run: Run) -> RunView:

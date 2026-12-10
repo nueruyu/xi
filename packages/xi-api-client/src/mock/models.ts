@@ -33,10 +33,11 @@ type StoredSessionUsage = { recorded?: StoredUsage; missingRuns: number }
 type StoredFollowUp = Omit<ApiSchemas['FollowUpDTO'], 'prompt_ref'> & { promptRef?: string }
 export type StoredRun = Omit<
   ApiSchemas['RunDTO'],
-  'created_at' | 'follow_ups' | 'prompt_ref' | 'usage' | 'metrics'
+  'created_at' | 'follow_ups' | 'prompt_ref' | 'usage' | 'metrics' | 'summary'
 > & {
   createdAt: string
   followUps: StoredFollowUp[]
+  summary?: ApiSchemas['RunSummaryDTO']
   promptRef?: string
   usage?: StoredUsage | null
 }
@@ -146,6 +147,7 @@ export function runDto({
   followUps,
   promptRef,
   usage,
+  summary: _summary,
   ...run
 }: StoredRun): ApiSchemas['RunDTO'] {
   return {

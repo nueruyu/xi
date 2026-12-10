@@ -25,6 +25,7 @@ export interface EnvironmentApi {
 
 export interface SessionApi {
   listSessions(): Promise<ApiSchemas['ListSessionsResponse']>
+  getSessionSummary(id: string): Promise<ApiSchemas['SessionSummaryDTO'] | null>
   createSession(
     body: ApiSchemas['CreateSessionRequest'],
   ): Promise<ApiSchemas['CreateSessionResponse']>

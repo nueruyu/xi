@@ -57,6 +57,10 @@ def session_routes(container: AppContainer) -> APIRouter:
             run_anchor=run_anchor,
         )
 
+    @router.get("/{session_id}/summary")
+    async def get_session_summary(session_id: str) -> session.SessionSummaryDTO | None:
+        return await container.get_session_summary.execute(session_id)
+
     @router.get(
         "/{session_id}/repository-policy",
         include_in_schema=False,

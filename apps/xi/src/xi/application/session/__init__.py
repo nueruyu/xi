@@ -5,6 +5,7 @@ from ._dto import (
     ListSessionsResponse,
     RenameSessionRequest,
     SessionDTO,
+    SessionSummaryDTO,
 )
 from ._query_service import SessionQueryService
 from ._session_summarizer import SessionSummarizer
@@ -12,6 +13,7 @@ from ._use_cases.create_session import CreateSession
 from ._use_cases.delete_session import DeleteSession
 from ._use_cases.get_run_history import GetRunHistory
 from ._use_cases.get_session import GetSession
+from ._use_cases.get_session_summary import GetSessionSummary
 from ._use_cases.list_sessions import ListSessions
 from ._use_cases.refresh_session_title import RefreshSessionTitle
 from ._use_cases.rename_session import RenameSession
@@ -38,6 +40,7 @@ __all__ = [
     "GetRunHistory",
     "GetSession",
     "GetSessionResponse",
+    "GetSessionSummary",
     "ListSessions",
     "ListSessionsResponse",
     "RefreshSessionTitle",
@@ -49,5 +52,6 @@ __all__ = [
     "SessionQueryService",
     "SessionView",
     "SessionSummarizer",
+    "SessionSummaryDTO",
     "SummarizeSession",
 ]

@@ -43,7 +43,7 @@ export class MockRunApi implements RunApi {
   async getSessionRun(id: string, runId: string) {
     const run = this.store.get(id).runs.find((run) => run.id === runId)
     if (!run) throw new HttpError(404, 'Run not found in this session.')
-    return runDto(run)
+    return { ...runDto(run), summary: run.summary }
   }
 
   async sendMessage(id: string, body: ApiSchemas['SendMessageRequest']) {
@@ -240,7 +240,14 @@ export class MockRunApi implements RunApi {
         kind: 'completed',
         text: 'Mock run completed. No real VM or GitHub request was used.',
       },
-      (run) => ({ ...run, status: 'completed' }),
+      (run) => ({
+        ...run,
+        status: 'completed',
+        summary: {
+          title: 'Mock run summary',
+          content: 'Completed: ' + run.prompt,
+        },
+      }),
     )
     const detail = this.store.get(id)
     this.store.put({
