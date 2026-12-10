@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -379,43 +380,35 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
     assert saved is not None and saved.summary is None
 
 
-async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> None:
+async def test_legacy_usage_migration_preserves_known_cost(
+    tmp_path: Path, legacy_database: Path
+) -> None:
     settings = Settings(tmp_path)
-    container = make_container(settings, agent=RecordingAgent())
-    await container.database.initialize()
-    session = await _session(container)
-    run_id = await _queue(container, session, "Old work")
-    await _complete(container, run_id)
+    session, run_id = SessionId("session"), RunId("run")
     execution = ModelUsage(1, 40, 10, 0, 0, 0, Decimal("0.01"))
-    async with container.transaction_scope():
-        run = await container.run_repository.get(run_id)
-        assert run is not None
-        await container.run_repository.save(
-            run.with_summary(RunSummary("Old work", "Recorded before metering."))
-        )
-        async with container.database.write_connection() as connection:
-            await connection.exec_driver_sql("DROP TABLE alembic_version")
-            await connection.exec_driver_sql("DROP TABLE inference_usage")
-            await connection.exec_driver_sql("DROP TABLE run_metrics")
-            await connection.exec_driver_sql(
-                "CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL)"
-            )
-            await connection.exec_driver_sql(
-                "INSERT INTO run_usage VALUES (?, ?)",
-                (
-                    run_id.value,
-                    json.dumps(
-                        {
-                            **TypeAdapter(ModelUsage).dump_python(
-                                execution, mode="json"
-                            ),
-                            "tool_calls": 2,
-                            "peak_context_window_used": 0.25,
-                            "history_tokens_estimate": 400,
-                        }
-                    ),
+    with sqlite3.connect(legacy_database) as connection:
+        connection.executescript("""
+            INSERT INTO instructions VALUES ('initial','session','Old work','2026-01-01T00:00:00Z');
+            INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at,outcome_text,summary_title,summary)
+                VALUES ('run','session','initial','completed','2026-01-01T00:00:00Z','Done','Old work','Recorded before metering.');
+            DROP TABLE inference_usage;
+            DROP TABLE run_metrics;
+            CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL);
+        """)
+        connection.execute(
+            "INSERT INTO run_usage VALUES (?, ?)",
+            (
+                run_id.value,
+                json.dumps(
+                    {
+                        **TypeAdapter(ModelUsage).dump_python(execution, mode="json"),
+                        "tool_calls": 2,
+                        "peak_context_window_used": 0.25,
+                        "history_tokens_estimate": 400,
+                    }
                 ),
-            )
+            ),
+        )
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()

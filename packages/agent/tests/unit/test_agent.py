@@ -45,14 +45,9 @@ class Receiver(UserPromptReceiver):
 class Observer(AgentObserver):
     def __init__(self) -> None:
         self.events: list[AgentEvent] = []
-        self.previews: list[GenerationPreview] = []
 
     async def on_event(self, event: AgentEvent) -> None:
         self.events.append(event)
-
-    def on_preview(self, preview: GenerationPreview | None) -> None:
-        if preview is not None:
-            self.previews.append(preview)
 
 
 async def test_plain_function_schema_and_execution() -> None:
@@ -87,9 +82,6 @@ async def test_plain_function_schema_and_execution() -> None:
     [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
     assert answer.output_id is not None
     assert result.output_ids == (answer.output_id,)
-    assert {p.output_id for p in observer.previews if p.kind == "text"} == {
-        answer.output_id
-    }
 
 
 async def test_adjacent_text_parts_share_an_output_and_final_identity() -> None:

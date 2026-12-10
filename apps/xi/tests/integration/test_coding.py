@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -294,10 +295,12 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
         FunctionModel(stream_function=stream), publish_preview=publish
     )
 
-    async def wait_for_preview(expected: GenerationPreview) -> None:
+    async def wait_for_preview(expected: GenerationPreview) -> GenerationPreview:
         async with asyncio.timeout(5):
-            while await updates.get() != expected:
-                pass
+            while True:
+                preview = await updates.get()
+                if preview is not None and replace(preview, output_id=None) == expected:
+                    return preview
 
     task = asyncio.create_task(workbench.run_agent(agent, request))
     try:
@@ -321,7 +324,7 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
         assert 1 < len(shell_previews) < argument_chunks
         assert not any(isinstance(e.observed, ToolCall) for e in workbench.events)
         finish_arguments.set()
-        await wait_for_preview(
+        text_preview = await wait_for_preview(
             GenerationPreview("preview", "…" + (response + "so far")[-4096:])
         )
     finally:
@@ -339,9 +342,10 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     assert events is not None
     reasoning = [event for event in events if event.kind == "reasoning"]
     assert [event.text for event in reasoning] == ["Inspect the workspace."]
-    assert reasoning[0].cursor < next(
-        event.cursor for event in events if event.kind == "text"
-    )
+    [text] = [event for event in events if event.kind == "text"]
+    assert reasoning[0].cursor < text.cursor
+    assert text_preview.output_id is not None
+    assert text.output_id == text_preview.output_id
 
 
 @pytest.mark.parametrize(
