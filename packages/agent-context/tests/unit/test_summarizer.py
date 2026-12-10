@@ -38,18 +38,18 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
     assert all(previous == summary for previous in previous_values[1:])
 
 
-async def test_oversized_summary_is_retried_with_a_smaller_limit() -> None:
+async def test_retry_accepts_output_within_original_limit() -> None:
     limits: list[int] = []
 
     class LocalSummarizer(_MeasuredSummarizer):
         async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
             limits.append(batch.max_summary_bytes)
-            content = "あ" * (11 if len(limits) == 1 else 5)
+            content = "あ" * (11 if len(limits) == 1 else 8)
             return Summary("Title", content)
 
     summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
     summary = await summarizer.summarize("source")
-    assert summary.content == "あ" * 5
+    assert summary.content == "あ" * 8
     assert limits == [30, 15]
 
 

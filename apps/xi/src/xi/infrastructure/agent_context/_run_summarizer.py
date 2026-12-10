@@ -77,6 +77,8 @@ class _RunSummarizer(Summarizer):
             RUN_SUMMARY_PURPOSE,
             content,
             instructions,
+            max_title_chars=batch.max_title_chars,
+            max_summary_bytes=batch.max_summary_bytes,
         )
 
 

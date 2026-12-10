@@ -11,10 +11,13 @@ from xi.infrastructure.agent_context import SessionHistorySummarizer
 from xi.infrastructure.sqlite import SqliteDatabase, SqliteRunHistory
 
 
-async def test_session_summary_respects_budget_and_bounds_generated_content() -> None:
+async def test_session_summary_respects_budget_and_preserves_generated_content() -> (
+    None
+):
     budget = ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8")))
     agent = create_autospec(Agent, instance=True)
-    agent.run.return_value = Summary("Unused", "\U0001f680" * 3000)
+    generated_content = "\U0001f680" * 1024
+    agent.run.return_value = Summary("Unused", generated_content)
     summarizer = SessionHistorySummarizer(
         agent,
         create_autospec(RunObservationService, instance=True),
@@ -45,6 +48,7 @@ async def test_session_summary_respects_budget_and_bounds_generated_content() ->
             SessionId("session"), previous, RunId("latest")
         )
 
+    assert result == generated_content
     assert len(result.encode("utf-8")) == 4096
     request = agent.run.await_args.args[0]
     assert isinstance(request, AgentRequest)

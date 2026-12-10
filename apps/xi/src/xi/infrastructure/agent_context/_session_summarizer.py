@@ -93,7 +93,7 @@ class SessionHistorySummarizer(SessionSummarizer):
             _TITLE_INSTRUCTIONS,
         )
         result = await self._summarize(run_id, content, _TITLE_INSTRUCTIONS)
-        return result.title.strip()[:SESSION_TITLE_LIMIT].rstrip()
+        return result.title.strip()
 
     async def summarize(
         self,
@@ -121,7 +121,7 @@ class SessionHistorySummarizer(SessionSummarizer):
             _INSTRUCTIONS,
         )
         result = await self._summarize(run_id, content, _INSTRUCTIONS)
-        return _bounded_text(result.content, _SESSION_SUMMARY_BYTES)
+        return result.content
 
     async def _build_context(
         self,
@@ -147,4 +147,6 @@ class SessionHistorySummarizer(SessionSummarizer):
             SESSION_SUMMARY_PURPOSE,
             content,
             instructions,
+            max_title_chars=SESSION_TITLE_LIMIT,
+            max_summary_bytes=_SESSION_SUMMARY_BYTES,
         )
