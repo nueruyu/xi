@@ -8,13 +8,12 @@ from agent_context import (
     Summarizer,
     Summary,
     SummaryBatch,
-    SummaryInference,
 )
 from agent_context.exceptions import ContextBudgetError
 
 
-class _MeasuredInference(SummaryInference):
-    def measure_input(self, batch: SummaryBatch) -> int:
+class _MeasuredSummarizer(Summarizer):
+    def _measure_input(self, batch: SummaryBatch) -> int:
         return len(json.dumps(asdict(batch)).encode("utf-8"))
 
 
@@ -23,9 +22,9 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
     seen: list[str] = []
     previous_values: list[Summary | None] = []
 
-    class Inference(_MeasuredInference):
-        async def infer(self, batch: SummaryBatch) -> Summary:
-            budget.require_tokens(self.measure_input(batch))
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+            budget.require_tokens(self._measure_input(batch))
             previous_values.append(batch.previous_summary)
             seen.extend(batch.records)
             assert batch.max_summary_bytes == 40
@@ -35,7 +34,7 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
         for index in range(10):
             yield f"record {index}: " + "x" * 120
 
-    summarizer = Summarizer(Inference(), budget, max_summary_bytes=40)
+    summarizer = LocalSummarizer(budget, max_summary_bytes=40)
     summary = await summarizer.summarize(records())
     assert summary == Summary("Title", "Running summary")
     assert seen == [record async for record in records()]
@@ -45,20 +44,20 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
 
 
 async def test_oversized_summary_is_not_silently_truncated() -> None:
-    class Inference(_MeasuredInference):
-        async def infer(self, batch: SummaryBatch) -> Summary:
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
             return Summary("Title", "x" * 100)
 
-    summarizer = Summarizer(Inference(), ContextBudget(1000), max_summary_bytes=30)
+    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
     with pytest.raises(ContextBudgetError):
         await summarizer.summarize("source")
 
 
 async def test_oversized_record_does_not_call_inference() -> None:
-    class Inference(_MeasuredInference):
-        async def infer(self, batch: SummaryBatch) -> Summary:
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
             raise AssertionError("The source does not fit.")
 
-    summarizer = Summarizer(Inference(), ContextBudget(200))
+    summarizer = LocalSummarizer(ContextBudget(200))
     with pytest.raises(ContextBudgetError):
         await summarizer.summarize("x" * 200)

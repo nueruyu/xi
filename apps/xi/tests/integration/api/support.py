@@ -3,14 +3,15 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from time import monotonic, sleep
 from typing import cast
+from unittest.mock import create_autospec
 
+from agent import Agent
 from agent_context import Summary
 from fastapi.testclient import TestClient
 from xi.application.run import CodingAgent, CodingAgentRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.domain.session import Session, SessionId
-from xi.infrastructure.agent_context import ObserveUsage, SummaryInference
 
 
 class RecordingAgent(CodingAgent):
@@ -27,30 +28,34 @@ class RecordingAgent(CodingAgent):
         return f"Completed with {len(entries)} previous runs."
 
 
-class RecordingSummaryInference(SummaryInference):
-    async def generate(
-        self, content: str, instructions: str, observe: ObserveUsage
-    ) -> Summary:
-        return Summary("Recorded work", "Summary of recorded work.")
+def make_summary_agent(
+    run: Callable[..., Awaitable[Summary]] | None = None,
+) -> Agent:
+    agent = create_autospec(Agent, instance=True)
+    if run is None:
+        agent.run.return_value = Summary("Recorded work", "Summary of recorded work.")
+    else:
+        agent.run.side_effect = run
+    return cast(Agent, agent)
 
 
 def make_container(
     settings: Settings,
     *,
     agent: CodingAgent,
-    summary_inference: SummaryInference | None = None,
-    session_summary_inference: SummaryInference | None = None,
+    summary_agent: Agent | None = None,
+    session_summary_agent: Agent | None = None,
     delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
     open_workspace: Callable[
         [RunId, Session], AbstractAsyncContextManager[None]
     ] = lambda _run, create_session: nullcontext(),
 ) -> AppContainer:
-    session_inference = session_summary_inference or RecordingSummaryInference()
+    session_agent = session_summary_agent or make_summary_agent()
     return AppContainer(
         settings,
         agent=agent,
-        summary_inference=summary_inference or RecordingSummaryInference(),
-        session_summary_inference=session_inference,
+        summary_agent=summary_agent or make_summary_agent(),
+        session_summary_agent=session_agent,
         delete_workspace=delete_workspace,
         open_workspace=open_workspace,
     )

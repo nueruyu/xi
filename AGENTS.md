@@ -106,6 +106,9 @@ package boundaries.
   for service dependencies. Direct calls to ordinary functions remain fine.
 - Group each package's tests by scope, such as `tests/unit`,
   `tests/integration`, and `tests/e2e`. Keep shared fixtures at the common test root.
+  Prefer unit tests for logic that can be verified without real infrastructure.
+  Use integration tests for interactions requiring actual storage, adapters, or
+  cross-component behavior. Do not repeat unit-level checks at higher scopes.
 - Verify Ruff, Pyright, pytest, and the applicable web checks. Live coding E2E
   requires both a real VM and a real provider. Mocks do not count as a pass.
 - Keep concept modeling skills minimal and task-specific. Do not leak case

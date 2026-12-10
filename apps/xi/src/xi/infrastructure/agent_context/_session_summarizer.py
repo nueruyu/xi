@@ -1,6 +1,7 @@
 import json
 from dataclasses import asdict
 
+from agent import Agent
 from agent_context import (
     ContextBudget,
     ContextBuilder,
@@ -22,7 +23,7 @@ from ...domain.session import (
 )
 from ..sqlite import SqliteDatabase, SqliteRunHistory
 from ._context_source import SqliteContextSource
-from ._summary_inference import SummaryInference, infer_summary
+from ._generate_summary import generate_summary
 
 _SESSION_SUMMARY_BYTES = 4096
 _USER_INSTRUCTION_BYTES = 8192
@@ -55,13 +56,13 @@ def _bounded_text(text: str, limit: int) -> str:
 class SessionHistorySummarizer(SessionSummarizer):
     def __init__(
         self,
-        inference: SummaryInference,
+        agent: Agent,
         observations: RunObservationService,
         database: SqliteDatabase,
         history: SqliteRunHistory,
         budget: ContextBudget,
     ) -> None:
-        self._inference = inference
+        self._agent = agent
         self._observations = observations
         self._database = database
         self._history = history
@@ -139,8 +140,8 @@ class SessionHistorySummarizer(SessionSummarizer):
     async def _summarize(
         self, run_id: RunId, content: str, instructions: str
     ) -> Summary:
-        return await infer_summary(
-            self._inference,
+        return await generate_summary(
+            self._agent,
             self._observations,
             run_id,
             SESSION_SUMMARY_PURPOSE,

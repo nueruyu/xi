@@ -13,9 +13,9 @@ from xi.presentation.api.main import create_app
 
 from .support import (
     RecordingAgent,
-    RecordingSummaryInference,
     create_environment,
     create_session,
+    make_summary_agent,
 )
 
 
@@ -91,8 +91,8 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         container = AppContainer(
             Settings(path),
             agent=agent,
-            summary_inference=RecordingSummaryInference(),
-            session_summary_inference=RecordingSummaryInference(),
+            summary_agent=make_summary_agent(),
+            session_summary_agent=make_summary_agent(),
             open_workspace=lambda _run, create_session: nullcontext(),
             read_publication_diff=read_diff,
         )

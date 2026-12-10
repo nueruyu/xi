@@ -81,19 +81,14 @@ reasoning_effort = "high"
     monkeypatch.setenv("XI_MODEL", "ignored")
     monkeypatch.setenv("XI_REASONING_EFFORT", "ignored")
     settings = Settings.from_environment()
-    with (
-        patch("xi.composition._container.Agent", autospec=True) as agent,
-        patch(
-            "xi.composition._container.AgentSummaryInference", autospec=True
-        ) as inference,
-    ):
+    with patch("xi.composition._container.Agent", autospec=True) as agent:
         container = AppContainer(settings)
         _ = container.coding_agent
         _ = container.run_summarizer
-        assert agent.call_args.args[0] == AgentConfig(
+        assert agent.call_args_list[0].args[0] == AgentConfig(
             "openai:standard", "medium", 0.4, 2048
         )
-        assert inference.call_args.args[0] == AgentConfig(
+        assert agent.call_args_list[1].args[0] == AgentConfig(
             "openai:small", "none", 0.1, 512
         )
 

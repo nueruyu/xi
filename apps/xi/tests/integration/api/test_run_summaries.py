@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from agent import AgentObserver, AgentRequest
 from agent import ModelUsage as RuntimeUsage
 from agent_context import ContextBudget, Summary
 from pydantic import TypeAdapter
@@ -29,13 +30,10 @@ from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
 from xi.infrastructure.agent_context import (
     AgentContextService,
-    ObserveUsage,
     RunHistorySummarizer,
-    SessionHistorySummarizer,
-    SummaryInference,
 )
 
-from .support import RecordingAgent, make_container
+from .support import RecordingAgent, make_container, make_summary_agent
 
 
 async def _session(container: AppContainer) -> SessionId:
@@ -93,18 +91,21 @@ async def test_summary_uses_original_records_and_is_persisted_once(
 ) -> None:
     prompts: list[str] = []
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            prompts.append(content)
-            assert "references" in instructions
-            return Summary("Repair parser", "Parser repaired; verification pending.")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        prompts.append(request.prompt)
+        assert "references" in request.instructions
+        return Summary("Repair parser", "Parser repaired; verification pending.")
 
     container = make_container(
         Settings(tmp_path),
         agent=RecordingAgent(),
-        summary_inference=Inference(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -140,17 +141,20 @@ async def test_summary_uses_original_records_and_is_persisted_once(
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
     tmp_path: Path,
 ) -> None:
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            raise RuntimeError("Provider unavailable")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        raise RuntimeError("Provider unavailable")
 
     agent = RecordingAgent()
     container = make_container(
         Settings(tmp_path),
         agent=agent,
-        summary_inference=Inference(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -264,24 +268,27 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     calls = 0
     measured = RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02"))
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            nonlocal calls
-            calls += 1
-            await observe(replace(measured, cost_usd=None))
-            await observe(measured)
-            await observe(measured)
-            if calls == 1:
-                raise RuntimeError("Failed after a billed request")
-            return Summary("Work", "Recorded work.")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        nonlocal calls
+        calls += 1
+        await observer.on_event(replace(measured, cost_usd=None))
+        await observer.on_event(measured)
+        await observer.on_event(measured)
+        if calls == 1:
+            raise RuntimeError("Failed after a billed request")
+        return Summary("Work", "Recorded work.")
 
     settings = Settings(tmp_path)
     container = make_container(
         settings,
         agent=RecordingAgent(),
-        summary_inference=Inference(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -300,7 +307,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
-        Inference(),
+        make_summary_agent(generate),
         ContextBudget(3200, estimator=lambda text: len(text.encode("utf-8"))),
         container.run_history,
         container.run_observations,
@@ -334,20 +341,23 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
 ) -> None:
     calls = 0
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            nonlocal calls
-            calls += 1
-            usage = RuntimeUsage(1, 12, 3, 0, 0, 0, Decimal("0.01"))
-            await observe(usage if calls == 1 else replace(usage, cost_usd=None))
-            raise RuntimeError("Provider unavailable")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        nonlocal calls
+        calls += 1
+        usage = RuntimeUsage(1, 12, 3, 0, 0, 0, Decimal("0.01"))
+        await observer.on_event(usage if calls == 1 else replace(usage, cost_usd=None))
+        raise RuntimeError("Provider unavailable")
 
     container = make_container(
         Settings(tmp_path),
         agent=RecordingAgent(),
-        summary_inference=Inference(),
+        summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -431,19 +441,22 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     requests: list[dict[str, object]] = []
     unicode_text = "\U0001f680" * 3000
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            requests.append(json.loads(content))
-            await observe(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-            return Summary("Parser migration", unicode_text)
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        requests.append(json.loads(request.prompt))
+        await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
+        return Summary("Parser migration", unicode_text)
 
     settings = Settings(tmp_path)
     original = make_container(
         settings,
         agent=RecordingAgent(),
-        session_summary_inference=Inference(),
+        session_summary_agent=make_summary_agent(generate),
     )
     await original.database.initialize()
     session = await _session(original)
@@ -490,7 +503,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     restarted = make_container(
         settings,
         agent=RecordingAgent(),
-        session_summary_inference=Inference(),
+        session_summary_agent=make_summary_agent(generate),
     )
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
@@ -538,25 +551,28 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
             await release.wait()
             return await super().run(request)
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            nonlocal attempts
-            source = json.loads(content)
-            if "user_instruction" in source:
-                title_requests.append(source)
-                return Summary(source["user_instruction"], "Unused")
-            attempts += 1
-            await observe(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-            if attempts == 1:
-                raise RuntimeError("Temporary provider failure")
-            return Summary("Do not apply this title", "Updated session content.")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        nonlocal attempts
+        source = json.loads(request.prompt)
+        if "user_instruction" in source:
+            title_requests.append(source)
+            return Summary(source["user_instruction"], "Unused")
+        attempts += 1
+        await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
+        if attempts == 1:
+            raise RuntimeError("Temporary provider failure")
+        return Summary("Do not apply this title", "Updated session request.prompt.")
 
     container = make_container(
         Settings(tmp_path),
         agent=BlockingAgent(),
-        session_summary_inference=Inference(),
+        session_summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
     session = await _session(container)
@@ -627,47 +643,3 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     run = await container.get_session_run.execute(session.value, first.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.04")
-
-
-async def test_session_summary_context_prioritizes_recent_run_details(
-    tmp_path: Path,
-) -> None:
-    requests: list[dict[str, object]] = []
-
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            requests.append(json.loads(content))
-            assert len((content + instructions).encode("utf-8")) <= 5000
-            return Summary("Unused", "Current state.")
-
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    await container.database.initialize()
-    session = await _session(container)
-    older = await _queue(container, session, "Older")
-    latest = await _queue(container, session, "Latest")
-    for run_id in (older, latest):
-        await _complete(container, run_id)
-        async with container.transaction_scope():
-            run = await container.run_repository.get(run_id)
-            assert run is not None
-            await container.run_repository.save(
-                run.with_summary(RunSummary("Run title", "x" * 3000))
-            )
-
-    summarizer = SessionHistorySummarizer(
-        Inference(),
-        container.run_observations,
-        container.database,
-        container.run_history,
-        ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8"))),
-    )
-    assert await summarizer.summarize(session, None, latest) == "Current state."
-    (request,) = requests
-    run_context = cast(dict[str, object], request["run_context"])
-    entries = cast(list[dict[str, object]], run_context["entries"])
-    assert [(entry["reference"], entry["level"]) for entry in entries] == [
-        (older.value, 1),
-        (latest.value, 0),
-    ]

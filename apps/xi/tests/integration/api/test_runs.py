@@ -20,6 +20,7 @@ from .support import (
     create_environment,
     create_session,
     make_container,
+    make_summary_agent,
     wait_completed,
 )
 
@@ -71,11 +72,11 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
 ) -> None:
     import asyncio
 
+    from agent import AgentObserver, AgentRequest
     from agent_context import Summary
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
-    from xi.infrastructure.agent_context import ObserveUsage, SummaryInference
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -89,19 +90,22 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
                 await release.wait()
             return await super().run(request)
 
-    class Inference(SummaryInference):
-        async def generate(
-            self, content: str, instructions: str, observe: ObserveUsage
-        ) -> Summary:
-            summarizing.set()
-            await release_summary.wait()
-            return Summary("Worktree inspection", "Inspected the worktree.")
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[Summary],
+        stream_events: bool,
+    ) -> Summary:
+        summarizing.set()
+        await release_summary.wait()
+        return Summary("Worktree inspection", "Inspected the worktree.")
 
     agent = BlockingAgent()
     container = make_container(
         Settings(tmp_path),
         agent=agent,
-        summary_inference=Inference(),
+        summary_agent=make_summary_agent(generate),
         delete_workspace=DeletionLog().delete,
     )
     await container.database.initialize()

@@ -9,29 +9,25 @@ DEFAULT_SUMMARY_BYTES = 4096
 _MAX_TITLE_CHARS = 120
 
 
-class SummaryInference(ABC):
-    @abstractmethod
-    async def infer(self, batch: SummaryBatch) -> Summary: ...
-
-    @abstractmethod
-    def measure_input(self, batch: SummaryBatch) -> int: ...
-
-
-class Summarizer:
+class Summarizer(ABC):
     """Batch source records without owning a model prompt or its encoding."""
 
     def __init__(
         self,
-        inference: SummaryInference,
         budget: ContextBudget,
         *,
         max_summary_bytes: int = DEFAULT_SUMMARY_BYTES,
     ) -> None:
         if max_summary_bytes <= 0:
             raise ValueError("The summary size must be positive.")
-        self._inference = inference
         self._budget = budget
         self._max_summary_bytes = max_summary_bytes
+
+    @abstractmethod
+    async def _summarize_batch(self, batch: SummaryBatch) -> Summary: ...
+
+    @abstractmethod
+    def _measure_input(self, batch: SummaryBatch) -> int: ...
 
     async def summarize(self, content: str | AsyncIterable[str]) -> Summary:
         previous: Summary | None = None
@@ -40,7 +36,7 @@ class Summarizer:
         async def consume(part: str) -> None:
             nonlocal previous
             candidate = self._batch(previous, [*records, part])
-            if self._inference.measure_input(candidate) > self._budget.available_tokens:
+            if self._measure_input(candidate) > self._budget.available_tokens:
                 if not records:
                     raise ContextBudgetError(
                         "A source record exceeds the summary budget."
@@ -48,7 +44,7 @@ class Summarizer:
                 previous = await self._generate(self._batch(previous, records))
                 records.clear()
                 candidate = self._batch(previous, [part])
-            self._budget.require_tokens(self._inference.measure_input(candidate))
+            self._budget.require_tokens(self._measure_input(candidate))
             records.append(part)
 
         if isinstance(content, str):
@@ -68,8 +64,8 @@ class Summarizer:
         )
 
     async def _generate(self, batch: SummaryBatch) -> Summary:
-        self._budget.require_tokens(self._inference.measure_input(batch))
-        result = await self._inference.infer(batch)
+        self._budget.require_tokens(self._measure_input(batch))
+        result = await self._summarize_batch(batch)
         if (
             len(result.title) > batch.max_title_chars
             or len(result.title.splitlines()) != 1

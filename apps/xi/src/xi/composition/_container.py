@@ -41,10 +41,8 @@ from ..domain.session_job import (
 )
 from ..infrastructure.agent_context import (
     AgentContextService,
-    AgentSummaryInference,
     RunHistorySummarizer,
     SessionHistorySummarizer,
-    SummaryInference,
     context_budget,
 )
 from ..infrastructure.coding_agent import CodingTools, XiCodingAgent
@@ -143,8 +141,8 @@ class AppContainer:
         *,
         delete_workspace: Callable[[SessionId], Awaitable[None]] | None = None,
         agent: run.CodingAgent | None = None,
-        summary_inference: SummaryInference | None = None,
-        session_summary_inference: SummaryInference | None = None,
+        summary_agent: Agent | None = None,
+        session_summary_agent: Agent | None = None,
         read_publication_diff: publication.ReadPublicationDiff | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
@@ -152,8 +150,8 @@ class AppContainer:
         self.settings = settings
         self._delete_workspace = delete_workspace
         self._agent = agent
-        self._summary_inference = summary_inference
-        self._session_summary_inference = session_summary_inference
+        self._summary_agent = summary_agent
+        self._session_summary_agent = session_summary_agent
         self._open_workspace = open_workspace
         self._read_publication_diff = read_publication_diff
 
@@ -360,9 +358,9 @@ class AppContainer:
     def run_summarizer(self) -> run.RunSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
         config = _agent_config(profile)
-        inference = self._summary_inference or AgentSummaryInference(config)
+        agent = self._summary_agent or Agent(config)
         return RunHistorySummarizer(
-            inference, context_budget(profile), self.run_history, self.run_observations
+            agent, context_budget(profile), self.run_history, self.run_observations
         )
 
     @cached_property
@@ -386,9 +384,9 @@ class AppContainer:
     def session_summarizer(self) -> session.SessionSummarizer:
         profile = self.settings.model_profiles.resolve(ModelProfile.LOW)
         config = _agent_config(profile)
-        inference = self._session_summary_inference or AgentSummaryInference(config)
+        agent = self._session_summary_agent or Agent(config)
         return SessionHistorySummarizer(
-            inference,
+            agent,
             self.run_observations,
             self.database,
             self.run_history,
