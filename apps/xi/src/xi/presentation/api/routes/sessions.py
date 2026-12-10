@@ -30,7 +30,9 @@ def session_routes(container: AppContainer) -> APIRouter:
         run_page: session.ConversationPageDirection = "latest",
         run_anchor: Annotated[str | None, Query(min_length=1)] = None,
     ) -> session.GetConversationResponse:
-        return await container.get_conversation.execute(session_id, run_page, run_anchor)
+        return await container.get_conversation.execute(
+            session_id, run_page, run_anchor
+        )
 
     @router.get("/{session_id}/search-index")
     async def get_session_search_index(

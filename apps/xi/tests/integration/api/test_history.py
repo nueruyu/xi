@@ -433,13 +433,12 @@ def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -
         assert compact[3:] == full[3:]
         for event in full[1:3]:
             assert client.get(path + f"/events/{event['id']}").json() == event
-        assert (
-            client.get(path + "/activity").json()["events"]
-            == compact
-        )
+        assert client.get(path + "/activity").json()["events"] == compact
 
 
-def test_search_index_contains_only_searchable_events_and_defers_old_bodies(tmp_path: Path) -> None:
+def test_search_index_contains_only_searchable_events_and_defers_old_bodies(
+    tmp_path: Path,
+) -> None:
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -535,7 +534,8 @@ def test_archived_activity_reads_selected_runs_by_cursor(tmp_path: Path) -> None
         assert len(first["events"]) == 100
         assert first["next_cursor"] == first["events"][-1]["id"]
         last = client.get(
-            path + "/archived-activity", params={**query, "cursor": first["next_cursor"]}
+            path + "/archived-activity",
+            params={**query, "cursor": first["next_cursor"]},
         ).json()
         assert last["next_cursor"] is None
         full_snapshot = client.get(path).json()
@@ -1054,14 +1054,16 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
         )
 
         older = client.get(
-            path + "/conversation", params={"run_page": "before", "run_anchor": runs[start]}
+            path + "/conversation",
+            params={"run_page": "before", "run_anchor": runs[start]},
         ).json()
         old_start = older["conversation_page"]["first_run_number"] - 1
         assert [run["id"] for run in older["runs"]] == runs[old_start:start]
         assert older["conversation_start"]["live_resume_cursor"] == 0
 
         later = client.get(
-            path + "/conversation", params={"run_page": "after", "run_anchor": runs[start - 1]}
+            path + "/conversation",
+            params={"run_page": "after", "run_anchor": runs[start - 1]},
         ).json()
         assert [run["id"] for run in later["runs"]] == runs[start:]
         target = client.get(

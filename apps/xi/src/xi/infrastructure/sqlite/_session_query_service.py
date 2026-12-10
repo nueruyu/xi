@@ -52,7 +52,9 @@ _session_detail = select(
 _search_recent_runs = 50
 
 
-async def _read_session(connection: AsyncConnection, session_id: SessionId) -> Row | None:
+async def _read_session(
+    connection: AsyncConnection, session_id: SessionId
+) -> Row | None:
     result = await connection.execute(
         _session_detail.where(session_table.c.id == session_id.value)
     )
@@ -253,7 +255,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 defer_message_bodies = "older"
             events = await fetch_rows(
                 connection,
-                timeline_sql(False, True, True, defer_message_bodies=defer_message_bodies)
+                timeline_sql(
+                    False, True, True, defer_message_bodies=defer_message_bodies
+                )
                 + " WHERE runs.session_id = :session"
                 + " AND e.kind IN ('text', 'completed', 'follow_up_accepted')"
                 + f" AND {VISIBLE_MESSAGES} ORDER BY e.id",

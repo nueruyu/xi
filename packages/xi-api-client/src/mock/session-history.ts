@@ -12,13 +12,7 @@ import type {
 } from '../api.js'
 import { HttpError } from '../http.js'
 import type { SessionEventHandlers } from '../session-event-stream.js'
-import {
-  eventDto,
-  runDto,
-  sessionDto,
-  sessionUsageDto,
-  type StoredRun,
-} from './models.js'
+import { eventDto, runDto, sessionDto, sessionUsageDto, type StoredRun } from './models.js'
 import { mockConversationPage, runPromptRef } from './conversation-page.js'
 import type { MockSessionStore } from './store.js'
 
