@@ -64,7 +64,8 @@ async def test_typed_agent_output_records_paid_responses_on_success_and_failure(
         result = await agent.run(
             request, output_type=Result, observer=observer, stream_events=False
         )
-        assert result == Result("Done")
+        assert result.output == Result("Done")
+        assert result.output_ids == ()
     observations = [e for e in observer.events if isinstance(e, ModelUsage)]
     assert observations[0].usage_incomplete
     final = observations[-1]

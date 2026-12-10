@@ -37,7 +37,6 @@ class Observer(AgentObserver):
     def __init__(self) -> None:
         self.events: list[AgentEvent] = []
         self.previews: list[GenerationPreview] = []
-        self.final_output_ids: tuple[str, ...] = ()
 
     async def on_event(self, event: AgentEvent) -> None:
         self.events.append(event)
@@ -45,9 +44,6 @@ class Observer(AgentObserver):
     def on_preview(self, preview: GenerationPreview | None) -> None:
         if preview is not None:
             self.previews.append(preview)
-
-    def on_final_text(self, output_ids: tuple[str, ...]) -> None:
-        self.final_output_ids = output_ids
 
 
 async def test_plain_function_schema_and_execution() -> None:
@@ -62,15 +58,13 @@ async def test_plain_function_schema_and_execution() -> None:
         received.append(path)
         return "file"
 
-    assert (
-        await agent.run(
-            AgentRequest("run", "conversation", "Read a file"),
-            tools=(read_file,),
-            observer=observer,
-            prompt_receiver=Receiver(),
-        )
-        == "Done"
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Read a file"),
+        tools=(read_file,),
+        observer=observer,
+        prompt_receiver=Receiver(),
     )
+    assert result.output == "Done"
     request = model.last_model_request_parameters
     assert request is not None
     tool = next(tool for tool in request.function_tools if tool.name == "read_file")
@@ -83,7 +77,7 @@ async def test_plain_function_schema_and_execution() -> None:
     assert finished.outcome == "completed" and finished.result == "file"
     [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
     assert answer.output_id is not None
-    assert observer.final_output_ids == (answer.output_id,)
+    assert result.output_ids == (answer.output_id,)
     assert {p.output_id for p in observer.previews if p.kind == "text"} == {
         answer.output_id
     }
@@ -100,15 +94,13 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
     agent = Agent(AgentConfig("openai:test"))
     agent._runner._model = AgentTestModel(call_tools=[], custom_output_text="Done")
     observer = FailingPreviewObserver()
-    assert (
-        await agent.run(
-            AgentRequest("run", "conversation", "Answer"),
-            tools=(),
-            observer=observer,
-            prompt_receiver=Receiver(),
-        )
-        == "Done"
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Answer"),
+        tools=(),
+        observer=observer,
+        prompt_receiver=Receiver(),
     )
+    assert result.output == "Done"
     assert observer.notifications > 0
 
 

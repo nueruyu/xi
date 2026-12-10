@@ -27,10 +27,6 @@ class AgentObserver(ABC):
         """
         ...
 
-    def on_final_text(self, output_ids: tuple[str, ...]) -> None:
-        """Identify the streamed outputs selected as the returned text."""
-        ...
-
     def on_preview(self, preview: GenerationPreview | None) -> None:
         """Receive a transient preview. Notification errors are logged."""
         ...

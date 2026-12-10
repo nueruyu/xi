@@ -111,7 +111,6 @@ class XiAgentObserver(AgentObserver):
         self._record = record
         self._acknowledge = acknowledge
         self._publish_preview = publish_preview
-        self.final_output_ids: tuple[OutputId, ...] = ()
 
     async def on_event(self, event: AgentEvent) -> None:
         if isinstance(event, UserPromptDelivered):
@@ -129,9 +128,6 @@ class XiAgentObserver(AgentObserver):
             await self._record(
                 RunObservation(self._run_id, _observation(self._run_id, event))
             )
-
-    def on_final_text(self, output_ids: tuple[str, ...]) -> None:
-        self.final_output_ids = tuple(OutputId(output_id) for output_id in output_ids)
 
     def on_preview(self, preview: AgentPreview | None) -> None:
         if self._publish_preview is None:

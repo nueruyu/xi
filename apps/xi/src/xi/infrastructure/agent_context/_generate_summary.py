@@ -35,12 +35,13 @@ async def generate_summary(
                 ) from error
 
         try:
-            return await agent.run(
+            result = await agent.run(
                 AgentRequest(inference_id, inference_id, content, instructions),
                 output_type=Summary,
                 observer=UsageObserver(observe),
                 stream_events=False,
             )
+            return result.output
         except UsageRecordingError:
             raise
         except Exception:

@@ -5,7 +5,7 @@ from time import monotonic, sleep
 from typing import cast
 from unittest.mock import create_autospec
 
-from agent import Agent
+from agent import Agent, AgentResult
 from agent_context import Summary
 from fastapi.testclient import TestClient
 from xi.application.run import CodingAgent, CodingAgentRequest, CodingAgentResult
@@ -31,9 +31,14 @@ class RecordingAgent(CodingAgent):
 def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> Agent:
     agent = create_autospec(Agent, instance=True)
     if run is None:
-        agent.run.return_value = Summary("Recorded work", "Summary of recorded work.")
+        agent.run.return_value = AgentResult(
+            Summary("Recorded work", "Summary of recorded work.")
+        )
     else:
-        agent.run.side_effect = run
+        async def generate(*args: object, **kwargs: object) -> AgentResult[Summary]:
+            return AgentResult(await run(*args, **kwargs))
+
+        agent.run.side_effect = generate
     return cast(Agent, agent)
 
 

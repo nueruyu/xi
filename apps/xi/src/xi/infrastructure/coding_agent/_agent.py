@@ -15,7 +15,7 @@ from ...application.run import (
     ListPendingInstructions,
     RecordObservation,
 )
-from ...domain.run import RunId, RunRepository
+from ...domain.run import OutputId, RunId, RunRepository
 from ...domain.session import SessionId
 from ._observer import XiAgentObserver
 from ._prompt_receiver import XiUserPromptReceiver
@@ -69,7 +69,7 @@ class XiCodingAgent(CodingAgent):
             self._publish_preview,
         )
         try:
-            text = await self._agent.run(
+            result = await self._agent.run(
                 AgentRequest(
                     request.run_id.value,
                     request.session_id.value,
@@ -81,7 +81,9 @@ class XiCodingAgent(CodingAgent):
                 observer=observer,
                 prompt_receiver=XiUserPromptReceiver(request.run_id, self._pending),
             )
-            return CodingAgentResult(text, observer.final_output_ids)
+            return CodingAgentResult(
+                result.output, tuple(OutputId(value) for value in result.output_ids)
+            )
         except (AgentCleanupError, AgentObservationError) as error:
             raise RunRecoveryRequiredError(
                 f"Run {request.run_id.value} requires interrupted-run recovery."
