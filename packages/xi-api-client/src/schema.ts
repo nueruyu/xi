@@ -88,6 +88,74 @@ export interface paths {
         patch: operations["rename_session_api_sessions__session_id__patch"];
         trace?: never;
     };
+    "/api/sessions/{session_id}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["get_conversation_api_sessions__session_id__conversation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/search-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session Search Index */
+        get: operations["get_session_search_index_api_sessions__session_id__search_index_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/changes-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session Changes Index */
+        get: operations["get_session_changes_index_api_sessions__session_id__changes_index_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/run-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Session Run Index */
+        get: operations["get_session_run_index_api_sessions__session_id__run_index_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/environment-policy": {
         parameters: {
             query?: never;
@@ -243,6 +311,23 @@ export interface paths {
         };
         /** List Activity */
         get: operations["list_activity_api_sessions__session_id__activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/archived-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Archived Activity */
+        get: operations["read_archived_activity_api_sessions__session_id__archived_activity_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -578,14 +663,31 @@ export interface components {
             /** Delivered */
             delivered: boolean;
         };
+        /** GetConversationResponse */
+        GetConversationResponse: {
+            summary?: components["schemas"]["SessionSummaryDTO"] | null;
+            session_usage?: components["schemas"]["SessionUsage"] | null;
+            session: components["schemas"]["SessionDTO"];
+            /** Runs */
+            runs: components["schemas"]["RunDTO"][];
+            /** Events */
+            events: components["schemas"]["SessionTimelineEntryDTO"][];
+            conversation_page: components["schemas"]["ConversationPageDTO"];
+            conversation_start: components["schemas"]["ConversationStartDTO"];
+        };
+        /** GetRunHistoryResponse */
+        GetRunHistoryResponse: {
+            /** Runs */
+            runs: components["schemas"]["RunDTO"][];
+            /** Events */
+            events: components["schemas"]["SessionTimelineEntryDTO"][];
+            /** History Through */
+            history_through?: number | null;
+        };
         /** GetSessionResponse */
         GetSessionResponse: {
             summary?: components["schemas"]["SessionSummaryDTO"] | null;
-            conversation_page?: components["schemas"]["ConversationPageDTO"] | null;
             session_usage?: components["schemas"]["SessionUsage"] | null;
-            /** History Through */
-            history_through?: number | null;
-            conversation_start?: components["schemas"]["ConversationStartDTO"] | null;
             session: components["schemas"]["SessionDTO"];
             /** Runs */
             runs: components["schemas"]["RunDTO"][];
@@ -880,6 +982,13 @@ export interface components {
             /** Deleting */
             deleting: boolean;
         };
+        /** SessionHistoryIndexResponse */
+        SessionHistoryIndexResponse: {
+            /** Runs */
+            runs: components["schemas"]["RunDTO"][];
+            /** Events */
+            events: components["schemas"]["SessionTimelineEntryDTO"][];
+        };
         /** SessionListItemDTO */
         SessionListItemDTO: {
             /** Id */
@@ -916,6 +1025,13 @@ export interface components {
             environment: string;
             /** Inherited Https Hosts */
             inherited_https_hosts: string[];
+        };
+        /** SessionRunIndexResponse */
+        SessionRunIndexResponse: {
+            summary?: components["schemas"]["SessionSummaryDTO"] | null;
+            session: components["schemas"]["SessionDTO"];
+            /** Runs */
+            runs: components["schemas"]["RunDTO"][];
         };
         /** SessionSummaryDTO */
         SessionSummaryDTO: {
@@ -1224,21 +1340,7 @@ export interface operations {
     };
     get_session_api_sessions__session_id__get: {
         parameters: {
-            query?: {
-                defer_patches?: boolean;
-                compact?: boolean;
-                defer_patch_inputs?: boolean;
-                include_events?: boolean;
-                /** @description Return a run index with single-line prompt previews, without follow-ups or activity. */
-                run_previews?: boolean;
-                changes_index?: boolean;
-                defer_old_tools?: boolean;
-                defer_old_instructions?: boolean;
-                limit_activity?: boolean;
-                message_window?: number | null;
-                run_page?: ("latest" | "before" | "after" | "at") | null;
-                run_anchor?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -1318,6 +1420,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_sessions__session_id__conversation_get: {
+        parameters: {
+            query?: {
+                run_page?: "latest" | "before" | "after" | "at";
+                run_anchor?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetConversationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_search_index_api_sessions__session_id__search_index_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionHistoryIndexResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_changes_index_api_sessions__session_id__changes_index_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionHistoryIndexResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_run_index_api_sessions__session_id__run_index_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRunIndexResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1595,7 +1824,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GetSessionResponse"];
+                    "application/json": components["schemas"]["GetRunHistoryResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1648,8 +1877,6 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: number;
-                defer_patch_inputs?: boolean;
-                run_ids?: string[] | null;
             };
             header?: never;
             path: {
@@ -1665,7 +1892,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunHistoryPageResponse"] | components["schemas"]["ListSessionEventsResponse"];
+                    "application/json": components["schemas"]["ListSessionEventsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_archived_activity_api_sessions__session_id__archived_activity_get: {
+        parameters: {
+            query: {
+                run_ids: string[];
+                cursor?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunHistoryPageResponse"];
                 };
             };
             /** @description Validation Error */

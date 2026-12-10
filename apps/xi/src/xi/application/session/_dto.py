@@ -63,18 +63,33 @@ class GetSessionResponse(BaseModel):
     summary: SessionSummaryDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    conversation_page: ConversationPageDTO | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     session_usage: SessionUsage | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    history_through: int | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    conversation_start: ConversationStartDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     session: SessionDTO
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]
+
+
+class GetConversationResponse(GetSessionResponse):
+    conversation_page: ConversationPageDTO
+    conversation_start: ConversationStartDTO
+
+
+class SessionHistoryIndexResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
+
+
+class SessionRunIndexResponse(BaseModel):
+    summary: SessionSummaryDTO | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    session: SessionDTO
+    runs: list[RunDTO]
+
+
+class GetRunHistoryResponse(SessionHistoryIndexResponse):
+    history_through: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )

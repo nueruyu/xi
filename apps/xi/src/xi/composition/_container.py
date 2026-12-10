@@ -510,6 +510,22 @@ class AppContainer:
         return session.GetSession(self.session_query_service)
 
     @cached_property
+    def get_conversation(self) -> session.GetConversation:
+        return session.GetConversation(self.session_query_service)
+
+    @cached_property
+    def get_session_search_index(self) -> session.GetSessionSearchIndex:
+        return session.GetSessionSearchIndex(self.session_query_service)
+
+    @cached_property
+    def get_session_changes_index(self) -> session.GetSessionChangesIndex:
+        return session.GetSessionChangesIndex(self.session_query_service)
+
+    @cached_property
+    def get_session_run_index(self) -> session.GetSessionRunIndex:
+        return session.GetSessionRunIndex(self.session_query_service)
+
+    @cached_property
     def get_instruction_text(self) -> history.GetInstructionText:
         return history.GetInstructionText(self.history_query_service)
 

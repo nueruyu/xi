@@ -1,4 +1,4 @@
-import type { ApiSchemas, GetSessionQuery } from '../api.js'
+import type { ApiSchemas, GetConversationQuery } from '../api.js'
 import { HttpError } from '../http.js'
 import {
   eventDto,
@@ -46,9 +46,9 @@ function workspaceChange(kind: string) {
 
 export function mockConversationPage(
   snapshot: StoredSnapshot,
-  direction: NonNullable<GetSessionQuery['run_page']>,
+  direction: NonNullable<NonNullable<GetConversationQuery>['run_page']>,
   anchor?: string | null,
-): ApiSchemas['GetSessionResponse'] {
+): ApiSchemas['GetConversationResponse'] {
   const { session, runs, events, sessionUsage, summary } = snapshot
   const index = anchor ? runs.findIndex((run) => run.id === anchor) : -1
   if (direction !== 'latest' && index < 0) throw new HttpError(404, 'Run not found.')

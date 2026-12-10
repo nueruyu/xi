@@ -21,41 +21,34 @@ def session_routes(container: AppContainer) -> APIRouter:
         return await container.create_session.execute(request)
 
     @router.get("/{session_id}")
-    async def get_session(
+    async def get_session(session_id: str) -> session.GetSessionResponse:
+        return await container.get_session.execute(session_id)
+
+    @router.get("/{session_id}/conversation")
+    async def get_conversation(
         session_id: str,
-        defer_patches: bool = False,
-        compact: bool = False,
-        defer_patch_inputs: bool = False,
-        include_events: bool = True,
-        run_previews: Annotated[
-            bool,
-            Query(
-                description="Return a run index with single-line prompt previews, without follow-ups or activity."
-            ),
-        ] = False,
-        changes_index: bool = False,
-        defer_old_tools: bool = False,
-        defer_old_instructions: bool = False,
-        limit_activity: bool = False,
-        message_window: Annotated[int | None, Query(ge=1, le=1000)] = None,
-        run_page: session.ConversationPageDirection | None = None,
+        run_page: session.ConversationPageDirection = "latest",
         run_anchor: Annotated[str | None, Query(min_length=1)] = None,
-    ) -> session.GetSessionResponse:
-        return await container.get_session.execute(
-            session_id,
-            defer_patches=defer_patches,
-            compact=compact,
-            defer_patch_inputs=defer_patch_inputs,
-            include_events=include_events,
-            run_previews=run_previews,
-            changes_index=changes_index,
-            defer_old_tools=defer_old_tools,
-            defer_old_instructions=defer_old_instructions,
-            limit_activity=limit_activity,
-            message_window=message_window,
-            run_page=run_page,
-            run_anchor=run_anchor,
-        )
+    ) -> session.GetConversationResponse:
+        return await container.get_conversation.execute(session_id, run_page, run_anchor)
+
+    @router.get("/{session_id}/search-index")
+    async def get_session_search_index(
+        session_id: str,
+    ) -> session.SessionHistoryIndexResponse:
+        return await container.get_session_search_index.execute(session_id)
+
+    @router.get("/{session_id}/changes-index")
+    async def get_session_changes_index(
+        session_id: str,
+    ) -> session.SessionHistoryIndexResponse:
+        return await container.get_session_changes_index.execute(session_id)
+
+    @router.get("/{session_id}/run-index")
+    async def get_session_run_index(
+        session_id: str,
+    ) -> session.SessionRunIndexResponse:
+        return await container.get_session_run_index.execute(session_id)
 
     @router.get(
         "/{session_id}/repository-policy",

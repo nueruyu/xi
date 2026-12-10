@@ -7,8 +7,12 @@ from ..run import run_dto
 from ._dto import (
     ConversationPageDTO,
     ConversationStartDTO,
+    GetConversationResponse,
+    GetRunHistoryResponse,
     GetSessionResponse,
     SessionDTO,
+    SessionHistoryIndexResponse,
+    SessionRunIndexResponse,
     SessionSummaryDTO,
 )
 from ._view import SessionDetail, SessionView
@@ -40,12 +44,10 @@ def session_dto(view: SessionView) -> SessionDTO:
     )
 
 
-def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
-    start = detail.conversation_start
-    page = detail.conversation_page
+def _timeline_dtos(detail: SessionDetail) -> list[SessionTimelineEntryDTO]:
     events = [timeline_entry_dto(event) for event in detail.timeline]
     if detail.tool_history_summaries:
-        # Keep the legacy wire representation for clients requesting deferred tools.
+        # The conversation page includes deferred tool groups as summary records.
         events.extend(
             SessionTimelineEntryDTO(
                 id=summary.through_event_id,
@@ -66,29 +68,66 @@ def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
             for summary in detail.tool_history_summaries
         )
         events.sort(key=lambda event: event.id)
+    return events
+
+
+def _summary_dto(detail: SessionDetail) -> SessionSummaryDTO | None:
+    if detail.summary is None:
+        return None
+    return SessionSummaryDTO(title=detail.summary.title, content=detail.summary.content)
+
+
+def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
     return GetSessionResponse(
-        summary=SessionSummaryDTO(
-            title=detail.summary.title, content=detail.summary.content
-        )
-        if detail.summary is not None
-        else None,
+        summary=_summary_dto(detail),
+        session=session_dto(detail.session),
+        runs=[run_dto(run) for run in detail.runs],
+        events=_timeline_dtos(detail),
+    )
+
+
+def conversation_dto(detail: SessionDetail) -> GetConversationResponse:
+    page = detail.conversation_page
+    start = detail.conversation_start
+    assert page is not None and start is not None
+    return GetConversationResponse(
+        summary=_summary_dto(detail),
+        session_usage=page.session_usage,
+        session=session_dto(detail.session),
+        runs=[run_dto(run) for run in detail.runs],
+        events=_timeline_dtos(detail),
         conversation_page=ConversationPageDTO(
             first_run_number=page.first_run_number,
             total_runs=page.total_runs,
             active_run_id=page.active_run_id.value if page.active_run_id else None,
             active_status=page.active_status,
             queued_runs=page.queued_runs,
-        )
-        if page
-        else None,
-        history_through=detail.history_through,
+        ),
         conversation_start=ConversationStartDTO(
             covered_run_ids=[run_id.value for run_id in start.covered_run_ids],
             live_resume_cursor=start.live_resume_cursor,
-        )
-        if start is not None
-        else None,
+        ),
+    )
+
+
+def history_index_dto(detail: SessionDetail) -> SessionHistoryIndexResponse:
+    return SessionHistoryIndexResponse(
+        runs=[run_dto(run) for run in detail.runs],
+        events=[timeline_entry_dto(event) for event in detail.timeline],
+    )
+
+
+def run_index_dto(detail: SessionDetail) -> SessionRunIndexResponse:
+    return SessionRunIndexResponse(
+        summary=_summary_dto(detail),
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
-        events=events,
+    )
+
+
+def run_history_dto(detail: SessionDetail) -> GetRunHistoryResponse:
+    return GetRunHistoryResponse(
+        runs=[run_dto(run) for run in detail.runs],
+        events=[timeline_entry_dto(event) for event in detail.timeline],
+        history_through=detail.history_through,
     )

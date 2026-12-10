@@ -28,7 +28,7 @@ const historyCatchUpPollMs = 2000
 
 export const historyQueries = {
   initialSnapshot: (
-    api: Pick<SessionHistoryApi, 'getSession'>,
+    api: Pick<SessionHistoryApi, 'getConversation'>,
     id: string,
     reconcile: (snapshot: InitialConversationSnapshot) => CachedSession,
   ) =>

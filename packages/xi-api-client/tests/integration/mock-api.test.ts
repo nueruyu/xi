@@ -120,12 +120,14 @@ it('uses the same session history wire fields for reads and the live stream', as
   await vi.advanceTimersToNextTimerAsync()
   const second = await runs.sendMessage(session.id, { prompt: 'Second run' })
 
-  const limited = await history.getSession(session.id, { limit_activity: true, message_window: 1 })
+  const limited = await history.getConversation(session.id)
   expect(session.environment_id).toBe('preview')
-  expect(limited.conversation_start?.covered_run_ids).toEqual([second.run.id])
-  expect(limited.events.some((event) => event.kind === 'completed')).toBe(false)
+  expect(limited.conversation_start.covered_run_ids).toEqual([first.run.id, second.run.id])
+  expect(
+    limited.events.some((event) => event.run_id === second.run.id && event.kind === 'completed'),
+  ).toBe(false)
 
-  const after = limited.conversation_start!.live_resume_cursor
+  const after = limited.conversation_start.live_resume_cursor
   const onActivity = vi.fn()
   const onOpen = vi.fn()
   const close = history.streamEvents(session.id, { cursor: after }, { onActivity, onOpen })
@@ -135,7 +137,7 @@ it('uses the same session history wire fields for reads and the live stream', as
   expect(onActivity).toHaveBeenCalledWith(
     expect.objectContaining({ run_id: second.run.id, kind: 'completed' }),
   )
-  const older = await history.listActivity(session.id, { run_ids: [first.run.id] })
+  const older = await history.readArchivedActivity(session.id, { run_ids: [first.run.id] })
   expect(older).toHaveProperty('next_cursor', null)
   expect(older.events.every((event) => event.run_id === first.run.id)).toBe(true)
 })

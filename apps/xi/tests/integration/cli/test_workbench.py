@@ -232,9 +232,8 @@ def test_reviews_and_decides_only_the_selected_publication(
     ]
 
 
-@pytest.mark.parametrize("modern", [True, False])
 def test_watch_resumes_without_replaying_history(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], modern: bool
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     attempts = 0
 
@@ -250,11 +249,7 @@ def test_watch_resumes_without_replaying_history(
             )
         if request.url.path.endswith("/run-history"):
             assert request.url.params["cursor"] == "7"
-            if not modern:
-                return httpx.Response(404)
         entries = [event(8, "text", "new")]
-        if not modern:
-            entries.insert(0, event(7, "text", "already printed"))
         return httpx.Response(
             200, json={"session": _SESSION, "runs": [_RUN], "events": entries}
         )
@@ -357,14 +352,12 @@ def test_send_preserves_a_definitive_conflict(
 def test_show_requests_run_previews_only_for_terminal_output(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], as_json: bool
 ) -> None:
-    # Old servers can return the original prompt even when previews are requested.
     prompt = "x" * 119 + "\t\n" + "later part of the instruction"
 
     def handle(request: httpx.Request) -> httpx.Response:
-        expected = (
-            {} if as_json else {"include_events": "false", "run_previews": "true"}
-        )
-        assert dict(request.url.params) == expected
+        expected = "/api/sessions/s" if as_json else "/api/sessions/s/run-index"
+        assert request.url.path == expected
+        assert not request.url.params
         return httpx.Response(
             200,
             json={

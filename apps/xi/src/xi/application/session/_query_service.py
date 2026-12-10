@@ -10,22 +10,21 @@ class SessionQueryService(ABC):
     async def list_sessions(self) -> list[SessionListItem]: ...
 
     @abstractmethod
-    async def detail(
-        self,
-        session_id: SessionId,
-        *,
-        defer_patches: bool = False,
-        compact: bool = False,
-        defer_patch_inputs: bool = False,
-        include_events: bool = True,
-        run_previews: bool = False,
-        changes_index: bool = False,
-        defer_old_tools: bool = False,
-        defer_old_instructions: bool = False,
-        limit_activity: bool = False,
-        message_window: int | None = None,
-        page: ConversationPageRequest | None = None,
+    async def full_history(self, session_id: SessionId) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def conversation_page(
+        self, session_id: SessionId, page: ConversationPageRequest
     ) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def search_index(self, session_id: SessionId) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def changes_index(self, session_id: SessionId) -> SessionDetail | None: ...
+
+    @abstractmethod
+    async def run_index(self, session_id: SessionId) -> SessionDetail | None: ...
 
     @abstractmethod
     async def run_history(

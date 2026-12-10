@@ -1,7 +1,8 @@
 import type {
   ApiSchemas,
+  ArchivedActivityQuery,
+  GetConversationQuery,
   GetRunHistoryQuery,
-  GetSessionQuery,
   ListActivityQuery,
   MessageBodiesQuery,
   MessageCharactersQuery,
@@ -14,7 +15,6 @@ import type { SessionEventHandlers } from '../session-event-stream.js'
 import {
   eventDto,
   runDto,
-  runIsActive,
   sessionDto,
   sessionUsageDto,
   type StoredRun,
@@ -25,67 +25,73 @@ import type { MockSessionStore } from './store.js'
 const activityPageSize = 100
 
 function runPreview(run: StoredRun) {
-  return { ...runDto(run), prompt: run.prompt.split('\n', 1)[0], follow_ups: [] }
+  return {
+    ...runDto(run),
+    prompt: [...run.prompt.trim().split(/\s+/).join(' ')].slice(0, 160).join(''),
+    follow_ups: [],
+  }
 }
 
 export class MockSessionHistoryApi implements SessionHistoryApi {
   constructor(private readonly store: MockSessionStore) {}
 
-  async getSession(id: string, query?: GetSessionQuery): Promise<ApiSchemas['GetSessionResponse']> {
-    const snapshot = this.store.get(id)
-    if (query?.run_page) return mockConversationPage(snapshot, query.run_page, query.run_anchor)
-    const { session, runs, events, sessionUsage, summary } = snapshot
-    if (query?.changes_index)
-      return {
-        session: sessionDto(session, summary),
-        summary,
-        runs: runs.map(runPreview),
-        events: events
-          .filter((event) => /^(run_)?diff/.test(event.kind))
-          .map((event) => {
-            const dto = eventDto(event)
-            if (event.kind === 'diff' || event.kind === 'run_diff') {
-              dto.text = ''
-              dto.detail ??= 'deferred'
-            }
-            return dto
-          }),
-      }
-    const includeActivity = query?.include_events !== false && !query?.run_previews
-    const coveredRuns =
-      includeActivity && query?.limit_activity
-        ? new Set([
-            ...runs.slice(-(query.message_window ?? 50)).map((run) => run.id),
-            ...runs.filter(runIsActive).map((run) => run.id),
-          ])
-        : null
-    const activity = coveredRuns
-      ? events.filter((event) => coveredRuns.has(event.runId) || /^(run_)?diff/.test(event.kind))
-      : events
+  async getSession(id: string): Promise<ApiSchemas['GetSessionResponse']> {
+    const { session, runs, events, sessionUsage, summary } = this.store.get(id)
     return {
       session: sessionDto(session, summary),
       summary,
-      runs: runs.map(query?.run_previews ? runPreview : runDto),
-      events: includeActivity ? activity.map(eventDto) : [],
+      runs: runs.map(runDto),
+      events: events.map(eventDto),
       session_usage: sessionUsageDto(sessionUsage),
-      conversation_start: coveredRuns && {
-        covered_run_ids: [...coveredRuns],
-        live_resume_cursor: events.at(-1)?.id ?? 0,
-      },
     }
+  }
+
+  async getConversation(id: string, query?: GetConversationQuery) {
+    return mockConversationPage(this.store.get(id), query?.run_page ?? 'latest', query?.run_anchor)
+  }
+
+  async getSessionSearchIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']> {
+    const { runs, events } = this.store.get(id)
+    return {
+      runs: runs.map(runDto),
+      events: events
+        .filter((event) => ['text', 'completed', 'follow_up_accepted'].includes(event.kind))
+        .map(eventDto),
+    }
+  }
+
+  async getSessionChangesIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']> {
+    const { runs, events } = this.store.get(id)
+    return {
+      runs: runs.map(runPreview),
+      events: events
+        .filter((event) => /^(run_)?diff/.test(event.kind))
+        .map((event) => {
+          const dto = eventDto(event)
+          if (event.kind === 'diff' || event.kind === 'run_diff') {
+            dto.text = ''
+            dto.detail ??= 'deferred'
+          }
+          return dto
+        }),
+    }
+  }
+
+  async getSessionRunIndex(id: string): Promise<ApiSchemas['SessionRunIndexResponse']> {
+    const { session, runs, summary } = this.store.get(id)
+    return { session: sessionDto(session, summary), summary, runs: runs.map(runPreview) }
   }
 
   async getRunHistory(
     id: string,
     query?: GetRunHistoryQuery,
-  ): Promise<ApiSchemas['GetSessionResponse']> {
-    const { session, runs, events, summary } = this.store.get(id)
+  ): Promise<ApiSchemas['GetRunHistoryResponse']> {
+    const { runs, events } = this.store.get(id)
     const runId = query?.run_id ?? runs.at(-1)?.id
     const after = query?.cursor ?? 0
     const history = events.filter((event) => event.runId === runId && event.id > after)
     const pageSize = query?.page_size ?? history.length
     return {
-      session: sessionDto(session, summary),
       runs: runs
         .filter((run) => run.id === runId)
         .map(query?.page_size == null ? runDto : runPreview),
@@ -96,12 +102,20 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
 
   async listActivity(id: string, query?: ListActivityQuery) {
     const after = query?.cursor ?? 0
-    const runIds = query?.run_ids
+    const events = this.store
+      .get(id)
+      .events.filter((event) => event.id > after)
+      .slice(0, activityPageSize)
+      .map(eventDto)
+    return { events }
+  }
+
+  async readArchivedActivity(id: string, query: ArchivedActivityQuery) {
+    const after = query.cursor ?? 0
     const matches = this.store
       .get(id)
-      .events.filter((event) => event.id > after && (!runIds || runIds.includes(event.runId)))
+      .events.filter((event) => event.id > after && query.run_ids.includes(event.runId))
     const events = matches.slice(0, activityPageSize).map(eventDto)
-    if (!runIds) return { events }
     return { events, next_cursor: matches.length > activityPageSize ? events.at(-1)!.id : null }
   }
 

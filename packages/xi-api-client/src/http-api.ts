@@ -1,9 +1,10 @@
 import type {
   ApiSchemas,
+  ArchivedActivityQuery,
   EnvironmentApi,
   EnvironmentConfigApi,
+  GetConversationQuery,
   GetRunHistoryQuery,
-  GetSessionQuery,
   ListActivityQuery,
   ListSessionRunsQuery,
   MessageBodiesQuery,
@@ -110,10 +111,34 @@ class HttpXiApi
     return this.read('post', '/api/sessions', { body })
   }
 
-  getSession(sessionId: string, query?: GetSessionQuery) {
+  getSession(sessionId: string) {
     return this.read('get', '/api/sessions/{session_id}', {
       path: { session_id: sessionId },
+    })
+  }
+
+  getConversation(sessionId: string, query?: GetConversationQuery) {
+    return this.read('get', '/api/sessions/{session_id}/conversation', {
+      path: { session_id: sessionId },
       query,
+    })
+  }
+
+  getSessionSearchIndex(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/search-index', {
+      path: { session_id: sessionId },
+    })
+  }
+
+  getSessionChangesIndex(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/changes-index', {
+      path: { session_id: sessionId },
+    })
+  }
+
+  getSessionRunIndex(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/run-index', {
+      path: { session_id: sessionId },
     })
   }
 
@@ -174,6 +199,13 @@ class HttpXiApi
 
   listActivity(sessionId: string, query?: ListActivityQuery) {
     return this.read('get', '/api/sessions/{session_id}/activity', {
+      path: { session_id: sessionId },
+      query,
+    })
+  }
+
+  readArchivedActivity(sessionId: string, query: ArchivedActivityQuery) {
+    return this.read('get', '/api/sessions/{session_id}/archived-activity', {
       path: { session_id: sessionId },
       query,
     })

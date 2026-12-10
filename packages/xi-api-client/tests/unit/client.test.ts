@@ -13,11 +13,11 @@ it('reads the API response without renaming or projecting its fields', async () 
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(response))
   const api = createHttpXiApi({ baseUrl: 'https://xi.example/', fetch })
 
-  const result = await api.history.getSession('s/1', { compact: false, limit_activity: true })
+  const result = await api.history.getConversation('s/1', { run_page: 'at', run_anchor: 'r1' })
 
   expect(result).toEqual(response)
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    'https://xi.example/api/sessions/s%2F1?compact=false&limit_activity=true',
+    'https://xi.example/api/sessions/s%2F1/conversation?run_page=at&run_anchor=r1',
     expect.objectContaining({ method: 'GET' }),
   )
 })
@@ -29,13 +29,13 @@ it('serializes an archived history request with repeated run IDs and a zero curs
   const api = createHttpXiApi({ fetch })
 
   await expect(
-    api.history.listActivity('s', { cursor: 0, run_ids: ['r/1', 'r 2'] }),
+    api.history.readArchivedActivity('s', { cursor: 0, run_ids: ['r/1', 'r 2'] }),
   ).resolves.toEqual({
     events: [],
     next_cursor: null,
   })
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    '/api/sessions/s/activity?cursor=0&run_ids=r%2F1&run_ids=r+2',
+    '/api/sessions/s/archived-activity?cursor=0&run_ids=r%2F1&run_ids=r+2',
     expect.objectContaining({ method: 'GET' }),
   )
 })
