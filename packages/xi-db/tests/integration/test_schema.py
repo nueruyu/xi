@@ -168,11 +168,10 @@ async def test_database_has_no_activity_triggers(tmp_path: Path) -> None:
         assert (
             await connection.exec_driver_sql("SELECT updated_at FROM sessions")
         ).scalar_one() == "2026-01-01"
-        assert not (
-            await connection.exec_driver_sql(
-                "SELECT name FROM sqlite_master WHERE type = 'trigger'"
-            )
-        ).scalars().all()
+        triggers = await connection.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+        )
+        assert triggers.scalars().all() == []
 
 
 async def test_database_errors_hide_bound_values(tmp_path: Path) -> None:

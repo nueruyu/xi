@@ -171,7 +171,9 @@ async def test_llm_creates_and_verifies_calculator(
         await record_observation(database, event)
         events.append(event)
 
-    observations = RunObservationService(record, transaction)
+    observations = RunObservationService(
+        record, transaction, SqliteSessionRepository(database)
+    )
     host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     agent = XiCodingAgent(
@@ -182,7 +184,9 @@ async def test_llm_creates_and_verifies_calculator(
             )
         ).for_run,
         ListPendingInstructions(queries.pending_instructions),
-        AcknowledgeInstructionDelivery(runs, transaction),
+        AcknowledgeInstructionDelivery(
+            runs, transaction, SqliteSessionRepository(database)
+        ),
         runs,
         transaction,
         record,

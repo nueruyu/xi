@@ -148,7 +148,9 @@ class _Workbench:
             ContextBudget(32768),
         )
         self.events: list[RunObservation] = []
-        self.observations = RunObservationService(self.record, self.transaction)
+        self.observations = RunObservationService(
+            self.record, self.transaction, SqliteSessionRepository(self.db)
+        )
         self.workspace_host = WorkspaceChangeObserver(
             self.workspace.attach, self.observations.record
         )
@@ -233,7 +235,9 @@ class _Workbench:
                 )
             ).for_run,
             ListPendingInstructions(self.queries.pending_instructions),
-            AcknowledgeInstructionDelivery(self.runs, self.transaction),
+            AcknowledgeInstructionDelivery(
+                self.runs, self.transaction, SqliteSessionRepository(self.db)
+            ),
             self.runs,
             self.transaction,
             self.record,
@@ -608,6 +612,7 @@ async def test_xic_calls_the_publication_use_case(
         authorization,
         record,
         workbench.transaction,
+        SqliteSessionRepository(workbench.db),
     )
     handler = workbench.xic(request.run_id, publication)
     async with workbench.workspace_host.open(request.run_id, workbench.session):
@@ -641,7 +646,12 @@ async def test_xic_calls_the_publication_use_case(
                     SessionJobService(InMemorySessionJobRepository()),
                     workbench.db.after_commit,
                 )
-                await StopRun(workbench.runs, workbench.transaction, queue).execute(
+                await StopRun(
+                    workbench.runs,
+                    workbench.transaction,
+                    queue,
+                    SqliteSessionRepository(workbench.db),
+                ).execute(
                     request.session_id.value, request.run_id.value
                 )
                 task.cancel()
@@ -735,6 +745,7 @@ async def test_agent_adapter_reads_and_acknowledges_live_instructions(
         workbench.runs,
         SqliteInstructionSubmissions(workbench.db),
         workbench.transaction,
+        SqliteSessionRepository(workbench.db),
     )
 
     async def send() -> None:

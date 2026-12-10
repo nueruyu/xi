@@ -89,8 +89,8 @@ class ExecuteRun:
                 raise NotFoundError("Session not found.")
 
             finished = current.finish(result, output)
-            await self._sessions.save(workspace_session.release_workspace(run_id))
             await self._runs.save(finished)
+            await self._sessions.save(workspace_session.release_workspace(run_id))
             await self._queue.enqueue_next(session_id, RunSummarization(run_id))
             return finished.status
 
@@ -112,8 +112,8 @@ class ExecuteRun:
                 raise ConflictError("An earlier queued run must execute first.")
             running = run.start()
             reserved = session.reserve_workspace(run_id)
-            await self._sessions.save(reserved)
             await self._runs.save(running)
+            await self._sessions.save(reserved)
             return running, reserved
 
         reservation: tuple[Run, Session | None] | None = None
