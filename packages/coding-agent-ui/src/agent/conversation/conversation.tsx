@@ -52,7 +52,6 @@ export function UserMessage({
 export function AssistantMessage({
   id,
   text,
-  final,
   streaming = false,
   deferredId,
   loading,
@@ -60,7 +59,6 @@ export function AssistantMessage({
 }: {
   id: string
   text: string
-  final?: boolean
   streaming?: boolean
   deferredId?: number
   loading?: boolean
@@ -68,7 +66,7 @@ export function AssistantMessage({
 }) {
   return (
     <div
-      className={final ? 'answer-text' : 'progress-text'}
+      className="assistant-text copy-group"
       tabIndex={-1}
       id={id}
       data-deferred-message={deferredId}
@@ -78,7 +76,10 @@ export function AssistantMessage({
       ) : streaming ? (
         <StreamingMessage kind="text" text={text} />
       ) : (
-        <MessageMarkdown text={text} />
+        <>
+          <CopyButton label="Copy message as Markdown" text={text} />
+          <MessageMarkdown text={text} />
+        </>
       )}
     </div>
   )

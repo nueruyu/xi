@@ -1,13 +1,11 @@
 import {
   buildRunTimeline,
-  runAnswer,
   type FollowUpMessage,
   type RunHistory,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { useMemo } from 'react'
 import {
-  CopyButton,
   AssistantMessage,
   ActivityIndicator,
   RunView,
@@ -54,12 +52,10 @@ export function RunHistoryView({
     focusComposer: () => void
   }
 }) {
-  const answer = runAnswer(records)
   const active = Run.isActive(run)
   const thinking =
     waitingForResponse &&
     !preview &&
-    !answer &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
@@ -128,7 +124,6 @@ export function RunHistoryView({
               onClick={actions.changes.open}
             />
           )}
-          {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
           {actions.cancel && (
             <CancelRunButton disabled={actions.cancelling} onClick={actions.cancel} />
           )}
@@ -159,7 +154,6 @@ export function RunHistoryView({
               id={item.eventId === undefined ? item.key : eventMessageId(item.eventId)}
               text={item.text}
               streaming={item.streaming}
-              final={item.final}
               deferredId={deferred}
               loading={deferred !== undefined && bodies.isLoading(deferred)}
               load={deferred === undefined ? undefined : () => bodies.request(deferred)}

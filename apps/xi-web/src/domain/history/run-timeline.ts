@@ -42,7 +42,6 @@ type AssistantItem = {
   key: string
   eventId?: number
   text: string
-  final: boolean
   streaming: boolean
   deferredId?: number
 }
@@ -123,7 +122,6 @@ export function buildRunTimeline(
         key: record.outputId ? `output-${record.outputId}` : `event-${record.id}`,
         eventId: record.id,
         text: record.text,
-        final: record.final ?? record.kind === 'completed',
         streaming: false,
         deferredId: record.textDeferred ? record.id : undefined,
       })
@@ -164,7 +162,6 @@ export function buildRunTimeline(
       kind: 'assistant',
       key: preview.outputId ? `output-${preview.outputId}` : 'text-preview',
       text: preview.text,
-      final: false,
       streaming: true,
     })
   }

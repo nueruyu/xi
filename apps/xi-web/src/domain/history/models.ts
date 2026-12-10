@@ -5,7 +5,6 @@ export interface HistoryRecord {
   readonly id: number
   readonly activityId?: number
   readonly outputId?: string
-  readonly finalOutputIds?: readonly string[]
   readonly runId: string
   readonly kind: string
   readonly text: string

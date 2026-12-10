@@ -960,8 +960,6 @@ export interface components {
             activity_id?: number | null;
             /** Output Id */
             output_id?: string | null;
-            /** Final Output Ids */
-            final_output_ids?: string[] | null;
         };
         /** SessionUsage */
         SessionUsage: {

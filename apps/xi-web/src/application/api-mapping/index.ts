@@ -84,7 +84,6 @@ export function toHistoryRecord(dto: ApiSchemas['SessionTimelineEntryDTO']): His
     id: dto.id,
     activityId: dto.activity_id ?? undefined,
     outputId: dto.output_id ?? undefined,
-    finalOutputIds: dto.final_output_ids ?? undefined,
     runId: dto.run_id,
     kind: dto.kind,
     text: dto.text,
