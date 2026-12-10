@@ -59,9 +59,7 @@ def _generation_preview(
             if isinstance(item, TextPart)
         )
         if text.strip():
-            return GenerationPreview(
-                stream.run_id, _tail(text), output_id=output_id
-            )
+            return GenerationPreview(stream.run_id, _tail(text), output_id=output_id)
     if isinstance(part, ThinkingPart) and part.content:
         return GenerationPreview(stream.run_id, _tail(part.content), kind="reasoning")
     if isinstance(part, ToolCallPart):

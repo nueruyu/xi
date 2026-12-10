@@ -32,6 +32,18 @@ export interface RunHistoryRecord extends HistoryRecord {
 
 export type RunHistory = readonly RunHistoryRecord[]
 
+export function runAnswer(records: RunHistory): string | undefined {
+  const completion = records.find((event) => event.kind === 'completed')
+  if (!completion || !completion.textDeferred) return completion?.text
+  const chunks: string[] = []
+  for (const id of completion.finalOutputIds ?? []) {
+    const output = records.find((event) => event.outputId === id)
+    if (!output || output.textDeferred) return undefined
+    chunks.push(output.text)
+  }
+  return chunks.length ? chunks.join('\n\n') : undefined
+}
+
 export type DisplayedToolState = ToolOutcome | 'waiting' | 'running' | 'stopping' | 'unknown'
 
 export function displayedToolState(

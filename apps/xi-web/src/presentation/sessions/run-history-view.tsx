@@ -1,5 +1,6 @@
 import {
   buildRunTimeline,
+  runAnswer,
   type FollowUpMessage,
   type RunHistory,
   type ToolHistorySummary,
@@ -53,12 +54,7 @@ export function RunHistoryView({
     focusComposer: () => void
   }
 }) {
-  const completion = records.find((event) => event.kind === 'completed')
-  const answer = completion?.text ||
-    completion?.finalOutputIds
-      ?.map((id) => records.find((event) => event.outputId === id)?.text)
-      .filter(Boolean)
-      .join('\n\n')
+  const answer = runAnswer(records)
   const active = Run.isActive(run)
   const thinking =
     waitingForResponse &&

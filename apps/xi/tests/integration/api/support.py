@@ -35,6 +35,7 @@ def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> 
             Summary("Recorded work", "Summary of recorded work.")
         )
     else:
+
         async def generate(*args: object, **kwargs: object) -> AgentResult[Summary]:
             return AgentResult(await run(*args, **kwargs))
 

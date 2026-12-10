@@ -95,10 +95,11 @@ export function useLiveHistoryCache(id: string) {
     const refresh = () => refreshRuns(runs, client, id)
     return {
       resumeCursor: () => client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0,
-      hasOutput: (runId: string, outputId: string) =>
-        client.getQueryData<CachedSession>(key)?.events.some(
-          (event) => event.runId === runId && event.outputId === outputId,
-        ) ?? false,
+      hasOutput(runId: string, outputId: string) {
+        const events = client.getQueryData<CachedSession>(key)?.events
+        if (!events) return false
+        return events.some((event) => event.runId === runId && event.outputId === outputId)
+      },
       receive(event: HistoryRecord) {
         client.setQueryData<CachedSession>(
           key,

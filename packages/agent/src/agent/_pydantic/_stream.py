@@ -68,7 +68,8 @@ class PydanticStreamHandler:
                 attempt=request_context.attempt,
             )
             response.metadata = {
-                **(response.metadata or {}), _RESPONSE_ID: origin.response_id
+                **(response.metadata or {}),
+                _RESPONSE_ID: origin.response_id,
             }
         return response
 
