@@ -3,6 +3,7 @@ export {
   mergeRunPage,
   recordArchivedRunHistory,
   receiveLiveHistory,
+  receiveGenerationPreview,
   reconcileInitialSnapshot,
   reconcileSearchEntries,
   restoreDeferredMessages,

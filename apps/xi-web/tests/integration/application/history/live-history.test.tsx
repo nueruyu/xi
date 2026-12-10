@@ -186,7 +186,7 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
 })
 
 it.each(['reasoning', 'text'] as const)(
-  'retains a %s preview until its delayed committed event arrives',
+  'replaces a %s preview with committed history before displaying the next preview',
   async (kind) => {
     vi.useFakeTimers()
     const api = testApi((url) => {
@@ -211,20 +211,18 @@ it.each(['reasoning', 'text'] as const)(
     const output_id = kind === 'text' ? 'output' : undefined
     const preview = { run_id: 'r', kind, text: 'Inspect files', output_id }
     act(() => handlers.onGenerationPreview?.(preview))
-    act(() => handlers.onGenerationPreview?.(null))
-    expect(result.current.preview?.text).toBe(preview.text)
-    const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
-    act(() => handlers.onGenerationPreview?.(next))
+    await advance(50)
     expect(result.current.preview?.text).toBe(preview.text)
     act(() =>
       handlers.onActivity({ ...wireEvent(2, kind), text: 'Inspect files first.', output_id }),
     )
     await advance(50)
-    expect(result.current.preview?.text).toBe(next.text)
+    expect(result.current.preview).toBeNull()
     expect(result.current.data?.events.at(-1)?.kind).toBe(kind)
-    if (kind === 'text') {
-      act(() => handlers.onGenerationPreview?.(preview))
-      expect(result.current.preview?.text).toBe(next.text)
-    }
+    const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
+    act(() => handlers.onGenerationPreview?.(null))
+    act(() => handlers.onGenerationPreview?.(next))
+    await advance(50)
+    expect(result.current.preview?.text).toBe(next.text)
   },
 )

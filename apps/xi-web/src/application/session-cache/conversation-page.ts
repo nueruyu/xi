@@ -82,7 +82,7 @@ export function reconcilePagedSnapshot(
   incoming: InitialConversationSnapshot,
   current?: CachedSession,
 ): CachedSession {
-  const next = cached(incoming)
+  const next = { ...cached(incoming), preview: current?.preview }
   const page = next.conversationPage
   const previous = current?.conversationPage
   if (!current || !previous || !page) return boundConversation(next)
@@ -154,6 +154,7 @@ export function mergeConversationPage(
     )
     return boundConversation({
       ...fresh,
+      preview: current.preview,
       runs: retainInstructionText(fresh.runs, current.runs),
       events: mergeRunHistoryRecords(
         preserved,

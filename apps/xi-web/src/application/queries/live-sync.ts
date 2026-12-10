@@ -9,11 +9,13 @@ import { releaseHistoryDetails } from './release-history-details'
 
 import {
   receiveLiveHistory,
+  receiveGenerationPreview,
   reconcileInitialSnapshot,
   type CachedSession,
 } from '@/application/session-cache'
 import type { LiveHistoryBatch } from '@/application/read-models'
 import type { HistoryRecord } from '@/domain/history'
+import type { GenerationPreview } from '@/domain/run'
 
 const disconnectedSnapshotPollMs = 2000
 
@@ -95,10 +97,11 @@ export function useLiveHistoryCache(id: string) {
     const refresh = () => refreshRuns(runs, client, id)
     return {
       resumeCursor: () => client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0,
-      hasOutput(runId: string, outputId: string) {
-        const events = client.getQueryData<CachedSession>(key)?.events
-        if (!events) return false
-        return events.some((event) => event.runId === runId && event.outputId === outputId)
+      setPreview(preview: GenerationPreview | null) {
+        client.setQueryData<CachedSession>(
+          key,
+          (data) => data && receiveGenerationPreview(data, preview),
+        )
       },
       receive(event: HistoryRecord) {
         client.setQueryData<CachedSession>(

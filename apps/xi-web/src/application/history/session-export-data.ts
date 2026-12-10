@@ -47,8 +47,7 @@ function runEntries(run: Run, events: readonly HistoryRecord[]): readonly Sessio
       }
     }
     if (event.kind === 'completed') {
-      if (event.finalOutputIds?.length) continue
-      if (event.finalOutputIds === undefined && event.text === lastAssistantText) continue
+      if (event.finalOutputIds !== undefined || event.text === lastAssistantText) continue
     }
     if (event.kind === 'text') lastAssistantText = event.outputId ? undefined : event.text
     entries.push({ kind: 'activity', event, toolDetail: decodeToolDetail(event) })

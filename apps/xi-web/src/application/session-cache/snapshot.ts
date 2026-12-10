@@ -5,7 +5,7 @@ import type {
   SessionSearchEntries,
   SessionSnapshot,
 } from '@/application/read-models'
-import type { Run, SessionUsage } from '@/domain/run'
+import type { GenerationPreview, Run, SessionUsage } from '@/domain/run'
 import {
   appendHistoryRecord,
   isAssistantMessage,
@@ -18,10 +18,31 @@ import { retainInstructionText } from './message-text'
 import { boundConversation, reconcilePagedSnapshot } from './conversation-page'
 
 export type CachedSession = SessionSnapshot & {
+  preview?: GenerationPreview | null
   liveResumeCursor: number
   runUpdateCursor: number
   runIdsWithLoadedHistory: readonly string[]
   toolHistorySummaries: readonly ToolHistorySummary[]
+}
+
+const terminalEvents = new Set(['completed', 'failed', 'stopped', 'interrupted', 'cancelled'])
+
+export function receiveGenerationPreview(
+  snapshot: CachedSession,
+  preview: GenerationPreview | null,
+): CachedSession {
+  if (preview?.outputId && snapshot.events.some((event) => event.outputId === preview.outputId))
+    return snapshot
+  return { ...snapshot, preview }
+}
+
+function endsPreview(preview: GenerationPreview, event: HistoryRecord) {
+  if (preview.runId !== event.runId) return false
+  return (
+    terminalEvents.has(event.kind) ||
+    (preview.kind === 'reasoning' && event.kind === 'reasoning') ||
+    (preview.outputId !== undefined && event.outputId === preview.outputId)
+  )
 }
 
 export function receiveLiveHistory(
@@ -32,8 +53,10 @@ export function receiveLiveHistory(
   const visible = known
     ? events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
     : events
+  const preview = snapshot.preview
   return boundConversation({
     ...snapshot,
+    preview: preview && events.some((event) => endsPreview(preview, event)) ? null : preview,
     events: visible.reduce(appendHistoryRecord, snapshot.events),
     liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
   })
@@ -57,7 +80,7 @@ export function restoreDeferredMessages(
   const previousMessages = new Map<number, HistoryRecord>()
   for (const event of previous) {
     if (
-      (isAssistantMessage(event) || event.kind === 'completed') &&
+      isAssistantMessage(event) &&
       (!event.textDeferred || event.searchCharacters !== undefined)
     )
       previousMessages.set(event.id, event)
@@ -132,6 +155,7 @@ export function reconcileInitialSnapshot(
   const events = mergeRunHistoryRecords(refreshed, [...archive, ...tools.restored])
   return {
     ...snapshot,
+    preview: current.preview,
     runs: keepCurrentRuns ? current.runs : retainInstructionText(snapshot.runs, current.runs),
     sessionUsage: keepCurrentRuns ? current.sessionUsage : snapshot.sessionUsage,
     runUpdateCursor: keepCurrentRuns ? current.runUpdateCursor : liveResumeCursor,

@@ -3,7 +3,7 @@ import type { Run, RunStatus } from '@/domain/run'
 import type { HistoryRecord, SessionHistory, ToolOutcome } from './models'
 
 export function isAssistantMessage(event: HistoryRecord) {
-  return event.kind === 'text' || (event.kind === 'completed' && !event.finalOutputIds?.length)
+  return event.kind === 'text' || (event.kind === 'completed' && event.finalOutputIds === undefined)
 }
 
 export function isToolActivity(event: HistoryRecord) {
@@ -34,9 +34,11 @@ export type RunHistory = readonly RunHistoryRecord[]
 
 export function runAnswer(records: RunHistory): string | undefined {
   const completion = records.find((event) => event.kind === 'completed')
-  if (!completion || !completion.textDeferred) return completion?.text
+  if (!completion) return undefined
+  if (completion.finalOutputIds === undefined)
+    return completion.textDeferred ? undefined : completion.text
   const chunks: string[] = []
-  for (const id of completion.finalOutputIds ?? []) {
+  for (const id of completion.finalOutputIds) {
     const output = records.find((event) => event.outputId === id)
     if (!output || output.textDeferred) return undefined
     chunks.push(output.text)
