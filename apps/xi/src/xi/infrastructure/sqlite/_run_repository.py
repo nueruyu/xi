@@ -1,6 +1,6 @@
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement
@@ -9,14 +9,8 @@ from xi_db import instructions, run_follow_ups, runs, sessions
 from ...domain.run import Run, RunId, RunRepository
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._rows import (
-    follow_up_rowid,
-    input_from_row,
-    run_details,
-    run_from_row,
-    run_inputs,
-    run_rowid,
-)
+from ._queries import follow_up_rowid, run_details, run_inputs, run_rowid
+from ._rows import input_from_row, run_from_row
 
 
 class SqliteRunRepository(RunRepository):
@@ -219,7 +213,9 @@ class SqliteRunRepository(RunRepository):
 
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:
+            # Match the SQLite partial index predicate exactly; bound values
+            # prevent the planner from using one_executing_run_per_session.
             ids = await connection.scalars(
-                select(runs.c.id).where(runs.c.status.in_(("running", "stopping")))
+                select(runs.c.id).where(text("status IN ('running', 'stopping')"))
             )
             return [RunId(id_) for id_ in ids]

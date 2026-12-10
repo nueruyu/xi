@@ -13,9 +13,9 @@ from ...domain.run import RunId
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
+from ._queries import run_rowid
 from ._raw_history_cursor import HistoryCursor
 from ._raw_history_records import HISTORY_RECORDS, HistoryRecord
-from ._rows import run_rowid
 
 _MAX_RECORDS_PER_PAGE = 64
 _HISTORY_PAGE_ITEMS = 20

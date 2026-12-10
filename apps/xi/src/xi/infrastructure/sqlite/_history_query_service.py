@@ -14,7 +14,7 @@ from ...application.history import (
 from ...domain.run import RunId
 from ...domain.session import SessionId
 from ._database import SqliteDatabase
-from ._rows import fetch_rows, session_exists
+from ._queries import fetch_rows, session_exists
 from ._timeline_projection import (
     TOOL_EVENTS,
     VISIBLE_MESSAGES,

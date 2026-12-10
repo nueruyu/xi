@@ -9,7 +9,6 @@ from sqlalchemy.engine import RowMapping as Row
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement
 from xi_db import (
-    inference_usage,
     instructions,
     run_events,
     run_follow_ups,
@@ -37,43 +36,29 @@ from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import metrics_json
-from ._rows import (
+from ._queries import (
     fetch_rows,
     follow_up_rowid,
     instruction_columns,
-    instruction_from_row,
     run_rowid,
     session_exists,
 )
+from ._rows import instruction_from_row
 
 _inference_usage_json = TypeAdapter(list[InferenceUsageRecord])
-# Aggregate in SQLite and retain the original inference insertion order.
-_ordered_usage = (
-    select(
-        inference_usage.c.inference_id,
-        inference_usage.c.purpose,
-        inference_usage.c.summary,
-    )
-    .where(inference_usage.c.run_id == runs.c.id)
-    .order_by(literal_column("inference_usage.rowid"))
-    .correlate(runs)
-    .subquery()
-)
+# Keep the ordered SQLite JSON aggregation in SQL for readability.
 _USAGE_COLUMNS = (
-    select(
-        func.json_group_array(
-            func.json_object(
-                "inference_id",
-                _ordered_usage.c.inference_id,
-                "purpose",
-                _ordered_usage.c.purpose,
-                "usage",
-                func.json(_ordered_usage.c.summary),
-            )
-        )
-    )
-    .scalar_subquery()
-    .label("inference_usage"),
+    literal_column(
+        """(
+            SELECT json_group_array(json_object(
+                'inference_id', u.inference_id, 'purpose', u.purpose,
+                'usage', json(u.summary)
+            )) FROM (
+                SELECT inference_id, purpose, summary FROM inference_usage
+                WHERE run_id = runs.id ORDER BY rowid
+            ) u
+        )"""
+    ).label("inference_usage"),
     select(run_metrics.c.metrics)
     .where(run_metrics.c.run_id == runs.c.id)
     .scalar_subquery()

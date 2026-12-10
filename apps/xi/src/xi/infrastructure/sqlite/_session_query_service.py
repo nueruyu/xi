@@ -23,7 +23,8 @@ from ...domain.run import RunId
 from ...domain.session import SessionId, SessionSummary
 from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
-from ._rows import fetch_rows, repository_names, run_rowid, session_event_cursor
+from ._queries import fetch_rows, run_rowid, session_event_cursor
+from ._rows import repository_names
 from ._run_query_service import read_run_views
 from ._timeline_projection import (
     OLD_TOOLS,

@@ -18,7 +18,7 @@ from ...application.session import (
     SessionView,
 )
 from ...domain.run import RunId
-from ._rows import fetch_rows, run_rowid, session_event_cursor
+from ._queries import fetch_rows, run_rowid, session_event_cursor
 from ._run_query_service import read_run_views, read_session_usage
 from ._timeline_projection import (
     TOOL_EVENTS,
