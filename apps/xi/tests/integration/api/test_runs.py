@@ -751,7 +751,9 @@ def test_session_and_run_endpoints_retain_usage_after_restart(
         for endpoint in ("search-index", "changes-index", "run-index", "run-history"):
             lightweight = client.get(f"{path}/{endpoint}").json()["runs"]
             assert lightweight
-            assert all("usage" not in run and "metrics" not in run for run in lightweight)
+            assert all(
+                "usage" not in run and "metrics" not in run for run in lightweight
+            )
 
     with TestClient(
         create_app(

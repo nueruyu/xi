@@ -335,7 +335,7 @@ it('retries a latest navigation when a newer live refresh finishes first', async
   await act(async () => {
     await result.current.query.refetch()
   })
-  expect(result.current.query.data?.runUpdateCursor).toBe(2)
+  await waitFor(() => expect(result.current.query.data?.runUpdateCursor).toBe(2))
   expect(result.current.runs[0]?.id).toBe('r0')
   await act(async () => {
     release(stale)

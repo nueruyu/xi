@@ -96,7 +96,7 @@ it('does not let an older latest-page navigation overwrite a newer Run snapshot'
     current: { id: '120', status: 'running' },
   }
   const current = reconcileInitialSnapshot({
-    ...page(81, 40, 121),
+    ...page(82, 40, 121),
     liveResumeCursor: 122,
   })
   expect(mergeConversationPage(current, stale, { direction: 'latest' })).toBe(current)
