@@ -38,14 +38,34 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
     assert all(previous == summary for previous in previous_values[1:])
 
 
-async def test_oversized_summary_is_not_silently_truncated() -> None:
+async def test_oversized_summary_is_retried_with_a_smaller_limit() -> None:
+    limits: list[int] = []
+
     class LocalSummarizer(_MeasuredSummarizer):
         async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+            limits.append(batch.max_summary_bytes)
+            content = "あ" * (11 if len(limits) == 1 else 5)
+            return Summary("Title", content)
+
+    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
+    summary = await summarizer.summarize("source")
+    assert summary.content == "あ" * 5
+    assert limits == [30, 15]
+
+
+async def test_repeatedly_oversized_summary_is_rejected_without_truncation() -> None:
+    calls = 0
+
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+            nonlocal calls
+            calls += 1
             return Summary("Title", "x" * 100)
 
     summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
     with pytest.raises(ContextBudgetError):
         await summarizer.summarize("source")
+    assert calls == 2
 
 
 async def test_oversized_record_does_not_call_inference() -> None:
