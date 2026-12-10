@@ -31,7 +31,12 @@ export function receiveGenerationPreview(
   snapshot: CachedSession,
   preview: GenerationPreview | null,
 ): CachedSession {
-  if (preview?.outputId && snapshot.events.some((event) => event.outputId === preview.outputId))
+  if (
+    preview?.outputId &&
+    snapshot.events.some(
+      (event) => event.runId === preview.runId && event.outputId === preview.outputId,
+    )
+  )
     return snapshot
   return { ...snapshot, preview }
 }
@@ -79,10 +84,7 @@ export function restoreDeferredMessages(
   if (!events.some((event) => event.textDeferred)) return events
   const previousMessages = new Map<number, HistoryRecord>()
   for (const event of previous) {
-    if (
-      isAssistantMessage(event) &&
-      (!event.textDeferred || event.searchCharacters !== undefined)
-    )
+    if (isAssistantMessage(event) && (!event.textDeferred || event.searchCharacters !== undefined))
       previousMessages.set(event.id, event)
   }
   return events.map((event) => {

@@ -7,6 +7,7 @@ from ..application.run import GenerationPreview
 from ..domain.run import RunId
 from ..domain.session import SessionId
 
+
 @dataclass(eq=False)
 class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
