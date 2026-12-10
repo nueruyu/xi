@@ -5,7 +5,6 @@ import {
   type InitialConversationSnapshot,
   type LiveHistoryBatch,
   type MessageTextPart,
-  type RunHistoryPage,
   type SessionSearchEntries,
   type SessionSnapshot,
 } from '@/application/read-models'
@@ -127,16 +126,6 @@ function toSnapshot(data: ApiSchemas['GetSessionResponse']): SessionSnapshot {
     session: toSession(data.session),
     sessionUsage: toSessionUsage(data.session_usage),
   }
-}
-
-export async function readRunHistoryPage(
-  api: SessionHistoryApi,
-  id: string,
-  runIds: readonly string[],
-  after: number,
-): Promise<RunHistoryPage> {
-  const page = await api.readArchivedActivity(id, { run_ids: [...runIds], cursor: after })
-  return { events: page.events.map(toHistoryRecord), nextCursor: page.next_cursor }
 }
 
 export async function readLiveCatchUpPage(

@@ -1,6 +1,5 @@
 import type {
   ApiSchemas,
-  ArchivedActivityQuery,
   EnvironmentApi,
   EnvironmentConfigApi,
   GetConversationQuery,
@@ -199,13 +198,6 @@ class HttpXiApi
 
   listActivity(sessionId: string, query?: ListActivityQuery) {
     return this.read('get', '/api/sessions/{session_id}/activity', {
-      path: { session_id: sessionId },
-      query,
-    })
-  }
-
-  readArchivedActivity(sessionId: string, query: ArchivedActivityQuery) {
-    return this.read('get', '/api/sessions/{session_id}/archived-activity', {
       path: { session_id: sessionId },
       query,
     })

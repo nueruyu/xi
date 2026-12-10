@@ -34,7 +34,6 @@ export function boundConversation(
   anchor?: string,
 ): CachedSession {
   const { runs, events, conversationPage } = snapshot
-  if (!conversationPage) return snapshot
   const edge =
     trim ??
     (conversationPage.firstRunNumber + runs.length > conversationPage.totalRuns ? 'start' : 'end')
@@ -78,14 +77,14 @@ function cached(snapshot: InitialConversationSnapshot): CachedSession {
   }
 }
 
-export function reconcilePagedSnapshot(
+export function reconcileInitialSnapshot(
   incoming: InitialConversationSnapshot,
   current?: CachedSession,
 ): CachedSession {
   const next = cached(incoming)
   const page = next.conversationPage
-  const previous = current?.conversationPage
-  if (!current || !previous || !page) return boundConversation(next)
+  if (!current) return boundConversation(next)
+  const previous = current.conversationPage
   if (incoming.liveResumeCursor < current.runUpdateCursor) return current
 
   const atLatest = previous.firstRunNumber + current.runs.length > previous.totalRuns
@@ -136,7 +135,6 @@ export function mergeConversationPage(
 ): CachedSession {
   const page = incoming.conversationPage
   const previous = current.conversationPage
-  if (!page || !previous) return current
   const fresh = cached(incoming)
   const { direction } = request
   const prepend = direction === 'before'

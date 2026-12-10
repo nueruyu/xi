@@ -70,7 +70,6 @@ function searchTest(api: ReturnType<typeof testApi>) {
       term,
       limit,
       conversation.navigation.earlierCount > 0 || conversation.navigation.laterCount > 0,
-      conversation.navigation.paged,
     )
     return { ...conversation, search }
   }

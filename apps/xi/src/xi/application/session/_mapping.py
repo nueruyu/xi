@@ -1,7 +1,7 @@
 import json
 from dataclasses import asdict
 
-from ...domain.session import Session
+from ...domain.session import Session, SessionSummary
 from ..history import SessionTimelineEntryDTO, timeline_entry_dto
 from ..run import run_dto
 from ._dto import (
@@ -15,7 +15,14 @@ from ._dto import (
     SessionRunIndexResponse,
     SessionSummaryDTO,
 )
-from ._view import SessionDetail, SessionView
+from ._view import (
+    ConversationSnapshot,
+    RunHistory,
+    SessionHistory,
+    SessionHistoryIndex,
+    SessionRunIndex,
+    SessionView,
+)
 
 
 def session_view(session: Session, summary_title: str | None = None) -> SessionView:
@@ -44,7 +51,7 @@ def session_dto(view: SessionView) -> SessionDTO:
     )
 
 
-def _timeline_dtos(detail: SessionDetail) -> list[SessionTimelineEntryDTO]:
+def _conversation_events(detail: ConversationSnapshot) -> list[SessionTimelineEntryDTO]:
     events = [timeline_entry_dto(event) for event in detail.timeline]
     if detail.tool_history_summaries:
         # The conversation page includes deferred tool groups as summary records.
@@ -71,27 +78,26 @@ def _timeline_dtos(detail: SessionDetail) -> list[SessionTimelineEntryDTO]:
     return events
 
 
-def _summary_dto(detail: SessionDetail) -> SessionSummaryDTO | None:
-    if detail.summary is None:
+def _summary_dto(summary: SessionSummary | None) -> SessionSummaryDTO | None:
+    if summary is None:
         return None
-    return SessionSummaryDTO(title=detail.summary.title, content=detail.summary.content)
+    return SessionSummaryDTO(title=summary.title, content=summary.content)
 
 
-def session_detail_dto(detail: SessionDetail) -> GetSessionResponse:
+def session_detail_dto(detail: SessionHistory) -> GetSessionResponse:
     return GetSessionResponse(
-        summary=_summary_dto(detail),
+        summary=_summary_dto(detail.summary),
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
-        events=_timeline_dtos(detail),
+        events=[timeline_entry_dto(event) for event in detail.timeline],
     )
 
 
-def conversation_dto(detail: SessionDetail) -> GetConversationResponse:
+def conversation_dto(detail: ConversationSnapshot) -> GetConversationResponse:
     page = detail.conversation_page
     start = detail.conversation_start
-    assert page is not None and start is not None
     return GetConversationResponse(
-        summary=_summary_dto(detail),
+        summary=_summary_dto(detail.summary),
         session_usage=page.session_usage,
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
@@ -110,22 +116,22 @@ def conversation_dto(detail: SessionDetail) -> GetConversationResponse:
     )
 
 
-def history_index_dto(detail: SessionDetail) -> SessionHistoryIndexResponse:
+def history_index_dto(detail: SessionHistoryIndex) -> SessionHistoryIndexResponse:
     return SessionHistoryIndexResponse(
         runs=[run_dto(run) for run in detail.runs],
         events=[timeline_entry_dto(event) for event in detail.timeline],
     )
 
 
-def run_index_dto(detail: SessionDetail) -> SessionRunIndexResponse:
+def run_index_dto(detail: SessionRunIndex) -> SessionRunIndexResponse:
     return SessionRunIndexResponse(
-        summary=_summary_dto(detail),
+        summary=_summary_dto(detail.summary),
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
     )
 
 
-def run_history_dto(detail: SessionDetail) -> GetRunHistoryResponse:
+def run_history_dto(detail: RunHistory) -> GetRunHistoryResponse:
     return GetRunHistoryResponse(
         runs=[run_dto(run) for run in detail.runs],
         events=[timeline_entry_dto(event) for event in detail.timeline],

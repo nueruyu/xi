@@ -41,7 +41,7 @@ function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTex
       client.setQueryData<CachedSession>(queryKeys.sessionSnapshot(id), (data) => {
         if (!data) return data
         const hydrated = applyMessageText(data, values, part)
-        if (part !== 'body' || !data.conversationPage) return hydrated
+        if (part !== 'body') return hydrated
         const matchingEvents = new Set(
           data.events.filter((event) => values.has(event.id)).map((event) => event.runId),
         )

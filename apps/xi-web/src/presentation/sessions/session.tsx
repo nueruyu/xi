@@ -56,7 +56,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     runs,
     query.data?.events ?? noEvents,
     query.data?.conversationPage?.firstRunNumber ?? 1,
-    pane.open && pane.tab === 'changes' && query.data?.conversationPage !== undefined,
+    pane.open && pane.tab === 'changes' && query.data !== undefined,
   )
   const viewport = useConversationViewport(history, !pane.coversConversation)
   const bodies = useConversationBodies(
@@ -95,7 +95,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           runs={runs}
           events={query.data.events}
           hasUnloadedRuns={history.runCount > runs.length}
-          paged={history.paged}
           onChoose={(match) => {
             viewport.showMatch(match)
             pane.hide(false)

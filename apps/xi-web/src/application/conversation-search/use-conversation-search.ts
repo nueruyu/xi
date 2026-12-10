@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { recentRunCount } from '@/application/read-models'
 import {
   useConversationSearchIndex,
   useDiscardConversationSearchIndex,
@@ -24,10 +23,9 @@ export function useConversationSearch(
   term: string,
   limit: number,
   hasUnloadedRuns: boolean,
-  paged: boolean,
 ) {
-  const needsSearchIndex = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
-  const searchIndex = useConversationSearchIndex(sessionId, needsSearchIndex, !paged || open)
+  const needsSearchIndex = open && term !== '' && hasUnloadedRuns
+  const searchIndex = useConversationSearchIndex(sessionId, needsSearchIndex, open)
   const discardSearchIndex = useDiscardConversationSearchIndex(sessionId)
   const indexReady = !needsSearchIndex || searchIndex.data !== undefined
   const createSearcher = useCreateConversationSearcher()
@@ -67,7 +65,7 @@ export function useConversationSearch(
   )
   useEffect(() => {
     if (!open) {
-      if (paged) discardSearchIndex()
+      discardSearchIndex()
       setResult(null)
       setFailed(false)
       return
@@ -78,7 +76,7 @@ export function useConversationSearch(
       instance.close()
       searcher.current = null
     }
-  }, [open, paged, discardSearchIndex, createSearcher])
+  }, [open, discardSearchIndex, createSearcher])
   useEffect(() => {
     searcher.current?.setMessages(messages)
   }, [messages])

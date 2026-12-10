@@ -17,7 +17,7 @@ class GetRunHistory:
         cursor: int = 0,
         *,
         summarize_patches: bool = False,
-        page_size: int | None = None,
+        page_size: int = 64,
     ) -> GetRunHistoryResponse:
         detail = await self._queries.run_history(
             SessionId(session_id),

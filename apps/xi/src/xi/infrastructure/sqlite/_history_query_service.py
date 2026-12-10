@@ -7,7 +7,6 @@ from xi_db import instructions, run_events, runs
 
 from ...application.history import (
     HistoryQueryService,
-    RunHistoryPage,
     SessionTimelineEntry,
     search_characters,
 )
@@ -174,39 +173,3 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 {**values, "limit": _timeline_page_size},
             )
             return [timeline_entry(row) for row in rows]
-
-    async def read_run_history_page(
-        self,
-        session_id: SessionId,
-        run_ids: tuple[RunId, ...],
-        after: int,
-        *,
-        defer_patch_inputs: bool = False,
-    ) -> RunHistoryPage | None:
-        async with self._db.connection() as connection:
-            await connection.exec_driver_sql("BEGIN")
-            if not await session_exists(connection, session_id):
-                return None
-            rows = await fetch_rows(
-                connection,
-                timeline_sql(
-                    False, True, defer_patch_inputs, defer_message_bodies="all"
-                )
-                + f""" WHERE runs.session_id = :session
-                      AND e.run_id IN (SELECT value FROM json_each(:runs))
-                      AND e.id > :after AND {VISIBLE_MESSAGES}
-                      ORDER BY e.id LIMIT :limit""",
-                {
-                    "session": session_id.value,
-                    "runs": json.dumps([run_id.value for run_id in run_ids]),
-                    "after": after,
-                    "formats": self._formats,
-                    "limit": _timeline_page_size + 1,
-                },
-            )
-            batch = tuple(rows)
-            entries = tuple(timeline_entry(row) for row in batch[:_timeline_page_size])
-            next_cursor = (
-                entries[-1].cursor if len(batch) > _timeline_page_size else None
-            )
-            return RunHistoryPage(entries, next_cursor)

@@ -1,6 +1,5 @@
 import type {
   ApiSchemas,
-  ArchivedActivityQuery,
   GetConversationQuery,
   GetRunHistoryQuery,
   ListActivityQuery,
@@ -84,11 +83,9 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     const runId = query?.run_id ?? runs.at(-1)?.id
     const after = query?.cursor ?? 0
     const history = events.filter((event) => event.runId === runId && event.id > after)
-    const pageSize = query?.page_size ?? history.length
+    const pageSize = query?.page_size ?? 64
     return {
-      runs: runs
-        .filter((run) => run.id === runId)
-        .map(query?.page_size == null ? runDto : runPreview),
+      runs: runs.filter((run) => run.id === runId).map(runPreview),
       events: history.slice(0, pageSize).map(eventDto),
       history_through: history.length > pageSize ? history.at(-1)?.id : null,
     }
@@ -102,15 +99,6 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
       .slice(0, activityPageSize)
       .map(eventDto)
     return { events }
-  }
-
-  async readArchivedActivity(id: string, query: ArchivedActivityQuery) {
-    const after = query.cursor ?? 0
-    const matches = this.store
-      .get(id)
-      .events.filter((event) => event.id > after && query.run_ids.includes(event.runId))
-    const events = matches.slice(0, activityPageSize).map(eventDto)
-    return { events, next_cursor: matches.length > activityPageSize ? events.at(-1)!.id : null }
   }
 
   async getToolActivity(id: string, runId: string, query: ToolActivityQuery) {

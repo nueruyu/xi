@@ -492,69 +492,6 @@ def test_search_index_contains_only_searchable_events_and_defers_old_bodies(
         )
 
 
-def test_archived_activity_reads_selected_runs_by_cursor(tmp_path: Path) -> None:
-    import sqlite3
-
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        env = create_environment(client)
-        path, foreign = [
-            "/api/sessions/" + create_session(client, env) for _ in range(2)
-        ]
-        older, _, latest = [
-            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
-            for task in ("Older", "Queued", "Latest")
-        ]
-        long_answer = "An older paragraph.\n" * 100
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.execute("UPDATE runs SET status='completed' WHERE id=?", (older,))
-            db.execute(
-                "INSERT INTO run_events(run_id,kind,text) VALUES (?, 'completed', '')",
-                (older,),
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
-                [(older, long_answer)]
-                + [(older, f"Old answer {i}") for i in range(109)]
-                + [(latest, "New answer")],
-            )
-            db.execute(
-                "INSERT INTO run_events(run_id, kind, text, repository) VALUES (?, 'diff', 'patch', 'repo')",
-                (older,),
-            )
-            db.execute(
-                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', 'Late old answer')",
-                (older,),
-            )
-
-        query = {"run_ids": older}
-        first = client.get(path + "/archived-activity", params=query).json()
-        assert len(first["events"]) == 100
-        assert first["next_cursor"] == first["events"][-1]["id"]
-        last = client.get(
-            path + "/archived-activity",
-            params={**query, "cursor": first["next_cursor"]},
-        ).json()
-        assert last["next_cursor"] is None
-        full_snapshot = client.get(path).json()
-        assert "conversation_start" not in full_snapshot
-        expected = [e for e in full_snapshot["events"] if e["run_id"] == older]
-        assert any(event["text"] == long_answer for event in expected)
-        assert first["events"] + last["events"] == [
-            {**event, "text": "", "text_deferred": True}
-            if event["text"] == long_answer
-            else event
-            for event in expected
-        ]
-        assert client.get(foreign + "/archived-activity", params=query).json() == {
-            "events": [],
-            "next_cursor": None,
-        }
-        assert client.get(path + "/archived-activity").status_code == 422
-
-
 def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
     tmp_path: Path,
 ) -> None:
@@ -768,15 +705,24 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
                 )
 
         append(214)
-        full = client.get(
+        full = client.get(path).json()["events"]
+        expected = [
+            {**event, "text": "", "diff_lines": 2}
+            if event["kind"] == "diff"
+            else event
+            for event in full
+        ]
+        default = client.get(
             path + "/run-history", params={"summarize_patches": True}
         ).json()
+        assert len(default["events"]) == 64
+        assert default["history_through"] == full[-1]["id"]
         head = client.get(
             path + "/run-history", params={"page_size": 8, "summarize_patches": True}
         ).json()
         through = head["history_through"]
-        assert through == full["events"][-1]["id"]
-        assert len(head["runs"][0]["prompt"]) == 160 and "history_through" not in full
+        assert through == full[-1]["id"]
+        assert len(head["runs"][0]["prompt"]) == 160
         assert (
             "history_through"
             not in client.get(
@@ -800,7 +746,7 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
             for frame in stream
             if "event: activity" in frame
         ]
-        assert head["events"] + tail == full["events"]
+        assert head["events"] + tail == expected
         assert (
             client.get(other + "/events", params=params).text
             == f"event: replay_end\ndata: {through}\n\n"

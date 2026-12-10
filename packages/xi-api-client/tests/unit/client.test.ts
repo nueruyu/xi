@@ -22,24 +22,6 @@ it('reads the API response without renaming or projecting its fields', async () 
   )
 })
 
-it('serializes an archived history request with repeated run IDs and a zero cursor', async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValue(Response.json({ events: [], next_cursor: null }))
-  const api = createHttpXiApi({ fetch })
-
-  await expect(
-    api.history.readArchivedActivity('s', { cursor: 0, run_ids: ['r/1', 'r 2'] }),
-  ).resolves.toEqual({
-    events: [],
-    next_cursor: null,
-  })
-  expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    '/api/sessions/s/archived-activity?cursor=0&run_ids=r%2F1&run_ids=r+2',
-    expect.objectContaining({ method: 'GET' }),
-  )
-})
-
 it('writes the Python request fields and accepts an empty response', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()

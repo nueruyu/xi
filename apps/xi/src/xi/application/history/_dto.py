@@ -35,7 +35,3 @@ class SessionTimelineEntryDTO(BaseModel):
 
 class ListSessionEventsResponse(BaseModel):
     events: list[SessionTimelineEntryDTO]
-
-
-class RunHistoryPageResponse(ListSessionEventsResponse):
-    next_cursor: int | None

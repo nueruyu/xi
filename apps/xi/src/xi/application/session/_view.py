@@ -54,12 +54,39 @@ class ConversationPage:
 
 
 @dataclass(frozen=True, slots=True)
-class SessionDetail:
+class SessionHistory:
     session: SessionView
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
-    history_through: int | None = None
-    conversation_start: ConversationStart | None = None
-    tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
-    conversation_page: ConversationPage | None = None
     summary: SessionSummary | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSnapshot:
+    session: SessionView
+    runs: tuple[RunView, ...]
+    timeline: tuple[SessionTimelineEntry, ...]
+    conversation_start: ConversationStart
+    conversation_page: ConversationPage
+    tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
+    summary: SessionSummary | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionHistoryIndex:
+    runs: tuple[RunView, ...]
+    timeline: tuple[SessionTimelineEntry, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRunIndex:
+    session: SessionView
+    runs: tuple[RunView, ...]
+    summary: SessionSummary | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RunHistory:
+    runs: tuple[RunView, ...]
+    timeline: tuple[SessionTimelineEntry, ...]
+    history_through: int | None = None

@@ -9,7 +9,7 @@ export {
   useSessions,
 } from './session'
 export {
-  refreshRuns,
+  refreshConversation,
   runQueries,
   useCancelQueuedRun,
   useInstructionDeliveryQuery,

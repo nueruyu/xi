@@ -1,6 +1,5 @@
 export {
   appendHistoryRecord,
-  restoreLoadedToolHistory,
   toolOutcome,
   isWorkspaceChange,
 } from './history-record'

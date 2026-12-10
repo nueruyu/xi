@@ -30,14 +30,12 @@ export function FindMessage({
   runs,
   events,
   hasUnloadedRuns,
-  paged,
   onChoose,
 }: {
   sessionId: string
   runs: readonly Run[]
   events: readonly HistoryRecord[]
   hasUnloadedRuns: boolean
-  paged: boolean
   onChoose: (match: MessageMatch) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -56,7 +54,7 @@ export function FindMessage({
     historyError,
     retryHistory,
     reset,
-  } = useConversationSearch(sessionId, runs, events, open, term, limit, hasUnloadedRuns, paged)
+  } = useConversationSearch(sessionId, runs, events, open, term, limit, hasUnloadedRuns)
   useEffect(() => {
     if (enter.current && open && current && (canChooseFirst || !needsHistory)) {
       enter.current = false

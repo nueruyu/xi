@@ -7,7 +7,6 @@ from ._activity_grouping import (
 from ._dto import (
     InstructionTextRequest,
     ListSessionEventsResponse,
-    RunHistoryPageResponse,
     SessionTimelineEntryDTO,
 )
 from ._mapping import timeline_entry_dto
@@ -27,10 +26,8 @@ from ._use_cases.get_session_event import GetSessionEvent
 from ._use_cases.get_session_patch import GetSessionPatch
 from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.read_run_history import ReadRunHistory
-from ._use_cases.read_run_history_page import ReadRunHistoryPage
 from ._use_cases.search_history import SearchHistory
 from ._view import (
-    RunHistoryPage,
     SessionTimelineEntry,
     ToolHistoryGroup,
     ToolHistorySummary,
@@ -59,9 +56,6 @@ __all__ = [
     "InstructionTextRequest",
     "ListSessionEvents",
     "ListSessionEventsResponse",
-    "ReadRunHistoryPage",
-    "RunHistoryPage",
-    "RunHistoryPageResponse",
     "SessionTimelineEntry",
     "SessionTimelineEntryDTO",
     "ToolHistoryGroup",

@@ -24,7 +24,6 @@ export interface ConversationPageInfo {
 }
 
 export interface SessionSnapshot {
-  conversationPage?: ConversationPageInfo
   sessionUsage?: SessionUsage
   session: Session
   runs: readonly Run[]
@@ -32,6 +31,7 @@ export interface SessionSnapshot {
 }
 
 export interface InitialConversationSnapshot extends SessionSnapshot {
+  conversationPage: ConversationPageInfo
   coveredRunIds: readonly string[]
   liveResumeCursor: number
   toolHistorySummaries: readonly ToolHistorySummary[]
@@ -44,16 +44,6 @@ export interface SessionSearchEntries {
 
 export interface FullSessionHistory extends SessionSnapshot {
   scope: 'full'
-}
-
-export interface RunHistoryPage {
-  events: readonly HistoryRecord[]
-  nextCursor: number | null
-}
-
-export interface ArchivedRunHistory {
-  runIds: readonly string[]
-  events: readonly HistoryRecord[]
 }
 
 export interface LiveHistoryBatch {

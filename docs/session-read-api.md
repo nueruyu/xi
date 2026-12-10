@@ -11,10 +11,13 @@ The session read operations have separate contracts. Paths below are relative to
 | `GET /changes-index` | Run previews and change events |
 | `GET /run-index` | Session metadata and run previews for CLI listing |
 | `GET /activity` | Compact activity after a cursor for live catch-up |
-| `GET /archived-activity` | Compact activity for selected run IDs |
-| `GET /run-history` | Run-scoped history for CLI watch |
+| `GET /run-history` | Bounded first page for CLI watch (64 events by default) |
 
 Conversation navigation uses `run_page` (latest, before, after or at) and
 `run_anchor` where applicable. The old session-detail projection flags are no
 longer part of the API. Clients should use the explicit operation instead of
 combining projection options or inferring a missing conversation page.
+
+The selected-run archive endpoint and non-paged conversation mode were removed.
+Navigation always uses conversation pages. The CLI continues through the
+captured run-history boundary using the existing event stream.

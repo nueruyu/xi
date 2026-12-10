@@ -319,23 +319,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sessions/{session_id}/archived-activity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Archived Activity */
-        get: operations["read_archived_activity_api_sessions__session_id__archived_activity_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sessions/{session_id}/events/{event_id}": {
         parameters: {
             query?: never;
@@ -932,13 +915,6 @@ export interface components {
             created_at: string;
             /** Follow Ups */
             follow_ups: components["schemas"]["FollowUpDTO"][];
-        };
-        /** RunHistoryPageResponse */
-        RunHistoryPageResponse: {
-            /** Events */
-            events: components["schemas"]["SessionTimelineEntryDTO"][];
-            /** Next Cursor */
-            next_cursor: number | null;
         };
         /** SaveSessionPolicyRequest */
         SaveSessionPolicyRequest: {
@@ -1808,7 +1784,7 @@ export interface operations {
                 cursor?: number;
                 summarize_patches?: boolean;
                 /** @description Return run previews and a bounded first page. Continue through history_through when present. */
-                page_size?: number | null;
+                page_size?: number;
             };
             header?: never;
             path: {
@@ -1893,40 +1869,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListSessionEventsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_archived_activity_api_sessions__session_id__archived_activity_get: {
-        parameters: {
-            query: {
-                run_ids: string[];
-                cursor?: number;
-            };
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RunHistoryPageResponse"];
                 };
             };
             /** @description Validation Error */

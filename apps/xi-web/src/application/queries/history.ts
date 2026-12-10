@@ -11,7 +11,6 @@ import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import type { CachedSession } from '@/application/session-cache'
-import { loadArchivedRunHistory } from './load-archived-run-history'
 import { loadToolHistory } from './load-tool-history'
 import {
   getToolPage,
@@ -20,7 +19,6 @@ import {
   readFullSessionHistory,
   readInitialSnapshot,
   readMessageText,
-  readRunHistoryPage,
   readSessionSearchEntries,
 } from './history-reads'
 
@@ -68,14 +66,6 @@ export const historyQueries = {
       queryFn: async () => reconcile(await readSessionSearchEntries(api, id)),
       refetchOnWindowFocus: false,
       gcTime: retainIndex ? undefined : 0,
-    }),
-
-  archivedRunHistory: (api: SessionHistoryApi, id: string, runIds: readonly string[]) =>
-    queryOptions({
-      queryKey: queryKeys.archivedRunHistory(id, runIds),
-      queryFn: () =>
-        loadArchivedRunHistory(runIds, (ids, after) => readRunHistoryPage(api, id, ids, after)),
-      staleTime: Infinity,
     }),
 
   sessionExport<T>(

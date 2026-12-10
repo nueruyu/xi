@@ -12,9 +12,13 @@ from xi_db import sessions as session_table
 
 from ...application.session import (
     ConversationPageRequest,
-    SessionDetail,
+    ConversationSnapshot,
+    RunHistory,
+    SessionHistory,
+    SessionHistoryIndex,
     SessionListItem,
     SessionQueryService,
+    SessionRunIndex,
     SessionView,
 )
 from ...domain.environment import EnvironmentId
@@ -154,10 +158,10 @@ class SqliteSessionQueryService(SessionQueryService):
         session_id: SessionId,
         run_id: RunId | None,
         cursor: int = 0,
-        page_size: int | None = None,
+        page_size: int = 64,
         *,
         summarize_patches: bool = False,
-    ) -> SessionDetail | None:
+    ) -> RunHistory | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             session = await _read_session(connection, session_id)
@@ -171,32 +175,29 @@ class SqliteSessionQueryService(SessionQueryService):
                     .limit(1)
                 )
                 if latest_id is None:
-                    return SessionDetail(_session_view(session), (), ())
+                    return RunHistory((), ())
                 run_id = RunId(latest_id)
             runs = await read_run_views(
                 connection,
                 session_id.value,
                 run_id.value,
-                previews=page_size is not None,
+                previews=True,
             )
             if not runs:
-                return SessionDetail(_session_view(session), (), ())
-            values: tuple[str | int, ...] = (run_id.value, cursor)
-            if page_size is not None:
-                values += (page_size,)
+                return RunHistory((), ())
+            values = (run_id.value, cursor, page_size)
             projection = (
                 summarized_timeline_sql() if summarize_patches else timeline_sql(False)
             )
             rows = await fetch_rows(
                 connection,
                 projection
-                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id"
-                + (" LIMIT ?" if page_size is not None else ""),
+                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id LIMIT ?",
                 values,
             )
             timeline = tuple(timeline_entry(row) for row in rows)
             through = None
-            if page_size is not None and len(timeline) == page_size:
+            if len(timeline) == page_size:
                 last = await connection.execute(
                     select(func.max(run_events.c.id)).where(
                         run_events.c.run_id == run_id.value
@@ -205,9 +206,9 @@ class SqliteSessionQueryService(SessionQueryService):
                 last_id = int(last.scalar_one())
                 if last_id > timeline[-1].cursor:
                     through = last_id
-            return SessionDetail(_session_view(session), runs, timeline, through)
+            return RunHistory(runs, timeline, through)
 
-    async def full_history(self, session_id: SessionId) -> SessionDetail | None:
+    async def full_history(self, session_id: SessionId) -> SessionHistory | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
@@ -219,7 +220,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 timeline_sql(False) + " WHERE runs.session_id = :session ORDER BY e.id",
                 {"session": session_id.value, "formats": self._formats},
             )
-            return SessionDetail(
+            return SessionHistory(
                 _session_view(row),
                 runs,
                 tuple(timeline_entry(event) for event in events),
@@ -228,7 +229,7 @@ class SqliteSessionQueryService(SessionQueryService):
 
     async def conversation_page(
         self, session_id: SessionId, page: ConversationPageRequest
-    ) -> SessionDetail | None:
+    ) -> ConversationSnapshot | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
@@ -239,7 +240,7 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             return replace(detail, summary=_summary(row))
 
-    async def search_index(self, session_id: SessionId) -> SessionDetail | None:
+    async def search_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
@@ -263,13 +264,11 @@ class SqliteSessionQueryService(SessionQueryService):
                 + f" AND {VISIBLE_MESSAGES} ORDER BY e.id",
                 bindings,
             )
-            return SessionDetail(
-                _session_view(row),
-                runs,
-                tuple(timeline_entry(event) for event in events),
+            return SessionHistoryIndex(
+                runs, tuple(timeline_entry(event) for event in events)
             )
 
-    async def changes_index(self, session_id: SessionId) -> SessionDetail | None:
+    async def changes_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
@@ -285,17 +284,15 @@ class SqliteSessionQueryService(SessionQueryService):
                       ORDER BY e.id""",
                 {"session": session_id.value, "formats": self._formats},
             )
-            return SessionDetail(
-                _session_view(row),
-                runs,
-                tuple(timeline_entry(event) for event in events),
+            return SessionHistoryIndex(
+                runs, tuple(timeline_entry(event) for event in events)
             )
 
-    async def run_index(self, session_id: SessionId) -> SessionDetail | None:
+    async def run_index(self, session_id: SessionId) -> SessionRunIndex | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
             if row is None:
                 return None
             runs = await read_run_views(connection, session_id.value, previews=True)
-            return SessionDetail(_session_view(row), runs, (), summary=_summary(row))
+            return SessionRunIndex(_session_view(row), runs, summary=_summary(row))

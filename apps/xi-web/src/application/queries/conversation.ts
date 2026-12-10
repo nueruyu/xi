@@ -9,7 +9,6 @@ import type {
 import {
   mergeConversationPage,
   reconcileSearchEntries,
-  recordArchivedRunHistory,
   restoreDeferredMessages,
   retainInstructionText,
   type CachedSession,
@@ -72,29 +71,11 @@ export function useConversationNavigationQueries(id: string) {
       request: ConversationRequest,
       text?: SearchIndexText,
     ) {
-      if (!result.conversationPage) throw new Error('Invalid conversation page.')
       client.setQueryData<CachedSession>(
         snapshotKey,
         (snapshot) =>
           snapshot &&
           mergeConversationPage(snapshot, text ? mergeSearchText(result, text) : result, request),
-      )
-    },
-    async readMissingRunHistory(requiredRunIds: readonly string[]) {
-      const loaded = new Set(
-        client.getQueryData<CachedSession>(snapshotKey)?.runIdsWithLoadedHistory,
-      )
-      const missing = requiredRunIds.filter((runId) => !loaded.has(runId))
-      if (!missing.length) return
-
-      const archive = await client.fetchQuery(historyQueries.archivedRunHistory(api, id, missing))
-      const search = searchEntries()
-      const events = search
-        ? restoreDeferredMessages(archive.events, search.events)
-        : archive.events
-      client.setQueryData<CachedSession>(
-        snapshotKey,
-        (snapshot) => snapshot && recordArchivedRunHistory(snapshot, { ...archive, events }),
       )
     },
   }

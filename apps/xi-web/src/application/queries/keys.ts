@@ -11,10 +11,7 @@ export const queryKeys = {
   changesIndex: (id: string, open: boolean) => ['changes-index', id, open] as const,
   conversationSearch: (id: string) => ['conversation-search', id] as const,
   closedConversationSearch: (id: string) => ['closed-conversation-search', id] as const,
-  archivedRunHistory: (id: string, runIds: readonly string[]) =>
-    ['archived-run-history', id, runIds] as const,
   sessionExport: (id: string) => ['session-export', id] as const,
-  runs: (id: string) => ['session-runs', id] as const,
   instructionDelivery: (id: string) => ['instruction-delivery', id] as const,
   config: (id: string) => ['environment-config', id] as const,
   configPreview: (target: ConfigTarget, text: string) => ['config-preview', target, text] as const,

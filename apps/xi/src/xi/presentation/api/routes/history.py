@@ -72,13 +72,13 @@ def history_routes(container: AppContainer) -> APIRouter:
         cursor: EventCursor = 0,
         summarize_patches: bool = False,
         page_size: Annotated[
-            int | None,
+            int,
             Query(
                 ge=1,
                 le=100,
                 description="Return run previews and a bounded first page. Continue through history_through when present.",
             ),
-        ] = None,
+        ] = 64,
     ) -> session.GetRunHistoryResponse:
         return await container.get_run_history.execute(
             session_id,
@@ -111,16 +111,6 @@ def history_routes(container: AppContainer) -> APIRouter:
     ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
             session_id, cursor, compact=True, defer_patch_inputs=True
-        )
-
-    @router.get("/{session_id}/archived-activity")
-    async def read_archived_activity(
-        session_id: str,
-        run_ids: Annotated[list[str], Query(min_length=1, max_length=50)],
-        cursor: HistoryCursor = 0,
-    ) -> history.RunHistoryPageResponse:
-        return await container.read_run_history_page.execute(
-            session_id, run_ids, cursor, defer_patch_inputs=True
         )
 
     @router.get("/{session_id}/events/{event_id}")

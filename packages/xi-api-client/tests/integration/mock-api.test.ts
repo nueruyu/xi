@@ -137,9 +137,6 @@ it('uses the same session history wire fields for reads and the live stream', as
   expect(onActivity).toHaveBeenCalledWith(
     expect.objectContaining({ run_id: second.run.id, kind: 'completed' }),
   )
-  const older = await history.readArchivedActivity(session.id, { run_ids: [first.run.id] })
-  expect(older).toHaveProperty('next_cursor', null)
-  expect(older.events.every((event) => event.run_id === first.run.id)).toBe(true)
 })
 
 it('previews inherited session configuration without changing the saved draft', async () => {

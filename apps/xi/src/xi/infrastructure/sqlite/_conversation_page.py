@@ -13,8 +13,8 @@ from ...application.run import RunView
 from ...application.session import (
     ConversationPage,
     ConversationPageRequest,
+    ConversationSnapshot,
     ConversationStart,
-    SessionDetail,
     SessionView,
 )
 from ...domain.run import RunId
@@ -75,7 +75,7 @@ async def read_conversation_page(
     session: SessionView,
     page: ConversationPageRequest,
     formats: str,
-) -> SessionDetail:
+) -> ConversationSnapshot:
     session_id = session.id.value
     candidates = await _candidates(connection, session_id, page)
     run_ids = tuple(str(row["id"]) for row in candidates)
@@ -174,7 +174,7 @@ async def read_conversation_page(
         )
         active = result.mappings().first()
 
-    return SessionDetail(
+    return ConversationSnapshot(
         session,
         tuple(views[id] for id in ids),
         tuple(timeline_entry(record) for record in records),

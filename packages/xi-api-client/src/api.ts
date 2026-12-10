@@ -6,7 +6,6 @@ export type ApiSchemas = components['schemas']
 type GetQuery<Path extends keyof paths> = NonNullable<paths[Path]['get']>['parameters']['query']
 
 export type GetConversationQuery = GetQuery<'/api/sessions/{session_id}/conversation'>
-export type ArchivedActivityQuery = GetQuery<'/api/sessions/{session_id}/archived-activity'>
 export type ListSessionRunsQuery = GetQuery<'/api/sessions/{session_id}/runs'>
 export type GetRunHistoryQuery = GetQuery<'/api/sessions/{session_id}/run-history'>
 export type ListActivityQuery = GetQuery<'/api/sessions/{session_id}/activity'>
@@ -83,10 +82,6 @@ export interface SessionHistoryApi {
     id: string,
     query?: ListActivityQuery,
   ): Promise<ApiSchemas['ListSessionEventsResponse']>
-  readArchivedActivity(
-    id: string,
-    query: ArchivedActivityQuery,
-  ): Promise<ApiSchemas['RunHistoryPageResponse']>
   getToolActivity(
     id: string,
     runId: string,
