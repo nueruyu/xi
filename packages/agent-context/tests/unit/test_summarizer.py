@@ -38,34 +38,29 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
     assert all(previous == summary for previous in previous_values[1:])
 
 
-async def test_retry_accepts_output_within_original_limit() -> None:
-    limits: list[int] = []
-
-    class LocalSummarizer(_MeasuredSummarizer):
-        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
-            limits.append(batch.max_summary_bytes)
-            content = "あ" * (11 if len(limits) == 1 else 8)
-            return Summary("Title", content)
-
-    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
-    summary = await summarizer.summarize("source")
-    assert summary.content == "あ" * 8
-    assert limits == [30, 15]
-
-
-async def test_repeatedly_oversized_summary_is_rejected_without_truncation() -> None:
+async def test_oversized_output_is_rejected_without_retry() -> None:
     calls = 0
 
     class LocalSummarizer(_MeasuredSummarizer):
         async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
             nonlocal calls
             calls += 1
-            return Summary("Title", "x" * 100)
+            return Summary("Title", "x" * 31)
 
     summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
     with pytest.raises(ContextBudgetError):
         await summarizer.summarize("source")
-    assert calls == 2
+    assert calls == 1
+
+
+async def test_multiline_title_is_rejected() -> None:
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+            return Summary("First line\nSecond line", "Summary")
+
+    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
+    with pytest.raises(ValueError, match="title is invalid"):
+        await summarizer.summarize("source")
 
 
 async def test_oversized_record_does_not_call_inference() -> None:

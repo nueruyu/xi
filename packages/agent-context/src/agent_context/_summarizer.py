@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterable, Sequence
-from dataclasses import replace
 
 from ._context_budget import ContextBudget
 from ._summary import Summary, SummaryBatch
@@ -8,7 +7,6 @@ from .exceptions import ContextBudgetError
 
 DEFAULT_SUMMARY_BYTES = 4096
 _MAX_TITLE_CHARS = 120
-_SUMMARY_RETRY_DIVISOR = 2
 
 
 class Summarizer(ABC):
@@ -66,18 +64,13 @@ class Summarizer(ABC):
         )
 
     async def _generate(self, batch: SummaryBatch) -> Summary:
-        retry_limit = batch.max_summary_bytes // _SUMMARY_RETRY_DIVISOR
-        for max_summary_bytes in (batch.max_summary_bytes, retry_limit):
-            if max_summary_bytes <= 0:
-                continue
-            request = replace(batch, max_summary_bytes=max_summary_bytes)
-            self._budget.require_tokens(self._measure_input(request))
-            result = await self._summarize_batch(request)
-            if (
-                len(result.title) > batch.max_title_chars
-                or len(result.title.splitlines()) != 1
-            ):
-                raise ValueError("The generated summary title is invalid.")
-            if len(result.content.encode("utf-8")) <= batch.max_summary_bytes:
-                return result
-        raise ContextBudgetError("The generated summary exceeds its size limit.")
+        self._budget.require_tokens(self._measure_input(batch))
+        result = await self._summarize_batch(batch)
+        if (
+            len(result.title) > batch.max_title_chars
+            or len(result.title.splitlines()) != 1
+        ):
+            raise ValueError("The generated summary title is invalid.")
+        if len(result.content.encode("utf-8")) > batch.max_summary_bytes:
+            raise ContextBudgetError("The generated summary exceeds its size limit.")
+        return result

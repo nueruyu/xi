@@ -27,6 +27,12 @@ def _summary_output_type(
             raise ValueError("The summary field must not be blank.")
         return value
 
+    def require_single_line(value: str) -> str:
+        lines = value.splitlines()
+        if len(lines) != 1 or value != lines[0]:
+            raise ValueError("The summary title must be a single line.")
+        return value
+
     def require_summary_bytes(value: str) -> str:
         if len(value.encode("utf-8")) > max_summary_bytes:
             raise ValueError(
@@ -42,6 +48,7 @@ def _summary_output_type(
                 str,
                 Field(min_length=1, max_length=max_title_chars),
                 AfterValidator(require_nonblank),
+                AfterValidator(require_single_line),
             ],
             ...,
         ),

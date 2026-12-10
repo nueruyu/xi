@@ -44,16 +44,14 @@ async def test_summary_output_retries_until_utf8_byte_limit_is_satisfied() -> No
     assert requests == 2
 
 
-async def test_summary_output_retries_until_title_character_limit_is_satisfied() -> (
-    None
-):
+async def test_summary_output_retries_until_title_is_single_line() -> None:
     requests = 0
 
     async def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         nonlocal requests
         requests += 1
         output = {
-            "title": "Too long" if requests == 1 else "Title",
+            "title": "First line\nSecond line" if requests == 1 else "Title",
             "content": "Summary",
         }
         return ModelResponse(
@@ -70,7 +68,7 @@ async def test_summary_output_retries_until_title_character_limit_is_satisfied()
         "summary",
         "source",
         "Summarize briefly.",
-        max_title_chars=5,
+        max_title_chars=30,
         max_summary_bytes=100,
     )
 
