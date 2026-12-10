@@ -19,5 +19,7 @@ longer part of the API. Clients should use the explicit operation instead of
 combining projection options or inferring a missing conversation page.
 
 The selected-run archive endpoint and non-paged conversation mode were removed.
-Navigation and Run state refresh always use conversation pages; the old\n`GET /runs` full/delta listing was removed. Single Run reads remain available\nat `GET /runs/{run_id}`. The CLI continues through the
+Navigation and Run state refresh always use conversation pages; the old
+`GET /runs` full/delta listing was removed. Single Run reads remain available
+at `GET /runs/{run_id}`. The CLI continues through the
 captured run-history boundary using the existing event stream.
