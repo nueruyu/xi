@@ -1,6 +1,6 @@
 from aiosqlite import Connection
 
-from .._activity_projection import activity_projection
+from .._legacy_activity_projection import activity_projection
 from .._schema import EVENT_INDEXES, TABLES
 from .activity_ids import migrate_activity_ids
 from .environment_policy import migrate_environment_policies

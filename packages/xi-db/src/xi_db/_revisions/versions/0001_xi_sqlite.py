@@ -3,8 +3,8 @@
 import sqlite3
 
 from alembic import op
-from xi_db._activity_grouping import ACTIVITY_ID_TRIGGER
-from xi_db._activity_projection import activity_projection
+from xi_db._legacy_activity_grouping import ACTIVITY_ID_TRIGGER
+from xi_db._legacy_activity_projection import activity_projection
 from xi_db._schema import (
     ACTIVITY_INDEXES,
     EVENT_INDEXES,

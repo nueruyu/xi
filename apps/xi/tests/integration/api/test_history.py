@@ -1182,7 +1182,12 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
 def test_activity_group_ids_match_deferred_history_and_cursor_reads(
     tmp_path: Path,
 ) -> None:
+    import asyncio
     import sqlite3
+
+    from xi.application.run import AgentReasoning, AgentText, ToolCall, ToolFinished, RunObservation
+    from xi.domain.run import RunId
+    from xi.domain.tool_execution import ToolExecutionId
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
     with TestClient(
@@ -1192,32 +1197,26 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         run_id = client.post(path + "/messages", json={"prompt": "Task"}).json()["run"][
             "id"
         ]
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.executemany(
-                """INSERT INTO run_events(run_id, kind, text, detail, tool_call_id, activity_id)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                [
-                    (run_id, "tool_call", "shell", "x" * 70000, "a", 1),
-                    (run_id, "follow_up_accepted", "", "f", None, None),
-                    (run_id, "reasoning", "Before delivery", None, None, 1),
-                    (run_id, "tool_call", "shell", "args", "b", 1),
-                    (run_id, "follow_up_delivered", "", "f", None, None),
-                    (
-                        run_id,
-                        "text",
-                        "Another message before any activity",
-                        None,
-                        None,
-                        None,
-                    ),
-                    (run_id, "tool_error", "shell", "failed", "a", 1),
-                    (run_id, "reasoning", "After delivery", None, None, 2),
-                    (run_id, "tool_call", "shell", "args", "c", 2),
-                    (run_id, "text", "Progress", None, None, None),
-                    (run_id, "tool_result", "shell", "result", "b", 1),
-                    (run_id, "tool_call", "shell", "args", "d", 3),
-                ],
-            )
+        async def record_activity() -> None:
+            run = RunId(run_id)
+            async with container.transaction_scope():
+                async def observe(event: AgentReasoning | AgentText | ToolCall | ToolFinished) -> None:
+                    await container.record_observation(RunObservation(run, event))
+
+                await observe(ToolCall("shell", "x" * 70000, "a", ToolExecutionId("a")))
+                await container.history_recorder.record(run, "follow_up_accepted", "", "f")
+                await observe(AgentReasoning("Before delivery"))
+                await observe(ToolCall("shell", "args", "b", ToolExecutionId("b")))
+                await container.history_recorder.record(run, "follow_up_delivered", "", "f")
+                await observe(AgentText("Another message before any activity"))
+                await observe(ToolFinished("a", "shell", "failed", "failed"))
+                await observe(AgentReasoning("After delivery"))
+                await observe(ToolCall("shell", "args", "c", ToolExecutionId("c")))
+                await observe(AgentText("Progress"))
+                await observe(ToolFinished("b", "shell", "completed", "result"))
+                await observe(ToolCall("shell", "args", "d", ToolExecutionId("d")))
+
+        asyncio.run(record_activity())
         active = client.get(path, params={"run_page": "latest"}).json()["events"]
         by_kind = {event["kind"]: event for event in active}
         delivery_id = by_kind["follow_up_delivered"]["id"]

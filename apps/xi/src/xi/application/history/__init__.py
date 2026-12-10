@@ -2,7 +2,7 @@ from ._activity_grouping import (
     ACTIVITY_BOUNDARY_KINDS,
     ACTIVITY_KINDS,
     ACTIVITY_UPDATE_KINDS,
-    next_activity_id,
+    assign_activity_id,
 )
 from ._dto import (
     InstructionTextRequest,
@@ -40,7 +40,7 @@ __all__ = [
     "ACTIVITY_BOUNDARY_KINDS",
     "ACTIVITY_KINDS",
     "ACTIVITY_UPDATE_KINDS",
-    "next_activity_id",
+    "assign_activity_id",
     "DEFAULT_HISTORY_PAGE_ITEMS",
     "HistoryEntry",
     "HistoryPage",
