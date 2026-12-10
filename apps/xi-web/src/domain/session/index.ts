@@ -21,6 +21,10 @@ export interface SessionListItem extends Session {
 
 export const sessionTitleLimit = 200
 
+export function hasGeneratedSessionTitle(session: Session): boolean {
+  return session.storedTitle === null && session.summaryTitle !== null
+}
+
 export function sessionWorkState(
   queue: { current?: { status: RunStatus }; queuedCount: number },
   awaitingApproval: boolean,

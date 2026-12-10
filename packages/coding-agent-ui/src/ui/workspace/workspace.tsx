@@ -120,6 +120,7 @@ type LinkElement = ReactElement<{ className?: string; children?: ReactNode }>
 export function NavigationItem({
   link,
   title,
+  titleIndicator,
   description,
   descriptionId,
   warning,
@@ -127,6 +128,7 @@ export function NavigationItem({
 }: {
   link: LinkElement
   title: string
+  titleIndicator?: ReactNode
   description?: ReactNode
   descriptionId?: string
   warning?: boolean
@@ -138,7 +140,10 @@ export function NavigationItem({
         className: 'session-link',
         children: (
           <span className="session-link-content">
-            <span>{title}</span>
+            <span className="session-link-title">
+              <span>{title}</span>
+              {titleIndicator}
+            </span>
             {description && (
               <small id={descriptionId} data-work-state={warning ? 'approval' : undefined}>
                 {description}

@@ -12,7 +12,7 @@
 .session-header { justify-content: space-between; }
 .session-heading, [data-slot="session-subtitle"] { min-width: 0; }
 [data-slot="session-subtitle"] { color: var(--muted-foreground); font-size: .75rem; }
-[data-slot="session-subtitle"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-slot="session-subtitle"] > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-slot="session-header-actions"] { flex: none; }
 .session-notices:not(:empty) { display: grid; gap: 4px; padding: 5px 16px; background: var(--muted); }
 .session-details { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
