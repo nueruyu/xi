@@ -63,11 +63,6 @@ it('polls the session title and revoked grants without reloading conversation hi
 it('reconnects a silent stream from its cursor and refreshes recovered runs and usage', async () => {
   vi.useFakeTimers()
   let restarted = false
-  const detail = vi.fn(() =>
-    Response.json(
-      wireConversationPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
-    ),
-  )
   const total = {
     requests: 2,
     input_tokens: 100,
@@ -79,17 +74,30 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   }
   const usage = { total, by_purpose: { execution: total } }
   const metrics = { tool_calls: 1 }
+  const detail = vi.fn(() =>
+    Response.json({
+      ...wireConversationPage(
+        wireSession,
+        [
+          restarted
+            ? { ...wireRun('r', 'interrupted'), usage, metrics }
+            : wireRun('r', 'running'),
+        ],
+        [
+          wireEvent(1, 'started'),
+          ...(restarted
+            ? [{ ...wireEvent(2, 'interrupted'), text: 'Stopped during restart' }]
+            : []),
+        ],
+      ),
+      session_usage: restarted ? { recorded: usage, metrics, missing_runs: 0 } : undefined,
+    }),
+  )
   const api = testApi((url) => {
     if (url.pathname === '/api/sessions/s/conversation') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({
         sessions: [{ ...wireSession, last_event_id: restarted ? 2 : 1 }],
-      })
-    }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({
-        runs: [{ ...wireRun('r', 'interrupted'), usage, metrics }],
-        session_usage: { recorded: usage, metrics, missing_runs: 0 },
       })
     }
     throw new Error('Unexpected request: ' + url)
@@ -122,7 +130,7 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   expect(result.current.data?.runs[0].status).toBe('interrupted')
   expect(result.current.data?.events.at(-1)?.text).toBe('Stopped during restart')
   expect(result.current.data?.sessionUsage?.recorded?.total.costUsd).toBe(0.00034)
-  expect(detail).toHaveBeenCalledTimes(1)
+  expect(detail).toHaveBeenCalledTimes(2)
 })
 
 it('catches up from the last cursor when SSE is unavailable and resumes at the new cursor', async () => {
@@ -132,7 +140,14 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   const cursors: number[] = []
   const detail = vi.fn(() =>
     Response.json(
-      wireConversationPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
+      wireConversationPage(
+        wireSession,
+        [wireRun('r', changed ? 'completed' : 'running')],
+        [
+          wireEvent(1, 'started'),
+          ...(changed ? [{ ...wireEvent(2, 'completed'), text: 'Finished offline' }] : []),
+        ],
+      ),
     ),
   )
   const api = testApi((url) => {
@@ -145,9 +160,6 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
     if (url.pathname.endsWith('/activity')) {
       pages.push(url.searchParams.get('cursor') ?? '')
       return Response.json({ events: [{ ...wireEvent(2, 'completed'), text: 'Finished offline' }] })
-    }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({ runs: [wireRun('r', 'completed')] })
     }
     throw new Error('Unexpected request: ' + url)
   })
@@ -178,7 +190,7 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   expect(result.current.data?.liveResumeCursor).toBe(2)
   expect(cursors).toContain(2)
   expect(pages).toEqual(['1'])
-  expect(detail).toHaveBeenCalledTimes(1)
+  expect(detail).toHaveBeenCalledTimes(2)
 })
 
 it('retains a reasoning preview until its delayed committed event arrives', async () => {

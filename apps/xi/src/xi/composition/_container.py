@@ -546,10 +546,6 @@ class AppContainer:
         return history.GetSessionPatch(self.history_query_service)
 
     @cached_property
-    def list_session_runs(self) -> run.ListSessionRuns:
-        return run.ListSessionRuns(self.run_query_service)
-
-    @cached_property
     def list_session_events(self) -> history.ListSessionEvents:
         return history.ListSessionEvents(self.history_query_service)
 

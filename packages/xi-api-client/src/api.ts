@@ -6,7 +6,6 @@ export type ApiSchemas = components['schemas']
 type GetQuery<Path extends keyof paths> = NonNullable<paths[Path]['get']>['parameters']['query']
 
 export type GetConversationQuery = GetQuery<'/api/sessions/{session_id}/conversation'>
-export type ListSessionRunsQuery = GetQuery<'/api/sessions/{session_id}/runs'>
 export type GetRunHistoryQuery = GetQuery<'/api/sessions/{session_id}/run-history'>
 export type ListActivityQuery = GetQuery<'/api/sessions/{session_id}/activity'>
 export type ToolActivityQuery = GetQuery<'/api/sessions/{session_id}/runs/{run_id}/tools'>
@@ -51,10 +50,6 @@ export interface EnvironmentConfigApi {
 }
 
 export interface RunApi {
-  listSessionRuns(
-    id: string,
-    query?: ListSessionRunsQuery,
-  ): Promise<ApiSchemas['ListSessionRunsResponse']>
   getSessionRun(id: string, runId: string): Promise<ApiSchemas['RunDTO']>
   sendMessage(
     id: string,

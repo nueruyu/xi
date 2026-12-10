@@ -300,9 +300,6 @@ async def test_summary_usage_survives_retries_batches_and_reload(
             run_id, AgentText(f"Record {n}: " + "x" * 600)
         )
     await _complete(container, run_id)
-    async with container.database.connection() as connection:
-        rows = await connection.exec_driver_sql("SELECT max(id) FROM run_events")
-        cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
         make_summary_agent(generate),
@@ -316,9 +313,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     await summarize.execute(session, run_id)
     assert calls > 2
     await summarize.execute(session, run_id)
-    delta = await container.list_session_runs.execute(session.value, after=cursor)
-    assert len(delta.runs) == 1 and delta.partial
-    run = delta.runs[0]
+    snapshot = await container.get_conversation.execute(session.value)
+    assert len(snapshot.runs) == 1
+    run = snapshot.runs[0]
     assert run.usage is not None
     summary = run.usage.by_purpose[RUN_SUMMARY_PURPOSE]
     assert summary.requests == calls
@@ -326,7 +323,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     assert not summary.cost_incomplete
     assert run.usage.total.requests == calls + 1
     assert run.usage.total.cost_usd == Decimal("0.01") + Decimal("0.02") * calls
-    assert delta.session_usage and delta.session_usage.recorded == run.usage
+    assert snapshot.session_usage and snapshot.session_usage.recorded == run.usage
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()

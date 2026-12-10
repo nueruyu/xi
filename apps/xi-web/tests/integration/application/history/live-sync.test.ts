@@ -6,7 +6,7 @@ import {
 } from '@/application/session-cache'
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
-import { catchUpHistory, historyQueries, queryKeys, refreshRuns } from '@/application/queries'
+import { catchUpHistory, historyQueries, queryKeys } from '@/application/queries'
 import type { InitialConversationSnapshot } from '@/application/read-models'
 import { activity, run, session } from '../../../session-fixtures'
 
@@ -28,10 +28,11 @@ function wireRun({ id, status, prompt, createdAt }: ReturnType<typeof run>): Api
 const key = queryKeys.sessionSnapshot(session.id)
 const initial: InitialConversationSnapshot = {
   session,
-  runs: [],
+  runs: [run('r', 'running')],
+  conversationPage: { firstRunNumber: 1, totalRuns: 1, queuedCount: 0 },
   events: [activity(1, 'started')],
   liveResumeCursor: 1,
-  coveredRunIds: [],
+  coveredRunIds: ['r'],
   toolHistorySummaries: [],
 }
 function seededClient() {
@@ -99,7 +100,7 @@ it('restarts an incomplete tool read and caches only the complete transcript', a
   )
 })
 
-it('uses the cache at snapshot completion even when an intervening run delta already settled', async () => {
+it('preserves a live event delivered while a conversation snapshot is in flight', async () => {
   const client = seededClient()
   const snapshot = {
     ...initial,
@@ -123,12 +124,6 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
       cache &&
       receiveLiveHistory(cache, { events: [activity(2, 'cancelled')], receivedThrough: 2 }),
   )
-  const listSessionRuns = vi.fn(async () => ({
-    partial: true,
-    runs: [wireRun(run('r', 'cancelled'))],
-  }))
-  await refreshRuns({ listSessionRuns }, client, session.id)
-  expect(listSessionRuns).toHaveBeenCalledWith(session.id, { after: 1 })
   release({
     session: {
       id: session.id,
@@ -151,7 +146,7 @@ it('uses the cache at snapshot completion even when an intervening run delta alr
     },
   })
   const result = await fetching
-  expect(result.runs.map((r) => r.status)).toEqual(['completed', 'cancelled'])
+  expect(result.runs.map((r) => r.status)).toEqual(['completed', 'queued'])
   expect(result.events.at(-1)?.kind).toBe('cancelled')
-  expect(result.runUpdateCursor).toBe(2)
+  expect(result.liveResumeCursor).toBe(2)
 })

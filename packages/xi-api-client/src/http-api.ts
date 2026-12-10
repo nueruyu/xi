@@ -5,7 +5,6 @@ import type {
   GetConversationQuery,
   GetRunHistoryQuery,
   ListActivityQuery,
-  ListSessionRunsQuery,
   MessageBodiesQuery,
   MessageCharactersQuery,
   PublicationApi,
@@ -173,13 +172,6 @@ class HttpXiApi
     return this.read('post', '/api/sessions/{session_id}/environment-config/preview', {
       path: { session_id: sessionId },
       body,
-    })
-  }
-
-  listSessionRuns(sessionId: string, query?: ListSessionRunsQuery) {
-    return this.read('get', '/api/sessions/{session_id}/runs', {
-      path: { session_id: sessionId },
-      query,
     })
   }
 

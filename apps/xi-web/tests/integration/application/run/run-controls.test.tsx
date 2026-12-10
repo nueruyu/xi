@@ -14,29 +14,33 @@ const noRuns: readonly Run[] = []
 
 it('cancels only the queued run and keeps the active approval until it is decided', async () => {
   let runs = [wireRun('r', 'running'), wireRun('queued', 'queued')]
+  const events = [wireEvent(1, 'started')]
   let pending = [{ id: 'approval', run_id: 'r' }]
   let stream: SessionEventHandlers | undefined
   const writes: string[] = []
   const api = testApi((url, init) => {
     if (url.pathname === '/api/sessions/s/conversation') {
-      return Response.json(wireConversationPage(wireSession, runs, [wireEvent(1, 'started')]))
+      return Response.json(wireConversationPage(wireSession, runs, events))
     }
     if (init?.method === 'POST') {
       writes.push(url.pathname)
       if (url.pathname.endsWith('/runs/queued/cancel')) {
         runs = [runs[0], wireRun('queued', 'cancelled')]
-        stream?.onActivity({ ...wireEvent(2, 'cancelled'), run_id: 'queued' })
+        const event = { ...wireEvent(2, 'cancelled'), run_id: 'queued' }
+        events.push(event)
+        stream?.onActivity(event)
         return new Response(null, { status: 204 })
       }
       if (url.pathname.endsWith('/publication-approvals/approval')) {
         expect(JSON.parse(String(init.body))).toEqual({ decision: 'deny' })
         pending = []
         runs = [wireRun('r', 'completed'), runs[1]]
-        stream?.onActivity(wireEvent(3, 'completed'))
+        const event = wireEvent(3, 'completed')
+        events.push(event)
+        stream?.onActivity(event)
         return new Response(null, { status: 204 })
       }
     }
-    if (url.pathname.endsWith('/runs')) return Response.json({ runs })
     if (url.pathname.endsWith('/publication-approvals')) {
       return Response.json({ pending, grants: [] })
     }
@@ -51,7 +55,7 @@ it('cancels only the queued run and keeps the active approval until it is decide
   const { result } = renderHook(
     () => {
       const history = useLiveHistory('s')
-      const controls = useRunControls('s', history.data?.runs ?? noRuns)
+      const controls = useRunControls('s', history.data?.runs ?? noRuns, history.data?.conversationPage)
       const approvals = usePublicationApprovals('s', controls)
       return { history, controls, approvals }
     },

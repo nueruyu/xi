@@ -353,23 +353,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sessions/{session_id}/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Session Runs */
-        get: operations["list_session_runs_api_sessions__session_id__runs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sessions/{session_id}/runs/{run_id}": {
         parameters: {
             query?: never;
@@ -713,17 +696,6 @@ export interface components {
         ListSessionEventsResponse: {
             /** Events */
             events: components["schemas"]["SessionTimelineEntryDTO"][];
-        };
-        /** ListSessionRunsResponse */
-        ListSessionRunsResponse: {
-            session_usage?: components["schemas"]["SessionUsage"] | null;
-            /** Runs */
-            runs: components["schemas"]["RunDTO"][];
-            /**
-             * Partial
-             * @default false
-             */
-            partial?: boolean;
         };
         /** ListSessionsResponse */
         ListSessionsResponse: {
@@ -1942,39 +1914,6 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_session_runs_api_sessions__session_id__runs_get: {
-        parameters: {
-            query?: {
-                after?: number | null;
-            };
-            header?: never;
-            path: {
-                session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListSessionRunsResponse"];
                 };
             };
             /** @description Validation Error */

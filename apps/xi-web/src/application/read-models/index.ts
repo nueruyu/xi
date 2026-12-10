@@ -2,7 +2,6 @@ export type { SessionPolicy } from './session'
 export {
   characterSummaryBatchSize,
   messageBodyBatchSize,
-  recentRunCount,
   type ConversationPageInfo,
   type ConversationRequest,
   type FullSessionHistory,

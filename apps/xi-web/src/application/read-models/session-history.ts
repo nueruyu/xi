@@ -2,8 +2,6 @@ import type { HistoryRecord, SessionHistory, ToolHistorySummary } from '@/domain
 import type { Run, SessionUsage } from '@/domain/run'
 import type { Session } from '@/domain/session'
 
-// The initial run range includes full messages for this many recent runs.
-export const recentRunCount = 50
 // Maximum references accepted by each archive read.
 export const messageBodyBatchSize = 32
 export const characterSummaryBatchSize = 256
