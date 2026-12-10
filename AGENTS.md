@@ -74,6 +74,12 @@ package boundaries.
   the purpose. Explain the proposed concept, its responsibility, and why the
   existing concepts are insufficient, and obtain the user's approval before
   implementing it.
+- Use SQLAlchemy Core expressions and the shared xi-db table definitions for
+  repository and query-service operations. Use Alembic operations for schema
+  changes and revision-local Core expressions for data migrations. Keep
+  historical revisions independent of the current application schema.
+  Reserve raw SQL for unsupported or materially clearer database-specific
+  operations, such as SQLite triggers and PRAGMA statements.
 - Use named constants for limits, timeouts, and application-specific protocol
   values whose meaning is not evident at the point of use. Share a constant
   when multiple components enforce the same rule.

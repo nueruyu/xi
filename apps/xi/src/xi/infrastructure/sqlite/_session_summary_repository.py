@@ -1,3 +1,7 @@
+from sqlalchemy import Integer, func, literal, literal_column, select
+from sqlalchemy.dialects.sqlite import insert
+from xi_db import runs, session_summaries, sessions
+
 from ...domain.run import RunId
 from ...domain.session import (
     SessionId,
@@ -6,19 +10,35 @@ from ...domain.session import (
     SessionSummaryRepository,
 )
 from ._database import SqliteDatabase
-from ._rows import fetch_rows
 
-_PENDING_RUNS = """SELECT sessions.id AS session_id, candidate.id AS run_id
-    FROM sessions
-    LEFT JOIN session_summaries summary ON summary.session_id = sessions.id
-    LEFT JOIN runs checkpoint ON checkpoint.id = summary.last_run_id
-    JOIN runs candidate ON candidate.rowid = (
-        SELECT max(r.rowid) FROM runs r
-        WHERE r.session_id = sessions.id
-          AND r.rowid > coalesce(checkpoint.rowid, 0)
-          AND r.summary_title IS NOT NULL AND r.summary IS NOT NULL
+_checkpoint = runs.alias("checkpoint")
+_candidate = runs.alias("candidate")
+_latest_pending_row = (
+    select(func.max(literal_column("runs.rowid", Integer)))
+    .where(
+        runs.c.session_id == sessions.c.id,
+        literal_column("runs.rowid", Integer)
+        > func.coalesce(literal_column("checkpoint.rowid", Integer), 0),
+        runs.c.summary_title.is_not(None),
+        runs.c.summary.is_not(None),
     )
-    WHERE sessions.deleting = 0"""
+    .correlate(sessions, _checkpoint)
+    .scalar_subquery()
+)
+_PENDING_RUNS = (
+    select(sessions.c.id.label("session_id"), _candidate.c.id.label("run_id"))
+    .select_from(
+        sessions.outerjoin(
+            session_summaries, session_summaries.c.session_id == sessions.c.id
+        )
+        .outerjoin(_checkpoint, _checkpoint.c.id == session_summaries.c.last_run_id)
+        .join(
+            _candidate,
+            literal_column("candidate.rowid", Integer) == _latest_pending_row,
+        )
+    )
+    .where(sessions.c.deleting == 0)
+)
 
 
 class SqliteSessionSummaryRepository(SessionSummaryRepository):
@@ -26,25 +46,30 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
         self._db = db
 
     async def update_title(self, session_id: SessionId, title: str) -> None:
+        statement = insert(session_summaries).from_select(
+            ["session_id", "title", "content"],
+            select(sessions.c.id, literal(title), literal("")).where(
+                sessions.c.id == session_id.value, sessions.c.deleting == 0
+            ),
+        )
         async with self._db.write_connection() as connection:
-            await connection.exec_driver_sql(
-                """INSERT INTO session_summaries (session_id, title, content)
-                   SELECT id, ?, '' FROM sessions WHERE id = ? AND deleting = 0
-                   ON CONFLICT (session_id) DO UPDATE SET title = excluded.title""",
-                (title, session_id.value),
+            await connection.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[session_summaries.c.session_id],
+                    set_={"title": statement.excluded.title},
+                )
             )
 
     async def checkpoint(
         self, session_id: SessionId
     ) -> SessionSummaryCheckpoint | None:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT last_run_id, title, content FROM session_summaries
-                   WHERE session_id = ?""",
-                (session_id.value,),
+            result = await connection.execute(
+                select(session_summaries).where(
+                    session_summaries.c.session_id == session_id.value
+                )
             )
-        row = next(iter(rows), None)
+            row = result.mappings().one_or_none()
         if row is None:
             return None
         return SessionSummaryCheckpoint(
@@ -54,18 +79,19 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
 
     async def pending_run(self, session_id: SessionId) -> RunId | None:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                _PENDING_RUNS + " AND sessions.id = ?",
-                (session_id.value,),
+            result = await connection.execute(
+                _PENDING_RUNS.where(sessions.c.id == session_id.value)
             )
-        row = next(iter(rows), None)
+            row = result.mappings().one_or_none()
         return RunId(row["run_id"]) if row is not None else None
 
     async def pending_sessions(self) -> dict[SessionId, RunId]:
         async with self._db.connection() as connection:
-            rows = await fetch_rows(connection, _PENDING_RUNS)
-        return {SessionId(row["session_id"]): RunId(row["run_id"]) for row in rows}
+            result = await connection.execute(_PENDING_RUNS)
+            return {
+                SessionId(row["session_id"]): RunId(row["run_id"])
+                for row in result.mappings()
+            }
 
     async def advance(
         self,
@@ -78,19 +104,25 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
         previous = await self.checkpoint(session_id)
         if (previous.run_id if previous is not None else None) != after:
             return
+        statement = insert(session_summaries).from_select(
+            ["session_id", "last_run_id", "content"],
+            select(sessions.c.id, runs.c.id, literal(content))
+            .select_from(sessions.join(runs, runs.c.session_id == sessions.c.id))
+            .where(
+                sessions.c.id == session_id.value,
+                sessions.c.deleting == 0,
+                runs.c.id == run_id.value,
+                runs.c.summary_title.is_not(None),
+                runs.c.summary.is_not(None),
+            ),
+        )
         async with self._db.write_connection() as connection:
-            await connection.exec_driver_sql(
-                """INSERT INTO session_summaries (session_id, last_run_id, content)
-                   SELECT sessions.id, runs.id, ?
-                   FROM sessions JOIN runs ON runs.session_id = sessions.id
-                   WHERE sessions.id = ? AND sessions.deleting = 0 AND runs.id = ?
-                     AND runs.summary_title IS NOT NULL AND runs.summary IS NOT NULL
-                   ON CONFLICT (session_id) DO UPDATE SET
-                       last_run_id = excluded.last_run_id,
-                       content = excluded.content""",
-                (
-                    content,
-                    session_id.value,
-                    run_id.value,
-                ),
+            await connection.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[session_summaries.c.session_id],
+                    set_={
+                        "last_run_id": statement.excluded.last_run_id,
+                        "content": statement.excluded.content,
+                    },
+                )
             )

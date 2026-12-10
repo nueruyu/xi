@@ -3,7 +3,11 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Literal, cast
 
+from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping as Row
+from xi_db import run_events, session_summaries
+from xi_db import runs as run_table
+from xi_db import sessions as session_table
 
 from ...application.history import ToolHistorySummary
 from ...application.session import (
@@ -33,9 +37,22 @@ from ._timeline_projection import (
 )
 from ._tool_history_groups import with_tool_history_groups
 
-_session_columns = """SELECT s.id, s.environment_id, s.name, s.repositories, s.title,
-    s.created_at, s.deleting, summary.title AS summary_title, summary.content AS summary_content
-    FROM sessions s LEFT JOIN session_summaries summary ON summary.session_id = s.id"""
+_session_columns = (
+    session_table.c.id,
+    session_table.c.environment_id,
+    session_table.c.name,
+    session_table.c.repositories,
+    session_table.c.title,
+    session_table.c.created_at,
+    session_table.c.deleting,
+    session_summaries.c.title.label("summary_title"),
+)
+_session_from = session_table.outerjoin(
+    session_summaries, session_summaries.c.session_id == session_table.c.id
+)
+_session_detail = select(
+    *_session_columns, session_summaries.c.content.label("summary_content")
+).select_from(_session_from)
 
 _active_run_statuses = ("queued", "running", "stopping")
 
@@ -76,21 +93,53 @@ class SqliteSessionQueryService(SessionQueryService):
         self._formats = json.dumps(dict(detail_formats or {}))
 
     async def list_sessions(self) -> list[SessionListItem]:
-        async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                """SELECT s.id, s.environment_id, s.name, s.repositories, s.title, s.created_at, s.deleting,
-                          summary.title AS summary_title, active.status AS active_state,
-                          (SELECT count(*) FROM runs
-                           WHERE session_id = s.id AND status = 'queued') AS queued_runs,
-                          (SELECT max((SELECT max(e.id) FROM run_events e WHERE e.run_id = r.id))
-                           FROM runs r WHERE r.session_id = s.id) AS last_event_id
-                   FROM sessions AS s
-                   LEFT JOIN session_summaries summary ON summary.session_id = s.id
-                   LEFT JOIN runs AS active ON active.id = s.active_run_id
-                   ORDER BY julianday(coalesce(s.updated_at, s.created_at)) DESC,
-                            s.created_at DESC, s.id DESC""",
+        active = run_table.alias("active")
+        queued_runs = (
+            select(func.count())
+            .select_from(run_table)
+            .where(
+                run_table.c.session_id == session_table.c.id,
+                run_table.c.status == "queued",
             )
+            .correlate(session_table)
+            .scalar_subquery()
+        )
+        last_run_event = (
+            select(func.max(run_events.c.id))
+            .where(run_events.c.run_id == run_table.c.id)
+            .correlate(run_table)
+            .scalar_subquery()
+        )
+        last_event = (
+            select(func.max(last_run_event))
+            .select_from(run_table)
+            .where(run_table.c.session_id == session_table.c.id)
+            .correlate(session_table)
+            .scalar_subquery()
+        )
+        statement = (
+            select(
+                *_session_columns,
+                active.c.status.label("active_state"),
+                queued_runs.label("queued_runs"),
+                last_event.label("last_event_id"),
+            )
+            .select_from(
+                _session_from.outerjoin(
+                    active, active.c.id == session_table.c.active_run_id
+                )
+            )
+            .order_by(
+                func.julianday(
+                    func.coalesce(session_table.c.updated_at, session_table.c.created_at)
+                ).desc(),
+                session_table.c.created_at.desc(),
+                session_table.c.id.desc(),
+            )
+        )
+        async with self._db.connection() as connection:
+            result = await connection.execute(statement)
+            rows = result.mappings().all()
             return [
                 SessionListItem(
                     _session_view(row),
@@ -113,10 +162,10 @@ class SqliteSessionQueryService(SessionQueryService):
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            sessions = await fetch_rows(
-                connection, _session_columns + " WHERE s.id = ?", params
+            result = await connection.execute(
+                _session_detail.where(session_table.c.id == session_id.value)
             )
-            session = next(iter(sessions), None)
+            session = result.mappings().one_or_none()
             if session is None:
                 return None
             if run_id is None:
@@ -177,10 +226,10 @@ class SqliteSessionQueryService(SessionQueryService):
         params = (session_id.value,)
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            sessions = await fetch_rows(
-                connection, _session_columns + " WHERE s.id = ?", params
+            result = await connection.execute(
+                _session_detail.where(session_table.c.id == session_id.value)
             )
-            session_row = next(iter(sessions), None)
+            session_row = result.mappings().one_or_none()
             if session_row is None:
                 return None
             summary = _summary(session_row)

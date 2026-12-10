@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from agent_context import ContextBudget, ContextEntry, ContextSource, read_excerpt
+from sqlalchemy import Integer, func, literal, literal_column, select
+from xi_db import instructions, runs
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
@@ -52,30 +54,41 @@ class SqliteContextSource(ContextSource):
         self._sources: dict[str, _RunSource] = {}
 
     async def list_entries(self) -> Sequence[ContextEntry]:
-        async with self._database.connection() as connection:
-            result = await connection.exec_driver_sql(
-                """SELECT id, status,
-                          summary_title IS NOT NULL AND summary IS NOT NULL AS summarized
-                   FROM runs WHERE session_id = ?
-                     AND status IN ('completed', 'failed', 'stopped', 'interrupted')
-                     AND rowid > coalesce(
-                         (SELECT rowid FROM runs WHERE id = ? AND session_id = ?), 0
-                     )
-                     AND rowid <= (
-                         SELECT rowid FROM runs WHERE id = ? AND session_id = ?
-                     ) - ?
-                     AND (NOT ? OR (summary_title IS NOT NULL AND summary IS NOT NULL))
-                   ORDER BY rowid""",
-                (
-                    self._session_id.value,
-                    self._after_run_id.value if self._after_run_id else None,
-                    self._session_id.value,
-                    self._run_id.value,
-                    self._session_id.value,
-                    int(not self._include_current),
-                    self._summaries_only,
-                ),
+        row_id = literal_column("runs.rowid", Integer)
+        current = (
+            select(row_id)
+            .where(
+                runs.c.id == self._run_id.value,
+                runs.c.session_id == self._session_id.value,
             )
+            .correlate(None)
+            .scalar_subquery()
+        )
+        summarized = runs.c.summary_title.is_not(None) & runs.c.summary.is_not(None)
+        statement = (
+            select(runs.c.id, runs.c.status, summarized.label("summarized"))
+            .where(
+                runs.c.session_id == self._session_id.value,
+                runs.c.status.in_(("completed", "failed", "stopped", "interrupted")),
+                row_id <= current if self._include_current else row_id < current,
+            )
+            .order_by(row_id)
+        )
+        if self._after_run_id is not None:
+            after = (
+                select(row_id)
+                .where(
+                    runs.c.id == self._after_run_id.value,
+                    runs.c.session_id == self._session_id.value,
+                )
+                .correlate(None)
+                .scalar_subquery()
+            )
+            statement = statement.where(row_id > func.coalesce(after, 0))
+        if self._summaries_only:
+            statement = statement.where(summarized)
+        async with self._database.connection() as connection:
+            result = await connection.execute(statement)
         self._sources = {
             str(row["id"]): _RunSource(str(row["status"]), bool(row["summarized"]))
             for row in result.mappings()
@@ -138,10 +151,12 @@ class SqliteContextSource(ContextSource):
 
     async def _summary(self, reference: str, header: str, *, full: bool) -> str | None:
         async with self._database.connection() as connection:
-            result = await connection.exec_driver_sql(
-                """SELECT summary_title, CASE WHEN ? THEN summary END AS body
-                   FROM runs WHERE session_id = ? AND id = ?""",
-                (full, self._session_id.value, reference),
+            body = runs.c.summary if full else literal(None)
+            result = await connection.execute(
+                select(runs.c.summary_title, body.label("body")).where(
+                    runs.c.session_id == self._session_id.value,
+                    runs.c.id == reference,
+                )
             )
             row = result.mappings().one_or_none()
         if row is None or row["summary_title"] is None:
@@ -153,11 +168,21 @@ class SqliteContextSource(ContextSource):
 
     async def _preview(self, reference: str, label: str) -> str | None:
         async with self._database.connection() as connection:
-            result = await connection.exec_driver_sql(
-                """SELECT substr(i.prompt, 1, ?) AS preview, length(i.prompt) AS length
-                   FROM runs r JOIN instructions i ON i.id = r.initial_instruction_id
-                   WHERE r.session_id = ? AND r.id = ?""",
-                (_INSTRUCTION_PREVIEW_CHARS, self._session_id.value, reference),
+            result = await connection.execute(
+                select(
+                    func.substr(instructions.c.prompt, 1, _INSTRUCTION_PREVIEW_CHARS)
+                    .label("preview"),
+                    func.length(instructions.c.prompt).label("length"),
+                )
+                .select_from(
+                    runs.join(
+                        instructions, instructions.c.id == runs.c.initial_instruction_id
+                    )
+                )
+                .where(
+                    runs.c.session_id == self._session_id.value,
+                    runs.c.id == reference,
+                )
             )
             row = result.mappings().one_or_none()
         if row is None:

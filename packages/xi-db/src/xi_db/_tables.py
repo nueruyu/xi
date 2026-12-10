@@ -215,7 +215,7 @@ Table(
     Column("metrics", Text, nullable=False),
 )
 
-Table(
+session_summaries = Table(
     "session_summaries",
     metadata,
     Column(

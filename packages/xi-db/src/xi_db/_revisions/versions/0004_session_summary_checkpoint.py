@@ -1,6 +1,16 @@
 """Track rolling session summaries by Run execution order."""
 
 from alembic import op
+from sqlalchemy import (
+    Column,
+    ForeignKey,
+    Integer,
+    Text,
+    column,
+    inspect,
+    select,
+    table,
+)
 
 revision = "0004_session_summary_checkpoint"
 down_revision = "0003_nullable_summary_title"
@@ -10,40 +20,64 @@ depends_on = None
 
 def upgrade() -> None:
     connection = op.get_bind()
-    columns = connection.exec_driver_sql(
-        "PRAGMA table_info(session_summaries)"
-    ).mappings()
-    if any(column["name"] == "last_run_id" for column in columns):
+    columns = inspect(connection).get_columns("session_summaries")
+    if any(item["name"] == "last_run_id" for item in columns):
         connection.exec_driver_sql(
             "DROP TRIGGER IF EXISTS session_summary_input_created"
         )
-        connection.exec_driver_sql("DROP TABLE IF EXISTS session_summary_inputs")
+        op.drop_table("session_summary_inputs", if_exists=True)
         return
-    connection.exec_driver_sql(
-        """CREATE TABLE session_summaries_next (
-            session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-            last_run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
-            title TEXT,
-            content TEXT NOT NULL
-        )"""
+    replacement = op.create_table(
+        "session_summaries_next",
+        Column(
+            "session_id",
+            Text,
+            ForeignKey("sessions.id", ondelete="CASCADE"),
+            primary_key=True,
+            nullable=True,
+        ),
+        Column("last_run_id", Text, ForeignKey("runs.id", ondelete="SET NULL")),
+        Column("title", Text),
+        Column("content", Text, nullable=False),
     )
-    connection.exec_driver_sql(
-        """INSERT INTO session_summaries_next (session_id, last_run_id, title, content)
-        SELECT summary.session_id, (
-            SELECT runs.id FROM session_summary_inputs incoming
-            JOIN runs ON runs.id = incoming.run_id
-            WHERE incoming.session_id = summary.session_id
-              AND incoming.id <= summary.through_input_id
-            ORDER BY runs.rowid DESC LIMIT 1
-        ), summary.title, summary.content
-        FROM session_summaries summary"""
+    summaries = table(
+        "session_summaries",
+        column("session_id", Text),
+        column("through_input_id", Integer),
+        column("title", Text),
+        column("content", Text),
     )
-    connection.exec_driver_sql("DROP TABLE session_summaries")
-    connection.exec_driver_sql(
-        "ALTER TABLE session_summaries_next RENAME TO session_summaries"
+    inputs = table(
+        "session_summary_inputs",
+        column("id", Integer),
+        column("session_id", Text),
+        column("run_id", Text),
     )
+    runs = table("runs", column("id", Text), column("rowid", Integer))
+    last_run = (
+        select(runs.c.id)
+        .select_from(inputs.join(runs, runs.c.id == inputs.c.run_id))
+        .where(
+            inputs.c.session_id == summaries.c.session_id,
+            inputs.c.id <= summaries.c.through_input_id,
+        )
+        .order_by(runs.c.rowid.desc())
+        .limit(1)
+        .correlate(summaries)
+        .scalar_subquery()
+    )
+    connection.execute(
+        replacement.insert().from_select(
+            ["session_id", "last_run_id", "title", "content"],
+            select(
+                summaries.c.session_id, last_run, summaries.c.title, summaries.c.content
+            ),
+        )
+    )
+    op.drop_table("session_summaries")
+    op.rename_table("session_summaries_next", "session_summaries")
     connection.exec_driver_sql("DROP TRIGGER session_summary_input_created")
-    connection.exec_driver_sql("DROP TABLE session_summary_inputs")
+    op.drop_table("session_summary_inputs")
 
 
 def downgrade() -> None:
