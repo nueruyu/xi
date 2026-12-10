@@ -75,8 +75,14 @@ export interface SessionHistoryApi {
   getSessionSearchIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']>
   getSessionChangesIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']>
   getSessionRunIndex(id: string): Promise<ApiSchemas['SessionRunIndexResponse']>
-  getRunHistory(id: string, query?: GetRunHistoryQuery): Promise<ApiSchemas['GetRunHistoryResponse']>
-  listActivity(id: string, query?: ListActivityQuery): Promise<ApiSchemas['ListSessionEventsResponse']>
+  getRunHistory(
+    id: string,
+    query?: GetRunHistoryQuery,
+  ): Promise<ApiSchemas['GetRunHistoryResponse']>
+  listActivity(
+    id: string,
+    query?: ListActivityQuery,
+  ): Promise<ApiSchemas['ListSessionEventsResponse']>
   readArchivedActivity(
     id: string,
     query: ArchivedActivityQuery,
