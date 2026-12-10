@@ -167,11 +167,11 @@ class SqliteContextSource(ContextSource):
         return title
 
     async def _preview(self, reference: str, label: str) -> str | None:
+        preview = func.substr(instructions.c.prompt, 1, _INSTRUCTION_PREVIEW_CHARS)
         async with self._database.connection() as connection:
             result = await connection.execute(
                 select(
-                    func.substr(instructions.c.prompt, 1, _INSTRUCTION_PREVIEW_CHARS)
-                    .label("preview"),
+                    preview.label("preview"),
                     func.length(instructions.c.prompt).label("length"),
                 )
                 .select_from(

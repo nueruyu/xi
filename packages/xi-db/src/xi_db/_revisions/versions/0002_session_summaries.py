@@ -1,5 +1,7 @@
 """Store rolling session summaries and nullable saved names."""
 
+from typing import cast
+
 from alembic import op
 from sqlalchemy import (
     Column,
@@ -12,6 +14,7 @@ from sqlalchemy import (
     table,
 )
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.engine import Inspector
 
 revision = "0002_session_summaries"
 down_revision = "0001_xi_sqlite"
@@ -22,14 +25,16 @@ depends_on = None
 def upgrade() -> None:
     connection = op.get_bind()
     connection.exec_driver_sql("DROP TRIGGER IF EXISTS session_metadata_updated")
-    columns = inspect(connection).get_columns("sessions")
+    columns = cast(Inspector, inspect(connection)).get_columns("sessions")
     if any(item["name"] == "title" and not item["nullable"] for item in columns):
         # Preserve all existing names, including the former default.
         connection.exec_driver_sql(
             "ALTER TABLE sessions RENAME COLUMN title TO legacy_title"
         )
         op.add_column("sessions", Column("title", Text))
-        sessions = table("sessions", column("title", Text), column("legacy_title", Text))
+        sessions = table(
+            "sessions", column("title", Text), column("legacy_title", Text)
+        )
         connection.execute(sessions.update().values(title=sessions.c.legacy_title))
         op.drop_column("sessions", "legacy_title")
 

@@ -131,7 +131,9 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             .order_by(
                 func.julianday(
-                    func.coalesce(session_table.c.updated_at, session_table.c.created_at)
+                    func.coalesce(
+                        session_table.c.updated_at, session_table.c.created_at
+                    )
                 ).desc(),
                 session_table.c.created_at.desc(),
                 session_table.c.id.desc(),
