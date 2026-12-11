@@ -2,13 +2,14 @@ export type { SessionPolicy } from './session'
 export {
   characterSummaryBatchSize,
   messageBodyBatchSize,
-  type ConversationPageInfo,
-  type ConversationRequest,
+  type RunPageInfo,
+  type RunPageRequest,
   type FullSessionHistory,
-  type InitialConversationSnapshot,
+  type RunPage,
   type LiveHistoryBatch,
   type MessageTextPart,
   type SessionConnection,
   type SessionSnapshot,
-  type SessionSearchEntries,
+  type SearchableMessages,
+  type SessionChanges,
 } from './session-history'

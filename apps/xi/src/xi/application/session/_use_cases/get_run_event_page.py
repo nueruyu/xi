@@ -1,12 +1,12 @@
 from ....domain.run import RunId
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from .._dto import GetRunHistoryResponse
-from .._mapping import run_history_dto
+from .._dto import GetRunEventPageResponse
+from .._mapping import run_event_page_dto
 from .._query_service import SessionQueryService
 
 
-class GetRunHistory:
+class GetRunEventPage:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
@@ -18,8 +18,8 @@ class GetRunHistory:
         *,
         summarize_patches: bool = False,
         page_size: int = 64,
-    ) -> GetRunHistoryResponse:
-        detail = await self._queries.run_history(
+    ) -> GetRunEventPageResponse:
+        detail = await self._queries.run_event_page(
             SessionId(session_id),
             RunId(run_id) if run_id is not None else None,
             cursor,
@@ -28,4 +28,4 @@ class GetRunHistory:
         )
         if detail is None:
             raise NotFoundError("Session not found.")
-        return run_history_dto(detail)
+        return run_event_page_dto(detail)

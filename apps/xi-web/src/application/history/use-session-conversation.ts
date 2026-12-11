@@ -7,7 +7,7 @@ import {
   buildRunHistories,
   collectChanges,
 } from '@/domain/history'
-import type { ConversationPageInfo } from '@/application/read-models'
+import type { RunPageInfo } from '@/application/read-models'
 import { useConversationNavigation } from './use-conversation-navigation'
 
 export function useSessionConversation(
@@ -15,7 +15,7 @@ export function useSessionConversation(
   runs: readonly Run[],
   events: SessionHistory,
   toolHistorySummaries: readonly ToolHistorySummary[],
-  page?: ConversationPageInfo,
+  page?: RunPageInfo,
 ) {
   const navigation = useConversationNavigation(sessionId, runs, page)
   const historyByRun = useMemo(() => buildRunHistories(events), [events])

@@ -87,7 +87,7 @@ def test_send_from_stdin_and_resume_event_stream(
                     for item in entries
                 ),
             )
-        assert request.url.path == "/api/sessions/s/run-history"
+        assert request.url.path == "/api/sessions/s/run-event-page"
         assert request.url.params["run_id"] == "r"
         return httpx.Response(
             200,
@@ -247,7 +247,7 @@ def test_watch_resumes_without_replaying_history(
             return httpx.Response(
                 200, text="data: " + json.dumps(event(9, "completed", "done")) + "\n\n"
             )
-        if request.url.path.endswith("/run-history"):
+        if request.url.path.endswith("/run-event-page"):
             assert request.url.params["cursor"] == "7"
         entries = [event(8, "text", "new")]
         return httpx.Response(
@@ -355,7 +355,7 @@ def test_show_requests_run_previews_only_for_terminal_output(
     prompt = "x" * 119 + "\t\n" + "later part of the instruction"
 
     def handle(request: httpx.Request) -> httpx.Response:
-        expected = "/api/sessions/s" if as_json else "/api/sessions/s/run-index"
+        expected = "/api/sessions/s" if as_json else "/api/sessions/s/run-list"
         assert request.url.path == expected
         assert not request.url.params
         return httpx.Response(
@@ -381,7 +381,7 @@ def test_watch_drains_pages_then_follows_replaced_progress_from_the_snapshot_bou
 ) -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         path = request.url.path
-        if path.endswith("/run-history"):
+        if path.endswith("/run-event-page"):
             assert request.url.params["page_size"] == "64"
             return httpx.Response(
                 200,
@@ -418,7 +418,7 @@ def test_watch_reports_the_last_printed_event_when_a_later_history_page_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def handle(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/run-history"):
+        if request.url.path.endswith("/run-event-page"):
             return httpx.Response(
                 200,
                 json={
@@ -445,7 +445,7 @@ def test_watch_reconnects_a_truncated_finite_replay_without_reprinting_events(
     cursors: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/run-history"):
+        if request.url.path.endswith("/run-event-page"):
             return httpx.Response(
                 200,
                 json={

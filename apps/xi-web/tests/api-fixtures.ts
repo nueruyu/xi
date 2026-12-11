@@ -29,7 +29,7 @@ export const wireEnvironment: ApiSchemas['EnvironmentPayload'] = {
   repository_policy: '',
 }
 
-export function wireConversationPage<
+export function wireRunPage<
   S,
   R extends { id: string; status: string },
   E extends { id: number; run_id: string },
@@ -52,11 +52,11 @@ export function wireConversationPage<
     session,
     runs: page,
     events: events.filter((event) => ids.has(event.run_id)),
-    conversation_start: {
+    run_page_start: {
       covered_run_ids: [...ids],
       live_resume_cursor: direction === 'latest' ? (events.at(-1)?.id ?? 0) : 0,
     },
-    conversation_page: {
+    run_page_info: {
       first_run_number: start + 1,
       total_runs: runs.length,
       active_run_id: active?.id ?? null,

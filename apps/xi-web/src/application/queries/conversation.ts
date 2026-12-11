@@ -2,13 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useXiApi } from '@/application/api-context'
 import type {
-  ConversationRequest,
-  InitialConversationSnapshot,
-  SessionSearchEntries,
+  RunPageRequest,
+  RunPage,
+  SearchableMessages,
 } from '@/application/read-models'
 import {
-  mergeConversationPage,
-  reconcileSearchEntries,
+  mergeRunPage,
+  reconcileSearchableMessages,
   restoreDeferredMessages,
   retainInstructionText,
   type CachedSession,
@@ -16,32 +16,30 @@ import {
 import { historyQueries } from './history'
 import { queryKeys } from './keys'
 
-export type SearchIndexText = Pick<SessionSearchEntries, 'runs' | 'events'>
-
-export function useConversationSearchIndex(id: string, enabled: boolean, retainIndex: boolean) {
+export function useSearchableMessages(id: string, enabled: boolean, retainMessages: boolean) {
   const api = useXiApi().history
   const client = useQueryClient()
-  const key = queryKeys.conversationSearch(id)
+  const key = queryKeys.searchableMessages(id)
   return useQuery(
-    historyQueries.conversationSearch(
+    historyQueries.searchableMessages(
       api,
       id,
-      (entries) => reconcileSearchEntries(entries, client.getQueryData<SessionSearchEntries>(key)),
+      (entries) => reconcileSearchableMessages(entries, client.getQueryData<SearchableMessages>(key)),
       enabled,
-      retainIndex,
+      retainMessages,
     ),
   )
 }
 
-export function useDiscardConversationSearchIndex(id: string) {
+export function useDiscardSearchableMessages(id: string) {
   const client = useQueryClient()
   return useCallback(
-    () => client.removeQueries({ queryKey: queryKeys.conversationSearch(id), type: 'inactive' }),
+    () => client.removeQueries({ queryKey: queryKeys.searchableMessages(id), type: 'inactive' }),
     [client, id],
   )
 }
 
-function mergeSearchText<T extends SearchIndexText>(snapshot: T, text: SearchIndexText): T {
+function mergeSearchText<T extends SearchableMessages>(snapshot: T, text: SearchableMessages): T {
   return {
     ...snapshot,
     runs: retainInstructionText(snapshot.runs, text.runs),
@@ -54,26 +52,26 @@ export function useConversationNavigationQueries(id: string) {
   const client = useQueryClient()
   const snapshotKey = queryKeys.sessionSnapshot(id)
   const searchEntries = () =>
-    client.getQueryData<SessionSearchEntries>(queryKeys.conversationSearch(id))
+    client.getQueryData<SearchableMessages>(queryKeys.searchableMessages(id))
 
   return {
     searchEntries,
-    restoreSearchText(text: SearchIndexText) {
+    restoreSearchText(text: SearchableMessages) {
       client.setQueryData<CachedSession>(
         snapshotKey,
         (snapshot) => snapshot && mergeSearchText(snapshot, text),
       )
     },
-    readPage: (request: ConversationRequest) =>
-      client.fetchQuery(historyQueries.conversationPage(api, id, request)),
+    readPage: (request: RunPageRequest) =>
+      client.fetchQuery(historyQueries.runPage(api, id, request)),
     mergePage(
-      result: InitialConversationSnapshot,
-      request: ConversationRequest,
-      text?: SearchIndexText,
+      result: RunPage,
+      request: RunPageRequest,
+      text?: SearchableMessages,
     ) {
       const snapshot = client.getQueryData<CachedSession>(snapshotKey)
       if (!snapshot) return true
-      const merged = mergeConversationPage(
+      const merged = mergeRunPage(
         snapshot,
         text ? mergeSearchText(result, text) : result,
         request,

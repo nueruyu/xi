@@ -1,11 +1,11 @@
 import type { SessionHistoryApi } from '@xi/api-client'
 import { toHistoryRecord } from '@/application/api-mapping'
 import type {
-  ConversationRequest,
+  RunPageRequest,
   FullSessionHistory,
-  InitialConversationSnapshot,
+  RunPage,
   MessageTextPart,
-  SessionSearchEntries,
+  SearchableMessages,
 } from '@/application/read-models'
 import { queryOptions } from '@tanstack/react-query'
 import { queryKeys } from './keys'
@@ -14,58 +14,58 @@ import type { CachedSession } from '@/application/session-cache'
 import { loadToolHistory } from './load-tool-history'
 import {
   getToolPage,
-  readChangeIndex,
-  readConversationPage,
+  readSessionChanges,
+  readRunPage,
   readFullSessionHistory,
-  readInitialSnapshot,
+  readLatestRunPage,
   readMessageText,
-  readSessionSearchEntries,
+  readSearchableMessages,
 } from './history-reads'
 
 const historyCatchUpPollMs = 2000
 
 export const historyQueries = {
   initialSnapshot: (
-    api: Pick<SessionHistoryApi, 'getConversation'>,
+    api: Pick<SessionHistoryApi, 'getRunPage'>,
     id: string,
-    reconcile: (snapshot: InitialConversationSnapshot) => CachedSession,
+    reconcile: (snapshot: RunPage) => CachedSession,
   ) =>
     queryOptions({
       queryKey: queryKeys.sessionSnapshot(id),
       gcTime: 0,
-      queryFn: async () => reconcile(await readInitialSnapshot(api, id)),
+      queryFn: async () => reconcile(await readLatestRunPage(api, id)),
     }),
 
-  conversationPage: (api: SessionHistoryApi, id: string, request: ConversationRequest) =>
+  runPage: (api: SessionHistoryApi, id: string, request: RunPageRequest) =>
     queryOptions({
-      queryKey: queryKeys.conversationPage(id, request),
-      queryFn: () => readConversationPage(api, id, request),
+      queryKey: queryKeys.runPage(id, request),
+      queryFn: () => readRunPage(api, id, request),
       gcTime: 0,
     }),
 
-  changeIndex: (api: SessionHistoryApi, id: string, open: boolean) =>
+  sessionChanges: (api: SessionHistoryApi, id: string, open: boolean) =>
     queryOptions({
-      queryKey: queryKeys.changesIndex(id, open),
-      queryFn: () => readChangeIndex(api, id),
+      queryKey: queryKeys.sessionChanges(id, open),
+      queryFn: () => readSessionChanges(api, id),
       enabled: open,
       gcTime: 0,
     }),
 
-  conversationSearch: (
+  searchableMessages: (
     api: SessionHistoryApi,
     id: string,
-    reconcile: (entries: SessionSearchEntries) => SessionSearchEntries,
+    reconcile: (entries: SearchableMessages) => SearchableMessages,
     enabled: boolean,
-    retainIndex: boolean,
+    retainMessages: boolean,
   ) =>
     queryOptions({
-      queryKey: retainIndex
-        ? queryKeys.conversationSearch(id)
-        : queryKeys.closedConversationSearch(id),
+      queryKey: retainMessages
+        ? queryKeys.searchableMessages(id)
+        : queryKeys.closedSearchableMessages(id),
       enabled,
-      queryFn: async () => reconcile(await readSessionSearchEntries(api, id)),
+      queryFn: async () => reconcile(await readSearchableMessages(api, id)),
       refetchOnWindowFocus: false,
-      gcTime: retainIndex ? undefined : 0,
+      gcTime: retainMessages ? undefined : 0,
     }),
 
   sessionExport<T>(

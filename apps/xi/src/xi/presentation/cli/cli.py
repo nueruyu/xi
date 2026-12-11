@@ -16,7 +16,7 @@ from ...application.session import (
     GetSessionResponse,
     ListSessionsResponse,
     SessionDTO,
-    SessionRunIndexResponse,
+    RunListResponse,
 )
 from ._approvals import approvals, approvals_parser
 from ._watch import terminal_text, watch
@@ -177,8 +177,8 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
                 client.get(path).raise_for_status().content
             )
             if args.json
-            else SessionRunIndexResponse.model_validate_json(
-                client.get(f"{path}/run-index").raise_for_status().content
+            else RunListResponse.model_validate_json(
+                client.get(f"{path}/run-list").raise_for_status().content
             )
         )
         rows = [

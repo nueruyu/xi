@@ -11,20 +11,21 @@ from xi_db import runs as run_table
 from xi_db import sessions as session_table
 
 from ...application.session import (
-    ConversationPageRequest,
-    ConversationSnapshot,
-    RunHistory,
+    RunEventPage,
+    RunList,
+    RunPage,
+    RunPageRequest,
+    SearchableMessages,
+    SessionChanges,
     SessionHistory,
-    SessionHistoryIndex,
     SessionListItem,
     SessionQueryService,
-    SessionRunIndex,
     SessionView,
 )
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
 from ...domain.session import SessionId, SessionSummary
-from ._conversation_page import read_conversation_page
+from ._run_page import read_run_page
 from ._database import SqliteDatabase
 from ._queries import fetch_rows, run_rowid, session_exists
 from ._rows import repository_names
@@ -153,7 +154,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 for row in rows
             ]
 
-    async def run_history(
+    async def run_event_page(
         self,
         session_id: SessionId,
         run_id: RunId | None,
@@ -161,7 +162,7 @@ class SqliteSessionQueryService(SessionQueryService):
         page_size: int = 64,
         *,
         summarize_patches: bool = False,
-    ) -> RunHistory | None:
+    ) -> RunEventPage | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
@@ -174,11 +175,11 @@ class SqliteSessionQueryService(SessionQueryService):
                     .limit(1)
                 )
                 if latest_id is None:
-                    return RunHistory((), ())
+                    return RunEventPage((), ())
                 run_id = RunId(latest_id)
             runs = await read_run_previews(connection, session_id.value, run_id.value)
             if not runs:
-                return RunHistory((), ())
+                return RunEventPage((), ())
             values = (run_id.value, cursor, page_size)
             projection = (
                 summarized_timeline_sql() if summarize_patches else timeline_sql(False)
@@ -199,7 +200,7 @@ class SqliteSessionQueryService(SessionQueryService):
                 last_id = int(last.scalar_one())
                 if last_id > timeline[-1].cursor:
                     through = last_id
-            return RunHistory(runs, timeline, through)
+            return RunEventPage(runs, timeline, through)
 
     async def full_history(self, session_id: SessionId) -> SessionHistory | None:
         async with self._db.connection() as connection:
@@ -220,20 +221,20 @@ class SqliteSessionQueryService(SessionQueryService):
                 summary=_summary(row),
             )
 
-    async def conversation_page(
-        self, session_id: SessionId, page: ConversationPageRequest
-    ) -> ConversationSnapshot | None:
+    async def run_page(
+        self, session_id: SessionId, page: RunPageRequest
+    ) -> RunPage | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
             if row is None:
                 return None
-            detail = await read_conversation_page(
+            detail = await read_run_page(
                 connection, _session_view(row), page, self._formats
             )
             return replace(detail, summary=_summary(row))
 
-    async def search_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
+    async def searchable_messages(self, session_id: SessionId) -> SearchableMessages | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
@@ -256,11 +257,11 @@ class SqliteSessionQueryService(SessionQueryService):
                 + f" AND {VISIBLE_MESSAGES} ORDER BY e.id",
                 bindings,
             )
-            return SessionHistoryIndex(
+            return SearchableMessages(
                 runs, tuple(timeline_entry(event) for event in events)
             )
 
-    async def changes_index(self, session_id: SessionId) -> SessionHistoryIndex | None:
+    async def session_changes(self, session_id: SessionId) -> SessionChanges | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):
@@ -275,15 +276,15 @@ class SqliteSessionQueryService(SessionQueryService):
                       ORDER BY e.id""",
                 {"session": session_id.value, "formats": self._formats},
             )
-            return SessionHistoryIndex(
+            return SessionChanges(
                 runs, tuple(timeline_entry(event) for event in events)
             )
 
-    async def run_index(self, session_id: SessionId) -> SessionRunIndex | None:
+    async def run_list(self, session_id: SessionId) -> RunList | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             row = await _read_session(connection, session_id)
             if row is None:
                 return None
             runs = await read_run_previews(connection, session_id.value)
-            return SessionRunIndex(_session_view(row), runs, summary=_summary(row))
+            return RunList(_session_view(row), runs, summary=_summary(row))

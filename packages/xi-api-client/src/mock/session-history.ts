@@ -1,7 +1,7 @@
 import type {
   ApiSchemas,
-  GetConversationQuery,
-  GetRunHistoryQuery,
+  GetRunPageQuery,
+  GetRunEventPageQuery,
   ListActivityQuery,
   MessageBodiesQuery,
   MessageCharactersQuery,
@@ -12,7 +12,7 @@ import type {
 import { HttpError } from '../http.js'
 import type { SessionEventHandlers } from '../session-event-stream.js'
 import { eventDto, runDto, sessionDto, sessionUsageDto, type StoredRun } from './models.js'
-import { mockConversationPage, runPromptRef } from './conversation-page.js'
+import { mockRunPage, runPromptRef } from './run-page-page.js'
 import type { MockSessionStore } from './store.js'
 
 const activityPageSize = 100
@@ -46,11 +46,11 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     }
   }
 
-  async getConversation(id: string, query?: GetConversationQuery) {
-    return mockConversationPage(this.store.get(id), query?.run_page ?? 'latest', query?.run_anchor)
+  async getRunPage(id: string, query?: GetRunPageQuery) {
+    return mockRunPage(this.store.get(id), query?.run_page ?? 'latest', query?.run_anchor)
   }
 
-  async getSessionSearchIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']> {
+  async getSearchableMessages(id: string): Promise<ApiSchemas['SearchableMessagesResponse']> {
     const { runs, events } = this.store.get(id)
     return {
       runs: runs.map(runWithoutUsage),
@@ -60,7 +60,7 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     }
   }
 
-  async getSessionChangesIndex(id: string): Promise<ApiSchemas['SessionHistoryIndexResponse']> {
+  async getSessionChanges(id: string): Promise<ApiSchemas['SessionChangesResponse']> {
     const { runs, events } = this.store.get(id)
     return {
       runs: runs.map(runPreview),
@@ -77,15 +77,15 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     }
   }
 
-  async getSessionRunIndex(id: string): Promise<ApiSchemas['SessionRunIndexResponse']> {
+  async getRunList(id: string): Promise<ApiSchemas['RunListResponse']> {
     const { session, runs, summary } = this.store.get(id)
     return { session: sessionDto(session, summary), summary, runs: runs.map(runPreview) }
   }
 
-  async getRunHistory(
+  async getRunEventPage(
     id: string,
-    query?: GetRunHistoryQuery,
-  ): Promise<ApiSchemas['GetRunHistoryResponse']> {
+    query?: GetRunEventPageQuery,
+  ): Promise<ApiSchemas['GetRunEventPageResponse']> {
     const { runs, events } = this.store.get(id)
     const runId = query?.run_id ?? runs.at(-1)?.id
     const after = query?.cursor ?? 0

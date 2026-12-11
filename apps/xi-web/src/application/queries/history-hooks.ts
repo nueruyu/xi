@@ -1,4 +1,4 @@
-import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
+import type { MessageTextPart, SearchableMessages } from '@/application/read-models'
 import type { FullSessionHistory } from '@/application/read-models'
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { MessageRef, ToolHistorySummary } from '@/domain/history'
@@ -7,7 +7,7 @@ import { queryKeys } from './keys'
 import { useXiApi } from '@/application/api-context'
 import {
   applyMessageText,
-  boundConversation,
+  boundRunCache,
   type CachedSession,
 } from '@/application/session-cache'
 
@@ -28,9 +28,9 @@ export function useRunToolHistory(
   })
 }
 
-export function useChangeIndex(id: string, enabled: boolean) {
+export function useSessionChangesQuery(id: string, enabled: boolean) {
   const api = useXiApi().history
-  return useQuery(historyQueries.changeIndex(api, id, enabled))
+  return useQuery(historyQueries.sessionChanges(api, id, enabled))
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTextPart) {
@@ -54,10 +54,10 @@ function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTex
         )
         if (index < 0) return hydrated
         const trim = index < data.runs.length / 2 ? 'end' : 'start'
-        return boundConversation(hydrated, trim, data.runs[index].id)
+        return boundRunCache(hydrated, trim, data.runs[index].id)
       })
-      client.setQueryData<SessionSearchEntries>(
-        queryKeys.conversationSearch(id),
+      client.setQueryData<SearchableMessages>(
+        queryKeys.searchableMessages(id),
         (data) => data && applyMessageText(data, values, part),
       )
     }),

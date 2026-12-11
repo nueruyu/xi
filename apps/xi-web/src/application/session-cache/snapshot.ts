@@ -1,7 +1,7 @@
 import type {
-  InitialConversationSnapshot,
+  RunPage,
   LiveHistoryBatch,
-  SessionSearchEntries,
+  SearchableMessages,
 } from '@/application/read-models'
 import {
   appendHistoryRecord,
@@ -10,9 +10,9 @@ import {
   type HistoryRecord,
 } from '@/domain/history'
 import { retainInstructionText } from './message-text'
-import { boundConversation } from './conversation-page'
+import { boundRunCache } from './run-page'
 
-export type CachedSession = Omit<InitialConversationSnapshot, 'coveredRunIds'> & {
+export type CachedSession = Omit<RunPage, 'coveredRunIds'> & {
   runUpdateCursor: number
   runIdsWithLoadedHistory: readonly string[]
 }
@@ -23,7 +23,7 @@ export function receiveLiveHistory(
 ): CachedSession {
   const known = new Set(snapshot.runs.map((run) => run.id))
   const visible = events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
-  return boundConversation({
+  return boundRunCache({
     ...snapshot,
     events: visible.reduce(appendHistoryRecord, snapshot.events),
     liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
@@ -58,10 +58,10 @@ export function restoreDeferredMessages(
   })
 }
 
-export function reconcileSearchEntries(
-  entries: SessionSearchEntries,
-  previous?: SessionSearchEntries,
-): SessionSearchEntries {
+export function reconcileSearchableMessages(
+  entries: SearchableMessages,
+  previous?: SearchableMessages,
+): SearchableMessages {
   if (!previous) return entries
   return {
     runs: retainInstructionText(entries.runs, previous.runs),

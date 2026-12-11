@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ConversationPageInfo } from '@/application/read-models'
+import type { RunPageInfo } from '@/application/read-models'
 import { useConversationNavigationQueries } from '@/application/queries'
 import type { Run } from '@/domain/run'
 import type { MessageMatch } from '@/application/conversation-search'
@@ -22,7 +22,7 @@ type NavigationState =
 export function useConversationNavigation(
   sessionId: string,
   runs: readonly Run[],
-  page?: ConversationPageInfo,
+  page?: RunPageInfo,
 ) {
   const queries = useConversationNavigationQueries(sessionId)
 

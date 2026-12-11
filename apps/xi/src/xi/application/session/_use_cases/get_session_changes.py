@@ -1,16 +1,16 @@
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
-from .._dto import SessionRunIndexResponse
-from .._mapping import run_index_dto
+from .._dto import SessionChangesResponse
+from .._mapping import session_changes_dto
 from .._query_service import SessionQueryService
 
 
-class GetSessionRunIndex:
+class GetSessionChanges:
     def __init__(self, queries: SessionQueryService) -> None:
         self._queries = queries
 
-    async def execute(self, session_id: str) -> SessionRunIndexResponse:
-        detail = await self._queries.run_index(SessionId(session_id))
+    async def execute(self, session_id: str) -> SessionChangesResponse:
+        detail = await self._queries.session_changes(SessionId(session_id))
         if detail is None:
             raise NotFoundError("Session not found.")
-        return run_index_dto(detail)
+        return session_changes_dto(detail)

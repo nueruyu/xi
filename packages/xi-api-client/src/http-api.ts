@@ -2,8 +2,8 @@ import type {
   ApiSchemas,
   EnvironmentApi,
   EnvironmentConfigApi,
-  GetConversationQuery,
-  GetRunHistoryQuery,
+  GetRunPageQuery,
+  GetRunEventPageQuery,
   ListActivityQuery,
   MessageBodiesQuery,
   MessageCharactersQuery,
@@ -115,27 +115,27 @@ class HttpXiApi
     })
   }
 
-  getConversation(sessionId: string, query?: GetConversationQuery) {
-    return this.read('get', '/api/sessions/{session_id}/conversation', {
+  getRunPage(sessionId: string, query?: GetRunPageQuery) {
+    return this.read('get', '/api/sessions/{session_id}/run-page', {
       path: { session_id: sessionId },
       query,
     })
   }
 
-  getSessionSearchIndex(sessionId: string) {
-    return this.read('get', '/api/sessions/{session_id}/search-index', {
+  getSearchableMessages(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/searchable-messages', {
       path: { session_id: sessionId },
     })
   }
 
-  getSessionChangesIndex(sessionId: string) {
-    return this.read('get', '/api/sessions/{session_id}/changes-index', {
+  getSessionChanges(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/changes', {
       path: { session_id: sessionId },
     })
   }
 
-  getSessionRunIndex(sessionId: string) {
-    return this.read('get', '/api/sessions/{session_id}/run-index', {
+  getRunList(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/run-list', {
       path: { session_id: sessionId },
     })
   }
@@ -181,8 +181,8 @@ class HttpXiApi
     })
   }
 
-  getRunHistory(sessionId: string, query?: GetRunHistoryQuery) {
-    return this.read('get', '/api/sessions/{session_id}/run-history', {
+  getRunEventPage(sessionId: string, query?: GetRunEventPageQuery) {
+    return this.read('get', '/api/sessions/{session_id}/run-event-page', {
       path: { session_id: sessionId },
       query,
     })

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { wireConversationPage } from '../api-fixtures'
+import { wireRunPage } from '../api-fixtures'
 import { sessionResponse } from './session-response'
 
 test('copies and downloads the same complete history, including archived tools', async ({
@@ -33,9 +33,9 @@ test('copies and downloads the same complete history, including archived tools',
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/publication-approvals'))
       return route.fulfill({ json: { pending: [], grants: [] } })
-    if (url.pathname.endsWith('/conversation'))
+    if (url.pathname.endsWith('/run-page'))
       return route.fulfill({
-        json: wireConversationPage(session, runs, [
+        json: wireRunPage(session, runs, [
           { ...base, id: 3, kind: 'tool_history', text: '3', detail: null },
         ]),
       })

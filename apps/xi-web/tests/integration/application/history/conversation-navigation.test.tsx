@@ -13,7 +13,7 @@ import { useLiveHistory, useSessionConversation } from '@/application/history'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { queryTest, testApi } from '../../../query-test'
-import { wireConversationPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
+import { wireRunPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
 
 const noRuns: readonly Run[] = []
 const noEvents: readonly HistoryRecord[] = []
@@ -28,7 +28,7 @@ function useConversation() {
     runs,
     events,
     query.data?.toolHistorySummaries ?? noSummaries,
-    query.data?.conversationPage,
+    query.data?.runPageInfo,
   )
   return { query, navigation, runs, events }
 }
@@ -87,12 +87,12 @@ it('retries missing archived text and keeps it when navigating to the matching r
   let reads = 0
   const pageReads: string[] = []
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/conversation')) {
+    if (url.pathname.endsWith('/run-page')) {
       if (url.searchParams.get('run_page') === 'at')
         pageReads.push(url.searchParams.get('run_anchor') ?? '')
-      return Response.json(wireConversationPage(wireSession, runs, events, url.searchParams))
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
     }
-    if (url.pathname.endsWith('/search-index')) return Response.json({ runs, events })
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
     if (url.pathname.endsWith('/message-characters')) {
       return Response.json(
         Object.fromEntries(url.searchParams.getAll('ids').map((id) => [id, null])),
@@ -147,9 +147,9 @@ it('ignores a late conversation page after jumping to the latest runs', async ()
   })
   const archive = vi.fn(() => pending)
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/conversation')) {
+    if (url.pathname.endsWith('/run-page')) {
       if (url.searchParams.get('run_page') === 'before') return archive()
-      return Response.json(wireConversationPage(wireSession, runs, [], url.searchParams))
+      return Response.json(wireRunPage(wireSession, runs, [], url.searchParams))
     }
     throw new Error('Unexpected request: ' + url)
   })
@@ -163,7 +163,7 @@ it('ignores a late conversation page after jumping to the latest runs', async ()
   await act(async () => {
     release(
       Response.json(
-        wireConversationPage(
+        wireRunPage(
           wireSession,
           runs,
           [],
@@ -189,9 +189,9 @@ it('reuses archived character summaries and requests only plausible message bodi
   let inventories = 0
   const bodies: string[][] = []
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/conversation'))
-      return Response.json(wireConversationPage(wireSession, runs, events, url.searchParams))
-    if (url.pathname.endsWith('/search-index')) return Response.json({ runs, events })
+    if (url.pathname.endsWith('/run-page'))
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
     if (url.pathname.endsWith('/message-characters')) {
       if (++inventories === 1) {
         return Response.json({ detail: 'Archive unavailable' }, { status: 503 })
@@ -249,11 +249,11 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
   let bodies = 0
   let snapshots = 0
   const api = testApi((url, init) => {
-    if (url.pathname.endsWith('/conversation')) {
+    if (url.pathname.endsWith('/run-page')) {
       snapshots++
-      return Response.json(wireConversationPage(wireSession, runs, events, url.searchParams))
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
     }
-    if (url.pathname.endsWith('/search-index')) return Response.json({ runs, events })
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
     if (url.pathname.endsWith('/instruction-text')) {
       const request = JSON.parse(String(init?.body))
       expect(request.ids).toEqual(['f'])
@@ -302,9 +302,9 @@ it('retries a latest navigation when a newer live refresh finishes first', async
   })
   let stale!: Response
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/conversation')) {
+    if (url.pathname.endsWith('/run-page')) {
       const response = Response.json(
-        wireConversationPage(wireSession, runs, events, url.searchParams),
+        wireRunPage(wireSession, runs, events, url.searchParams),
       )
       if (url.searchParams.get('run_page') === 'latest' && ++latestReads === 2) {
         stale = response
@@ -344,6 +344,6 @@ it('retries a latest navigation when a newer live refresh finishes first', async
   await waitFor(() => expect(result.current.navigation.rangeIncludesLatest).toBe(true))
   expect(latestReads).toBe(4)
   expect(result.current.runs.at(-1)?.status).toBe('completed')
-  expect(result.current.query.data?.conversationPage.current).toBeUndefined()
+  expect(result.current.query.data?.runPageInfo.current).toBeUndefined()
   expect(result.current.events.at(-1)?.kind).toBe('completed')
 })

@@ -1,7 +1,7 @@
 import type {
-  ConversationPageInfo,
-  ConversationRequest,
-  SessionSearchEntries,
+  RunPageInfo,
+  RunPageRequest,
+  SearchableMessages,
 } from '@/application/read-models'
 import type { MessageMatch } from '@/application/conversation-search'
 import type { Run } from '@/domain/run'
@@ -9,13 +9,13 @@ import type { Run } from '@/domain/run'
 export type SearchFocusTarget = Pick<MessageMatch, 'target' | 'query'>
 
 export interface ConversationNavigationPlan {
-  page: ConversationRequest
+  page: RunPageRequest
   focus?: SearchFocusTarget
   focusAddedRun?: boolean
-  matchText?: SessionSearchEntries
+  matchText?: SearchableMessages
 }
 
-export function getNavigationBounds(runs: readonly Run[], page?: ConversationPageInfo) {
+export function getNavigationBounds(runs: readonly Run[], page?: RunPageInfo) {
   const earlier = page ? page.firstRunNumber - 1 : 0
   const later = page ? Math.max(0, page.totalRuns - earlier - runs.length) : 0
   return { earlier, later }
@@ -42,13 +42,13 @@ export function planLaterNavigation(
 }
 
 type MatchNavigationPlan =
-  | { kind: 'focus'; focus: SearchFocusTarget; matchText?: SessionSearchEntries }
+  | { kind: 'focus'; focus: SearchFocusTarget; matchText?: SearchableMessages }
   | { kind: 'navigate'; request: ConversationNavigationPlan }
 
 export function planMatchNavigation(
   runs: readonly Run[],
   { target, query }: SearchFocusTarget,
-  entries?: SessionSearchEntries,
+  entries?: SearchableMessages,
 ): MatchNavigationPlan {
   const focus = { target, query }
   const matchText = entries && {

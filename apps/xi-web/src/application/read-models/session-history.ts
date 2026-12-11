@@ -10,11 +10,11 @@ export type MessageTextPart = 'body' | 'characters'
 
 export type SessionConnection = 'connecting' | 'live' | 'disconnected'
 
-export type ConversationDirection = 'latest' | 'before' | 'after' | 'at'
-export type ConversationRequest =
-  { direction: 'latest' } | { direction: Exclude<ConversationDirection, 'latest'>; anchor: string }
+export type RunPageDirection = 'latest' | 'before' | 'after' | 'at'
+export type RunPageRequest =
+  { direction: 'latest' } | { direction: Exclude<RunPageDirection, 'latest'>; anchor: string }
 
-export interface ConversationPageInfo {
+export interface RunPageInfo {
   firstRunNumber: number
   totalRuns: number
   current?: { id: string; status: 'running' | 'stopping' }
@@ -28,14 +28,19 @@ export interface SessionSnapshot {
   events: SessionHistory
 }
 
-export interface InitialConversationSnapshot extends SessionSnapshot {
-  conversationPage: ConversationPageInfo
+export interface RunPage extends SessionSnapshot {
+  runPageInfo: RunPageInfo
   coveredRunIds: readonly string[]
   liveResumeCursor: number
   toolHistorySummaries: readonly ToolHistorySummary[]
 }
 
-export interface SessionSearchEntries {
+export interface SearchableMessages {
+  runs: readonly Run[]
+  events: SessionHistory
+}
+
+export interface SessionChanges {
   runs: readonly Run[]
   events: SessionHistory
 }

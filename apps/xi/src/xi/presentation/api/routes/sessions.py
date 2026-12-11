@@ -24,33 +24,33 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def get_session(session_id: str) -> session.GetSessionResponse:
         return await container.get_session.execute(session_id)
 
-    @router.get("/{session_id}/conversation")
-    async def get_conversation(
+    @router.get("/{session_id}/run-page")
+    async def get_run_page(
         session_id: str,
-        run_page: session.ConversationPageDirection = "latest",
+        run_page: session.RunPageDirection = "latest",
         run_anchor: Annotated[str | None, Query(min_length=1)] = None,
-    ) -> session.GetConversationResponse:
-        return await container.get_conversation.execute(
+    ) -> session.GetRunPageResponse:
+        return await container.get_run_page.execute(
             session_id, run_page, run_anchor
         )
 
-    @router.get("/{session_id}/search-index")
-    async def get_session_search_index(
+    @router.get("/{session_id}/searchable-messages")
+    async def get_searchable_messages(
         session_id: str,
-    ) -> session.SessionHistoryIndexResponse:
-        return await container.get_session_search_index.execute(session_id)
+    ) -> session.SearchableMessagesResponse:
+        return await container.get_searchable_messages.execute(session_id)
 
-    @router.get("/{session_id}/changes-index")
-    async def get_session_changes_index(
+    @router.get("/{session_id}/changes")
+    async def get_session_changes(
         session_id: str,
-    ) -> session.SessionHistoryIndexResponse:
-        return await container.get_session_changes_index.execute(session_id)
+    ) -> session.SessionChangesResponse:
+        return await container.get_session_changes.execute(session_id)
 
-    @router.get("/{session_id}/run-index")
-    async def get_session_run_index(
+    @router.get("/{session_id}/run-list")
+    async def get_run_list(
         session_id: str,
-    ) -> session.SessionRunIndexResponse:
-        return await container.get_session_run_index.execute(session_id)
+    ) -> session.RunListResponse:
+        return await container.get_run_list.execute(session_id)
 
     @router.get(
         "/{session_id}/repository-policy",

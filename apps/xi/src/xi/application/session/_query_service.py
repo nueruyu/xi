@@ -3,13 +3,14 @@ from abc import ABC, abstractmethod
 from ...domain.run import RunId
 from ...domain.session import SessionId
 from ._view import (
-    ConversationPageRequest,
-    ConversationSnapshot,
-    RunHistory,
+    RunEventPage,
+    RunList,
+    RunPage,
+    RunPageRequest,
+    SearchableMessages,
+    SessionChanges,
     SessionHistory,
-    SessionHistoryIndex,
     SessionListItem,
-    SessionRunIndex,
 )
 
 
@@ -21,25 +22,23 @@ class SessionQueryService(ABC):
     async def full_history(self, session_id: SessionId) -> SessionHistory | None: ...
 
     @abstractmethod
-    async def conversation_page(
-        self, session_id: SessionId, page: ConversationPageRequest
-    ) -> ConversationSnapshot | None: ...
+    async def run_page(
+        self, session_id: SessionId, page: RunPageRequest
+    ) -> RunPage | None: ...
 
     @abstractmethod
-    async def search_index(
+    async def searchable_messages(
         self, session_id: SessionId
-    ) -> SessionHistoryIndex | None: ...
+    ) -> SearchableMessages | None: ...
 
     @abstractmethod
-    async def changes_index(
-        self, session_id: SessionId
-    ) -> SessionHistoryIndex | None: ...
+    async def session_changes(self, session_id: SessionId) -> SessionChanges | None: ...
 
     @abstractmethod
-    async def run_index(self, session_id: SessionId) -> SessionRunIndex | None: ...
+    async def run_list(self, session_id: SessionId) -> RunList | None: ...
 
     @abstractmethod
-    async def run_history(
+    async def run_event_page(
         self,
         session_id: SessionId,
         run_id: RunId | None,
@@ -47,4 +46,4 @@ class SessionQueryService(ABC):
         page_size: int = 64,
         *,
         summarize_patches: bool = False,
-    ) -> RunHistory | None: ...
+    ) -> RunEventPage | None: ...

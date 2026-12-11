@@ -56,7 +56,7 @@ export const runQueries = {
     mutationOptions({ mutationFn: (runId: string) => api.cancelQueuedRun(id, runId) }),
 }
 
-export async function refreshConversation(client: QueryClient, id: string) {
+export async function refreshRunPage(client: QueryClient, id: string) {
   await client.invalidateQueries(
     { queryKey: queryKeys.sessionSnapshot(id) },
     { cancelRefetch: false },
@@ -68,7 +68,7 @@ export function useCancelQueuedRun(id: string) {
   const client = useQueryClient()
   return useMutation({
     ...runQueries.cancel(api, id),
-    onSettled: () => refreshConversation(client, id),
+    onSettled: () => refreshRunPage(client, id),
   })
 }
 
@@ -77,7 +77,7 @@ export function useStopRun(id: string) {
   const client = useQueryClient()
   return useMutation({
     ...runQueries.stop(api, id),
-    onSettled: () => refreshConversation(client, id),
+    onSettled: () => refreshRunPage(client, id),
   })
 }
 
@@ -105,13 +105,13 @@ export function useInstructionDeliveryQuery(
     ...runQueries.sendInstruction(api, sessionId),
     onSuccess: (_, { draft }) => {
       settle(draft.submissionId, 'delivered')
-      return refreshConversation(client, sessionId)
+      return refreshRunPage(client, sessionId)
     },
     onError: (error, { draft, runId }) => {
       if (!(error instanceof UnconfirmedDelivery)) {
         settle(draft.submissionId, 'rejected')
       }
-      if (runId !== null) return refreshConversation(client, sessionId)
+      if (runId !== null) return refreshRunPage(client, sessionId)
     },
   })
   // The mutation cache outlives a composer instance, including during navigation.

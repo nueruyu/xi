@@ -4,7 +4,7 @@ export type {
   ApiSchemas,
   EnvironmentApi,
   EnvironmentConfigApi,
-  GetConversationQuery,
+  GetRunPageQuery,
   PublicationApi,
   RunApi,
   SessionApi,

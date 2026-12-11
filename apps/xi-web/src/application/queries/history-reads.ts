@@ -1,11 +1,12 @@
 import { HttpError, type ApiSchemas, type SessionHistoryApi } from '@xi/api-client'
 import {
-  type ConversationRequest,
+  type RunPageRequest,
   type FullSessionHistory,
-  type InitialConversationSnapshot,
+  type RunPage,
   type LiveHistoryBatch,
   type MessageTextPart,
-  type SessionSearchEntries,
+  type SearchableMessages,
+  type SessionChanges,
   type SessionSnapshot,
 } from '@/application/read-models'
 import { toHistoryRecord, toRun, toSession, toSessionUsage } from '@/application/api-mapping'
@@ -48,25 +49,25 @@ function readToolHistoryDetail(
   }
 }
 
-export async function readInitialSnapshot(
-  api: Pick<SessionHistoryApi, 'getConversation'>,
+export async function readLatestRunPage(
+  api: Pick<SessionHistoryApi, 'getRunPage'>,
   id: string,
-): Promise<InitialConversationSnapshot> {
-  return readConversationPage(api, id, { direction: 'latest' })
+): Promise<RunPage> {
+  return readRunPage(api, id, { direction: 'latest' })
 }
 
-export async function readConversationPage(
-  api: Pick<SessionHistoryApi, 'getConversation'>,
+export async function readRunPage(
+  api: Pick<SessionHistoryApi, 'getRunPage'>,
   id: string,
-  request: ConversationRequest,
-): Promise<InitialConversationSnapshot> {
-  const data = await api.getConversation(id, {
+  request: RunPageRequest,
+): Promise<RunPage> {
+  const data = await api.getRunPage(id, {
     run_page: request.direction,
     run_anchor: 'anchor' in request ? request.anchor : undefined,
   })
   const snapshot = toSnapshot(data)
-  const page = data.conversation_page
-  const start = data.conversation_start
+  const page = data.run_page_info
+  const start = data.run_page_start
   // Deferred tool summaries are not individual event records.
   const toolHistorySummaries = snapshot.events
     .filter((event) => event.kind === 'tool_history')
@@ -78,7 +79,7 @@ export async function readConversationPage(
     }))
   return {
     ...snapshot,
-    conversationPage: {
+    runPageInfo: {
       firstRunNumber: page.first_run_number,
       totalRuns: page.total_runs,
       current:
@@ -94,19 +95,19 @@ export async function readConversationPage(
   }
 }
 
-export async function readSessionSearchEntries(
-  api: Pick<SessionHistoryApi, 'getSessionSearchIndex'>,
+export async function readSearchableMessages(
+  api: Pick<SessionHistoryApi, 'getSearchableMessages'>,
   id: string,
-): Promise<SessionSearchEntries> {
-  const data = await api.getSessionSearchIndex(id)
-  return toHistoryIndex(data)
+): Promise<SearchableMessages> {
+  const data = await api.getSearchableMessages(id)
+  return toRunRecords(data)
 }
 
-export async function readChangeIndex(
-  api: Pick<SessionHistoryApi, 'getSessionChangesIndex'>,
+export async function readSessionChanges(
+  api: Pick<SessionHistoryApi, 'getSessionChanges'>,
   id: string,
-) {
-  return toHistoryIndex(await api.getSessionChangesIndex(id))
+): Promise<SessionChanges> {
+  return toRunRecords(await api.getSessionChanges(id))
 }
 
 export async function readFullSessionHistory(
@@ -116,13 +117,13 @@ export async function readFullSessionHistory(
   return { ...toSnapshot(await api.getSession(id)), scope: 'full' }
 }
 
-function toHistoryIndex(data: ApiSchemas['SessionHistoryIndexResponse']): SessionSearchEntries {
+function toRunRecords(data: Pick<ApiSchemas['GetSessionResponse'], 'runs' | 'events'>) {
   return { runs: data.runs.map(toRun), events: data.events.map(toHistoryRecord) }
 }
 
 function toSnapshot(data: ApiSchemas['GetSessionResponse']): SessionSnapshot {
   return {
-    ...toHistoryIndex(data),
+    ...toRunRecords(data),
     session: toSession(data.session),
     sessionUsage: toSessionUsage(data.session_usage),
   }

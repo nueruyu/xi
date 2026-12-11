@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest'
-import { reconcileInitialSnapshot } from '@/application/session-cache'
-import type { InitialConversationSnapshot } from '@/application/read-models'
+import { reconcileLatestRunPage } from '@/application/session-cache'
+import type { RunPage } from '@/application/read-models'
 import { activity, run, session } from '../../../session-fixtures'
 
 const earlier = run('earlier', 'completed')
 const queued = run('r', 'queued')
-const initial: InitialConversationSnapshot = {
+const initial: RunPage = {
   session,
   runs: [earlier, queued],
   events: [activity(1, 'queued')],
-  conversationPage: { firstRunNumber: 1, totalRuns: 2, queuedCount: 1 },
+  runPageInfo: { firstRunNumber: 1, totalRuns: 2, queuedCount: 1 },
   liveResumeCursor: 1,
   coveredRunIds: [earlier.id, queued.id],
   toolHistorySummaries: [],
@@ -17,24 +17,24 @@ const initial: InitialConversationSnapshot = {
 
 it('keeps the newer conversation snapshot when an older read finishes last', () => {
   const cancelled = run('r', 'cancelled')
-  const current = reconcileInitialSnapshot({
+  const current = reconcileLatestRunPage({
     ...initial,
     runs: [earlier, cancelled],
     events: [...initial.events, activity(2, 'cancelled')],
-    conversationPage: { ...initial.conversationPage, queuedCount: 0 },
+    runPageInfo: { ...initial.runPageInfo, queuedCount: 0 },
     liveResumeCursor: 2,
   })
-  expect(reconcileInitialSnapshot(initial, current)).toBe(current)
+  expect(reconcileLatestRunPage(initial, current)).toBe(current)
 })
 
 it('retains hydrated messages on conversation refresh', () => {
   const answer = { ...activity(3, 'completed'), runId: earlier.id, text: 'Archived answer' }
-  const current = reconcileInitialSnapshot({
+  const current = reconcileLatestRunPage({
     ...initial,
     events: [answer],
     liveResumeCursor: 3,
   })
-  const refreshed = reconcileInitialSnapshot(
+  const refreshed = reconcileLatestRunPage(
     {
       ...initial,
       events: [{ ...answer, text: '', textDeferred: true }],
@@ -46,7 +46,7 @@ it('retains hydrated messages on conversation refresh', () => {
 })
 
 it('starts live synchronization at the snapshot marker rather than the last returned event', () => {
-  const loaded = reconcileInitialSnapshot({ ...initial, liveResumeCursor: 17 })
+  const loaded = reconcileLatestRunPage({ ...initial, liveResumeCursor: 17 })
   expect(loaded.events.at(-1)?.id).toBe(1)
   expect(loaded.liveResumeCursor).toBe(17)
 })

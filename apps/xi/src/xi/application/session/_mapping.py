@@ -5,22 +5,24 @@ from ...domain.session import Session, SessionSummary
 from ..history import SessionTimelineEntryDTO, timeline_entry_dto
 from ..run import run_dto
 from ._dto import (
-    ConversationPageDTO,
-    ConversationStartDTO,
-    GetConversationResponse,
-    GetRunHistoryResponse,
+    GetRunEventPageResponse,
+    GetRunPageResponse,
     GetSessionResponse,
+    RunListResponse,
+    RunPageInfoDTO,
+    RunPageStartDTO,
+    SearchableMessagesResponse,
+    SessionChangesResponse,
     SessionDTO,
-    SessionHistoryIndexResponse,
-    SessionRunIndexResponse,
     SessionSummaryDTO,
 )
 from ._view import (
-    ConversationSnapshot,
-    RunHistory,
+    RunEventPage,
+    RunList,
+    RunPage,
+    SearchableMessages,
+    SessionChanges,
     SessionHistory,
-    SessionHistoryIndex,
-    SessionRunIndex,
     SessionView,
 )
 
@@ -51,7 +53,7 @@ def session_dto(view: SessionView) -> SessionDTO:
     )
 
 
-def _conversation_events(detail: ConversationSnapshot) -> list[SessionTimelineEntryDTO]:
+def _run_page_events(detail: RunPage) -> list[SessionTimelineEntryDTO]:
     events = [timeline_entry_dto(event) for event in detail.timeline]
     if detail.tool_history_summaries:
         # The conversation page includes deferred tool groups as summary records.
@@ -93,46 +95,53 @@ def session_detail_dto(detail: SessionHistory) -> GetSessionResponse:
     )
 
 
-def conversation_dto(detail: ConversationSnapshot) -> GetConversationResponse:
-    page = detail.conversation_page
-    start = detail.conversation_start
-    return GetConversationResponse(
+def run_page_dto(detail: RunPage) -> GetRunPageResponse:
+    page = detail.run_page_info
+    start = detail.run_page_start
+    return GetRunPageResponse(
         summary=_summary_dto(detail.summary),
         session_usage=page.session_usage,
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
-        events=_conversation_events(detail),
-        conversation_page=ConversationPageDTO(
+        events=_run_page_events(detail),
+        run_page_info=RunPageInfoDTO(
             first_run_number=page.first_run_number,
             total_runs=page.total_runs,
             active_run_id=page.active_run_id.value if page.active_run_id else None,
             active_status=page.active_status,
             queued_runs=page.queued_runs,
         ),
-        conversation_start=ConversationStartDTO(
+        run_page_start=RunPageStartDTO(
             covered_run_ids=[run_id.value for run_id in start.covered_run_ids],
             live_resume_cursor=start.live_resume_cursor,
         ),
     )
 
 
-def history_index_dto(detail: SessionHistoryIndex) -> SessionHistoryIndexResponse:
-    return SessionHistoryIndexResponse(
+def searchable_messages_dto(detail: SearchableMessages) -> SearchableMessagesResponse:
+    return SearchableMessagesResponse(
         runs=[run_dto(run) for run in detail.runs],
         events=[timeline_entry_dto(event) for event in detail.timeline],
     )
 
 
-def run_index_dto(detail: SessionRunIndex) -> SessionRunIndexResponse:
-    return SessionRunIndexResponse(
+def session_changes_dto(detail: SessionChanges) -> SessionChangesResponse:
+    return SessionChangesResponse(
+        runs=[run_dto(run) for run in detail.runs],
+        events=[timeline_entry_dto(event) for event in detail.timeline],
+    )
+
+
+def run_list_dto(detail: RunList) -> RunListResponse:
+    return RunListResponse(
         summary=_summary_dto(detail.summary),
         session=session_dto(detail.session),
         runs=[run_dto(run) for run in detail.runs],
     )
 
 
-def run_history_dto(detail: RunHistory) -> GetRunHistoryResponse:
-    return GetRunHistoryResponse(
+def run_event_page_dto(detail: RunEventPage) -> GetRunEventPageResponse:
+    return GetRunEventPageResponse(
         runs=[run_dto(run) for run in detail.runs],
         events=[timeline_entry_dto(event) for event in detail.timeline],
         history_through=detail.history_through,

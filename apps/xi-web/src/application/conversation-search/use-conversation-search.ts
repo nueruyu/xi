@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  useConversationSearchIndex,
-  useDiscardConversationSearchIndex,
+  useSearchableMessages,
+  useDiscardSearchableMessages,
   useMessageBodies,
   useMessageCharacters,
 } from '@/application/queries'
@@ -24,10 +24,10 @@ export function useConversationSearch(
   limit: number,
   hasUnloadedRuns: boolean,
 ) {
-  const needsSearchIndex = open && term !== '' && hasUnloadedRuns
-  const searchIndex = useConversationSearchIndex(sessionId, needsSearchIndex, open)
-  const discardSearchIndex = useDiscardConversationSearchIndex(sessionId)
-  const indexReady = !needsSearchIndex || searchIndex.data !== undefined
+  const needsSearchableMessages = open && term !== '' && hasUnloadedRuns
+  const searchableMessages = useSearchableMessages(sessionId, needsSearchableMessages, open)
+  const discardSearchableMessages = useDiscardSearchableMessages(sessionId)
+  const indexReady = !needsSearchableMessages || searchableMessages.data !== undefined
   const createSearcher = useCreateConversationSearcher()
   const searcher = useRef<ConversationSearcher | null>(null)
   const [result, setResult] = useState<{
@@ -38,8 +38,8 @@ export function useConversationSearch(
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(
-    () => (open && indexReady ? buildSearchSource(runs, events, searchIndex.data) : emptySource),
-    [open, indexReady, searchIndex.data, runs, events],
+    () => (open && indexReady ? buildSearchSource(runs, events, searchableMessages.data) : emptySource),
+    [open, indexReady, searchableMessages.data, runs, events],
   )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
@@ -60,12 +60,12 @@ export function useConversationSearch(
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const failedRead = [needsSearchIndex ? searchIndex : undefined, characters, bodies].find(
+  const failedRead = [needsSearchableMessages ? searchableMessages : undefined, characters, bodies].find(
     (read) => read?.isError,
   )
   useEffect(() => {
     if (!open) {
-      discardSearchIndex()
+      discardSearchableMessages()
       setResult(null)
       setFailed(false)
       return
@@ -76,7 +76,7 @@ export function useConversationSearch(
       instance.close()
       searcher.current = null
     }
-  }, [open, discardSearchIndex, createSearcher])
+  }, [open, discardSearchableMessages, createSearcher])
   useEffect(() => {
     searcher.current?.setMessages(messages)
   }, [messages])

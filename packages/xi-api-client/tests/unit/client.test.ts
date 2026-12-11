@@ -8,16 +8,16 @@ it('reads the API response without renaming or projecting its fields', async () 
     session: { id: 's/1' },
     runs: [],
     events: [],
-    conversation_start: { covered_run_ids: ['r1'], live_resume_cursor: 9 },
+    run_page_start: { covered_run_ids: ['r1'], live_resume_cursor: 9 },
   }
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(response))
   const api = createHttpXiApi({ baseUrl: 'https://xi.example/', fetch })
 
-  const result = await api.history.getConversation('s/1', { run_page: 'at', run_anchor: 'r1' })
+  const result = await api.history.getRunPage('s/1', { run_page: 'at', run_anchor: 'r1' })
 
   expect(result).toEqual(response)
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    'https://xi.example/api/sessions/s%2F1/conversation?run_page=at&run_anchor=r1',
+    'https://xi.example/api/sessions/s%2F1/run-page?run_page=at&run_anchor=r1',
     expect.objectContaining({ method: 'GET' }),
   )
 })

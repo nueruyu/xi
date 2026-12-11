@@ -65,8 +65,8 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def get_patch(session_id: str, event_id: PathEventId) -> str:
         return await container.get_session_patch.execute(session_id, event_id)
 
-    @router.get("/{session_id}/run-history")
-    async def get_run_history(
+    @router.get("/{session_id}/run-event-page")
+    async def get_run_event_page(
         session_id: str,
         run_id: str | None = None,
         cursor: EventCursor = 0,
@@ -79,8 +79,8 @@ def history_routes(container: AppContainer) -> APIRouter:
                 description="Return run previews and a bounded first page. Continue through history_through when present.",
             ),
         ] = 64,
-    ) -> session.GetRunHistoryResponse:
-        return await container.get_run_history.execute(
+    ) -> session.GetRunEventPageResponse:
+        return await container.get_run_event_page.execute(
             session_id,
             run_id,
             cursor,

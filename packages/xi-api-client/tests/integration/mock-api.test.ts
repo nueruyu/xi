@@ -120,14 +120,14 @@ it('uses the same session history wire fields for reads and the live stream', as
   await vi.advanceTimersToNextTimerAsync()
   const second = await runs.sendMessage(session.id, { prompt: 'Second run' })
 
-  const limited = await history.getConversation(session.id)
+  const limited = await history.getRunPage(session.id)
   expect(session.environment_id).toBe('preview')
-  expect(limited.conversation_start.covered_run_ids).toEqual([first.run.id, second.run.id])
+  expect(limited.run_page_start.covered_run_ids).toEqual([first.run.id, second.run.id])
   expect(
     limited.events.some((event) => event.run_id === second.run.id && event.kind === 'completed'),
   ).toBe(false)
 
-  const after = limited.conversation_start.live_resume_cursor
+  const after = limited.run_page_start.live_resume_cursor
   const onActivity = vi.fn()
   const onOpen = vi.fn()
   const close = history.streamEvents(session.id, { cursor: after }, { onActivity, onOpen })

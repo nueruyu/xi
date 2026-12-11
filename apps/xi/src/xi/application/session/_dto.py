@@ -41,12 +41,12 @@ class ListSessionsResponse(BaseModel):
     sessions: list[SessionListItemDTO]
 
 
-class ConversationStartDTO(BaseModel):
+class RunPageStartDTO(BaseModel):
     covered_run_ids: list[str]
     live_resume_cursor: int
 
 
-class ConversationPageDTO(BaseModel):
+class RunPageInfoDTO(BaseModel):
     first_run_number: int
     total_runs: int
     active_run_id: str | None
@@ -71,17 +71,22 @@ class GetSessionResponse(BaseModel):
     events: list[SessionTimelineEntryDTO]
 
 
-class GetConversationResponse(GetSessionResponse):
-    conversation_page: ConversationPageDTO
-    conversation_start: ConversationStartDTO
+class GetRunPageResponse(GetSessionResponse):
+    run_page_info: RunPageInfoDTO
+    run_page_start: RunPageStartDTO
 
 
-class SessionHistoryIndexResponse(BaseModel):
+class SearchableMessagesResponse(BaseModel):
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]
 
 
-class SessionRunIndexResponse(BaseModel):
+class SessionChangesResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
+
+
+class RunListResponse(BaseModel):
     summary: SessionSummaryDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -89,7 +94,9 @@ class SessionRunIndexResponse(BaseModel):
     runs: list[RunDTO]
 
 
-class GetRunHistoryResponse(SessionHistoryIndexResponse):
+class GetRunEventPageResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
     history_through: int | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

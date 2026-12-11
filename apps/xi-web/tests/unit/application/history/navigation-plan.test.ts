@@ -26,13 +26,13 @@ it('plans a read around an unloaded match, but focuses a loaded match directly',
   const last = run('last', 'completed')
   const focus = { target: { kind: 'event' as const, runId: 'first', eventId: 1 }, query: 'test' }
   const event = { ...activity(1, 'text'), runId: 'first' }
-  const searchIndex = { runs: [first, last], events: [event, activity(2, 'text')] }
+  const searchableMessages = { runs: [first, last], events: [event, activity(2, 'text')] }
   const matchText = { runs: [first], events: [event] }
-  expect(planMatchNavigation([last], focus, searchIndex)).toEqual({
+  expect(planMatchNavigation([last], focus, searchableMessages)).toEqual({
     kind: 'navigate',
     request: { page: { direction: 'at', anchor: 'first' }, focus, matchText },
   })
-  expect(planMatchNavigation([first], focus, searchIndex)).toEqual({
+  expect(planMatchNavigation([first], focus, searchableMessages)).toEqual({
     kind: 'focus',
     focus,
     matchText,

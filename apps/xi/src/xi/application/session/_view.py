@@ -29,22 +29,22 @@ class SessionListItem:
 
 
 @dataclass(frozen=True, slots=True)
-class ConversationStart:
+class RunPageStart:
     covered_run_ids: tuple[RunId, ...]
     live_resume_cursor: int
 
 
-ConversationPageDirection = Literal["latest", "before", "after", "at"]
+RunPageDirection = Literal["latest", "before", "after", "at"]
 
 
 @dataclass(frozen=True, slots=True)
-class ConversationPageRequest:
-    direction: ConversationPageDirection
+class RunPageRequest:
+    direction: RunPageDirection
     anchor: RunId | None
 
 
 @dataclass(frozen=True, slots=True)
-class ConversationPage:
+class RunPageInfo:
     first_run_number: int
     total_runs: int
     active_run_id: RunId | None
@@ -62,31 +62,37 @@ class SessionHistory:
 
 
 @dataclass(frozen=True, slots=True)
-class ConversationSnapshot:
+class RunPage:
     session: SessionView
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
-    conversation_start: ConversationStart
-    conversation_page: ConversationPage
+    run_page_start: RunPageStart
+    run_page_info: RunPageInfo
     tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
     summary: SessionSummary | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class SessionHistoryIndex:
+class SearchableMessages:
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class SessionRunIndex:
+class SessionChanges:
+    runs: tuple[RunView, ...]
+    timeline: tuple[SessionTimelineEntry, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RunList:
     session: SessionView
     runs: tuple[RunView, ...]
     summary: SessionSummary | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class RunHistory:
+class RunEventPage:
     runs: tuple[RunView, ...]
     timeline: tuple[SessionTimelineEntry, ...]
     history_through: int | None = None

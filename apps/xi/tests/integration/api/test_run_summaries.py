@@ -313,7 +313,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     await summarize.execute(session, run_id)
     assert calls > 2
     await summarize.execute(session, run_id)
-    snapshot = await container.get_conversation.execute(session.value)
+    snapshot = await container.get_run_page.execute(session.value)
     assert len(snapshot.runs) == 1
     run = snapshot.runs[0]
     assert run.usage is not None

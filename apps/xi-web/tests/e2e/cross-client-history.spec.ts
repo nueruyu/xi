@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { wireConversationPage } from '../api-fixtures'
+import { wireRunPage } from '../api-fixtures'
 import { sessionResponse } from './session-response'
 
 test('loads nearby archived answers while reading a search result and scrolling', async ({
@@ -27,9 +27,9 @@ test('loads nearby archived answers while reading a search result and scrolling'
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/events')) return
-    if (url.pathname.endsWith('/conversation'))
-      return route.fulfill({ json: wireConversationPage(session, runs, events, url.searchParams) })
-    if (url.pathname.endsWith('/search-index')) return route.fulfill({ json: { runs, events } })
+    if (url.pathname.endsWith('/run-page'))
+      return route.fulfill({ json: wireRunPage(session, runs, events, url.searchParams) })
+    if (url.pathname.endsWith('/searchable-messages')) return route.fulfill({ json: { runs, events } })
     const ids = url.searchParams.getAll('ids')
     if (url.pathname.endsWith('/message-characters'))
       return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, 'acehilnorstv' + id])) })

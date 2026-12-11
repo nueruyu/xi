@@ -502,28 +502,28 @@ class AppContainer:
         return run.GetSessionRun(self.run_query_service)
 
     @cached_property
-    def get_run_history(self) -> session.GetRunHistory:
-        return session.GetRunHistory(self.session_query_service)
+    def get_run_event_page(self) -> session.GetRunEventPage:
+        return session.GetRunEventPage(self.session_query_service)
 
     @cached_property
     def get_session(self) -> session.GetSession:
         return session.GetSession(self.session_query_service)
 
     @cached_property
-    def get_conversation(self) -> session.GetConversation:
-        return session.GetConversation(self.session_query_service)
+    def get_run_page(self) -> session.GetRunPage:
+        return session.GetRunPage(self.session_query_service)
 
     @cached_property
-    def get_session_search_index(self) -> session.GetSessionSearchIndex:
-        return session.GetSessionSearchIndex(self.session_query_service)
+    def get_searchable_messages(self) -> session.GetSearchableMessages:
+        return session.GetSearchableMessages(self.session_query_service)
 
     @cached_property
-    def get_session_changes_index(self) -> session.GetSessionChangesIndex:
-        return session.GetSessionChangesIndex(self.session_query_service)
+    def get_session_changes(self) -> session.GetSessionChanges:
+        return session.GetSessionChanges(self.session_query_service)
 
     @cached_property
-    def get_session_run_index(self) -> session.GetSessionRunIndex:
-        return session.GetSessionRunIndex(self.session_query_service)
+    def get_run_list(self) -> session.GetRunList:
+        return session.GetRunList(self.session_query_service)
 
     @cached_property
     def get_instruction_text(self) -> history.GetInstructionText:

@@ -1,13 +1,13 @@
 import type { ApiSchemas } from '@xi/api-client'
 import {
-  reconcileInitialSnapshot,
+  reconcileLatestRunPage,
   receiveLiveHistory,
   type CachedSession,
 } from '@/application/session-cache'
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import { catchUpHistory, historyQueries, queryKeys } from '@/application/queries'
-import type { InitialConversationSnapshot } from '@/application/read-models'
+import type { RunPage } from '@/application/read-models'
 import { activity, run, session } from '../../../session-fixtures'
 
 function wireEvent(event: ReturnType<typeof activity>): ApiSchemas['SessionTimelineEntryDTO'] {
@@ -26,10 +26,10 @@ function wireRun({ id, status, prompt, createdAt }: ReturnType<typeof run>): Api
 }
 
 const key = queryKeys.sessionSnapshot(session.id)
-const initial: InitialConversationSnapshot = {
+const initial: RunPage = {
   session,
   runs: [run('r', 'running')],
-  conversationPage: { firstRunNumber: 1, totalRuns: 1, queuedCount: 0 },
+  runPageInfo: { firstRunNumber: 1, totalRuns: 1, queuedCount: 0 },
   events: [activity(1, 'started')],
   liveResumeCursor: 1,
   coveredRunIds: ['r'],
@@ -37,7 +37,7 @@ const initial: InitialConversationSnapshot = {
 }
 function seededClient() {
   const client = new QueryClient()
-  client.setQueryData(key, reconcileInitialSnapshot(initial))
+  client.setQueryData(key, reconcileLatestRunPage(initial))
   return client
 }
 
@@ -105,17 +105,17 @@ it('preserves a live event delivered while a conversation snapshot is in flight'
   const snapshot = {
     ...initial,
     runs: [run('earlier', 'completed'), run('r', 'queued')],
-    conversationPage: { firstRunNumber: 1, totalRuns: 2, queuedCount: 1 },
+    runPageInfo: { firstRunNumber: 1, totalRuns: 2, queuedCount: 1 },
     coveredRunIds: ['earlier', 'r'],
   }
-  client.setQueryData(key, reconcileInitialSnapshot(snapshot))
-  let release!: (snapshot: ApiSchemas['GetConversationResponse']) => void
-  const pending = new Promise<ApiSchemas['GetConversationResponse']>((resolve) => {
+  client.setQueryData(key, reconcileLatestRunPage(snapshot))
+  let release!: (snapshot: ApiSchemas['GetRunPageResponse']) => void
+  const pending = new Promise<ApiSchemas['GetRunPageResponse']>((resolve) => {
     release = resolve
   })
   const fetching = client.fetchQuery(
-    historyQueries.initialSnapshot({ getConversation: () => pending }, session.id, (s) =>
-      reconcileInitialSnapshot(s, client.getQueryData<CachedSession>(key)),
+    historyQueries.initialSnapshot({ getRunPage: () => pending }, session.id, (s) =>
+      reconcileLatestRunPage(s, client.getQueryData<CachedSession>(key)),
     ),
   )
   client.setQueryData<CachedSession>(
@@ -136,8 +136,8 @@ it('preserves a live event delivered while a conversation snapshot is in flight'
     },
     runs: snapshot.runs.map(wireRun),
     events: snapshot.events.map(wireEvent),
-    conversation_start: { covered_run_ids: ['earlier', 'r'], live_resume_cursor: 1 },
-    conversation_page: {
+    run_page_start: { covered_run_ids: ['earlier', 'r'], live_resume_cursor: 1 },
+    run_page_info: {
       first_run_number: 1,
       total_runs: 2,
       active_run_id: null,

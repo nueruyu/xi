@@ -1,14 +1,14 @@
 export {
   mergeRunHistoryRecords,
   receiveLiveHistory,
-  reconcileSearchEntries,
+  reconcileSearchableMessages,
   restoreDeferredMessages,
   type CachedSession,
 } from './snapshot'
 export { applyMessageText, retainInstructionText } from './message-text'
 
 export {
-  boundConversation,
-  mergeConversationPage,
-  reconcileInitialSnapshot,
-} from './conversation-page'
+  boundRunCache,
+  mergeRunPage,
+  reconcileLatestRunPage,
+} from './run-page'
