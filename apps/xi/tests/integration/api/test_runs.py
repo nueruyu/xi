@@ -356,6 +356,12 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
             "completed",
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
+        assert [run["model_profile"] for run in detail["runs"]] == [
+            "medium",
+            "medium",
+            "high",
+        ]
+        assert client.get(f"{path}/runs/{run_ids[2]}").json()["model_profile"] == "high"
         assert [run.model_profile for run in agent.runs] == [
             ModelProfile.MEDIUM,
             ModelProfile.HIGH,

@@ -200,7 +200,13 @@ async def test_llm_creates_and_verifies_calculator(
     try:
         async with host.open(run.id, session):
             await agent.run(
-                CodingAgentRequest(run.id, session.id, _task, (source.slug,))
+                CodingAgentRequest(
+                    run.id,
+                    session.id,
+                    _task,
+                    (source.slug,),
+                    model_profile=run.model_profile,
+                )
             )
             assert any(
                 isinstance(event.observed, AgentText) and event.observed.text.strip()

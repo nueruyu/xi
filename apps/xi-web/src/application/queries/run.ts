@@ -15,7 +15,7 @@ import { queryKeys } from './keys'
 
 export function useModelProfilesQuery() {
   const { runs } = useXiApi()
-  return useQuery({
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: queryKeys.modelProfiles,
     queryFn: async () => {
       const profiles = await runs.listModelProfiles()
@@ -26,6 +26,7 @@ export function useModelProfilesQuery() {
       }))
     },
   })
+  return { profiles: data, failed: isError, loading: isFetching, retry: () => void refetch() }
 }
 
 async function sendInstruction(

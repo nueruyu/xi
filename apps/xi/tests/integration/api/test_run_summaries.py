@@ -215,17 +215,23 @@ async def test_context_prioritizes_recent_detail(
             await container.run_repository.save(
                 run.with_summary(RunSummary(title, content))
             )
-    current_id = await _queue(container, session, "Continue")
-    current = await container.run_repository.get(current_id)
+    queued = await container.send_message.execute(
+        session.value,
+        SendMessageRequest(prompt="Continue", model_profile=ModelProfile.HIGH),
+    )
+    current = await container.run_repository.get(RunId(queued.run.id))
     assert current is not None
     budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
     contexts = AgentContextService(
         container.database,
         container.run_history,
-        {ModelProfile.MEDIUM: budget},
+        {ModelProfile.HIGH: budget},
     )
     context = await contexts.build(
-        current.session_id, current.id, instruction=current.initial_instruction.prompt
+        current.session_id,
+        current.id,
+        instruction=current.initial_instruction.prompt,
+        model_profile=current.model_profile,
     )
     entries = json.loads(context)["entries"]
     assert [(entry["reference"], entry["level"]) for entry in entries] == [
@@ -257,7 +263,10 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
         container.run_history,
         {ModelProfile.MEDIUM: budget},
     ).build(
-        current.session_id, current.id, instruction=current.initial_instruction.prompt
+        current.session_id,
+        current.id,
+        instruction=current.initial_instruction.prompt,
+        model_profile=current.model_profile,
     )
     assert [entry["reference"] for entry in json.loads(context)["entries"]] == [
         old.value

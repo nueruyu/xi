@@ -54,10 +54,10 @@ class Run:
     initial_instruction: Instruction
     status: RunStatus
     created_at: str
+    model_profile: ModelProfile
     live_inputs: tuple[RunInput, ...] = ()
     outcome_text: str | None = None
     summary: RunSummary | None = None
-    model_profile: ModelProfile = ModelProfile.MEDIUM
 
     @classmethod
     def queue(

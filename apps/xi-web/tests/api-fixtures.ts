@@ -12,7 +12,14 @@ export const wireSession: ApiSchemas['SessionDTO'] = {
 }
 
 export function wireRun(id: string, status: RunStatus): ApiSchemas['RunDTO'] {
-  return { id, status, prompt: id, follow_ups: [], created_at: wireSession.created_at }
+  return {
+    id,
+    status,
+    model_profile: 'medium',
+    prompt: id,
+    follow_ups: [],
+    created_at: wireSession.created_at,
+  }
 }
 
 export function wireEvent(id: number, kind: string): ApiSchemas['SessionTimelineEntryDTO'] {

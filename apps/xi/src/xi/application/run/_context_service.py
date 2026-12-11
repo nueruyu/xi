@@ -12,5 +12,5 @@ class ContextService(ABC):
         run_id: RunId,
         *,
         instruction: str,
-        model_profile: ModelProfile = ModelProfile.MEDIUM,
+        model_profile: ModelProfile,
     ) -> str: ...

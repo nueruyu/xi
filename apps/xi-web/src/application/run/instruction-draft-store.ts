@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import { applyDeliveryOutcome, type InstructionDraft } from './instruction-draft'
+import type { InstructionDraft } from './instruction-draft'
 
 interface InstructionDraftStorage {
   load(sessionId: string): InstructionDraft | null
@@ -23,8 +23,9 @@ export function createInstructionDraftStore(
     return draftStore
   }
 
-  function newDraft(text: string): InstructionDraft | null {
-    return text ? { text, submissionId: newSubmissionId() } : null
+  function newDraft(text: string, modelProfile: InstructionDraft['modelProfile']) {
+    if (!text && (!modelProfile || modelProfile === 'medium')) return null
+    return { text, submissionId: newSubmissionId(), modelProfile }
   }
 
   return {
@@ -34,35 +35,46 @@ export function createInstructionDraftStore(
       submissionId: string,
       outcome: 'delivered' | 'rejected',
     ) {
-      getSessionStore(sessionId).setState(
-        (current) => applyDeliveryOutcome(current, submissionId, outcome),
-        true,
-      )
+      getSessionStore(sessionId).setState((current) => {
+        if (current?.submissionId !== submissionId) return current
+        return outcome === 'delivered'
+          ? newDraft('', current.modelProfile)
+          : { ...current, attemptedRun: undefined }
+      }, true)
     },
     append(sessionId: string, prompt: string) {
       getSessionStore(sessionId).setState((current) => {
         if (current?.attemptedRun !== undefined) return current
-        return newDraft(current?.text ? current.text + '\n\n' + prompt : prompt)
+        return newDraft(
+          current?.text ? current.text + '\n\n' + prompt : prompt,
+          current?.modelProfile,
+        )
       }, true)
     },
-    recordDeliveryAttempt(
-      sessionId: string,
-      submissionId: string,
-      attemptedRun: string | null,
-      modelProfile?: InstructionDraft['modelProfile'],
-    ) {
+    recordDeliveryAttempt(sessionId: string, submissionId: string, attemptedRun: string | null) {
       getSessionStore(sessionId).setState(
         (current) =>
-          current?.submissionId === submissionId
-            ? { ...current, attemptedRun, modelProfile }
+          current?.submissionId === submissionId && current.attemptedRun === undefined
+            ? { ...current, attemptedRun }
             : current,
         true,
       )
     },
+    setModelProfile(
+      sessionId: string,
+      modelProfile: NonNullable<InstructionDraft['modelProfile']>,
+    ) {
+      getSessionStore(sessionId).setState((current) => {
+        if (current?.attemptedRun !== undefined || current?.modelProfile === modelProfile) {
+          return current
+        }
+        return newDraft(current?.text ?? '', modelProfile)
+      }, true)
+    },
     setText(sessionId: string, text: string) {
       getSessionStore(sessionId).setState((current) => {
         if (current?.text === text) return current
-        return newDraft(text)
+        return newDraft(text, current?.modelProfile)
       }, true)
     },
   }

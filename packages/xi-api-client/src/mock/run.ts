@@ -67,6 +67,7 @@ export class MockRunApi implements RunApi {
       id: crypto.randomUUID(),
       prompt,
       status: 'queued',
+      model_profile: modelProfile,
       createdAt: new Date().toISOString(),
       followUps: [],
     }

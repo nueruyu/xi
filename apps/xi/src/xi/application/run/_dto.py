@@ -45,6 +45,7 @@ class RunDTO(BaseModel):
     id: str
     prompt: str
     status: RunStatus
+    model_profile: ModelProfile
     created_at: str
     follow_ups: list[FollowUpDTO]
 
@@ -64,6 +65,7 @@ def run_dto(run: RunView) -> RunDTO:
         prompt=run.prompt,
         prompt_ref=run.prompt_ref.value if run.prompt_ref else None,
         status=run.status,
+        model_profile=run.model_profile,
         created_at=run.created_at,
         follow_ups=[
             FollowUpDTO(

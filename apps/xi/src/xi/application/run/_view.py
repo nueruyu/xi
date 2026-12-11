@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from ...domain.run import (
     InstructionId,
+    ModelProfile,
     Run,
     RunId,
     RunStatus,
@@ -26,6 +27,7 @@ class RunView:
     status: RunStatus
     created_at: str
     follow_ups: tuple[InstructionDeliveryView, ...]
+    model_profile: ModelProfile
     prompt_ref: InstructionId | None = None
     usage: UsageBreakdown | None = None
     metrics: AgentMetrics | None = None
@@ -44,4 +46,5 @@ def run_view(run: Run) -> RunView:
             )
             for entry in run.live_inputs
         ),
+        model_profile=run.model_profile,
     )

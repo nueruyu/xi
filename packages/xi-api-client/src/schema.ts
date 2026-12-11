@@ -911,6 +911,7 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "stopping" | "stopped" | "cancelled" | "completed" | "failed" | "interrupted";
+            model_profile: components["schemas"]["ModelProfile"];
             /** Created At */
             created_at: string;
             /** Follow Ups */

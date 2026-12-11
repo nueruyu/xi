@@ -193,7 +193,13 @@ class _Workbench:
             self.session.id,
             prompt,
             (self.source.slug,),
-            await self.contexts.build(run.session_id, run.id, instruction=prompt),
+            await self.contexts.build(
+                run.session_id,
+                run.id,
+                instruction=prompt,
+                model_profile=run.model_profile,
+            ),
+            model_profile=run.model_profile,
         )
 
     async def run_agent(

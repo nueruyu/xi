@@ -272,6 +272,11 @@ async def test_versioned_database_preserves_names_and_run_summaries(
         ).scalar_one() == "Inspected"
         assert (
             await connection.exec_driver_sql(
+                "SELECT model_profile FROM runs WHERE id = 'r'"
+            )
+        ).scalar_one() == "medium"
+        assert (
+            await connection.exec_driver_sql(
                 "SELECT name FROM sqlite_master WHERE name = 'session_summary_inputs'"
             )
         ).scalar_one_or_none() is None

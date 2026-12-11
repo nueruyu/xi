@@ -14,7 +14,6 @@ test('opens model profile details with a keyboard or touch without sending the d
   await page.getByRole('button', { name: 'Create session', exact: true }).click()
 
   const draft = page.getByRole('textbox', { name: 'Instruction' })
-  await draft.fill('Keep this draft')
   const selector = page.getByRole('combobox', { name: 'New run model profile', exact: true })
   await expect(selector.getByText('Medium', { exact: true })).toBeVisible()
   await selector.press('Tab')
@@ -30,6 +29,9 @@ test('opens model profile details with a keyboard or touch without sending the d
 
   await selector.tap()
   await page.getByRole('option', { name: 'High', exact: true }).tap()
+  await draft.fill('Keep this draft')
+  await page.reload({ waitUntil: 'commit' })
+  await expect(selector.getByText('High', { exact: true })).toBeVisible()
   await info.tap()
   await expect(popup.locator('[aria-current="true"]')).toContainText('mock:deep')
   await expect(draft).toHaveValue('Keep this draft')

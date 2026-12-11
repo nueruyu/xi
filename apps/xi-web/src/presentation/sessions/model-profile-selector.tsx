@@ -23,24 +23,18 @@ const profileOptions = (['low', 'medium', 'high'] as const).map((value) => ({
 }))
 
 function ModelProfileDetails({ selected }: { selected: ModelProfile }) {
-  const { data: profiles, isError, isFetching, refetch } = useModelProfiles()
+  const { profiles, failed, loading, retry } = useModelProfiles()
   return (
     <Stack gap="sm">
       <strong>New run model profiles</strong>
       <Text as="p" tone="muted">
         For new runs only. Doesn’t change follow-ups or summaries.
       </Text>
-      {isError ? (
+      {failed ? (
         <Stack gap="xs" align="start">
           <p role="status">Could not load model profiles.</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isFetching}
-            onClick={() => void refetch()}
-          >
-            {isFetching ? 'Retrying…' : 'Try again'}
+          <Button type="button" size="sm" variant="outline" disabled={loading} onClick={retry}>
+            {loading ? 'Retrying…' : 'Try again'}
           </Button>
         </Stack>
       ) : profiles ? (

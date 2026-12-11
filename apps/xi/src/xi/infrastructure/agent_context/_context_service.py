@@ -30,7 +30,7 @@ class AgentContextService(ContextService):
         run_id: RunId,
         *,
         instruction: str,
-        model_profile: ModelProfile = ModelProfile.MEDIUM,
+        model_profile: ModelProfile,
     ) -> str:
         budget = self._budgets[model_profile]
         source = SqliteContextSource(

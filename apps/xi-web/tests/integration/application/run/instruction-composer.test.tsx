@@ -90,8 +90,10 @@ it('keeps the selected profile on an unconfirmed new-run retry after reload', as
   const second = composerTest(api)
   const reloaded = renderHook(() => second.useComposer('other'), { wrapper: second.Providers })
   expect(reloaded.result.current.modelProfile).toBe('high')
+  act(() => reloaded.result.current.setModelProfile('low'))
   act(() => reloaded.result.current.submit(false))
   await waitFor(() => expect(reloaded.result.current.text).toBe(''))
+  expect(reloaded.result.current.modelProfile).toBe('high')
   expect(sent).toEqual([
     { prompt: 'Start a new run', submission_id: expect.any(String), model_profile: 'high' },
     sent[0],
