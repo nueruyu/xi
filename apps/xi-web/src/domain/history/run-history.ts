@@ -66,10 +66,17 @@ export function toolExecutionDetails(
 ): RunHistoryRecord {
   const result = { ...call }
   for (const event of events) {
-    if (event.runId !== call.runId || event.toolCallId !== call.toolCallId || event.text !== call.text)
+    if (
+      event.runId !== call.runId ||
+      event.toolCallId !== call.toolCallId ||
+      event.text !== call.text
+    )
       continue
     const field = toolUpdateField(event)
-    if (field && (!result[field] || result[field].id < event.id)) result[field] = event
+    if (field) {
+      const previous = result[field]
+      if (!previous || previous.id < event.id) result[field] = event
+    }
   }
   return result
 }

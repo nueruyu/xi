@@ -51,12 +51,18 @@ def _result(part: ModelRequestPart) -> tuple[str, _ResultPart, str] | None:
         and part.source.tool_call_id is not None
         and isinstance(part.content, str)
     ):
-        return part.source.tool_call_id, cast(DataCapabilityPart[str], part), part.content
+        return (
+            part.source.tool_call_id,
+            cast(DataCapabilityPart[str], part),
+            part.content,
+        )
     return None
 
 
 def _rendered(part: _ResultPart) -> str:
-    return part.model_response_str() if isinstance(part, ToolReturnPart) else part.content
+    return (
+        part.model_response_str() if isinstance(part, ToolReturnPart) else part.content
+    )
 
 
 def _size(part: _ResultPart) -> int:
@@ -193,8 +199,7 @@ class PydanticToolOutputSummaries:
                     part
                     for part in message.parts
                     if not (
-                        isinstance(part, ToolCallPart)
-                        and part.tool_call_id in removed
+                        isinstance(part, ToolCallPart) and part.tool_call_id in removed
                     )
                 ]
                 if response_parts:

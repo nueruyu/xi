@@ -80,9 +80,7 @@ export function ToolActivityRow({
   onInspect?: () => void
 }) {
   if (event.kind === 'tool_call' && event.toolCallId)
-    return (
-      <ToolStep sessionId={sessionId} call={event} runStatus={status} onInspect={onInspect} />
-    )
+    return <ToolStep sessionId={sessionId} call={event} runStatus={status} onInspect={onInspect} />
   const outcome = toolOutcome(event)
   if (outcome === 'cancelled' || outcome === 'interrupted') {
     return (

@@ -46,7 +46,8 @@ export function createInspectorStore() {
         target: { kind: 'run', id, number },
         tab: validTab('run', tab ?? current.tab),
       })),
-    inspectTool: (id, number, call) => set({ target: { kind: 'tool', id, number, call }, tab: 'summary' }),
+    inspectTool: (id, number, call) =>
+      set({ target: { kind: 'tool', id, number, call }, tab: 'summary' }),
     inspectSession: () =>
       set((current) => ({ target: { kind: 'session' }, tab: validTab('session', current.tab) })),
   }))

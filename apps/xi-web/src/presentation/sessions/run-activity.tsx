@@ -35,19 +35,21 @@ export function RunActivity({
     const id = `${groupId}-reasoning-${reasoningIndex++}`
     return <ReasoningActivityRow key={id} disclosureId={id} text={text} />
   }
-  const rows = records.filter((event) => event.kind !== 'tool_output_summary').map((event) =>
-    event.kind === 'reasoning' ? (
-      reasoningRow(event.text)
-    ) : (
-      <ToolActivityRow
-        key={event.id}
-        sessionId={sessionId}
-        event={event}
-        status={status}
-        onInspect={onInspectTool ? () => onInspectTool(event) : undefined}
-      />
-    ),
-  )
+  const rows = records
+    .filter((event) => event.kind !== 'tool_output_summary')
+    .map((event) =>
+      event.kind === 'reasoning' ? (
+        reasoningRow(event.text)
+      ) : (
+        <ToolActivityRow
+          key={event.id}
+          sessionId={sessionId}
+          event={event}
+          status={status}
+          onInspect={onInspectTool ? () => onInspectTool(event) : undefined}
+        />
+      ),
+    )
   if (preview?.kind === 'reasoning') rows.push(reasoningRow(preview.text))
   else if (preview) rows.push(<StreamingPreview key={preview.kind} preview={preview} />)
   return (

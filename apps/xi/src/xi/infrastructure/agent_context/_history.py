@@ -22,7 +22,8 @@ async def history_records(
     async for entry in history.records(session_id, run_id):
         if (
             entry.execution_id in summarized
-            and entry.kind in {"tool_result", "tool_error", "tool_cancelled", "tool_interrupted"}
+            and entry.kind
+            in {"tool_result", "tool_error", "tool_cancelled", "tool_interrupted"}
             and entry.field == "detail"
         ):
             continue

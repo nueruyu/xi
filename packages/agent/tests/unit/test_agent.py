@@ -13,17 +13,26 @@ from agent import (
     GenerationPreview,
     UserPrompt,
     UserPromptReceiver,
+    current_tool_execution,
 )
 from agent.events import (
     AgentEvent,
     TextGenerated,
     ToolExecutionFinished,
     ToolExecutionQueued,
+    ToolOutputSummarized,
 )
 from openai import AsyncOpenAI
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRequestRejectedError
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models import (
     CompletedStreamedResponse,
     ModelRequestParameters,
@@ -213,3 +222,107 @@ async def test_historical_context_preserves_provider_message_roles(
             for message in messages
             if message.get("role") in ("system", "developer")
         )
+
+
+async def test_tool_summary_changes_only_subsequent_model_context() -> None:
+    observer = Observer()
+    original = "verbose diagnostic\n" * 100
+
+    async def shell(command: str) -> dict[str, object]:
+        return {
+            "execution_id": current_tool_execution().execution_id,
+            "exit_code": 7 if command == "first" else 0,
+            "stdout": original if command == "first" else "ok",
+            "stderr": "",
+        }
+
+    class SummaryModel(AgentTestModel):
+        calls = 0
+
+        @asynccontextmanager
+        async def request_stream(
+            self,
+            messages: list[ModelMessage],
+            model_settings: ModelSettings | None,
+            model_request_parameters: ModelRequestParameters,
+            run_context: RunContext[Any] | None = None,
+        ) -> AsyncGenerator[StreamedResponse]:
+            self.calls += 1
+            returns = [
+                part
+                for message in messages
+                if isinstance(message, ModelRequest)
+                for part in message.parts
+                if isinstance(part, ToolReturnPart)
+            ]
+            if self.calls == 1:
+                response = ModelResponse(
+                    parts=[ToolCallPart("shell", {"command": "first"})],
+                    model_name=self.model_name,
+                )
+            elif self.calls == 2:
+                assert any(original in str(part.content) for part in returns)
+                first = next(
+                    event
+                    for event in observer.events
+                    if isinstance(event, ToolExecutionQueued)
+                )
+                response = ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            "summarize_tool_output",
+                            {
+                                "execution_id": first.execution_id,
+                                "summary": "Diagnostic finding",
+                            },
+                        ),
+                        ToolCallPart("shell", {"command": "next"}),
+                    ],
+                    model_name=self.model_name,
+                )
+            else:
+                assert self.calls == 3
+                assert all(original not in str(part.content) for part in returns)
+                summarized = next(
+                    part
+                    for part in returns
+                    if "Diagnostic finding" in str(part.content)
+                )
+                assert json.loads(summarized.model_response_str())["exit_code"] == 7
+                assert not any(
+                    part.tool_name == "summarize_tool_output" for part in returns
+                )
+                response = ModelResponse(
+                    parts=[TextPart("Done")], model_name=self.model_name
+                )
+            yield CompletedStreamedResponse(
+                response,
+                model_request_parameters=model_request_parameters,
+                replay_events=True,
+            )
+
+    agent = Agent(AgentConfig("openai:test"))
+    model = SummaryModel()
+    agent._runner._model = model
+    result = await agent.run(
+        AgentRequest(
+            "run",
+            "session",
+            "Inspect diagnostics",
+            summarizable_output_fields={"shell": ("stdout", "stderr")},
+        ),
+        tools=(shell,),
+        observer=observer,
+    )
+    assert result == "Done"
+    assert model.calls == 3
+    executions = [
+        event for event in observer.events if isinstance(event, ToolExecutionFinished)
+    ]
+    assert len(executions) == 2
+    assert original in str(executions[0].result)
+    [summary] = [
+        event for event in observer.events if isinstance(event, ToolOutputSummarized)
+    ]
+    assert summary.execution_id == executions[0].execution_id
+    assert summary.summary_bytes < summary.original_bytes

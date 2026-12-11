@@ -101,7 +101,11 @@ class PydanticAgentRunner:
             model_settings=self._model_settings,
             toolsets=[
                 *([FunctionToolset(tools), FunctionToolset(controls)] if tools else []),
-                *([FunctionToolset([summaries.summarize_tool_output])] if summaries else []),
+                *(
+                    [FunctionToolset([summaries.summarize_tool_output])]
+                    if summaries
+                    else []
+                ),
             ],
             name="agent",
             capabilities=[

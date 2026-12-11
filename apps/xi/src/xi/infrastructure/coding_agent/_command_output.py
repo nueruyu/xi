@@ -3,7 +3,6 @@ from bisect import bisect_right
 
 from ...application.tool_execution import OutputStream
 from ...application.workspace import CommandResult
-
 from .._workspace_limits import MAX_SHELL_OUTPUT_BYTES
 
 _EXCERPT_BYTES = MAX_SHELL_OUTPUT_BYTES
