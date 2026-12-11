@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRight, GitCompareArrows } from 'lucide-react'
+import { ChevronRight, GitCompareArrows, PanelRight } from 'lucide-react'
 import { Button } from '../../ui/controls/index.js'
 import { CopyButton } from '../../ui/controls/index.js'
 import { MessageMarkdown } from '../../ui/content/index.js'
@@ -106,6 +106,20 @@ export function RunView({
         <footer className="run-footer copy-group">{footer}</footer>
       </div>
     </article>
+  )
+}
+
+export function RunInspectorButton({ number, onClick }: { number: number; onClick: () => void }) {
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label={`Inspect Run #${number}`}
+      title={`Inspect Run #${number}`}
+      onClick={onClick}
+    >
+      <PanelRight />
+    </Button>
   )
 }
 

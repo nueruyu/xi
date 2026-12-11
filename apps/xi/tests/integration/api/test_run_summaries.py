@@ -134,6 +134,12 @@ async def test_summary_uses_original_records_and_is_persisted_once(
         "Repair parser", "Parser repaired; verification pending."
     )
     assert run.status == "completed"
+    detail = await restarted.get_session_run.execute(session.value, run_id.value)
+    assert detail.summary is not None
+    assert detail.summary.title == "Repair parser"
+    assert detail.summary.content == "Parser repaired; verification pending."
+    listed = await restarted.get_run_list.execute(session.value)
+    assert all(item.summary is None for item in listed.runs)
     after = await restarted.run_history_query_service.read(session, run_id, None, 20)
     assert after == before
     await restarted.recover_session_jobs.execute()
@@ -476,6 +482,7 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     assert initial.session.summary_title is None
     assert initial.summary is not None
     assert initial.summary.content == "Current state."
+    assert await original.get_session_summary.execute(session.value) == initial.summary
     assert requests[0]["previous_summary"] is None
     run_context = cast(dict[str, object], requests[0]["run_context"])
     entries = cast(list[dict[str, object]], run_context["entries"])
@@ -565,6 +572,8 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     await container.database.initialize()
     session = await _session(container)
     first = await _queue(container, session, "Repair the parser")
+    subscription = container.event_feed.subscribe(session, False)
+    updates = subscription.__enter__()
     worker = asyncio.create_task(container.session_job_worker.run())
 
     async def wait_title(title: str) -> None:
@@ -590,8 +599,12 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         assert initial.session.title is None
         assert initial.summary is not None and initial.summary.content == ""
         assert initial.runs[0].status == "running"
+        assert updates.summary_updates == {None}
+        updates.summary_updates.clear()
         release.set()
         await wait_summary(first)
+        assert updates.summary_updates == {first, None}
+        updates.summary_updates.clear()
         after_first = await container.get_session.execute(session.value)
         assert after_first.session.summary_title == "Repair the parser"
         assert after_first.summary is not None
@@ -621,8 +634,10 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         final = await container.get_session.execute(session.value)
         assert final.session.title == "My workspace"
         assert final.session.summary_title == "Review database access"
+        assert updates.summary_updates == {second, None}
     finally:
         release.set()
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
+        subscription.__exit__(None, None, None)

@@ -53,3 +53,11 @@ export function appendHistoryRecord(
 export function isWorkspaceChange(event: HistoryRecord) {
   return event.kind === 'diff' || event.kind === 'diff_summary' || event.kind === 'diff_unavailable'
 }
+
+export function isRunChange(event: HistoryRecord) {
+  return (
+    event.kind === 'run_diff' ||
+    event.kind === 'run_diff_summary' ||
+    event.kind === 'run_diff_unavailable'
+  )
+}

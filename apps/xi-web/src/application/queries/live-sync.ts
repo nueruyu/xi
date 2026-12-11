@@ -5,6 +5,7 @@ import { queryKeys } from './keys'
 import { historyQueries } from './history'
 import { readLiveCatchUpPage } from './history-reads'
 import { refreshRunPage } from './run'
+import { invalidateInspection, invalidateSessionChanges } from './inspection'
 import { releaseHistoryDetails } from './release-history-details'
 
 import {
@@ -14,7 +15,7 @@ import {
   type CachedSession,
 } from '@/application/session-cache'
 import type { LiveHistoryBatch } from '@/application/read-models'
-import type { HistoryRecord } from '@/domain/history'
+import { isRunChange, isWorkspaceChange, type HistoryRecord } from '@/domain/history'
 import type { GenerationPreview } from '@/domain/run'
 
 const disconnectedSnapshotPollMs = 2000
@@ -49,23 +50,33 @@ export async function catchUpHistory(
   const key = queryKeys.sessionSnapshot(id)
   const after = client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0
   let cursor = after
-  let runsChanged = false
+  const changedRuns = new Set<string>()
+  let changesUpdated = false
   try {
     while (!signal.aborted && cursor < serverCursor) {
       const page = await readPage(cursor)
       if (signal.aborted) break
       if (page === null) {
         await client.invalidateQueries({ queryKey: key })
+        changesUpdated = true
         break
       }
       const next = page.receivedThrough
       if (next <= cursor) break
       cursor = next
-      runsChanged ||= page.events.some((event) => runTransitions.has(event.kind))
+      for (const event of page.events) {
+        if (runTransitions.has(event.kind)) changedRuns.add(event.runId)
+        changesUpdated ||= isWorkspaceChange(event) || isRunChange(event)
+      }
       client.setQueryData<CachedSession>(key, (data) => data && receiveLiveHistory(data, page))
     }
   } finally {
-    if (runsChanged && !signal.aborted) await refreshRuns()
+    if (!signal.aborted)
+      await Promise.all([
+        ...(changedRuns.size ? [refreshRuns()] : []),
+        ...[...changedRuns].map((runId) => invalidateInspection(client, id, runId)),
+        ...(changesUpdated ? [invalidateSessionChanges(client, id)] : []),
+      ])
   }
   return { after, cursor }
 }
@@ -109,9 +120,15 @@ export function useLiveHistoryCache(id: string) {
           (data) =>
             data && receiveLiveHistory(data, { events: [event], receivedThrough: event.id }),
         )
-        return runTransitions.has(event.kind)
+        const changed = runTransitions.has(event.kind)
+        if (changed) void invalidateInspection(client, id, event.runId)
+        if (isWorkspaceChange(event) || isRunChange(event))
+          void invalidateSessionChanges(client, id)
+        return changed
       },
       refresh,
+      summaryUpdated: (runId: string | null) => void invalidateInspection(client, id, runId),
+      revalidateInspection: () => void invalidateInspection(client, id),
       catchUp: (serverCursor: number, signal: AbortSignal) =>
         catchUpHistory(client, id, serverCursor, signal, {
           readPage: (after) => readLiveCatchUpPage(history, id, after),

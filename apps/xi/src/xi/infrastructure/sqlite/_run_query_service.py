@@ -1,5 +1,6 @@
 import json
 from collections.abc import Collection
+from dataclasses import replace
 from typing import cast
 
 from pydantic import TypeAdapter
@@ -29,6 +30,7 @@ from ...domain.run import (
     InstructionId,
     RunId,
     RunStatus,
+    RunSummary,
 )
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
@@ -363,4 +365,19 @@ class SqliteRunQueryService(RunQueryService):
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             views = await read_run_views(connection, session_id.value, run_id.value)
-            return next(iter(views), None)
+            view = next(iter(views), None)
+            if view is None:
+                return None
+            summary = (
+                await connection.execute(
+                    select(runs.c.summary_title, runs.c.summary).where(
+                        runs.c.session_id == session_id.value,
+                        runs.c.id == run_id.value,
+                    )
+                )
+            ).one()
+            if summary.summary_title is not None and summary.summary is not None:
+                return replace(
+                    view, summary=RunSummary(summary.summary_title, summary.summary)
+                )
+            return view

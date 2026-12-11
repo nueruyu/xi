@@ -506,6 +506,12 @@ class AppContainer:
         return session.GetRunEventPage(self.session_query_service)
 
     @cached_property
+    def get_session_summary(self) -> session.GetSessionSummary:
+        return session.GetSessionSummary(
+            self.session_repository, self.session_summaries
+        )
+
+    @cached_property
     def get_session(self) -> session.GetSession:
         return session.GetSession(self.session_query_service)
 
@@ -645,6 +651,7 @@ class AppContainer:
             try:
                 async with asyncio.timeout(_SESSION_TITLE_TIMEOUT_SECONDS):
                     await self.refresh_session_title.execute(session_id, run_id)
+                    self.event_feed.summary_committed(session_id)
             except Exception:
                 _logger.exception(
                     "Session title generation failed for %s", session_id.value
@@ -666,12 +673,14 @@ class AppContainer:
         async def summarize_run(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, RunSummarization)
             await self.summarize_run.execute(job.session_id, job.operation.run_id)
+            self.event_feed.summary_committed(job.session_id, job.operation.run_id)
             await self.queue_session_summary.execute(job.session_id)
             return session_job.JobResult("completed")
 
         async def summarize_session(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, SessionSummarization)
             await self.summarize_session.execute(job.session_id, job.operation.run_id)
+            self.event_feed.summary_committed(job.session_id)
             await self.queue_session_summary.execute(job.session_id)
             return session_job.JobResult("completed")
 

@@ -24,9 +24,9 @@ export function useRunToolHistory(
   })
 }
 
-export function useSessionChangesQuery(id: string, enabled: boolean) {
+export function useSessionChangesQuery(id: string) {
   const api = useXiApi().history
-  return useQuery(historyQueries.sessionChanges(api, id, enabled))
+  return useQuery(historyQueries.sessionChanges(api, id))
 }
 
 function useMessageText(id: string, ids: readonly MessageRef[], part: MessageTextPart) {

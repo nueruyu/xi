@@ -1,4 +1,4 @@
-export { appendHistoryRecord, toolOutcome, isWorkspaceChange } from './history-record'
+export { appendHistoryRecord, toolOutcome, isWorkspaceChange, isRunChange } from './history-record'
 export { collectChanges } from './changes'
 export { buildRunTimeline, type RunTimelineItem, type FollowUpMessage } from './run-timeline'
 export {

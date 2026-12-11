@@ -24,6 +24,10 @@ def session_routes(container: AppContainer) -> APIRouter:
     async def get_session(session_id: str) -> session.GetSessionResponse:
         return await container.get_session.execute(session_id)
 
+    @router.get("/{session_id}/summary")
+    async def get_session_summary(session_id: str) -> session.SessionSummaryDTO | None:
+        return await container.get_session_summary.execute(session_id)
+
     @router.get("/{session_id}/run-page")
     async def get_run_page(
         session_id: str,

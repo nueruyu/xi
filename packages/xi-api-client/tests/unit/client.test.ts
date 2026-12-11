@@ -73,6 +73,7 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
   const handlers = {
     onActivity: vi.fn(),
     onGenerationPreview: vi.fn(),
+    onSummaryUpdated: vi.fn(),
     onReplayEnd: vi.fn(),
     onOpen: vi.fn(),
     onError: vi.fn(),
@@ -99,6 +100,8 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
   source.dispatchEvent(new MessageEvent('activity', { data: JSON.stringify(event) }))
   source.dispatchEvent(new MessageEvent('generation_preview', { data: JSON.stringify(preview) }))
   source.dispatchEvent(new MessageEvent('generation_preview', { data: 'null' }))
+  source.dispatchEvent(new MessageEvent('summary_updated', { data: '"r1"' }))
+  source.dispatchEvent(new MessageEvent('summary_updated', { data: 'null' }))
   source.dispatchEvent(new MessageEvent('replay_end', { data: '12' }))
   source.readyState = FakeEventSource.CLOSED
   source.onerror?.()
@@ -107,6 +110,7 @@ it('decodes each SSE event and closes the transport on unsubscribe', () => {
   expect(handlers.onOpen).toHaveBeenCalledOnce()
   expect(handlers.onActivity).toHaveBeenCalledExactlyOnceWith(event)
   expect(handlers.onGenerationPreview.mock.calls).toEqual([[preview], [null]])
+  expect(handlers.onSummaryUpdated.mock.calls).toEqual([['r1'], [null]])
   expect(handlers.onReplayEnd).toHaveBeenCalledExactlyOnceWith(12)
   expect(handlers.onError).toHaveBeenCalledExactlyOnceWith(true)
   expect(source.close).toHaveBeenCalledOnce()

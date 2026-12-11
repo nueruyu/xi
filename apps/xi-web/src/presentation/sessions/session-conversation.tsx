@@ -24,7 +24,7 @@ export function SessionConversation({
   controls,
   deleting,
   focusComposer,
-  onShowChanges,
+  onInspectRun,
 }: {
   sessionId: string
   waitingRun?: string
@@ -36,7 +36,7 @@ export function SessionConversation({
   controls: ReturnType<typeof useRunControls>
   deleting: boolean
   focusComposer: () => void
-  onShowChanges: (runId: string) => void
+  onInspectRun: (runId: string, number: number, tab?: 'changes' | 'usage') => void
 }) {
   return (
     <ConversationViewport
@@ -76,6 +76,7 @@ export function SessionConversation({
             {viewport.virtualRows.map((item) => {
               const run = history.runsInRange[item.index]
               const changes = history.changes.runs.get(run.id)
+              const number = history.rangeStartIndex + item.index + 1
               return (
                 <VirtualHistoryItem
                   key={run.id}
@@ -89,15 +90,17 @@ export function SessionConversation({
                     waitingForResponse={waitingRun === run.id}
                     preview={run.status === 'running' && preview?.runId === run.id ? preview : null}
                     openingWorkspace={run.status === 'running' && openingRun === run.id}
-                    number={history.rangeStartIndex + item.index + 1}
+                    number={number}
                     records={history.historyByRun.get(run.id) ?? []}
                     bodies={bodies}
                     toolSummary={history.toolHistoryByRun.get(run.id)}
                     actions={{
                       deleting,
                       focusComposer,
+                      inspect: () => onInspectRun(run.id, number),
+                      usage: () => onInspectRun(run.id, number, 'usage'),
                       changes: changes && {
-                        open: () => onShowChanges(run.id),
+                        open: () => onInspectRun(run.id, number, 'changes'),
                         repositories: [...changes.keys()],
                       },
                       cancel: run.status === 'queued' ? () => controls.cancel(run.id) : undefined,

@@ -140,6 +140,12 @@ class HttpXiApi
     })
   }
 
+  getSessionSummary(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/summary', {
+      path: { session_id: sessionId },
+    })
+  }
+
   renameSession(sessionId: string, body: ApiSchemas['RenameSessionRequest']) {
     return this.read('patch', '/api/sessions/{session_id}', {
       path: { session_id: sessionId },

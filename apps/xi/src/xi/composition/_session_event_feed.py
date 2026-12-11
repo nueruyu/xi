@@ -13,6 +13,7 @@ class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     history_changed: bool = True
     opening_run: RunId | None = None
+    summary_updates: set[RunId | None] = field(default_factory=set[RunId | None])
     preview: GenerationPreview | None = None
 
     def put_preview(self, preview: GenerationPreview | None) -> None:
@@ -22,7 +23,7 @@ class SessionUpdates:
 
 class SessionEventFeed:
     def __init__(self) -> None:
-        self._readers: set[SessionUpdates] = set()
+        self._readers: dict[SessionId, set[SessionUpdates]] = {}
         self._watchers: dict[SessionId, set[SessionUpdates]] = {}
         self._latest: dict[SessionId, GenerationPreview] = {}
         self._opening_runs: dict[SessionId, RunId] = {}
@@ -32,7 +33,8 @@ class SessionEventFeed:
         self, session: SessionId, include_preview: bool
     ) -> Generator[SessionUpdates, None, None]:
         updates = SessionUpdates()
-        self._readers.add(updates)
+        readers = self._readers.setdefault(session, set())
+        readers.add(updates)
         if include_preview:
             self._watchers.setdefault(session, set()).add(updates)
             updates.opening_run = self._opening_runs.get(session)
@@ -40,7 +42,9 @@ class SessionEventFeed:
         try:
             yield updates
         finally:
-            self._readers.remove(updates)
+            readers.remove(updates)
+            if not readers:
+                del self._readers[session]
             if include_preview:
                 watchers = self._watchers[session]
                 watchers.remove(updates)
@@ -48,8 +52,16 @@ class SessionEventFeed:
                     del self._watchers[session]
 
     def history_committed(self) -> None:
-        for updates in self._readers:
-            updates.history_changed = True
+        for readers in self._readers.values():
+            for updates in readers:
+                updates.history_changed = True
+                updates.ready.set()
+
+    def summary_committed(
+        self, session: SessionId, run_id: RunId | None = None
+    ) -> None:
+        for updates in self._readers.get(session, ()):
+            updates.summary_updates.add(run_id)
             updates.ready.set()
 
     @contextmanager

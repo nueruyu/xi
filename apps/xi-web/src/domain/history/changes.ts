@@ -1,4 +1,5 @@
 import type { HistoryRecord } from './models'
+import { isRunChange, isWorkspaceChange } from './history-record'
 
 export function collectChanges(events: readonly HistoryRecord[]) {
   const workspace = new Map<string, HistoryRecord>()
@@ -6,11 +7,11 @@ export function collectChanges(events: readonly HistoryRecord[]) {
   for (const event of events) {
     const repo = event.repository
     if (!repo) continue
-    if (['diff', 'diff_summary', 'diff_unavailable'].includes(event.kind)) {
+    if (isWorkspaceChange(event)) {
       workspace.set(repo, event)
       continue
     }
-    if (['run_diff', 'run_diff_summary', 'run_diff_unavailable'].includes(event.kind)) {
+    if (isRunChange(event)) {
       const snapshot = runs.get(event.runId) ?? new Map<string, HistoryRecord>()
       snapshot.set(repo, resolveRunChange(event, workspace.get(repo)))
       runs.set(event.runId, snapshot)

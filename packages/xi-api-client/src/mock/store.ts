@@ -16,6 +16,7 @@ export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
   Partial<Pick<StoredEvent, 'repository' | 'detail' | 'toolCallId' | 'toolState'>>
 
 type Listener = (event: StoredEvent) => void
+type SummaryListener = (runId: string | null) => void
 type StoredSessionSnapshot = StoredSnapshot & MockRepositoryContext & { updatedAt?: string }
 
 type SavedSession = Omit<StoredSessionSnapshot, 'policy'> & { policy?: Partial<StoredPolicy> }
@@ -33,6 +34,7 @@ export class MockSessionStore {
   private details = new Map<string, StoredSessionSnapshot>()
 
   private listeners = new Map<string, Set<Listener>>()
+  private summaryListeners = new Map<string, Set<SummaryListener>>()
 
   constructor(private readonly storage: MockStorage) {
     const saved = this.storage.getItem(storageKey)
@@ -115,14 +117,32 @@ export class MockSessionStore {
     for (const listener of this.listeners.get(id) ?? []) listener(event)
   }
 
-  subscribe(id: string, after: number, listener: Listener, onOpen?: () => void) {
+  summaryUpdated(id: string, runId: string | null) {
+    for (const listener of this.summaryListeners.get(id) ?? []) listener(runId)
+  }
+
+  subscribe(
+    id: string,
+    after: number,
+    listener: Listener,
+    onOpen?: () => void,
+    onSummaryUpdated?: SummaryListener,
+  ) {
     const listeners = this.listeners.get(id) ?? new Set<Listener>()
     this.listeners.set(id, listeners)
     listeners.add(listener)
+    const summaryListeners = this.summaryListeners.get(id) ?? new Set<SummaryListener>()
+    if (onSummaryUpdated) {
+      summaryListeners.add(onSummaryUpdated)
+      this.summaryListeners.set(id, summaryListeners)
+    }
     onOpen?.()
     for (const event of this.get(id).events) if (event.id > after) listener(event)
     return () => {
       listeners.delete(listener)
+      if (onSummaryUpdated) summaryListeners.delete(onSummaryUpdated)
+      if (!summaryListeners.size) this.summaryListeners.delete(id)
+      if (!listeners.size) this.listeners.delete(id)
     }
   }
 }

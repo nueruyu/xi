@@ -75,6 +75,10 @@ export class MockSessionApi implements SessionApi {
     return { session: sessionDto(session) }
   }
 
+  async getSessionSummary(id: string) {
+    return this.store.get(id).summary ?? null
+  }
+
   async renameSession(id: string, body: ApiSchemas['RenameSessionRequest']) {
     const detail = this.store.get(id)
     if (detail.session.deleting) throw new HttpError(409, 'The session is deleting.')

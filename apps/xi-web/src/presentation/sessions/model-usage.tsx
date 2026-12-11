@@ -1,6 +1,5 @@
-import { UsageDisclosure, UsagePanel, UsageMetrics } from 'coding-agent-ui'
+import { Button, Notice, RetryNotice, UsagePanel, UsageMetrics } from 'coding-agent-ui'
 import type { AgentMetrics, ModelUsage, UsageBreakdown } from '@/domain/run'
-import { useHistoryFoldout } from './history-foldouts'
 
 const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -10,44 +9,49 @@ const dollars = new Intl.NumberFormat('en-US', {
 })
 const count = new Intl.NumberFormat('en-US')
 
-export function UsageDetails({
-  scope,
+export function RunUsageButton({
   usage,
-  metrics,
-  missing = 0,
-  runId,
-}: ({ scope: 'Session'; runId?: never } | { scope: 'Run'; runId: string }) & {
+  onClick,
+}: {
   usage?: UsageBreakdown
-  metrics?: AgentMetrics
-  missing?: number
+  onClick: () => void
 }) {
-  const foldout = useHistoryFoldout(
-    scope === 'Run' ? `usage-${runId}` : 'session-usage',
-    scope === 'Session',
-  )
   return (
-    <UsageDisclosure {...foldout} summary={`${scope} cost · ${formatCost(usage?.total)}`}>
-      <UsageContent usage={usage} metrics={metrics} missing={missing} estimateLabel />
-    </UsageDisclosure>
+    <Button size="xs" variant="ghost" onClick={onClick}>
+      Run cost · {formatCost(usage?.total)}
+    </Button>
   )
 }
 
-export function SessionUsage({
+export function InspectorUsage({
+  scope,
   usage,
   metrics,
   missing,
+  loading = false,
+  error,
+  reload,
 }: {
+  scope: 'Session' | 'Run'
+  loading?: boolean
+  error?: string
+  reload?: () => void
   usage?: UsageBreakdown
   metrics?: AgentMetrics
   missing?: number
 }) {
   return (
     <UsagePanel
-      label="Session usage"
+      label={`${scope} usage`}
       costTitle="Estimated model cost (USD)"
       cost={formatCost(usage?.total)}
     >
-      <UsageContent usage={usage} metrics={metrics} missing={missing} />
+      {error && reload && <RetryNotice message={error} label="Retry usage" retry={reload} />}
+      {loading ? (
+        <Notice>Loading usage…</Notice>
+      ) : (
+        <UsageContent usage={usage} metrics={metrics} missing={missing} />
+      )}
     </UsagePanel>
   )
 }
@@ -90,12 +94,10 @@ function UsageContent({
   usage,
   metrics,
   missing = 0,
-  estimateLabel = false,
 }: {
   usage?: UsageBreakdown
   metrics?: AgentMetrics
   missing?: number
-  estimateLabel?: boolean
 }) {
   const total = usage?.total
   const peakContextWindow = metrics?.peakContextWindowUsed
@@ -133,7 +135,6 @@ function UsageContent({
   ]
   return (
     <UsageMetrics
-      title={estimateLabel ? 'Estimated model cost (USD)' : undefined}
       rows={rows.map(([label, value]) => [
         label,
         typeof value === 'number' ? count.format(value) : value,

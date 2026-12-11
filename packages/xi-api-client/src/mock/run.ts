@@ -32,7 +32,7 @@ export class MockRunApi implements RunApi {
   async getSessionRun(id: string, runId: string) {
     const run = this.store.get(id).runs.find((run) => run.id === runId)
     if (!run) throw new HttpError(404, 'Run not found in this session.')
-    return runDto(run)
+    return { ...runDto(run), summary: run.summary }
   }
 
   async sendMessage(id: string, body: ApiSchemas['SendMessageRequest']) {
@@ -139,6 +139,7 @@ export class MockRunApi implements RunApi {
       .slice(0, mockSummaryTitleLimit)
       .join('')
     this.store.put({ ...state, summary: { title, content: state.summary?.content ?? '' } })
+    if (title !== state.summary?.title) this.store.summaryUpdated(id, null)
     this.recordRunChange(id, { runId: run.id, kind: 'started', text: 'Run started.' }, (item) => ({
       ...item,
       status: 'running',
@@ -229,8 +230,16 @@ export class MockRunApi implements RunApi {
         kind: 'completed',
         text: 'Mock run completed. No real VM or GitHub request was used.',
       },
-      (run) => ({ ...run, status: 'completed' }),
+      (run) => ({
+        ...run,
+        status: 'completed',
+        summary: {
+          title: 'Mock run summary',
+          content: 'Completed: ' + run.prompt,
+        },
+      }),
     )
+    this.store.summaryUpdated(id, runId)
     const detail = this.store.get(id)
     this.store.put({
       ...detail,
@@ -239,6 +248,7 @@ export class MockRunApi implements RunApi {
         content: 'Mock run completed. No real VM or GitHub request was used.',
       },
     })
+    this.store.summaryUpdated(id, null)
     this.startNext(id)
   }
 

@@ -13,6 +13,7 @@ export {
   AssistantMessage,
   RunView,
   RunChangesButton,
+  RunInspectorButton,
   CancelRunButton,
 } from './conversation.js'
 export { StreamingMessage } from './streaming-message.js'

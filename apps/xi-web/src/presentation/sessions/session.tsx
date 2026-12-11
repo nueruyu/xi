@@ -1,6 +1,6 @@
 import { sessionWorkState } from '@/domain/session'
 import { PanelRight } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   useConversationBodies,
   useLiveHistory,
@@ -18,21 +18,17 @@ import {
   Button,
   PageStatus,
   ConversationPage,
-  ResizeHandle,
   SplitPane,
+  usePaneLayout,
   ComposerArea,
   ComposerContext,
 } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
-import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
-import { SessionPane } from './session-pane'
-import { SessionConfigEditor } from './session-config-editor'
-import { SessionUsage } from './model-usage'
-import { useChangeSelection } from './use-change-selection'
-import { useSessionPane } from './use-session-pane'
+import { Inspector } from './inspector'
+import { createInspectorStore } from './use-inspector'
 import { useConversationViewport } from './use-conversation-viewport'
 
 const noRuns: readonly Run[] = []
@@ -42,7 +38,8 @@ const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = useSessionPane()
+  const pane = usePaneLayout()
+  const [inspector] = useState(createInspectorStore)
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
     sessionId,
@@ -51,27 +48,16 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
     query.data?.runPageInfo,
   )
-  const changeSelection = useChangeSelection(
-    sessionId,
-    runs,
-    query.data?.events ?? noEvents,
-    query.data?.runPageInfo?.firstRunNumber ?? 1,
-    pane.open && pane.tab === 'changes' && query.data !== undefined,
-  )
-  const viewport = useConversationViewport(history, !pane.coversConversation)
+  const viewport = useConversationViewport(history, !pane.coversPrimary)
   const bodies = useConversationBodies(
     sessionId,
-    !pane.coversConversation,
+    !pane.coversPrimary,
     history.deferredBodyIds,
     viewport.nearby,
   )
   const controls = useRunControls(sessionId, runs, query.data?.runPageInfo)
   const approvals = usePublicationApprovals(sessionId, controls)
 
-  function openChanges(runId: string | null) {
-    changeSelection.select(runId)
-    pane.show('changes')
-  }
   if (query.isLoading) return <PageStatus state="loading" message="Loading session…" />
   if (!query.data)
     return (
@@ -104,13 +90,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           ref={pane.trigger}
           variant={pane.open ? 'secondary' : 'outline'}
           size="sm"
-          aria-label="Session details"
+          aria-label="Session inspector"
           aria-expanded={pane.open}
           aria-controls="session-details"
           onClick={() => (pane.open ? pane.hide() : pane.show())}
         >
           <PanelRight />
-          <span>Details</span>
+          <span>Inspector</span>
         </Button>
         <SessionActions sessionId={sessionId} />
       </SessionHeader>
@@ -130,42 +116,19 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         onRevoke={(scope) => approvals.revoke(scope)}
       />
       <SplitPane
-        ref={pane.measure}
-        mode={pane.open ? (pane.coversConversation ? 'full' : 'split') : 'closed'}
-        secondaryWidth={pane.width}
-        handle={
-          <ResizeHandle
-            aria-label="Resize session details"
-            aria-controls="session-details"
-            {...pane.splitter}
-          />
-        }
+        mode={pane.open ? (pane.coversPrimary ? 'full' : 'split') : 'closed'}
+        widthKey="xi.session-details-width"
+        onCanSplitChange={pane.setCanSplit}
+        resizeLabel="Resize inspector"
+        resizeControls="session-details"
         secondary={
-          <SessionPane
+          <Inspector
             pane={pane}
-            changes={
-              <SessionChanges
-                sessionId={sessionId}
-                selection={changeSelection}
-                activeRun={Boolean(current)}
-              />
-            }
-            usage={
-              <SessionUsage
-                usage={query.data.sessionUsage?.recorded}
-                metrics={query.data.sessionUsage?.metrics}
-                missing={query.data.sessionUsage?.missingRuns}
-              />
-            }
-            settings={
-              <SessionConfigEditor
-                key={sessionId}
-                sessionId={sessionId}
-                active={pane.open && pane.tab === 'settings'}
-                environment={session.environmentName}
-                repositories={session.repositories}
-              />
-            }
+            store={inspector}
+            sessionId={sessionId}
+            environment={session.environmentName}
+            repositories={session.repositories}
+            activeRunId={current?.id}
           />
         }
       >
@@ -182,7 +145,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           controls={controls}
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
-          onShowChanges={openChanges}
+          onInspectRun={(id, number, tab) => {
+            inspector.getState().inspectRun(id, number, tab)
+            pane.show()
+          }}
         />
         <ComposerArea jumpToLatest={viewport.awayFromLatest ? viewport.jumpToLatest : undefined}>
           {workState && <RunControls workState={workState} controls={controls} />}
@@ -200,7 +166,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             deleting={session.deleting}
             onSent={() => {
               viewport.jumpToLatest()
-              if (pane.coversConversation) pane.hide(false)
+              if (pane.coversPrimary) pane.hide(false)
             }}
             input={input}
             active={active}
