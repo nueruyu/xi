@@ -17,10 +17,11 @@ export function useRunActivity(
   const archive = useRunToolHistory(sessionId, runId, summary, open)
   const entries = useMemo(() => {
     if (!summary) return records
-    const archived = archive.data && buildRunHistories(archive.data).get(runId)
+    const archived = archive.data
     const through = summary.throughEventId
     const retained = records.filter((event) => !isToolActivity(event) || event.id > through)
-    return [...(archived ?? []), ...retained].sort((a, b) => a.id - b.id)
+    const combined = [...(archived ?? []), ...retained].sort((a, b) => a.id - b.id)
+    return buildRunHistories(combined).get(runId) ?? []
   }, [archive.data, records, runId, summary])
   return {
     entries,

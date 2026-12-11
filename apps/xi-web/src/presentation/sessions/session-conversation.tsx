@@ -1,4 +1,5 @@
 import type { GenerationPreview } from '@/domain/run'
+import type { RunHistoryRecord } from '@/domain/history'
 import { CodeXml } from 'lucide-react'
 import type { useConversationBodies, useSessionConversation } from '@/application/history'
 import type { useRunControls } from '@/application/run'
@@ -25,6 +26,7 @@ export function SessionConversation({
   deleting,
   focusComposer,
   onInspectRun,
+  onInspectTool,
 }: {
   sessionId: string
   waitingRun?: string
@@ -37,6 +39,7 @@ export function SessionConversation({
   deleting: boolean
   focusComposer: () => void
   onInspectRun: (runId: string, number: number, tab?: 'changes' | 'usage') => void
+  onInspectTool?: (runId: string, number: number, call: RunHistoryRecord) => void
 }) {
   return (
     <ConversationViewport
@@ -98,6 +101,9 @@ export function SessionConversation({
                       deleting,
                       focusComposer,
                       inspect: () => onInspectRun(run.id, number),
+                      inspectTool: onInspectTool
+                        ? (call) => onInspectTool(run.id, number, call)
+                        : undefined,
                       usage: () => onInspectRun(run.id, number, 'usage'),
                       changes: changes && {
                         open: () => onInspectRun(run.id, number, 'changes'),

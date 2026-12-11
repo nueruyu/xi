@@ -129,6 +129,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             environment={session.environmentName}
             repositories={session.repositories}
             activeRunId={current?.id}
+            events={query.data.events}
           />
         }
       >
@@ -145,6 +146,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           controls={controls}
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
+          onInspectTool={(id, number, call) => {
+            inspector.getState().inspectTool(id, number, call)
+            pane.show()
+          }}
           onInspectRun={(id, number, tab) => {
             inspector.getState().inspectRun(id, number, tab)
             pane.show()

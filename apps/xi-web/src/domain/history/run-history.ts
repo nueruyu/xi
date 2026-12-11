@@ -28,6 +28,7 @@ export interface RunHistoryRecord extends HistoryRecord {
   started?: HistoryRecord
   progress?: HistoryRecord
   result?: HistoryRecord
+  summary?: HistoryRecord
 }
 
 export type RunHistory = readonly RunHistoryRecord[]
@@ -59,6 +60,20 @@ export function groupHistoryRecordsForDisplay(
   return groups
 }
 
+export function toolExecutionDetails(
+  call: RunHistoryRecord,
+  events: SessionHistory,
+): RunHistoryRecord {
+  const result = { ...call }
+  for (const event of events) {
+    if (event.runId !== call.runId || event.toolCallId !== call.toolCallId || event.text !== call.text)
+      continue
+    const field = toolUpdateField(event)
+    if (field && (!result[field] || result[field].id < event.id)) result[field] = event
+  }
+  return result
+}
+
 export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, RunHistory> {
   const historyByRun = new Map<string, RunHistory>()
   for (const [id, group] of groupHistoryRecordsForDisplay(history)) {
@@ -85,7 +100,8 @@ export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, 
       if (callId && field) {
         const call = calls.get(callId)
         if (call?.text === event.text) {
-          call[field] = event
+          const previous = call[field]
+          if (!previous || previous.id < event.id) call[field] = event
           continue
         }
         if (field === 'progress') continue

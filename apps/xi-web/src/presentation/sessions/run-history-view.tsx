@@ -2,6 +2,7 @@ import {
   buildRunTimeline,
   type FollowUpMessage,
   type RunHistory,
+  type RunHistoryRecord,
   type ToolHistorySummary,
 } from '@/domain/history'
 import { useMemo } from 'react'
@@ -47,6 +48,7 @@ export function RunHistoryView({
   bodies: ReturnType<typeof useConversationBodies>
   actions: {
     inspect: () => void
+    inspectTool?: (call: RunHistoryRecord) => void
     usage: () => void
     changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
@@ -146,6 +148,7 @@ export function RunHistoryView({
               activityId={item.id}
               records={item.records}
               counts={item.counts}
+              onInspectTool={actions.inspectTool}
               archive={item.archived ? activity : undefined}
               preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
             />

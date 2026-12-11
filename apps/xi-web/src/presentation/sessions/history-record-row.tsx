@@ -72,13 +72,17 @@ export function ToolActivityRow({
   sessionId,
   event,
   status,
+  onInspect,
 }: {
   sessionId: string
   event: RunHistoryRecord
   status: RunStatus
+  onInspect?: () => void
 }) {
   if (event.kind === 'tool_call' && event.toolCallId)
-    return <ToolStep sessionId={sessionId} call={event} runStatus={status} />
+    return (
+      <ToolStep sessionId={sessionId} call={event} runStatus={status} onInspect={onInspect} />
+    )
   const outcome = toolOutcome(event)
   if (outcome === 'cancelled' || outcome === 'interrupted') {
     return (

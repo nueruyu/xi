@@ -16,6 +16,7 @@ export function toolOutcome(event: HistoryRecord): ToolOutcome | undefined {
 
 export function toolUpdateField(event: HistoryRecord) {
   if (event.kind === 'tool_progress') return 'progress'
+  if (event.kind === 'tool_output_summary') return 'summary'
   if (event.toolState === 'running' || event.kind === 'tool_started') return 'started'
   if (toolOutcome(event)) return 'result'
 }

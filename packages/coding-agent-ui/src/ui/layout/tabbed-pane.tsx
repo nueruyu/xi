@@ -21,7 +21,12 @@ export function TabbedPane<T extends string>({
 }: {
   id: string
   label: string
-  breadcrumb?: { root: string; current?: string; onRoot?: () => void }
+  breadcrumb?: {
+    root: string
+    parent?: { label: string; onClick: () => void }
+    current?: string
+    onRoot?: () => void
+  }
   open: boolean
   value: T
   tabs: readonly {
@@ -83,6 +88,14 @@ export function TabbedPane<T extends string>({
                 </Button>
               ) : (
                 <span aria-current="page">{breadcrumb.root}</span>
+              )}
+              {breadcrumb.parent && (
+                <>
+                  <ChevronRight size={14} aria-hidden />
+                  <Button variant="ghost" size="xs" onClick={breadcrumb.parent.onClick}>
+                    {breadcrumb.parent.label}
+                  </Button>
+                </>
               )}
               {breadcrumb.current && (
                 <>
