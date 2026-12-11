@@ -61,7 +61,7 @@ class ExecuteRun:
             return run.status
 
         result: ExecutionResult = "interrupted"
-        output = _INTERRUPTED_TEXT
+        outcome: str | None = _INTERRUPTED_TEXT
         if not interrupted:
             try:
                 if on_started is not None:
@@ -70,16 +70,17 @@ class ExecuteRun:
                     session_id, run_id, instruction=run.initial_instruction.prompt
                 )
                 async with self._open_workspace(run, session):
-                    output = await self._run_agent(run, session, context)
+                    await self._run_agent(run, session, context)
+                outcome = None
                 result = "completed"
             except asyncio.CancelledError:
-                result, output = "interrupted", _INTERRUPTED_TEXT
+                result, outcome = "interrupted", _INTERRUPTED_TEXT
             except RunRecoveryRequiredError:
                 # Keep durable state available for interrupted-run recovery.
                 raise
             except Exception as error:
                 _logger.exception("Run %s failed", run_id.value)
-                result, output = "failed", str(error)
+                result, outcome = "failed", str(error)
 
         async def record_outcome() -> RunStatus:
             current = await self._runs.get(run_id)
@@ -91,7 +92,7 @@ class ExecuteRun:
             if workspace_session is None:
                 raise NotFoundError("Session not found.")
 
-            finished = current.finish(result, output)
+            finished = current.finish(result, outcome)
             await self._runs.save(finished)
             await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
@@ -148,13 +149,13 @@ class ExecuteRun:
         finally:
             await complete_before_cancellation(stack.aclose())
 
-    async def _run_agent(self, run: Run, session: Session, context: str) -> str:
+    async def _run_agent(self, run: Run, session: Session, context: str) -> None:
         current = await self._runs.get(run.id)
         if current is None:
             raise NotFoundError("Run not found.")
         if current.stop_requested:
             raise asyncio.CancelledError
-        return await self._agent.run(
+        await self._agent.run(
             CodingAgentRequest(
                 run.id,
                 run.session_id,

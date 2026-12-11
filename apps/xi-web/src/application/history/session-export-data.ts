@@ -46,8 +46,10 @@ function runEntries(run: Run, events: readonly HistoryRecord[]): readonly Sessio
         continue
       }
     }
-    if (event.kind === 'completed' && event.text === lastAssistantText) continue
-    if (event.kind === 'text') lastAssistantText = event.text
+    if (event.kind === 'completed') {
+      if (!event.text || event.text === lastAssistantText) continue
+    }
+    if (event.kind === 'text') lastAssistantText = event.outputId ? undefined : event.text
     entries.push({ kind: 'activity', event, toolDetail: decodeToolDetail(event) })
   }
   // Older histories may have a follow-up without an acceptance event.

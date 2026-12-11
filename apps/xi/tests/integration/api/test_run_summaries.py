@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sqlite3
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -305,9 +306,6 @@ async def test_summary_usage_survives_retries_batches_and_reload(
             run_id, AgentText(f"Record {n}: " + "x" * 600)
         )
     await _complete(container, run_id)
-    async with container.database.connection() as connection:
-        rows = await connection.exec_driver_sql("SELECT max(id) FROM run_events")
-        cursor = int(rows.scalar())
 
     summarizer = RunHistorySummarizer(
         make_summary_agent(generate),
@@ -321,9 +319,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     await summarize.execute(session, run_id)
     assert calls > 2
     await summarize.execute(session, run_id)
-    delta = await container.list_session_runs.execute(session.value, after=cursor)
-    assert len(delta.runs) == 1 and delta.partial
-    run = delta.runs[0]
+    snapshot = await container.get_run_page.execute(session.value)
+    assert len(snapshot.runs) == 1
+    run = snapshot.runs[0]
     assert run.usage is not None
     summary = run.usage.by_purpose[RUN_SUMMARY_PURPOSE]
     assert summary.requests == calls
@@ -331,7 +329,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
     assert not summary.cost_incomplete
     assert run.usage.total.requests == calls + 1
     assert run.usage.total.cost_usd == Decimal("0.01") + Decimal("0.02") * calls
-    assert delta.session_usage and delta.session_usage.recorded == run.usage
+    assert snapshot.session_usage and snapshot.session_usage.recorded == run.usage
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()
@@ -383,43 +381,35 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
     assert saved is not None and saved.summary is None
 
 
-async def test_legacy_usage_migration_preserves_known_cost(tmp_path: Path) -> None:
+async def test_legacy_usage_migration_preserves_known_cost(
+    tmp_path: Path, legacy_database: Path
+) -> None:
     settings = Settings(tmp_path)
-    container = make_container(settings, agent=RecordingAgent())
-    await container.database.initialize()
-    session = await _session(container)
-    run_id = await _queue(container, session, "Old work")
-    await _complete(container, run_id)
+    session, run_id = SessionId("session"), RunId("run")
     execution = ModelUsage(1, 40, 10, 0, 0, 0, Decimal("0.01"))
-    async with container.transaction_scope():
-        run = await container.run_repository.get(run_id)
-        assert run is not None
-        await container.run_repository.save(
-            run.with_summary(RunSummary("Old work", "Recorded before metering."))
-        )
-        async with container.database.write_connection() as connection:
-            await connection.exec_driver_sql("DROP TABLE alembic_version")
-            await connection.exec_driver_sql("DROP TABLE inference_usage")
-            await connection.exec_driver_sql("DROP TABLE run_metrics")
-            await connection.exec_driver_sql(
-                "CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL)"
-            )
-            await connection.exec_driver_sql(
-                "INSERT INTO run_usage VALUES (?, ?)",
-                (
-                    run_id.value,
-                    json.dumps(
-                        {
-                            **TypeAdapter(ModelUsage).dump_python(
-                                execution, mode="json"
-                            ),
-                            "tool_calls": 2,
-                            "peak_context_window_used": 0.25,
-                            "history_tokens_estimate": 400,
-                        }
-                    ),
+    with sqlite3.connect(legacy_database) as connection:
+        connection.executescript("""
+            INSERT INTO instructions VALUES ('initial','session','Old work','2026-01-01T00:00:00Z');
+            INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at,outcome_text,summary_title,summary)
+                VALUES ('run','session','initial','completed','2026-01-01T00:00:00Z','Done','Old work','Recorded before metering.');
+            DROP TABLE inference_usage;
+            DROP TABLE run_metrics;
+            CREATE TABLE run_usage (run_id TEXT PRIMARY KEY, summary TEXT NOT NULL);
+        """)
+        connection.execute(
+            "INSERT INTO run_usage VALUES (?, ?)",
+            (
+                run_id.value,
+                json.dumps(
+                    {
+                        **TypeAdapter(ModelUsage).dump_python(execution, mode="json"),
+                        "tool_calls": 2,
+                        "peak_context_window_used": 0.25,
+                        "history_tokens_estimate": 400,
+                    }
                 ),
-            )
+            ),
+        )
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()
@@ -547,7 +537,7 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     title_requests: list[dict[str, object]] = []
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             started.set()
             await release.wait()
             return await super().run(request)

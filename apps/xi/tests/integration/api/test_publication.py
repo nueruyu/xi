@@ -4,9 +4,7 @@ from time import monotonic, sleep
 
 import pytest
 from fastapi.testclient import TestClient
-from xi.application.run import (
-    CodingAgentRequest,
-)
+from xi.application.run import CodingAgentRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId
 from xi.presentation.api.main import create_app
@@ -67,15 +65,14 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     class PublishingAgent(RecordingAgent):
         publish: PublishChanges
 
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             if request.instruction == "inspect":
-                return "Inspected."
+                return
             result = await self.publish.open_pull_request(
                 request.run_id, "example/one", "Review changes", "Notes"
             )
             if result is not None and request.instruction == "fail after publication":
                 raise RuntimeError("Model did not finish.")
-            return "Finished."
 
     def publishing_container(path: Path) -> AppContainer:
         agent = PublishingAgent()
@@ -147,8 +144,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         }
         assert session_cards[session]["work_state"] == "approval"
         assert session_cards[other]["work_state"] is None
-        run_views = client.get(f"{path}/runs").json()
-        assert "partial" not in run_views
+        run_views = client.get(f"{path}/run-page").json()
         assert run_views["runs"][0]["status"] == "running"
         diff_path = f"{approval_path}/{approval_id}/diff"
         assert client.get(diff_path).json() == {

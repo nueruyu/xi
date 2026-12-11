@@ -12,9 +12,8 @@ import {
 import { useLiveHistory, useSessionConversation } from '@/application/history'
 import type { HistoryRecord, ToolHistorySummary } from '@/domain/history'
 import type { Run } from '@/domain/run'
-import { queryKeys } from '@/application/queries'
 import { queryTest, testApi } from '../../../query-test'
-import { wireEvent, wireRun, wireSession } from '../../../api-fixtures'
+import { wireRunPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
 
 const noRuns: readonly Run[] = []
 const noEvents: readonly HistoryRecord[] = []
@@ -29,7 +28,7 @@ function useConversation() {
     runs,
     events,
     query.data?.toolHistorySummaries ?? noSummaries,
-    query.data?.conversationPage,
+    query.data?.runPageInfo,
   )
   return { query, navigation, runs, events }
 }
@@ -70,8 +69,7 @@ function searchTest(api: ReturnType<typeof testApi>) {
       open,
       term,
       limit,
-      false,
-      false,
+      conversation.navigation.earlierCount > 0 || conversation.navigation.laterCount > 0,
     )
     return { ...conversation, search }
   }
@@ -87,25 +85,19 @@ it('retries missing archived text and keeps it when navigating to the matching r
     text_deferred: i < 10,
   }))
   let reads = 0
-  const activityReads: string[][] = []
+  const pageReads: string[] = []
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      expect(url.searchParams.get('message_window')).toBe('50')
-      return Response.json({
-        session: wireSession,
-        runs,
-        events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
-      })
+    if (url.pathname.endsWith('/run-page')) {
+      if (url.searchParams.get('run_page') === 'at')
+        pageReads.push(url.searchParams.get('run_anchor') ?? '')
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
     }
-    if (url.pathname.endsWith('/activity')) {
-      const ids = url.searchParams.getAll('run_ids')
-      activityReads.push(ids)
-      return Response.json({
-        events: events.filter((event) => ids.includes(event.run_id)),
-        next_cursor: null,
-      })
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
+    if (url.pathname.endsWith('/message-characters')) {
+      return Response.json(
+        Object.fromEntries(url.searchParams.getAll('ids').map((id) => [id, null])),
+      )
     }
-    if (url.pathname.endsWith('/message-characters')) return new Response(null, { status: 404 })
     if (url.pathname.endsWith('/message-bodies')) {
       const ids = url.searchParams.getAll('ids')
       expect(ids).toHaveLength(10)
@@ -125,8 +117,8 @@ it('retries missing archived text and keeps it when navigating to the matching r
     wrapper: Providers,
     initialProps: { open: false, term: '', limit: 20 },
   })
-  await waitFor(() => expect(result.current.runs).toHaveLength(60))
-  expect(activityReads).toEqual([])
+  await waitFor(() => expect(result.current.runs).toHaveLength(50))
+  expect(pageReads).toEqual([])
   expect(reads).toBe(0)
   rerender({ open: true, term: 'migration decision', limit: 20 })
   await waitFor(() => {
@@ -140,14 +132,14 @@ it('retries missing archived text and keeps it when navigating to the matching r
   await waitFor(() =>
     expect(result.current.navigation.searchFocusTarget?.target).toEqual(match.target),
   )
-  expect(activityReads).toEqual([runs.slice(0, 10).map((run) => run.id)])
+  expect(pageReads).toEqual(['r0'])
   expect(result.current.events.find((event) => event.id === 1)?.text).toBe(
     'Archived **migration** decision',
   )
   expect(reads).toBe(2)
 })
 
-it('ignores a late archive response after jumping to the latest runs', async () => {
+it('ignores a late conversation page after jumping to the latest runs', async () => {
   const runs = Array.from({ length: 60 }, (_, i) => wireRun('r' + i, 'completed'))
   let release!: (response: Response) => void
   const pending = new Promise<Response>((resolve) => {
@@ -155,29 +147,31 @@ it('ignores a late archive response after jumping to the latest runs', async () 
   })
   const archive = vi.fn(() => pending)
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      return Response.json({ session: wireSession, runs, events: [] })
+    if (url.pathname.endsWith('/run-page')) {
+      if (url.searchParams.get('run_page') === 'before') return archive()
+      return Response.json(wireRunPage(wireSession, runs, [], url.searchParams))
     }
-    if (url.pathname.endsWith('/activity')) return archive()
     throw new Error('Unexpected request: ' + url)
   })
   api.history.streamEvents = vi.fn(() => () => {})
-  const { client, Wrapper } = queryTest(api)
+  const { Wrapper } = queryTest(api)
   const { result } = renderHook(useConversation, { wrapper: Wrapper })
   await waitFor(() => expect(result.current.navigation.earlierCount).toBe(10))
   act(() => result.current.navigation.showEarlier())
   await waitFor(() => expect(archive).toHaveBeenCalledTimes(1))
   act(() => result.current.navigation.showLatest())
-  release(Response.json({ events: [], next_cursor: null }))
-  await waitFor(() => {
-    expect(
-      client.getQueryState(
-        queryKeys.archivedRunHistory(
-          's',
-          runs.slice(0, 10).map((r) => r.id),
+  await act(async () => {
+    release(
+      Response.json(
+        wireRunPage(
+          wireSession,
+          runs,
+          [],
+          new URLSearchParams({ run_page: 'before', run_anchor: 'r10' }),
         ),
-      )?.status,
-    ).toBe('success')
+      ),
+    )
+    await pending
   })
   expect(result.current.navigation.earlierCount).toBe(10)
   expect(result.current.navigation.rangeIncludesLatest).toBe(true)
@@ -195,13 +189,9 @@ it('reuses archived character summaries and requests only plausible message bodi
   let inventories = 0
   const bodies: string[][] = []
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      return Response.json({
-        session: wireSession,
-        runs,
-        events: url.searchParams.has('limit_activity') ? events.slice(-50) : events,
-      })
-    }
+    if (url.pathname.endsWith('/run-page'))
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
     if (url.pathname.endsWith('/message-characters')) {
       if (++inventories === 1) {
         return Response.json({ detail: 'Archive unavailable' }, { status: 503 })
@@ -226,7 +216,7 @@ it('reuses archived character summaries and requests only plausible message bodi
     wrapper: Providers,
     initialProps: { open: false, term: '', limit: 20 },
   })
-  await waitFor(() => expect(result.current.runs).toHaveLength(110))
+  await waitFor(() => expect(result.current.runs).toHaveLength(50))
   rerender({ open: true, term: 'recent', limit: 20 })
   await waitFor(() => expect(result.current.search.matches).toHaveLength(21))
   rerender({ open: true, term: 'recent', limit: 60 })
@@ -238,7 +228,6 @@ it('reuses archived character summaries and requests only plausible message bodi
   await waitFor(() => expect(result.current.search.needsHistory).toBe(false))
   expect(result.current.search.matches).toEqual([])
   expect(bodies).toEqual([])
-  rerender({ open: false, term: '', limit: 20 })
   rerender({ open: true, term: 'redeploy', limit: 20 })
   await waitFor(() => expect(result.current.search.matches).toHaveLength(1))
   expect(result.current.search.matches[0].target).toEqual({
@@ -260,22 +249,11 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
   let bodies = 0
   let snapshots = 0
   const api = testApi((url, init) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      expect(url.searchParams.get('defer_old_instructions')).toBe('true')
+    if (url.pathname.endsWith('/run-page')) {
       snapshots++
-      return Response.json({
-        session: wireSession,
-        runs,
-        events: url.searchParams.has('limit_activity') ? [] : events,
-      })
+      return Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
     }
-    if (url.pathname.endsWith('/activity')) {
-      const ids = url.searchParams.getAll('run_ids')
-      return Response.json({
-        events: events.filter((event) => ids.includes(event.run_id)),
-        next_cursor: null,
-      })
-    }
+    if (url.pathname.endsWith('/searchable-messages')) return Response.json({ runs, events })
     if (url.pathname.endsWith('/instruction-text')) {
       const request = JSON.parse(String(init?.body))
       expect(request.ids).toEqual(['f'])
@@ -293,7 +271,7 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
     wrapper: Providers,
     initialProps: { open: false, term: '', limit: 20 },
   })
-  await waitFor(() => expect(result.current.runs).toHaveLength(60))
+  await waitFor(() => expect(result.current.runs).toHaveLength(50))
   rerender({ open: true, term: 'archived decision', limit: 20 })
   await waitFor(() => expect(result.current.search.matches).toHaveLength(1))
   const match = result.current.search.matches[0]
@@ -310,4 +288,60 @@ it('hydrates an archived follow-up once and retains the full Markdown on refresh
   expect(result.current.events.some((event) => event.id === 7)).toBe(true)
   expect(snapshots).toBeGreaterThan(1)
   expect(bodies).toBe(1)
+})
+
+it('retries a latest navigation when a newer live refresh finishes first', async () => {
+  let runs = Array.from({ length: 120 }, (_, i) =>
+    wireRun('r' + i, i === 119 ? 'running' : 'completed'),
+  )
+  const events = [{ ...wireEvent(1, 'started'), run_id: 'r119' }]
+  let latestReads = 0
+  let release!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  let stale!: Response
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/run-page')) {
+      const response = Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
+      if (url.searchParams.get('run_page') === 'latest' && ++latestReads === 2) {
+        stale = response
+        return pending
+      }
+      return response
+    }
+    throw new Error('Unexpected request: ' + url)
+  })
+  api.history.streamEvents = vi.fn(() => () => {})
+  const { Wrapper } = queryTest(api)
+  const { result } = renderHook(useConversation, { wrapper: Wrapper })
+  await waitFor(() => expect(result.current.runs.at(-1)?.status).toBe('running'))
+  act(() =>
+    result.current.navigation.showMatch({
+      target: { kind: 'prompt', runId: 'r0' },
+      runIndex: 0,
+      speaker: 'You',
+      query: 'r0',
+      excerpt: 'r0',
+    }),
+  )
+  await waitFor(() => expect(result.current.runs[0]?.id).toBe('r0'))
+  act(() => result.current.navigation.showLatest())
+  await waitFor(() => expect(latestReads).toBe(2))
+  runs = [...runs.slice(0, -1), wireRun('r119', 'completed')]
+  events.push({ ...wireEvent(2, 'completed'), run_id: 'r119' })
+  await act(async () => {
+    await result.current.query.refetch()
+  })
+  await waitFor(() => expect(result.current.query.data?.runUpdateCursor).toBe(2))
+  expect(result.current.runs[0]?.id).toBe('r0')
+  await act(async () => {
+    release(stale)
+    await pending
+  })
+  await waitFor(() => expect(result.current.navigation.rangeIncludesLatest).toBe(true))
+  expect(latestReads).toBe(4)
+  expect(result.current.runs.at(-1)?.status).toBe('completed')
+  expect(result.current.query.data?.runPageInfo.current).toBeUndefined()
+  expect(result.current.events.at(-1)?.kind).toBe('completed')
 })

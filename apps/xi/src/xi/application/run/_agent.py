@@ -21,8 +21,9 @@ class GenerationPreview:
     text: str
     tool_name: str | None = None
     kind: Literal["text", "reasoning", "tool"] = "text"
+    output_id: str | None = None
 
 
 class CodingAgent(ABC):
     @abstractmethod
-    async def run(self, request: CodingAgentRequest) -> str: ...
+    async def run(self, request: CodingAgentRequest) -> None: ...

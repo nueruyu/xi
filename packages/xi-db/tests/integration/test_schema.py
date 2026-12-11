@@ -126,7 +126,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0006_remove_activity_triggers"
+            assert revision == "0007_text_output_identity"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -181,7 +181,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0006_remove_activity_triggers"
+        assert versions.scalar_one() == "0007_text_output_identity"
 
 
 async def test_database_has_no_activity_triggers(tmp_path: Path) -> None:

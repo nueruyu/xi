@@ -64,11 +64,11 @@ export function SessionChanges({
   const { diffs, scopes } = selection
   return (
     <Grid>
-      {selection.indexError && (
+      {selection.changesError && (
         <RetryNotice
-          message={selection.indexError}
+          message={selection.changesError}
           label="Retry change list"
-          retry={selection.retryIndex}
+          retry={selection.retryChanges}
         />
       )}
       {scopes.length > 1 ? (
@@ -98,7 +98,7 @@ export function SessionChanges({
       )}
       {diffs.size === 0 && (
         <Text as="p" tone="muted">
-          {selection.loadingIndex
+          {selection.loadingChanges
             ? 'Loading changes…'
             : 'No workspace changes have been recorded yet.'}
         </Text>

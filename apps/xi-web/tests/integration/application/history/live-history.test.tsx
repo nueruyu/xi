@@ -6,7 +6,7 @@ import type { SessionHistoryApi } from '@xi/api-client'
 import { useLiveHistory } from '@/application/history'
 import { usePublicationApprovalQueries, useSessions } from '@/application/queries'
 import { queryTest, testApi } from '../../../query-test'
-import { wireEvent, wireRun, wireSession } from '../../../api-fixtures'
+import { wireRunPage, wireEvent, wireRun, wireSession } from '../../../api-fixtures'
 
 async function advance(ms: number) {
   await act(async () => {
@@ -22,7 +22,7 @@ it('polls the session title and revoked grants without reloading conversation hi
   vi.useFakeTimers()
   let title = wireSession.title
   let grant = true
-  const detail = vi.fn(() => Response.json({ session: wireSession, runs: [], events: [] }))
+  const detail = vi.fn(() => Response.json(wireRunPage(wireSession, [], [])))
   const api = testApi((url) => {
     if (url.pathname.endsWith('/publication-approvals')) {
       return Response.json({
@@ -30,7 +30,7 @@ it('polls the session title and revoked grants without reloading conversation hi
         grants: grant ? [{ action: 'push', repository: 'example/one', branch: 'xi/work' }] : [],
       })
     }
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/run-page') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({ sessions: [{ ...wireSession, title }] })
     }
@@ -63,13 +63,6 @@ it('polls the session title and revoked grants without reloading conversation hi
 it('reconnects a silent stream from its cursor and refreshes recovered runs and usage', async () => {
   vi.useFakeTimers()
   let restarted = false
-  const detail = vi.fn(() =>
-    Response.json({
-      session: wireSession,
-      runs: [wireRun('r', 'running')],
-      events: [wireEvent(1, 'started')],
-    }),
-  )
   const total = {
     requests: 2,
     input_tokens: 100,
@@ -81,17 +74,22 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   }
   const usage = { total, by_purpose: { execution: total } }
   const metrics = { tool_calls: 1 }
+  const detail = vi.fn(() => {
+    const run = restarted
+      ? { ...wireRun('r', 'interrupted'), usage, metrics }
+      : wireRun('r', 'running')
+    const events = [wireEvent(1, 'started')]
+    if (restarted) events.push({ ...wireEvent(2, 'interrupted'), text: 'Stopped during restart' })
+    return Response.json({
+      ...wireRunPage(wireSession, [run], events),
+      session_usage: restarted ? { recorded: usage, metrics, missing_runs: 0 } : undefined,
+    })
+  })
   const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/run-page') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({
         sessions: [{ ...wireSession, last_event_id: restarted ? 2 : 1 }],
-      })
-    }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({
-        runs: [{ ...wireRun('r', 'interrupted'), usage, metrics }],
-        session_usage: { recorded: usage, metrics, missing_runs: 0 },
       })
     }
     throw new Error('Unexpected request: ' + url)
@@ -124,7 +122,7 @@ it('reconnects a silent stream from its cursor and refreshes recovered runs and 
   expect(result.current.data?.runs[0].status).toBe('interrupted')
   expect(result.current.data?.events.at(-1)?.text).toBe('Stopped during restart')
   expect(result.current.data?.sessionUsage?.recorded?.total.costUsd).toBe(0.00034)
-  expect(detail).toHaveBeenCalledTimes(1)
+  expect(detail).toHaveBeenCalledTimes(2)
 })
 
 it('catches up from the last cursor when SSE is unavailable and resumes at the new cursor', async () => {
@@ -132,15 +130,14 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   let changed = false
   const pages: string[] = []
   const cursors: number[] = []
-  const detail = vi.fn(() =>
-    Response.json({
-      session: wireSession,
-      runs: [wireRun('r', 'running')],
-      events: [wireEvent(1, 'started')],
-    }),
-  )
+  const detail = vi.fn(() => {
+    const events = [wireEvent(1, 'started')]
+    if (changed) events.push({ ...wireEvent(2, 'completed'), text: 'Finished offline' })
+    const runs = [wireRun('r', changed ? 'completed' : 'running')]
+    return Response.json(wireRunPage(wireSession, runs, events))
+  })
   const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s') return detail()
+    if (url.pathname === '/api/sessions/s/run-page') return detail()
     if (url.pathname === '/api/sessions') {
       return Response.json({
         sessions: [{ ...wireSession, last_event_id: changed ? 2 : 1 }],
@@ -149,9 +146,6 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
     if (url.pathname.endsWith('/activity')) {
       pages.push(url.searchParams.get('cursor') ?? '')
       return Response.json({ events: [{ ...wireEvent(2, 'completed'), text: 'Finished offline' }] })
-    }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({ runs: [wireRun('r', 'completed')] })
     }
     throw new Error('Unexpected request: ' + url)
   })
@@ -182,39 +176,45 @@ it('catches up from the last cursor when SSE is unavailable and resumes at the n
   expect(result.current.data?.liveResumeCursor).toBe(2)
   expect(cursors).toContain(2)
   expect(pages).toEqual(['1'])
-  expect(detail).toHaveBeenCalledTimes(1)
+  expect(detail).toHaveBeenCalledTimes(2)
 })
 
-it('retains a reasoning preview until its delayed committed event arrives', async () => {
-  vi.useFakeTimers()
-  const api = testApi((url) => {
-    if (url.pathname === '/api/sessions/s')
-      return Response.json({
-        session: wireSession,
-        runs: [wireRun('r', 'running')],
-        events: [wireEvent(1, 'started')],
-      })
-    if (url.pathname === '/api/sessions') return Response.json({ sessions: [wireSession] })
-    throw new Error('Unexpected request: ' + url)
-  })
-  let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
-  api.history.streamEvents = (_id, _query, callbacks) => {
-    handlers = callbacks
-    callbacks.onOpen?.()
-    return () => {}
-  }
-  const { Wrapper } = queryTest(api)
-  const { result } = renderHook(() => useLiveHistory('s'), { wrapper: Wrapper })
-  await advance(100)
-  const reasoning = { run_id: 'r', kind: 'reasoning' as const, text: 'Inspect files' }
-  act(() => handlers.onGenerationPreview?.(reasoning))
-  act(() => handlers.onGenerationPreview?.(null))
-  expect(result.current.preview?.text).toBe(reasoning.text)
-  const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
-  act(() => handlers.onGenerationPreview?.(next))
-  expect(result.current.preview?.text).toBe(reasoning.text)
-  act(() => handlers.onActivity({ ...wireEvent(2, 'reasoning'), text: 'Inspect files first.' }))
-  await advance(50)
-  expect(result.current.preview?.text).toBe(next.text)
-  expect(result.current.data?.events.at(-1)?.kind).toBe('reasoning')
-})
+it.each(['reasoning', 'text'] as const)(
+  'replaces a %s preview with committed history before displaying the next preview',
+  async (kind) => {
+    vi.useFakeTimers()
+    const api = testApi((url) => {
+      if (url.pathname === '/api/sessions/s/run-page')
+        return Response.json(
+          wireRunPage(wireSession, [wireRun('r', 'running')], [wireEvent(1, 'started')]),
+        )
+      if (url.pathname === '/api/sessions') return Response.json({ sessions: [wireSession] })
+      throw new Error('Unexpected request: ' + url)
+    })
+    let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
+    api.history.streamEvents = (_id, _query, callbacks) => {
+      handlers = callbacks
+      callbacks.onOpen?.()
+      return () => {}
+    }
+    const { Wrapper } = queryTest(api)
+    const { result } = renderHook(() => useLiveHistory('s'), { wrapper: Wrapper })
+    await advance(100)
+    const output_id = kind === 'text' ? 'output' : undefined
+    const preview = { run_id: 'r', kind, text: 'Inspect files', output_id }
+    act(() => handlers.onGenerationPreview?.(preview))
+    await advance(50)
+    expect(result.current.preview?.text).toBe(preview.text)
+    act(() =>
+      handlers.onActivity({ ...wireEvent(2, kind), text: 'Inspect files first.', output_id }),
+    )
+    await advance(50)
+    expect(result.current.preview).toBeNull()
+    expect(result.current.data?.events.at(-1)?.kind).toBe(kind)
+    const next = { run_id: 'r', kind: 'tool' as const, text: 'command: ls', tool_name: 'shell' }
+    act(() => handlers.onGenerationPreview?.(null))
+    act(() => handlers.onGenerationPreview?.(next))
+    await advance(50)
+    expect(result.current.preview?.text).toBe(next.text)
+  },
+)

@@ -17,12 +17,7 @@ class SessionTimelineEntry:
     text_deferred: bool = False
     diff_lines: int | None = None
     activity_id: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class RunHistoryPage:
-    entries: tuple[SessionTimelineEntry, ...]
-    next_cursor: int | None
+    output_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -41,12 +41,12 @@ class ListSessionsResponse(BaseModel):
     sessions: list[SessionListItemDTO]
 
 
-class ConversationStartDTO(BaseModel):
+class RunPageStartDTO(BaseModel):
     covered_run_ids: list[str]
     live_resume_cursor: int
 
 
-class ConversationPageDTO(BaseModel):
+class RunPageInfoDTO(BaseModel):
     first_run_number: int
     total_runs: int
     active_run_id: str | None
@@ -63,18 +63,40 @@ class GetSessionResponse(BaseModel):
     summary: SessionSummaryDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    conversation_page: ConversationPageDTO | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     session_usage: SessionUsage | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    history_through: int | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    conversation_start: ConversationStartDTO | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     session: SessionDTO
     runs: list[RunDTO]
     events: list[SessionTimelineEntryDTO]
+
+
+class GetRunPageResponse(GetSessionResponse):
+    run_page_info: RunPageInfoDTO
+    run_page_start: RunPageStartDTO
+
+
+class SearchableMessagesResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
+
+
+class SessionChangesResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
+
+
+class RunListResponse(BaseModel):
+    summary: SessionSummaryDTO | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    session: SessionDTO
+    runs: list[RunDTO]
+
+
+class GetRunEventPageResponse(BaseModel):
+    runs: list[RunDTO]
+    events: list[SessionTimelineEntryDTO]
+    history_through: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )

@@ -9,10 +9,10 @@ export function useChangeSelection(
   runs: readonly Run[],
   events: readonly HistoryRecord[],
   firstRunNumber: number,
-  loadIndex: boolean,
+  loadAllChanges: boolean,
 ) {
   const [runId, select] = useState<string | null>(null)
-  const workspace = useWorkspaceChanges(sessionId, runs, events, firstRunNumber, loadIndex)
+  const workspace = useWorkspaceChanges(sessionId, runs, events, firstRunNumber, loadAllChanges)
   const { changes } = workspace
   const diffs = (runId && changes.runs.get(runId)) || changes.workspace
   const scopes = useMemo(
@@ -24,8 +24,8 @@ export function useChangeSelection(
     select,
     diffs,
     scopes,
-    loadingIndex: workspace.loading,
-    indexError: workspace.error,
-    retryIndex: workspace.reload,
+    loadingChanges: workspace.loading,
+    changesError: workspace.error,
+    retryChanges: workspace.reload,
   }
 }

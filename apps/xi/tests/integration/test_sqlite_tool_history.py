@@ -15,17 +15,12 @@ from xi.infrastructure.sqlite import (
 
 @pytest.mark.parametrize("stored_preview", [False, True])
 async def test_legacy_tool_history_survives_upgrade(
-    tmp_path: Path, stored_preview: bool
+    legacy_database: Path, stored_preview: bool
 ) -> None:
-    path = tmp_path / "workbench.sqlite3"
+    path = legacy_database
     db = SqliteDatabase(path)
-    await db.initialize()
     with sqlite3.connect(path) as old:
         old.executescript("""
-            DROP TABLE alembic_version;
-            INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
-            INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
-                VALUES ('session','env','Env','python','[]','Test','now');
             INSERT INTO instructions VALUES ('initial','session','Test','now');
             INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at)
                 VALUES ('run','session','initial','running','now');
@@ -104,16 +99,13 @@ async def test_legacy_tool_history_survives_upgrade(
     assert calls == await queries.tool_calls(run_id)
 
 
-async def test_activity_ids_are_backfilled_once_and_persisted(tmp_path: Path) -> None:
-    path = tmp_path / "workbench.sqlite3"
+async def test_activity_ids_are_backfilled_once_and_persisted(
+    legacy_database: Path,
+) -> None:
+    path = legacy_database
     db = SqliteDatabase(path)
-    await db.initialize()
     with sqlite3.connect(path) as old:
         old.executescript("""
-            DROP TABLE alembic_version;
-            INSERT INTO environments(id,name,image,repositories) VALUES ('env','Env','python','[]');
-            INSERT INTO sessions(id,environment_id,name,image,repositories,title,created_at)
-                VALUES ('session','env','Env','python','[]','Test','now');
             INSERT INTO instructions VALUES ('initial','session','Test','now'), ('second','session','Next','now');
             INSERT INTO runs(id,session_id,initial_instruction_id,status,created_at) VALUES
                 ('run','session','initial','completed','now'),

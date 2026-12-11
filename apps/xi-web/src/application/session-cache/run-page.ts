@@ -1,4 +1,4 @@
-import type { ConversationRequest, InitialConversationSnapshot } from '@/application/read-models'
+import type { RunPageRequest, RunPage } from '@/application/read-models'
 import { isWorkspaceChange, type HistoryRecord } from '@/domain/history'
 import { createJsonByteSizeEstimator } from '@/lib/json-byte-size'
 import { retainInstructionText } from './message-text'
@@ -28,16 +28,14 @@ function keepRunHistory(snapshot: CachedSession, ids: ReadonlySet<string>) {
   }
 }
 
-export function boundConversation(
+export function boundRunCache(
   snapshot: CachedSession,
   trim?: 'start' | 'end',
   anchor?: string,
 ): CachedSession {
-  const { runs, events, conversationPage } = snapshot
-  if (!conversationPage) return snapshot
+  const { runs, events, runPageInfo } = snapshot
   const edge =
-    trim ??
-    (conversationPage.firstRunNumber + runs.length > conversationPage.totalRuns ? 'start' : 'end')
+    trim ?? (runPageInfo.firstRunNumber + runs.length > runPageInfo.totalRuns ? 'start' : 'end')
   const runWeights = new Map(runs.map((run) => [run.id, byteSize(run)]))
   for (const event of events) {
     const size = runWeights.get(event.runId)
@@ -61,14 +59,14 @@ export function boundConversation(
     ...snapshot,
     ...keepRunHistory(snapshot, new Set(retained.map((run) => run.id))),
     runs: retained,
-    conversationPage: {
-      ...conversationPage,
-      firstRunNumber: conversationPage.firstRunNumber + start,
+    runPageInfo: {
+      ...runPageInfo,
+      firstRunNumber: runPageInfo.firstRunNumber + start,
     },
   }
 }
 
-function cached(snapshot: InitialConversationSnapshot): CachedSession {
+function cached(snapshot: RunPage): CachedSession {
   const { coveredRunIds, liveResumeCursor, ...data } = snapshot
   return {
     ...data,
@@ -78,14 +76,11 @@ function cached(snapshot: InitialConversationSnapshot): CachedSession {
   }
 }
 
-export function reconcilePagedSnapshot(
-  incoming: InitialConversationSnapshot,
-  current?: CachedSession,
-): CachedSession {
-  const next = cached(incoming)
-  const page = next.conversationPage
-  const previous = current?.conversationPage
-  if (!current || !previous || !page) return boundConversation(next)
+export function reconcileLatestRunPage(incoming: RunPage, current?: CachedSession): CachedSession {
+  const next = { ...cached(incoming), preview: current?.preview }
+  const page = next.runPageInfo
+  if (!current) return boundRunCache(next)
+  const previous = current.runPageInfo
   if (incoming.liveResumeCursor < current.runUpdateCursor) return current
 
   const atLatest = previous.firstRunNumber + current.runs.length > previous.totalRuns
@@ -113,7 +108,7 @@ export function reconcilePagedSnapshot(
     ...next,
     events,
     runs: retainInstructionText(runs, current.runs),
-    conversationPage: { ...page, firstRunNumber },
+    runPageInfo: { ...page, firstRunNumber },
     liveResumeCursor: Math.max(incoming.liveResumeCursor, current.liveResumeCursor),
     runIdsWithLoadedHistory: [
       ...new Set([...current.runIdsWithLoadedHistory, ...next.runIdsWithLoadedHistory]),
@@ -123,20 +118,19 @@ export function reconcilePagedSnapshot(
       ...next.toolHistorySummaries,
     ],
   }
-  return boundConversation(
+  return boundRunCache(
     { ...combined, ...keepRunHistory(combined, ids) },
     atLatest ? 'start' : 'end',
   )
 }
 
-export function mergeConversationPage(
+export function mergeRunPage(
   current: CachedSession,
-  incoming: InitialConversationSnapshot,
-  request: ConversationRequest,
+  incoming: RunPage,
+  request: RunPageRequest,
 ): CachedSession {
-  const page = incoming.conversationPage
-  const previous = current.conversationPage
-  if (!page || !previous) return current
+  const page = incoming.runPageInfo
+  const previous = current.runPageInfo
   const fresh = cached(incoming)
   const { direction } = request
   const prepend = direction === 'before'
@@ -147,13 +141,17 @@ export function mergeConversationPage(
   if (append && previous.firstRunNumber + current.runs.length !== page.firstRunNumber)
     return current
   if (direction === 'latest') {
+    // A navigation read and a live refresh can complete out of order.
+    // Only the cursor of the last applied Run snapshot proves its freshness.
+    if (incoming.liveResumeCursor < current.runUpdateCursor) return current
     const ids = new Set(fresh.runs.map((run) => run.id))
     const preserved = current.events.filter(
       (event) =>
         isWorkspaceChange(event) || (event.id > fresh.liveResumeCursor && ids.has(event.runId)),
     )
-    return boundConversation({
+    return boundRunCache({
       ...fresh,
+      preview: current.preview,
       runs: retainInstructionText(fresh.runs, current.runs),
       events: mergeRunHistoryRecords(
         preserved,
@@ -186,13 +184,13 @@ export function mergeConversationPage(
     runIdsWithLoadedHistory: [
       ...new Set([...retained.runIdsWithLoadedHistory, ...fresh.runIdsWithLoadedHistory]),
     ],
-    conversationPage: {
+    runPageInfo: {
       ...previous,
       firstRunNumber,
       totalRuns: Math.max(previous.totalRuns, page.totalRuns),
     },
   }
-  return boundConversation(
+  return boundRunCache(
     merged,
     prepend ? 'end' : 'start',
     'anchor' in request ? request.anchor : undefined,

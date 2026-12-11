@@ -12,7 +12,7 @@ import { useSessionMenu } from '@/presentation/shell/use-session-management'
 import { sessionTitleLimit } from '@/domain/session'
 import { toSession } from '@/application/api-mapping'
 import { queryTest, testApi } from '../../query-test'
-import { wireSession } from '../../api-fixtures'
+import { wireRunPage, wireSession } from '../../api-fixtures'
 
 it('finds sessions by title and repository and ignores the global shortcut in editable fields', async () => {
   const sessions = [
@@ -74,10 +74,9 @@ it('updates the session list and open snapshot on rename without losing another 
   })
   const api = testApi((url, init) => {
     if (url.pathname === '/api/sessions') return Response.json({ sessions: [dto] })
-    if (url.pathname === '/api/sessions/s') {
-      if (init?.method === 'PATCH') return rename(JSON.parse(String(init.body)))
-      return Response.json({ session: dto, runs: [], events: [] })
-    }
+    if (url.pathname === '/api/sessions/s' && init?.method === 'PATCH')
+      return rename(JSON.parse(String(init.body)))
+    if (url.pathname === '/api/sessions/s/run-page') return Response.json(wireRunPage(dto, [], []))
     throw new Error('Unexpected request: ' + url)
   })
   api.history.streamEvents = vi.fn(() => () => {})
