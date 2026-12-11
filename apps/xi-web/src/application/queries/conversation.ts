@@ -1,11 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useXiApi } from '@/application/api-context'
-import type {
-  RunPageRequest,
-  RunPage,
-  SearchableMessages,
-} from '@/application/read-models'
+import type { RunPageRequest, RunPage, SearchableMessages } from '@/application/read-models'
 import {
   mergeRunPage,
   reconcileSearchableMessages,
@@ -24,7 +20,8 @@ export function useSearchableMessages(id: string, enabled: boolean, retainMessag
     historyQueries.searchableMessages(
       api,
       id,
-      (entries) => reconcileSearchableMessages(entries, client.getQueryData<SearchableMessages>(key)),
+      (entries) =>
+        reconcileSearchableMessages(entries, client.getQueryData<SearchableMessages>(key)),
       enabled,
       retainMessages,
     ),
@@ -64,18 +61,10 @@ export function useConversationNavigationQueries(id: string) {
     },
     readPage: (request: RunPageRequest) =>
       client.fetchQuery(historyQueries.runPage(api, id, request)),
-    mergePage(
-      result: RunPage,
-      request: RunPageRequest,
-      text?: SearchableMessages,
-    ) {
+    mergePage(result: RunPage, request: RunPageRequest, text?: SearchableMessages) {
       const snapshot = client.getQueryData<CachedSession>(snapshotKey)
       if (!snapshot) return true
-      const merged = mergeRunPage(
-        snapshot,
-        text ? mergeSearchText(result, text) : result,
-        request,
-      )
+      const merged = mergeRunPage(snapshot, text ? mergeSearchText(result, text) : result, request)
       if (merged === snapshot && request.direction === 'latest') return false
       client.setQueryData<CachedSession>(snapshotKey, merged)
       return true

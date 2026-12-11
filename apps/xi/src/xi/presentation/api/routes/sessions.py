@@ -30,9 +30,7 @@ def session_routes(container: AppContainer) -> APIRouter:
         run_page: session.RunPageDirection = "latest",
         run_anchor: Annotated[str | None, Query(min_length=1)] = None,
     ) -> session.GetRunPageResponse:
-        return await container.get_run_page.execute(
-            session_id, run_page, run_anchor
-        )
+        return await container.get_run_page.execute(session_id, run_page, run_anchor)
 
     @router.get("/{session_id}/searchable-messages")
     async def get_searchable_messages(
@@ -41,15 +39,11 @@ def session_routes(container: AppContainer) -> APIRouter:
         return await container.get_searchable_messages.execute(session_id)
 
     @router.get("/{session_id}/changes")
-    async def get_session_changes(
-        session_id: str,
-    ) -> session.SessionChangesResponse:
+    async def get_session_changes(session_id: str) -> session.SessionChangesResponse:
         return await container.get_session_changes.execute(session_id)
 
     @router.get("/{session_id}/run-list")
-    async def get_run_list(
-        session_id: str,
-    ) -> session.RunListResponse:
+    async def get_run_list(session_id: str) -> session.RunListResponse:
         return await container.get_run_list.execute(session_id)
 
     @router.get(

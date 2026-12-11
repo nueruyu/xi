@@ -1,8 +1,4 @@
-import type {
-  RunPageInfo,
-  RunPageRequest,
-  SearchableMessages,
-} from '@/application/read-models'
+import type { RunPageInfo, RunPageRequest, SearchableMessages } from '@/application/read-models'
 import type { MessageMatch } from '@/application/conversation-search'
 import type { Run } from '@/domain/run'
 

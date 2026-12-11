@@ -8,7 +8,7 @@ import { createBrowserInstructionDraftStore } from '@/infrastructure/instruction
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
-import { RunHistoryView } from '@/presentation/sessions/run-event-page-view'
+import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { HistoryFoldouts } from '@/presentation/sessions/history-foldouts'
 import { queryTest, testApi } from '../../query-test'
 import { wireEvent, wireRun } from '../../api-fixtures'

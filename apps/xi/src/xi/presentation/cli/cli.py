@@ -15,8 +15,8 @@ from ...application.session import (
     CreateSessionResponse,
     GetSessionResponse,
     ListSessionsResponse,
-    SessionDTO,
     RunListResponse,
+    SessionDTO,
 )
 from ._approvals import approvals, approvals_parser
 from ._watch import terminal_text, watch

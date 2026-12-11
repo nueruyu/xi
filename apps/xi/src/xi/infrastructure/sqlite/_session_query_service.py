@@ -25,10 +25,10 @@ from ...application.session import (
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
 from ...domain.session import SessionId, SessionSummary
-from ._run_page import read_run_page
 from ._database import SqliteDatabase
 from ._queries import fetch_rows, run_rowid, session_exists
 from ._rows import repository_names
+from ._run_page import read_run_page
 from ._run_query_service import read_run_previews, read_run_views, read_search_runs
 from ._timeline_projection import (
     VISIBLE_MESSAGES,

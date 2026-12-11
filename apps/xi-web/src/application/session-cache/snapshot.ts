@@ -1,8 +1,4 @@
-import type {
-  RunPage,
-  LiveHistoryBatch,
-  SearchableMessages,
-} from '@/application/read-models'
+import type { RunPage, LiveHistoryBatch, SearchableMessages } from '@/application/read-models'
 import {
   appendHistoryRecord,
   isAssistantMessage,

@@ -54,9 +54,9 @@ export function buildSearchSource(
 ) {
   if (!searchableMessages) return collectSearchMessages(runs, buildRunHistories(events))
 
-  // Use the current runs and history, filling in text and older events from the index.
+  // Use the current runs and history, filling in text and older events from the searchable messages.
   const currentRuns = new Map(runs.map((run) => [run.id, run]))
-  const indexedRuns = retainInstructionText(
+  const mergedRuns = retainInstructionText(
     searchableMessages.runs
       .map((run) => {
         const current = currentRuns.get(run.id)
@@ -67,6 +67,6 @@ export function buildSearchSource(
     searchableMessages.runs,
   )
   const currentWithText = restoreDeferredMessages(events, searchableMessages.events)
-  const indexedEvents = mergeRunHistoryRecords(currentWithText, searchableMessages.events)
-  return collectSearchMessages(indexedRuns, buildRunHistories(indexedEvents))
+  const mergedEvents = mergeRunHistoryRecords(currentWithText, searchableMessages.events)
+  return collectSearchMessages(mergedRuns, buildRunHistories(mergedEvents))
 }

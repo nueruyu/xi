@@ -12,7 +12,7 @@ import type {
 import { HttpError } from '../http.js'
 import type { SessionEventHandlers } from '../session-event-stream.js'
 import { eventDto, runDto, sessionDto, sessionUsageDto, type StoredRun } from './models.js'
-import { mockRunPage, runPromptRef } from './run-page-page.js'
+import { mockRunPage, runPromptRef } from './run-page.js'
 import type { MockSessionStore } from './store.js'
 
 const activityPageSize = 100

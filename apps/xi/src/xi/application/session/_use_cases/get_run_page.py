@@ -21,9 +21,7 @@ class GetRunPage:
             raise ValueError(
                 "A run page anchor is required only for before, after, and at."
             )
-        page = RunPageRequest(
-            run_page, RunId(run_anchor) if run_anchor else None
-        )
+        page = RunPageRequest(run_page, RunId(run_anchor) if run_anchor else None)
         detail = await self._queries.run_page(SessionId(session_id), page)
         if detail is None:
             raise NotFoundError("Session not found.")

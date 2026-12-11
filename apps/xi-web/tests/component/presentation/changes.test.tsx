@@ -9,7 +9,7 @@ import { buildRunHistories, type HistoryRecord } from '@/domain/history'
 import type { Run } from '@/domain/run'
 import { SessionChanges } from '@/presentation/sessions/session-changes'
 import { useChangeSelection } from '@/presentation/sessions/use-change-selection'
-import { RunHistoryView } from '@/presentation/sessions/run-event-page-view'
+import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { queryTest, testApi } from '../../query-test'
 import { wireRunPage, wireEvent, wireRun, wireSession } from '../../api-fixtures'
 
