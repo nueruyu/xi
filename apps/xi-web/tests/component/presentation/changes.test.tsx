@@ -3,15 +3,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CopyProvider } from 'coding-agent-ui'
-import { useLiveHistory, useWorkspaceChanges } from '@/application/history'
+import { useLiveHistory } from '@/application/history'
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
-import { buildRunHistories, type HistoryRecord } from '@/domain/history'
+import { buildRunHistories } from '@/domain/history'
 import { SessionChanges } from '@/presentation/sessions/session-changes'
 import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { queryTest, testApi } from '../../query-test'
 import { wireRunPage, wireEvent, wireRun, wireSession } from '../../api-fixtures'
 
-const emptyEvents: readonly HistoryRecord[] = []
 const repository = 'example/one'
 const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 
@@ -35,11 +34,10 @@ function patchFor(file: string) {
 }
 
 function Changes({ open }: { open: boolean }) {
-  const history = useLiveHistory('s')
-  const workspace = useWorkspaceChanges('s', history.data?.events ?? emptyEvents, false)
+  useLiveHistory('s')
   return open ? (
     <CopyProvider>
-      <SessionChanges sessionId="s" workspace={workspace} runId={null} activeRun={false} />
+      <SessionChanges sessionId="s" runId={null} activeRun={false} />
     </CopyProvider>
   ) : null
 }
@@ -52,6 +50,7 @@ it('does not fetch a deferred patch until review and reuses it after reopening t
   const patch = vi.fn(() => Response.json(patchFor('demo.py')))
   const api = testApi((url) => {
     if (url.pathname.endsWith('/patches/42')) return patch()
+    if (url.pathname.endsWith('/changes')) return Response.json({ runs: [], events })
     if (url.pathname.endsWith('/run-page')) {
       return detail()
     }
@@ -82,8 +81,9 @@ it('renders renamed and modified files separately and opens only the selected fi
     patchFor('src/main.py'),
   ].join('\n')
   const api = testApi((url) => {
+    const events = [{ ...wireEvent(1, 'diff'), text: patch, repository }]
+    if (url.pathname.endsWith('/changes')) return Response.json({ runs: [], events })
     if (url.pathname.endsWith('/run-page')) {
-      const events = [{ ...wireEvent(1, 'diff'), text: patch, repository }]
       return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], events))
     }
     throw new Error('Unexpected request: ' + url)
@@ -106,28 +106,28 @@ it('renders renamed and modified files separately and opens only the selected fi
   expect(rename.querySelector('pre')).toBeNull()
 })
 
-it('switches between individual run snapshots and cumulative workspace changes', () => {
+it('switches between individual run snapshots and cumulative workspace changes', async () => {
   const events = [
     { ...wireEvent(1, 'diff'), run_id: 'old', text: patchFor('old.txt') },
     { ...wireEvent(2, 'diff'), run_id: 'one', text: patchFor('one.py') },
     { ...wireEvent(3, 'run_diff'), run_id: 'one', text: '', detail: 'workspace' },
     { ...wireEvent(4, 'diff'), run_id: 'all', text: patchFor('all.py') },
     { ...wireEvent(5, 'run_diff'), run_id: 'all', text: '' },
-  ].map((event) => toHistoryRecord({ ...event, repository }))
-  const api = testApi(() => {
-    throw new Error('Unexpected request')
+  ].map((event) => ({ ...event, repository }))
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/changes')) return Response.json({ runs: [], events })
+    throw new Error('Unexpected request: ' + url)
   })
   const { Wrapper } = queryTest(api)
   function ScopedChanges({ runId }: { runId: string | null }) {
-    const workspace = useWorkspaceChanges('s', events, false)
     return (
       <CopyProvider>
-        <SessionChanges sessionId="s" workspace={workspace} runId={runId} activeRun={false} />
+        <SessionChanges sessionId="s" runId={runId} activeRun={false} />
       </CopyProvider>
     )
   }
   const { rerender } = render(<ScopedChanges runId={null} />, { wrapper: Wrapper })
-  expect(screen.getByText('all.py', { exact: true })).toBeTruthy()
+  expect(await screen.findByText('all.py', { exact: true })).toBeTruthy()
   rerender(<ScopedChanges runId="one" />)
   expect(screen.getByText('one.py', { exact: true })).toBeTruthy()
   expect(screen.queryByText('all.py', { exact: true })).toBeNull()
@@ -156,6 +156,7 @@ it('copies original instructions, Markdown, code and the full patch rather than 
     { ...wireEvent(3, 'completed'), text: '' },
   ]
   const api = testApi((url) => {
+    if (url.pathname.endsWith('/changes')) return Response.json({ runs: [], events })
     if (url.pathname.endsWith('/run-page')) {
       return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], events))
     }

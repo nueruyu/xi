@@ -125,7 +125,9 @@ export function TabbedPane<T extends string>({
             data-scroll={tab.scroll ?? 'pane'}
             keepMounted={tab.keepMounted}
           >
-            {tab.content}
+            {tab.keepMounted || (open && tab.available !== false && tab.value === value)
+              ? tab.content
+              : null}
           </TabsContent>
         ))}
       </Tabs>

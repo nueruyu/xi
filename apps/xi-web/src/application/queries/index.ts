@@ -40,4 +40,4 @@ export {
   useConversationNavigationQueries,
   useDiscardSearchableMessages,
 } from './conversation'
-export { useSessionSummaryQuery, useRunInspectionQuery } from './inspection'
+export { useSessionSummaryQuery, useRunInspectionQuery, useSessionUsageQuery } from './inspection'

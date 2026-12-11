@@ -8,7 +8,7 @@ import {
   Notice,
   PreformattedText,
 } from 'coding-agent-ui'
-import { useRepositoryPatch, type useWorkspaceChanges } from '@/application/history'
+import { useRepositoryPatch, useWorkspaceChanges } from '@/application/history'
 
 function DeferredPatch({ sessionId, eventId }: { sessionId: string; eventId: number }) {
   const { patch, error, reload } = useRepositoryPatch(sessionId, eventId)
@@ -48,15 +48,14 @@ function RepositoryPatch({ sessionId, event }: { sessionId: string; event: Histo
 
 export function SessionChanges({
   sessionId,
-  workspace,
   runId,
   activeRun,
 }: {
   sessionId: string
-  workspace: ReturnType<typeof useWorkspaceChanges>
   runId: string | null
   activeRun: boolean
 }) {
+  const workspace = useWorkspaceChanges(sessionId)
   const diffs = runId ? workspace.changes.runs.get(runId) : workspace.changes.workspace
   return (
     <Grid>

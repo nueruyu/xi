@@ -46,7 +46,14 @@ it('uses a native disclosure with a summary and controlled open state', () => {
 it('keeps secondary content mounted when closed and makes the primary inert when expanded', () => {
   const render = (mode: 'closed' | 'split' | 'full') =>
     renderToStaticMarkup(
-      <SplitPane mode={mode} secondaryWidth={320} secondary={<p>Details</p>} handle={<b>Resize</b>}>
+      <SplitPane
+        mode={mode}
+        widthKey="test-pane"
+        onCanSplitChange={() => {}}
+        resizeLabel="Resize"
+        resizeControls="details"
+        secondary={<p>Details</p>}
+      >
         Conversation
       </SplitPane>,
     )

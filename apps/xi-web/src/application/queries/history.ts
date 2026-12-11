@@ -43,11 +43,10 @@ export const historyQueries = {
       gcTime: 0,
     }),
 
-  sessionChanges: (api: SessionHistoryApi, id: string, open: boolean) =>
+  sessionChanges: (api: SessionHistoryApi, id: string) =>
     queryOptions({
-      queryKey: queryKeys.sessionChanges(id, open),
+      queryKey: queryKeys.sessionChanges(id),
       queryFn: () => readSessionChanges(api, id),
-      enabled: open,
       gcTime: 0,
     }),
 

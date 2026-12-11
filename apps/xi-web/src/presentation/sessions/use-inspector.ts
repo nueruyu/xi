@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useStore } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 
 export const inspectorTabs = {
   summary: 'Summary',
@@ -9,34 +10,34 @@ export const inspectorTabs = {
 
 type InspectorTab = keyof typeof inspectorTabs
 type InspectorTarget = { kind: 'session' } | { kind: 'run'; id: string; number: number }
-type InspectorSelection = { target: InspectorTarget; tab: InspectorTab }
+type InspectorSelection = {
+  target: InspectorTarget
+  tab: InspectorTab
+  setTab: (tab: InspectorTab) => void
+  inspectRun: (id: string, number: number, tab?: InspectorTab) => void
+  inspectSession: () => void
+}
 
-export function useInspector() {
-  const [selection, setSelection] = useState<InspectorSelection>({
+export function createInspectorStore() {
+  return createStore<InspectorSelection>()((set) => ({
     target: { kind: 'session' },
     tab: 'summary',
-  })
+    setTab: (tab) =>
+      set((current) => ({
+        tab: current.target.kind === 'run' && tab === 'settings' ? 'summary' : tab,
+      })),
+    inspectRun: (id, number, tab) =>
+      set((current) => {
+        const next = tab ?? current.tab
+        return {
+          target: { kind: 'run', id, number },
+          tab: next === 'settings' ? 'summary' : next,
+        }
+      }),
+    inspectSession: () => set({ target: { kind: 'session' } }),
+  }))
+}
 
-  function setTab(tab: InspectorTab) {
-    setSelection((current) => ({
-      ...current,
-      tab: current.target.kind === 'run' && tab === 'settings' ? 'summary' : tab,
-    }))
-  }
-
-  function inspectRun(id: string, number: number, tab?: InspectorTab) {
-    setSelection((current) => {
-      const next = tab ?? current.tab
-      return {
-        target: { kind: 'run', id, number },
-        tab: next === 'settings' ? 'summary' : next,
-      }
-    })
-  }
-
-  function inspectSession() {
-    setSelection((current) => ({ ...current, target: { kind: 'session' } }))
-  }
-
-  return { ...selection, setTab, inspectRun, inspectSession }
+export function useInspector(store: ReturnType<typeof createInspectorStore>) {
+  return useStore(store)
 }

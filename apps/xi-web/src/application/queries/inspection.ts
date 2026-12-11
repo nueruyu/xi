@@ -1,7 +1,10 @@
-import { skipToken, useQuery, type QueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toRun } from '@/application/api-mapping'
 import { queryKeys } from './keys'
+import type { CachedSession } from '@/application/session-cache'
+import type { Run, SessionUsage } from '@/domain/run'
+import type { ApiSchemas } from '@xi/api-client'
 
 export function useSessionSummaryQuery(id: string, enabled: boolean) {
   const api = useXiApi().sessions
@@ -12,30 +15,47 @@ export function useSessionSummaryQuery(id: string, enabled: boolean) {
   })
 }
 
-export function useRunInspectionQuery(id: string, runId: string | null, enabled: boolean) {
+type RunInspection = { run: Run; summary: ApiSchemas['RunSummaryDTO'] | null }
+
+export function useRunInspectionQuery<T>(
+  id: string,
+  runId: string,
+  select: (data: RunInspection) => T,
+) {
   const api = useXiApi().runs
   return useQuery({
     queryKey: queryKeys.runInspection(id, runId),
-    queryFn: runId
-      ? async () => {
-          const dto = await api.getSessionRun(id, runId)
-          return { run: toRun(dto), summary: dto.summary ?? null }
-        }
-      : skipToken,
-    enabled: enabled && runId !== null,
+    queryFn: async () => {
+      const dto = await api.getSessionRun(id, runId)
+      return { run: toRun(dto), summary: dto.summary ?? null }
+    },
+    select,
   })
+}
+
+export function useSessionUsageQuery(id: string) {
+  return useQuery<CachedSession, Error, SessionUsage | undefined>({
+    queryKey: queryKeys.sessionSnapshot(id),
+    queryFn: skipToken,
+    enabled: false,
+    select: (snapshot) => snapshot.sessionUsage,
+  })
+}
+
+async function invalidateRead(client: QueryClient, queryKey: QueryKey) {
+  // Discard a read that started before the notified commit, including its initial fetch.
+  await client.cancelQueries({ queryKey })
+  await client.invalidateQueries({ queryKey })
+}
+
+export function invalidateSessionChanges(client: QueryClient, id: string) {
+  return invalidateRead(client, queryKeys.sessionChanges(id))
 }
 
 export async function invalidateInspection(client: QueryClient, id: string, runId?: string | null) {
   const keys =
     runId === undefined
-      ? [queryKeys.sessionSummary(id), queryKeys.runInspections(id)]
+      ? [queryKeys.sessionSummary(id), queryKeys.runInspections(id), queryKeys.sessionChanges(id)]
       : [runId === null ? queryKeys.sessionSummary(id) : queryKeys.runInspection(id, runId)]
-  await Promise.all(
-    keys.map(async (queryKey) => {
-      // Discard a read that started before the notified commit, including its initial fetch.
-      await client.cancelQueries({ queryKey })
-      await client.invalidateQueries({ queryKey })
-    }),
-  )
+  await Promise.all(keys.map((queryKey) => invalidateRead(client, queryKey)))
 }

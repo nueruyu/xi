@@ -1,13 +1,10 @@
 import { sessionWorkState } from '@/domain/session'
 import { PanelRight } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
   useConversationBodies,
-  useInspectedRun,
   useLiveHistory,
   useSessionConversation,
-  useSessionSummary,
-  useWorkspaceChanges,
 } from '@/application/history'
 import { usePublicationApprovals } from '@/application/publication'
 import { useRunControls } from '@/application/run'
@@ -21,7 +18,6 @@ import {
   Button,
   PageStatus,
   ConversationPage,
-  ResizeHandle,
   SplitPane,
   usePaneLayout,
   ComposerArea,
@@ -29,14 +25,10 @@ import {
 } from 'coding-agent-ui'
 import { FindMessage } from './find-message'
 import { PublicationApprovals } from './publication-approvals'
-import { SessionChanges } from './session-changes'
 import { SessionComposer } from './session-composer'
 import { SessionConversation } from './session-conversation'
 import { Inspector } from './inspector'
-import { SessionConfigEditor } from './session-config-editor'
-import { InspectorUsage } from './model-usage'
-import { InspectionSummary } from './inspection-summary'
-import { useInspector } from './use-inspector'
+import { createInspectorStore } from './use-inspector'
 import { useConversationViewport } from './use-conversation-viewport'
 
 const noRuns: readonly Run[] = []
@@ -46,8 +38,8 @@ const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = usePaneLayout('xi.session-details-width')
-  const inspector = useInspector()
+  const pane = usePaneLayout()
+  const [inspector] = useState(createInspectorStore)
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
     sessionId,
@@ -55,21 +47,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     query.data?.events ?? noEvents,
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
     query.data?.runPageInfo,
-  )
-  const runId = inspector.target.kind === 'run' ? inspector.target.id : null
-  const workspace = useWorkspaceChanges(
-    sessionId,
-    query.data?.events ?? noEvents,
-    pane.open && inspector.tab === 'changes' && query.data !== undefined,
-  )
-  const sessionSummary = useSessionSummary(
-    sessionId,
-    pane.open && inspector.tab === 'summary' && runId === null,
-  )
-  const inspectedRun = useInspectedRun(
-    sessionId,
-    runId,
-    pane.open && (inspector.tab === 'summary' || inspector.tab === 'usage'),
   )
   const viewport = useConversationViewport(history, !pane.coversPrimary)
   const bodies = useConversationBodies(
@@ -139,57 +116,19 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         onRevoke={(scope) => approvals.revoke(scope)}
       />
       <SplitPane
-        ref={pane.measure}
         mode={pane.open ? (pane.coversPrimary ? 'full' : 'split') : 'closed'}
-        secondaryWidth={pane.width}
-        handle={
-          <ResizeHandle
-            aria-label="Resize inspector"
-            aria-controls="session-details"
-            {...pane.splitter}
-          />
-        }
+        widthKey="xi.session-details-width"
+        onCanSplitChange={pane.setCanSplit}
+        resizeLabel="Resize inspector"
+        resizeControls="session-details"
         secondary={
           <Inspector
             pane={pane}
-            inspector={inspector}
-            summary={<InspectionSummary {...(runId === null ? sessionSummary : inspectedRun)} />}
-            changes={
-              <SessionChanges
-                sessionId={sessionId}
-                workspace={workspace}
-                runId={runId}
-                activeRun={current !== undefined && (runId === null || current.id === runId)}
-              />
-            }
-            usage={
-              runId === null ? (
-                <InspectorUsage
-                  scope="Session"
-                  usage={query.data.sessionUsage?.recorded}
-                  metrics={query.data.sessionUsage?.metrics}
-                  missing={query.data.sessionUsage?.missingRuns}
-                />
-              ) : (
-                <InspectorUsage
-                  scope="Run"
-                  usage={inspectedRun.run?.usage}
-                  metrics={inspectedRun.run?.metrics}
-                  loading={inspectedRun.loading}
-                  error={inspectedRun.error}
-                  reload={inspectedRun.reload}
-                />
-              )
-            }
-            settings={
-              <SessionConfigEditor
-                key={sessionId}
-                sessionId={sessionId}
-                active={pane.open && inspector.tab === 'settings' && runId === null}
-                environment={session.environmentName}
-                repositories={session.repositories}
-              />
-            }
+            store={inspector}
+            sessionId={sessionId}
+            environment={session.environmentName}
+            repositories={session.repositories}
+            activeRunId={current?.id}
           />
         }
       >
@@ -207,7 +146,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
           onInspectRun={(id, number, tab) => {
-            inspector.inspectRun(id, number, tab)
+            inspector.getState().inspectRun(id, number, tab)
             pane.show()
           }}
         />

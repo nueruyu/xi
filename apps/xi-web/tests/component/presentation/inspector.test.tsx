@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { SessionHistoryApi } from '@xi/api-client'
-import { useInspectedRun, useLiveHistory, useSessionSummary } from '@/application/history'
+import { useLiveHistory, useRunSummary, useRunUsage, useSessionSummary } from '@/application/history'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
@@ -45,44 +45,60 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
     return () => {}
   }
   const { Wrapper } = queryTest(api)
-  const { result, rerender } = renderHook(
-    ({ target }: { target: 'closed' | 'session' | 'run' }) => {
-      useLiveHistory('s')
-      return {
-        session: useSessionSummary('s', target === 'session'),
-        run: useInspectedRun('s', target === 'run' ? 'r' : null, target === 'run'),
-      }
-    },
-    { wrapper: Wrapper, initialProps: { target: 'closed' } },
-  )
+  function SessionSummary() {
+    const { summary } = useSessionSummary('s')
+    return <span>{summary?.content ?? 'No summary'}</span>
+  }
+  function RunSummary() {
+    const { summary } = useRunSummary('s', 'r')
+    return <span>{summary?.content ?? 'No summary'}</span>
+  }
+  function RunUsage() {
+    const { metrics } = useRunUsage('s', 'r')
+    return <span>{metrics?.toolCalls}</span>
+  }
+  function Page({ target }: { target: 'closed' | 'session' | 'run' | 'usage' }) {
+    useLiveHistory('s')
+    return target === 'session' ? (
+      <SessionSummary />
+    ) : target === 'run' ? (
+      <RunSummary />
+    ) : target === 'usage' ? (
+      <RunUsage />
+    ) : null
+  }
+  const { rerender } = render(<Page target="closed" />, { wrapper: Wrapper })
   await advance()
   expect(session).not.toHaveBeenCalled()
   expect(run).not.toHaveBeenCalled()
 
-  rerender({ target: 'session' })
+  rerender(<Page target="session" />)
   await advance()
-  expect(result.current.session.summary?.content).toBe('Session body')
+  expect(screen.getByText('Session body')).toBeTruthy()
   expect(run).not.toHaveBeenCalled()
   sessionBody = 'Updated session'
   act(() => handlers.onSummaryUpdated?.(null))
   await advance()
-  expect(result.current.session.summary?.content).toBe('Updated session')
+  expect(screen.getByText('Updated session')).toBeTruthy()
 
-  rerender({ target: 'run' })
+  rerender(<Page target="run" />)
   await advance()
-  expect(result.current.run.summary).toBeNull()
+  expect(screen.getByText('No summary')).toBeTruthy()
   runSummary = { title: 'Run title', content: 'Run body' }
   act(() => handlers.onSummaryUpdated?.('other'))
   await advance()
   expect(run).toHaveBeenCalledTimes(1)
   act(() => handlers.onSummaryUpdated?.('r'))
   await advance()
-  expect(result.current.run.summary?.content).toBe('Run body')
+  expect(screen.getByText('Run body')).toBeTruthy()
 
+  rerender(<Page target="usage" />)
+  await advance()
+  expect(screen.getByText('1')).toBeTruthy()
   toolCalls = 2
   act(() => handlers.onActivity(wireEvent(1, 'usage_updated')))
   await advance()
-  expect(result.current.run.run?.metrics?.toolCalls).toBe(2)
+  expect(screen.getByText('2')).toBeTruthy()
 
   const reads = run.mock.calls.length
   act(() => handlers.onSummaryUpdated?.(null))
@@ -90,12 +106,14 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   expect(run).toHaveBeenCalledTimes(reads)
   expect(session).toHaveBeenCalledTimes(2)
 
+  rerender(<Page target="run" />)
+  await advance()
   runSummary = { title: 'Run title', content: 'After reconnect' }
   act(() => {
     handlers.onError?.(false)
     handlers.onOpen?.()
   })
   await advance()
-  expect(result.current.run.summary?.content).toBe('After reconnect')
+  expect(screen.getByText('After reconnect')).toBeTruthy()
   expect(detail).toHaveBeenCalledTimes(2)
 })

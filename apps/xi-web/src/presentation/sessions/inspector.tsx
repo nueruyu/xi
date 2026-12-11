@@ -1,23 +1,54 @@
-import type { ReactNode } from 'react'
+import { memo } from 'react'
 import { TabbedPane, type usePaneLayout } from 'coding-agent-ui'
-import { inspectorTabs, type useInspector } from './use-inspector'
+import { inspectorTabs, useInspector, type createInspectorStore } from './use-inspector'
+import { SessionChanges } from './session-changes'
+import { SessionConfigEditor } from './session-config-editor'
+import { InspectorUsage } from './model-usage'
+import { InspectionSummary } from './inspection-summary'
+import { useRunSummary, useRunUsage, useSessionSummary, useSessionUsage } from '@/application/history'
 
-export function Inspector({
+function SessionSummaryTab({ sessionId }: { sessionId: string }) {
+  return <InspectionSummary {...useSessionSummary(sessionId)} />
+}
+
+function RunSummaryTab({ sessionId, runId }: { sessionId: string; runId: string }) {
+  return <InspectionSummary {...useRunSummary(sessionId, runId)} />
+}
+
+function SessionUsageTab({ sessionId }: { sessionId: string }) {
+  const usage = useSessionUsage(sessionId)
+  return (
+    <InspectorUsage
+      scope="Session"
+      usage={usage?.recorded}
+      metrics={usage?.metrics}
+      missing={usage?.missingRuns}
+    />
+  )
+}
+
+function RunUsageTab({ sessionId, runId }: { sessionId: string; runId: string }) {
+  return <InspectorUsage scope="Run" {...useRunUsage(sessionId, runId)} />
+}
+
+export const Inspector = memo(function Inspector({
   pane,
-  inspector,
-  summary,
-  changes,
-  usage,
-  settings,
+  store,
+  sessionId,
+  environment,
+  repositories,
+  activeRunId,
 }: {
   pane: ReturnType<typeof usePaneLayout>
-  inspector: ReturnType<typeof useInspector>
-  summary: ReactNode
-  changes: ReactNode
-  usage: ReactNode
-  settings: ReactNode
+  store: ReturnType<typeof createInspectorStore>
+  sessionId: string
+  environment: string
+  repositories: readonly string[]
+  activeRunId?: string
 }) {
+  const inspector = useInspector(store)
   const run = inspector.target.kind === 'run' ? inspector.target : null
+  const runId = run?.id ?? null
   return (
     <TabbedPane
       id="session-details"
@@ -42,18 +73,52 @@ export function Inspector({
       expandLabel="Expand inspector"
       closeLabel="Close inspector"
       tabs={[
-        { value: 'summary', label: inspectorTabs.summary, content: summary },
-        { value: 'changes', label: inspectorTabs.changes, content: pane.open && changes },
-        { value: 'usage', label: inspectorTabs.usage, content: usage },
+        {
+          value: 'summary',
+          label: inspectorTabs.summary,
+          content: runId === null ? (
+            <SessionSummaryTab sessionId={sessionId} />
+          ) : (
+            <RunSummaryTab sessionId={sessionId} runId={runId} />
+          ),
+        },
+        {
+          value: 'changes',
+          label: inspectorTabs.changes,
+          content: (
+            <SessionChanges
+              sessionId={sessionId}
+              runId={runId}
+              activeRun={activeRunId !== undefined && (runId === null || activeRunId === runId)}
+            />
+          ),
+        },
+        {
+          value: 'usage',
+          label: inspectorTabs.usage,
+          content: runId === null ? (
+            <SessionUsageTab sessionId={sessionId} />
+          ) : (
+            <RunUsageTab sessionId={sessionId} runId={runId} />
+          ),
+        },
         {
           value: 'settings',
           label: inspectorTabs.settings,
           available: run === null,
-          content: settings,
+          content: (
+            <SessionConfigEditor
+              key={sessionId}
+              sessionId={sessionId}
+              active={pane.open && inspector.tab === 'settings' && runId === null}
+              environment={environment}
+              repositories={repositories}
+            />
+          ),
           keepMounted: true,
           scroll: 'content',
         },
       ]}
     />
   )
-}
+})
