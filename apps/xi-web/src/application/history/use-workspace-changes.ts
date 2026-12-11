@@ -9,9 +9,9 @@ export function useWorkspaceChanges(
   runs: readonly Run[],
   events: readonly HistoryRecord[],
   firstRunNumber: number,
-  loadIndex: boolean,
+  loadAllChanges: boolean,
 ) {
-  const query = useSessionChangesQuery(sessionId, loadIndex)
+  const query = useSessionChangesQuery(sessionId, loadAllChanges)
   const changes = useMemo(
     () => collectChanges(query.data ? mergeRunHistoryRecords(events, query.data.events) : events),
     [events, query.data],
