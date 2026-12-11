@@ -66,10 +66,8 @@ class Summarizer(ABC):
     async def _generate(self, batch: SummaryBatch) -> Summary:
         self._budget.require_tokens(self._measure_input(batch))
         result = await self._summarize_batch(batch)
-        if (
-            len(result.title) > batch.max_title_chars
-            or result.title.splitlines() != [result.title]
-        ):
+        title = result.title
+        if len(title) > batch.max_title_chars or title.splitlines() != [title]:
             raise ValueError("The generated summary title is invalid.")
         if len(result.content) > batch.max_summary_chars:
             raise ContextBudgetError("The generated summary exceeds its size limit.")
