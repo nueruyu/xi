@@ -3,7 +3,8 @@ from typing import cast
 from unittest.mock import create_autospec, patch
 
 from agent import Agent, AgentRequest
-from agent_context import ContextBudget, ContextEntry, Summary
+from agent_context import ContextBudget, ContextEntry
+from pydantic import BaseModel
 from xi.application.run import RunObservationService
 from xi.domain.run import RunId
 from xi.domain.session import SessionId, SessionSummary, SessionSummaryCheckpoint
@@ -11,10 +12,21 @@ from xi.infrastructure.agent_context import SessionHistorySummarizer
 from xi.infrastructure.sqlite import SqliteDatabase, SqliteRunHistory
 
 
-async def test_session_summary_respects_budget_and_bounds_generated_content() -> None:
+async def test_session_summary_respects_budget_and_preserves_generated_content() -> (
+    None
+):
     budget = ContextBudget(5000, estimator=lambda text: len(text.encode("utf-8")))
     agent = create_autospec(Agent, instance=True)
-    agent.run.return_value = Summary("Unused", "\U0001f680" * 3000)
+    generated_content = "\U0001f680" * 600
+
+    async def generate(
+        request: AgentRequest, *, output_type: type[BaseModel], **kwargs: object
+    ) -> BaseModel:
+        assert "600 characters" in request.instructions
+        assert set(output_type.model_fields) == {"content"}
+        return output_type.model_validate({"content": generated_content})
+
+    agent.run.side_effect = generate
     summarizer = SessionHistorySummarizer(
         agent,
         create_autospec(RunObservationService, instance=True),
@@ -45,7 +57,8 @@ async def test_session_summary_respects_budget_and_bounds_generated_content() ->
             SessionId("session"), previous, RunId("latest")
         )
 
-    assert len(result.encode("utf-8")) == 4096
+    assert result == generated_content
+    assert len(result) == 600
     request = agent.run.await_args.args[0]
     assert isinstance(request, AgentRequest)
     assert budget.allows(request.prompt + request.instructions)

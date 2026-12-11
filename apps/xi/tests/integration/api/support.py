@@ -5,9 +5,9 @@ from time import monotonic, sleep
 from typing import cast
 from unittest.mock import create_autospec
 
-from agent import Agent
-from agent_context import Summary
+from agent import Agent, AgentObserver, AgentRequest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from xi.application.run import AgentText, CodingAgent, CodingAgentRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import OutputId, RunId
@@ -36,12 +36,30 @@ class RecordingAgent(CodingAgent):
             )
 
 
-def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> Agent:
+def make_summary_agent(
+    run: Callable[..., Awaitable[dict[str, str]]] | None = None,
+) -> Agent:
     agent = create_autospec(Agent, instance=True)
-    if run is None:
-        agent.run.return_value = Summary("Recorded work", "Summary of recorded work.")
-    else:
-        agent.run.side_effect = run
+
+    async def generate(
+        request: AgentRequest,
+        *,
+        output_type: type[BaseModel],
+        observer: AgentObserver,
+        stream_events: bool,
+    ) -> BaseModel:
+        if run is None:
+            data = {"title": "Recorded work", "content": "Summary of recorded work."}
+        else:
+            data = await run(
+                request,
+                output_type=output_type,
+                observer=observer,
+                stream_events=stream_events,
+            )
+        return output_type.model_validate(data)
+
+    agent.run.side_effect = generate
     return cast(Agent, agent)
 
 

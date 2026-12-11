@@ -21,6 +21,7 @@ bounded original records and indicate that more records remain.
 Implement Summarizer to generate a summary over each structured batch and
 measure the complete model input. It handles bounded batching; prompt
 composition, storage access and provider calls belong to the implementation.
-The default
+Summary content and title limits are measured in Unicode characters (defaults:
+1,000 and 60). Input budgeting is independent of the output limits. The default
 token estimate uses UTF-8 bytes divided by three and can be replaced with a
 caller-supplied estimator.

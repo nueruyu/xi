@@ -9,8 +9,8 @@ from typing import cast
 import pytest
 from agent import AgentObserver, AgentRequest
 from agent import ModelUsage as RuntimeUsage
-from agent_context import ContextBudget, Summary
-from pydantic import TypeAdapter
+from agent_context import ContextBudget
+from pydantic import BaseModel, TypeAdapter
 from xi.application.environment import SaveEnvironmentRequest
 from xi.application.run import (
     EXECUTION_PURPOSE,
@@ -94,12 +94,17 @@ async def test_summary_uses_original_records_and_is_persisted_once(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         prompts.append(request.prompt)
         assert "references" in request.instructions
-        return Summary("Repair parser", "Parser repaired; verification pending.")
+        assert "60 characters" in request.instructions
+        assert "1000 characters" in request.instructions
+        return {
+            "title": "Repair parser",
+            "content": "Parser repaired; verification pending.",
+        }
 
     container = make_container(
         Settings(tmp_path),
@@ -144,9 +149,9 @@ async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         raise RuntimeError("Provider unavailable")
 
     agent = RecordingAgent()
@@ -271,9 +276,9 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         nonlocal calls
         calls += 1
         await observer.on_event(replace(measured, cost_usd=None))
@@ -281,7 +286,7 @@ async def test_summary_usage_survives_retries_batches_and_reload(
         await observer.on_event(measured)
         if calls == 1:
             raise RuntimeError("Failed after a billed request")
-        return Summary("Work", "Recorded work.")
+        return {"title": "Work", "content": "Recorded work."}
 
     settings = Settings(tmp_path)
     container = make_container(
@@ -341,9 +346,9 @@ async def test_failed_summary_retains_measured_and_unknown_attempts(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         nonlocal calls
         calls += 1
         usage = RuntimeUsage(1, 12, 3, 0, 0, 0, Decimal("0.01"))
@@ -432,12 +437,12 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         requests.append(json.loads(request.prompt))
         await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-        return Summary("Parser migration", "Current state.")
+        return {"content": "Current state."}
 
     settings = Settings(tmp_path)
     original = make_container(
@@ -541,14 +546,16 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         source = json.loads(request.prompt)
         if "user_instruction" in source:
             title_requests.append(source)
-            return Summary(source["user_instruction"], "Unused")
-        return Summary("Do not apply this title", "Updated session content.")
+            assert "50 characters" in request.instructions
+            assert set(output_type.model_fields) == {"title"}
+            return {"title": source["user_instruction"]}
+        return {"content": "Updated session content."}
 
     container = make_container(
         Settings(tmp_path),

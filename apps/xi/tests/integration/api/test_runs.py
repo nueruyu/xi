@@ -73,7 +73,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     import asyncio
 
     from agent import AgentObserver, AgentRequest
-    from agent_context import Summary
+    from pydantic import BaseModel
     from xi.application import environment as environment_app
     from xi.application import run as run_app
     from xi.application import session as session_app
@@ -94,12 +94,12 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
         request: AgentRequest,
         *,
         observer: AgentObserver,
-        output_type: type[Summary],
+        output_type: type[BaseModel],
         stream_events: bool,
-    ) -> Summary:
+    ) -> dict[str, str]:
         summarizing.set()
         await release_summary.wait()
-        return Summary("Worktree inspection", "Inspected the worktree.")
+        return {"title": "Worktree inspection", "content": "Inspected the worktree."}
 
     agent = BlockingAgent()
     container = make_container(

@@ -22,14 +22,14 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
             budget.require_tokens(self._measure_input(batch))
             previous_values.append(batch.previous_summary)
             seen.extend(batch.records)
-            assert batch.max_summary_bytes == 40
+            assert batch.max_summary_chars == 40
             return Summary("Title", "Running summary")
 
     async def records() -> AsyncIterator[str]:
         for index in range(10):
             yield f"record {index}: " + "x" * 120
 
-    summarizer = LocalSummarizer(budget, max_summary_bytes=40)
+    summarizer = LocalSummarizer(budget, max_summary_chars=40)
     summary = await summarizer.summarize(records())
     assert summary == Summary("Title", "Running summary")
     assert seen == [record async for record in records()]
@@ -38,13 +38,34 @@ async def test_long_source_is_processed_in_bounded_batches() -> None:
     assert all(previous == summary for previous in previous_values[1:])
 
 
-async def test_oversized_summary_is_not_silently_truncated() -> None:
+@pytest.mark.parametrize("size", [30, 31])
+async def test_summary_limit_counts_characters_without_retry(size: int) -> None:
+    calls = 0
+    content = "\u3042" * size
+
     class LocalSummarizer(_MeasuredSummarizer):
         async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
-            return Summary("Title", "x" * 100)
+            nonlocal calls
+            calls += 1
+            return Summary("Title", content)
 
-    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_bytes=30)
-    with pytest.raises(ContextBudgetError):
+    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_chars=30)
+    if size == 30:
+        assert await summarizer.summarize("source") == Summary("Title", content)
+    else:
+        with pytest.raises(ContextBudgetError):
+            await summarizer.summarize("source")
+    assert calls == 1
+
+
+@pytest.mark.parametrize("title", ["First line\nSecond line", "Title\n", "x" * 61])
+async def test_invalid_title_is_rejected(title: str) -> None:
+    class LocalSummarizer(_MeasuredSummarizer):
+        async def _summarize_batch(self, batch: SummaryBatch) -> Summary:
+            return Summary(title, "Summary")
+
+    summarizer = LocalSummarizer(ContextBudget(1000), max_summary_chars=30)
+    with pytest.raises(ValueError, match="title is invalid"):
         await summarizer.summarize("source")
 
 
