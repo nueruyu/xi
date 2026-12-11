@@ -226,7 +226,7 @@ async def test_historical_context_preserves_provider_message_roles(
 
 async def test_tool_summary_changes_only_subsequent_model_context() -> None:
     observer = Observer()
-    original = "verbose diagnostic\n" * 100
+    original = "verbose diagnostic " * 100
 
     async def shell(command: str) -> dict[str, object]:
         return {

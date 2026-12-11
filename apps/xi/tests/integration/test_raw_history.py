@@ -10,6 +10,7 @@ from xi.application.run import (
     RunObservation,
     ToolCall,
     ToolFinished,
+    ToolOutputSummary,
 )
 from xi.application.tool_execution import ReadToolOutput
 from xi.domain.environment import (
@@ -68,7 +69,7 @@ class HistoryFixture:
             await self.history.record(run_id, "queued", "Instruction queued.")
 
     async def observe(
-        self, run_id: RunId, *events: AgentText | ToolCall | ToolFinished
+        self, run_id: RunId, *events: AgentText | ToolCall | ToolFinished | ToolOutputSummary
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:
@@ -265,3 +266,27 @@ async def test_xic_history_commands_are_repository_independent_and_bounded(
         await xic.execute(
             ["history-read", "--run", _OLD.value, "--limit", "0"], "", None
         )
+
+
+async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> None:
+    await history.observe(
+        _OLD,
+        ToolCall("shell", "build", "call", _EXECUTION),
+        ToolFinished("call", "shell", "completed", "original diagnostic"),
+        ToolOutputSummary(
+            _EXECUTION, "call", "shell", "finding", 100, 20, {"exit_code": 0}
+        ),
+    )
+    records = SqliteRunHistory(history.db, history.outputs)
+    assert await records.summarized_executions(_SESSION, _OLD) == {_EXECUTION.value}
+    entries = [entry async for entry in records.records(_SESSION, _OLD)]
+    assert any(
+        entry.kind == "tool_result" and entry.text == "original diagnostic"
+        for entry in entries
+    )
+    assert any(
+        entry.kind == "tool_output_summary"
+        and entry.execution_id == _EXECUTION.value
+        and "finding" in entry.text
+        for entry in entries
+    )
