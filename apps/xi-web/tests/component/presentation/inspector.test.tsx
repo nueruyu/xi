@@ -35,9 +35,8 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
       metrics: { tool_calls: toolCalls },
     }),
   )
-  const detail = vi.fn(() =>
-    Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], [])),
-  )
+  const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
+  const detail = vi.fn(() => Response.json(initial))
   const api = testApi((url) => {
     if (url.pathname.endsWith('/sessions/s/summary')) return session()
     if (url.pathname.endsWith('/sessions/s/runs/r')) return run()

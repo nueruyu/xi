@@ -81,11 +81,12 @@ export const Inspector = memo(function Inspector({
         {
           value: 'summary',
           label: inspectorTabs.summary,
-          content: runId === null ? (
-            <SessionSummaryTab sessionId={sessionId} />
-          ) : (
-            <RunSummaryTab sessionId={sessionId} runId={runId} />
-          ),
+          content:
+            runId === null ? (
+              <SessionSummaryTab sessionId={sessionId} />
+            ) : (
+              <RunSummaryTab sessionId={sessionId} runId={runId} />
+            ),
         },
         {
           value: 'changes',
@@ -101,11 +102,12 @@ export const Inspector = memo(function Inspector({
         {
           value: 'usage',
           label: inspectorTabs.usage,
-          content: runId === null ? (
-            <SessionUsageTab sessionId={sessionId} />
-          ) : (
-            <RunUsageTab sessionId={sessionId} runId={runId} />
-          ),
+          content:
+            runId === null ? (
+              <SessionUsageTab sessionId={sessionId} />
+            ) : (
+              <RunUsageTab sessionId={sessionId} runId={runId} />
+            ),
         },
         {
           value: 'settings',
