@@ -162,8 +162,9 @@ it('copies original instructions, Markdown, code and the full patch rather than 
     Array.from({ length: 240 }, (_, i) => '+line ' + (i + 1)).join('\n') +
     '\n'
   const events = [
-    { ...wireEvent(1, 'completed'), text: answer },
+    { ...wireEvent(1, 'text'), text: answer, output_id: 'message' },
     { ...wireEvent(2, 'diff'), text: patch, repository },
+    { ...wireEvent(3, 'completed'), text: '' },
   ]
   const api = testApi((url) => {
     if (url.pathname.endsWith('/sessions/s')) {
@@ -196,7 +197,7 @@ it('copies original instructions, Markdown, code and the full patch rather than 
   for (const [name, text] of [
     ['Copy instruction', run.prompt],
     ['Copy code', code],
-    ['Copy answer as Markdown', answer],
+    ['Copy message as Markdown', answer],
     ['Copy patch for code.py', patch],
   ]) {
     fireEvent.click(screen.getByRole('button', { name }))

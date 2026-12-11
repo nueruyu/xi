@@ -9,7 +9,7 @@ from ...application.history import (
     ACTIVITY_UPDATE_KINDS,
     assign_activity_id,
 )
-from ...domain.run import RunId
+from ...domain.run import OutputId, RunId
 
 
 async def _activity_id(
@@ -80,6 +80,7 @@ async def append_run_event(
     patch_lines: int | None = None,
     observed_at: str | None = None,
     ignore_conflict: bool = False,
+    output_id: OutputId | None = None,
 ) -> bool:
     activity_id = await _activity_id(connection, run_id, kind, text, tool_call_id)
     statement = insert(run_events).values(
@@ -93,6 +94,7 @@ async def append_run_event(
         patch_lines=patch_lines,
         observed_at=observed_at,
         activity_id=activity_id,
+        output_id=output_id.value if output_id is not None else None,
     )
     if ignore_conflict:
         statement = statement.on_conflict_do_nothing()

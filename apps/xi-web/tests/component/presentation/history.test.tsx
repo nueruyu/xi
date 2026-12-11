@@ -351,6 +351,41 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
   expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(0)
 })
 
+it('keeps the same assistant row from streaming through commit and completion', () => {
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const first = { ...wireEvent(1, 'text'), text: 'Same', output_id: 'first' }
+  const last = { ...wireEvent(2, 'text'), text: 'Same', output_id: 'last' }
+  const complete = { ...wireEvent(3, 'completed'), text: '' }
+  const preview: GenerationPreview = {
+    runId: 'r',
+    kind: 'text',
+    toolName: null,
+    text: 'Same',
+    outputId: 'last',
+  }
+  const records = (events: (typeof first | typeof last | typeof complete)[]) =>
+    buildRunHistories(events.map(toHistoryRecord)).get('r')!
+  const { container, rerender } = render(
+    activityView(records([first]), undefined, 'running', preview),
+    { wrapper: Wrapper },
+  )
+  const row = container.querySelector('#output-last')
+  expect(row).not.toBeNull()
+  rerender(activityView(records([first, last]), undefined, 'running', preview))
+  expect(container.querySelector('#event-2')).toBe(row)
+  expect(screen.getAllByText('Same')).toHaveLength(2)
+  rerender(activityView(records([first, last, complete]), undefined, 'completed'))
+  expect(container.querySelector('#event-2')).toBe(row)
+  expect(row?.classList.contains('assistant-text')).toBe(true)
+  expect(container.querySelector('#event-1')?.classList.contains('assistant-text')).toBe(true)
+  expect(screen.getAllByRole('button', { name: 'Copy message as Markdown' })).toHaveLength(2)
+  expect(screen.getAllByText('Same')).toHaveLength(2)
+})
+
 it('renders the follow-up at delivery without splitting activity on acceptance', () => {
   const followUp = { id: 'f', prompt: 'Also test it', delivered: true }
   const run = toRun({ ...wireRun('r', 'completed'), follow_ups: [followUp] })

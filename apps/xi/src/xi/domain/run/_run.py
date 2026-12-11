@@ -128,7 +128,11 @@ class Run:
         self._require_executing()
         status = _FINAL_STATUS[self.status, result]
         outcome = self.outcome_text if status == "stopped" else text
-        return replace(self, status=status, outcome_text=outcome)
+        return replace(
+            self,
+            status=status,
+            outcome_text=None if status == "completed" else outcome,
+        )
 
     @property
     def has_finished_execution(self) -> bool:

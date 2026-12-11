@@ -1,5 +1,4 @@
 import asyncio
-from collections import deque
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -8,24 +7,16 @@ from ..application.run import GenerationPreview
 from ..domain.run import RunId
 from ..domain.session import SessionId
 
-_PREVIEW_QUEUE_LIMIT = 16
-
 
 @dataclass(eq=False)
 class SessionUpdates:
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     history_changed: bool = True
     opening_run: RunId | None = None
-    previews: deque[GenerationPreview | None] = field(
-        default_factory=lambda: deque(maxlen=_PREVIEW_QUEUE_LIMIT)
-    )
+    preview: GenerationPreview | None = None
 
     def put_preview(self, preview: GenerationPreview | None) -> None:
-        # Coalesce pending snapshots without swallowing a clear between parts.
-        if preview is not None and self.previews and self.previews[-1] is not None:
-            self.previews[-1] = preview
-        else:
-            self.previews.append(preview)
+        self.preview = preview
         self.ready.set()
 
 
@@ -45,8 +36,7 @@ class SessionEventFeed:
         if include_preview:
             self._watchers.setdefault(session, set()).add(updates)
             updates.opening_run = self._opening_runs.get(session)
-            if session in self._latest:
-                updates.put_preview(self._latest[session])
+            updates.preview = self._latest.get(session)
         try:
             yield updates
         finally:

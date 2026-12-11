@@ -50,12 +50,13 @@ test('follows a growing generation preview only while reading the latest run', a
       return route.fulfill({ json: { pending: [], grants: [] } })
     return route.fulfill({ json: { sessions: [session], environments: [] } })
   })
-  const emit = (
+  let clockPaused = false
+  const emit = async (
     text: string | null,
     toolName: string | null = null,
     kind?: 'text' | 'reasoning' | 'tool',
-  ) =>
-    page.evaluate(
+  ) => {
+    await page.evaluate(
       ({ body, toolName, kind }) => {
         window.dispatchEvent(
           new CustomEvent('test-generation_preview', {
@@ -65,6 +66,9 @@ test('follows a growing generation preview only while reading the latest run', a
       },
       { body: text, toolName, kind },
     )
+    // The history cache notifies subscribers on the next timer tick.
+    if (clockPaused) await page.clock.runFor(1)
+  }
   const emitOpening = (runId: string | null) =>
     page.evaluate((id) => {
       window.dispatchEvent(new CustomEvent('test-workspace_opening', { detail: id }))
@@ -89,6 +93,7 @@ test('follows a growing generation preview only while reading the latest run', a
   await expect(thinking.locator('i').first()).toHaveCSS('animation-name', 'agent-thinking-dot')
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1000))
+  clockPaused = true
   const patch = 'command: xic apply-patch <<EOF\n+ const writable = true\nEOF'
   const patchPreview = panel.locator('.generation-preview pre')
   await emit(patch, 'shell')
@@ -124,6 +129,7 @@ test('follows a growing generation preview only while reading the latest run', a
   await emit('Replacement')
   await expect(responsePreview).toHaveText('Replacement')
   await page.clock.resume()
+  clockPaused = false
   await emit('First streamed line')
   await expect(panel.getByText('First streamed line', { exact: true })).toBeInViewport()
   const initialHeight = await panel.evaluate((node) => node.scrollHeight)
