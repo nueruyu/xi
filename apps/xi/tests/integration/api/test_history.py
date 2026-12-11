@@ -993,8 +993,7 @@ def test_run_pages_bound_payload_and_seek_without_loading_the_run_list(
             == ""
         )
         assert (
-            latest["run_page_start"]["live_resume_cursor"]
-            == latest["events"][-1]["id"]
+            latest["run_page_start"]["live_resume_cursor"] == latest["events"][-1]["id"]
         )
 
         older = client.get(

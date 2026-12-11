@@ -29,7 +29,8 @@ test('loads nearby archived answers while reading a search result and scrolling'
     if (url.pathname.endsWith('/events')) return
     if (url.pathname.endsWith('/run-page'))
       return route.fulfill({ json: wireRunPage(session, runs, events, url.searchParams) })
-    if (url.pathname.endsWith('/searchable-messages')) return route.fulfill({ json: { runs, events } })
+    if (url.pathname.endsWith('/searchable-messages'))
+      return route.fulfill({ json: { runs, events } })
     const ids = url.searchParams.getAll('ids')
     if (url.pathname.endsWith('/message-characters'))
       return route.fulfill({ json: Object.fromEntries(ids.map((id) => [id, 'acehilnorstv' + id])) })

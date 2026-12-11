@@ -6,8 +6,7 @@ export const queryKeys = {
   environments: ['environments'] as const,
   sessions: ['sessions'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
-  runPage: (id: string, request: RunPageRequest) =>
-    ['run-page', id, request] as const,
+  runPage: (id: string, request: RunPageRequest) => ['run-page', id, request] as const,
   sessionChanges: (id: string, open: boolean) => ['session-changes', id, open] as const,
   searchableMessages: (id: string) => ['searchable-messages', id] as const,
   closedSearchableMessages: (id: string) => ['closed-searchable-messages', id] as const,

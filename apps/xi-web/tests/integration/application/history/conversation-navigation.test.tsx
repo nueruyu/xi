@@ -303,9 +303,7 @@ it('retries a latest navigation when a newer live refresh finishes first', async
   let stale!: Response
   const api = testApi((url) => {
     if (url.pathname.endsWith('/run-page')) {
-      const response = Response.json(
-        wireRunPage(wireSession, runs, events, url.searchParams),
-      )
+      const response = Response.json(wireRunPage(wireSession, runs, events, url.searchParams))
       if (url.searchParams.get('run_page') === 'latest' && ++latestReads === 2) {
         stale = response
         return pending

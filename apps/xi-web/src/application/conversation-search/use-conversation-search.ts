@@ -24,10 +24,10 @@ export function useConversationSearch(
   limit: number,
   hasUnloadedRuns: boolean,
 ) {
-  const needsSearchableMessages = open && term !== '' && hasUnloadedRuns
-  const searchableMessages = useSearchableMessages(sessionId, needsSearchableMessages, open)
+  const needsMessages = open && term !== '' && hasUnloadedRuns
+  const messagesQuery = useSearchableMessages(sessionId, needsMessages, open)
   const discardSearchableMessages = useDiscardSearchableMessages(sessionId)
-  const messagesReady = !needsSearchableMessages || searchableMessages.data !== undefined
+  const ready = !needsMessages || messagesQuery.data !== undefined
   const createSearcher = useCreateConversationSearcher()
   const searcher = useRef<ConversationSearcher | null>(null)
   const [result, setResult] = useState<{
@@ -38,15 +38,14 @@ export function useConversationSearch(
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(
-    () =>
-      open && messagesReady ? buildSearchSource(runs, events, searchableMessages.data) : emptySource,
-    [open, messagesReady, searchableMessages.data, runs, events],
+    () => (open && ready ? buildSearchSource(runs, events, messagesQuery.data) : emptySource),
+    [open, ready, messagesQuery.data, runs, events],
   )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the searcher to fill the new page
   // before deciding that deferred messages are needed.
-  const current = messagesReady && sameQuery && result.limit === limit
+  const current = ready && sameQuery && result.limit === limit
   const filter = useMemo(() => createCharacterFilter(term), [term])
   const candidates = useMemo(
     () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
@@ -61,11 +60,9 @@ export function useConversationSearch(
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const failedRead = [
-    needsSearchableMessages ? searchableMessages : undefined,
-    characters,
-    bodies,
-  ].find((read) => read?.isError)
+  const failedRead = [needsMessages ? messagesQuery : undefined, characters, bodies].find(
+    (read) => read?.isError,
+  )
   useEffect(() => {
     if (!open) {
       discardSearchableMessages()

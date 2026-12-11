@@ -5,11 +5,7 @@ import type { MessageRef, ToolHistorySummary } from '@/domain/history'
 import { historyQueries } from './history'
 import { queryKeys } from './keys'
 import { useXiApi } from '@/application/api-context'
-import {
-  applyMessageText,
-  boundRunCache,
-  type CachedSession,
-} from '@/application/session-cache'
+import { applyMessageText, boundRunCache, type CachedSession } from '@/application/session-cache'
 
 export function useRunToolHistory(
   id: string,

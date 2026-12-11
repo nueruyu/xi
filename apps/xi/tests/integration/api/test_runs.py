@@ -748,7 +748,12 @@ def test_session_and_run_endpoints_retain_usage_after_restart(
         assert session_metrics["peak_context_window_used"] == 0.2
         assert session_metrics["history_tokens_estimate"] == 1_200
         assert Decimal(totals["cost_usd"]) == Decimal("0.00012")
-        for endpoint in ("searchable-messages", "changes", "run-list", "run-event-page"):
+        for endpoint in (
+            "searchable-messages",
+            "changes",
+            "run-list",
+            "run-event-page",
+        ):
             lightweight = client.get(f"{path}/{endpoint}").json()["runs"]
             assert lightweight
             assert all(

@@ -234,7 +234,9 @@ class SqliteSessionQueryService(SessionQueryService):
             )
             return replace(detail, summary=_summary(row))
 
-    async def searchable_messages(self, session_id: SessionId) -> SearchableMessages | None:
+    async def searchable_messages(
+        self, session_id: SessionId
+    ) -> SearchableMessages | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
             if not await session_exists(connection, session_id):

@@ -35,8 +35,7 @@ export function boundRunCache(
 ): CachedSession {
   const { runs, events, runPageInfo } = snapshot
   const edge =
-    trim ??
-    (runPageInfo.firstRunNumber + runs.length > runPageInfo.totalRuns ? 'start' : 'end')
+    trim ?? (runPageInfo.firstRunNumber + runs.length > runPageInfo.totalRuns ? 'start' : 'end')
   const runWeights = new Map(runs.map((run) => [run.id, byteSize(run)]))
   for (const event of events) {
     const size = runWeights.get(event.runId)
@@ -77,10 +76,7 @@ function cached(snapshot: RunPage): CachedSession {
   }
 }
 
-export function reconcileLatestRunPage(
-  incoming: RunPage,
-  current?: CachedSession,
-): CachedSession {
+export function reconcileLatestRunPage(incoming: RunPage, current?: CachedSession): CachedSession {
   const next = cached(incoming)
   const page = next.runPageInfo
   if (!current) return boundRunCache(next)
