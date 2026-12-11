@@ -16,7 +16,7 @@ def model_profile_routes(settings: Settings) -> APIRouter:
 
     @router.get("/model-profiles")
     async def list_model_profiles() -> list[CodingModelProfileDTO]:
-        profiles = []
+        profiles: list[CodingModelProfileDTO] = []
         for profile in ModelProfile:
             config = settings.coding_model_config(profile)
             profiles.append(

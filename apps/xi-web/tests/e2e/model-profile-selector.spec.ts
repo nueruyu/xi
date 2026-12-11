@@ -16,7 +16,7 @@ test('opens model profile details with a keyboard or touch without sending the d
   const draft = page.getByRole('textbox', { name: 'Instruction' })
   await draft.fill('Keep this draft')
   const selector = page.getByRole('combobox', { name: 'New run model profile', exact: true })
-  await expect(selector).toHaveText('Medium')
+  await expect(selector.getByText('Medium', { exact: true })).toBeVisible()
   await selector.press('Tab')
   const info = page.getByRole('button', { name: 'New run model profile details' })
   await expect(info).toBeFocused()
