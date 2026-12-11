@@ -112,6 +112,9 @@ class Settings:
     github_app_client_id: str | None = None
     github_app_private_key: Path | None = None
 
+    def coding_model_config(self, profile: ModelProfile) -> AgentConfig:
+        return _agent_config(self.model_profiles.resolve(profile))
+
     @classmethod
     def from_environment(cls) -> "Settings":
         key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
@@ -430,9 +433,7 @@ class AppContainer:
             return self._agent
         return XiCodingAgent(
             {
-                profile: Agent(
-                    _agent_config(self.settings.model_profiles.resolve(profile))
-                )
+                profile: Agent(self.settings.coding_model_config(profile))
                 for profile in ModelProfile
             },
             CodingTools(self.execute_workspace_command).for_run,

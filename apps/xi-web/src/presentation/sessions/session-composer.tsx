@@ -2,20 +2,8 @@ import { composerLabels } from './composer-labels'
 import type { ReactNode, RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
 import { useInstructionComposer } from '@/application/run'
-import {
-  Composer,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from 'coding-agent-ui'
-
-const profileOptions = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-] as const
+import { Composer } from 'coding-agent-ui'
+import { ModelProfileSelector } from './model-profile-selector'
 
 export function SessionComposer({
   sessionId,
@@ -86,25 +74,11 @@ export function SessionComposer({
       iconOnly={iconOnly}
       context={context}
       options={
-        <Select
-          items={[...profileOptions]}
+        <ModelProfileSelector
           value={modelProfile}
-          onValueChange={(profile) => {
-            if (profile !== null) setModelProfile(profile)
-          }}
+          onChange={setModelProfile}
           disabled={deleting || sending || retrying}
-        >
-          <SelectTrigger aria-label="New run model profile" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {profileOptions.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       }
       error={error}
       validationMessage={

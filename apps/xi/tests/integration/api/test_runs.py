@@ -13,6 +13,7 @@ from xi.domain.run import ModelProfile, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
 from xi.presentation.api.main import create_app
+from xi_config import ModelProfiles, ModelProfileSettings
 
 from .support import (
     DeletionLog,
@@ -23,6 +24,25 @@ from .support import (
     make_summary_agent,
     wait_completed,
 )
+
+
+def test_model_profiles_show_resolved_coding_defaults(tmp_path: Path) -> None:
+    profiles = ModelProfiles(
+        low=ModelProfileSettings("openai:gpt-5.4"),
+        medium=ModelProfileSettings("openai:custom"),
+        high=ModelProfileSettings("openai:custom", reasoning_effort="high"),
+    )
+    container = AppContainer(Settings(tmp_path, model_profiles=profiles))
+    client = TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    )
+    response = client.get("/api/model-profiles")
+    assert response.status_code == 200
+    assert response.json() == [
+        {"profile": "low", "model": "openai:gpt-5.4", "reasoning_effort": "low"},
+        {"profile": "medium", "model": "openai:custom", "reasoning_effort": None},
+        {"profile": "high", "model": "openai:custom", "reasoning_effort": "high"},
+    ]
 
 
 def test_cross_origin_writes_are_rejected_and_follow_ups_are_queued(

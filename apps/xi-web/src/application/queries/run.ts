@@ -4,6 +4,7 @@ import {
   useMutation,
   useMutationState,
   useIsMutating,
+  useQuery,
   useQueryClient,
   type Mutation,
   type QueryClient,
@@ -11,6 +12,21 @@ import {
 import { useXiApi } from '@/application/api-context'
 import { UnconfirmedDelivery } from './delivery-error'
 import { queryKeys } from './keys'
+
+export function useModelProfilesQuery() {
+  const { runs } = useXiApi()
+  return useQuery({
+    queryKey: queryKeys.modelProfiles,
+    queryFn: async () => {
+      const profiles = await runs.listModelProfiles()
+      return profiles.map(({ profile, model, reasoning_effort }) => ({
+        profile,
+        model,
+        reasoningEffort: reasoning_effort,
+      }))
+    },
+  })
+}
 
 async function sendInstruction(
   api: RunApi,

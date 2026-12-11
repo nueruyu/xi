@@ -90,6 +90,10 @@ class HttpXiApi
     return this.read('get', '/api/environments', {})
   }
 
+  listModelProfiles() {
+    return this.read('get', '/api/model-profiles', {})
+  }
+
   createEnvironment(body: ApiSchemas['EnvironmentWrite']) {
     return this.read('post', '/api/environments', { body })
   }

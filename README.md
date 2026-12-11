@@ -68,7 +68,9 @@ identifier, reasoning effort, optional temperature, maximum output tokens, and
 Choose Low, Medium, or High in the Composer for a new run. The selection
 controls the coding model and context budget, including for queued runs. Medium
 is the default; follow-ups keep the current run's profile and summarization
-still uses Low. Provider credentials remain in environment variables. Without a context_window override, the context
+still uses Low. Open the info button next to the selector to compare each
+profile's coding model and requested reasoning effort. Provider credentials
+remain in environment variables. Without a context_window override, the context
 builder uses a 32,768-token budget and estimates tokens from UTF-8 bytes divided
 by three. Older run summaries can be reduced to titles or references, or omitted
 from context when necessary; the original history remains retrievable.

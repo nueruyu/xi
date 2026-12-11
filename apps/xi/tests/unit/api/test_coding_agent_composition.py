@@ -84,13 +84,15 @@ reasoning_effort = "high"
     with patch("xi.composition._container.Agent", autospec=True) as agent:
         container = AppContainer(settings)
         _ = container.coding_agent
+        low = AgentConfig("openai:small", "none", 0.1, 512)
+        assert agent.call_count == 3
+        agent.assert_any_call(low)
+        agent.assert_any_call(AgentConfig("openai:standard", "medium", 0.4, 2048))
+        agent.assert_any_call(AgentConfig("openrouter:provider/large", "high"))
+
         _ = container.run_summarizer
-        assert agent.call_args_list[0].args[0] == AgentConfig(
-            "openai:standard", "medium", 0.4, 2048
-        )
-        assert agent.call_args_list[1].args[0] == AgentConfig(
-            "openai:small", "none", 0.1, 512
-        )
+        assert agent.call_count == 4
+        agent.assert_called_with(low)
 
 
 def test_explicit_config_path_is_required(

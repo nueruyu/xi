@@ -15,6 +15,14 @@ const mockSummaryTitleLimit = 80
 const simulatedRunDelayMs = 550
 
 export class MockRunApi implements RunApi {
+  async listModelProfiles(): Promise<ApiSchemas['CodingModelProfileDTO'][]> {
+    return [
+      { profile: 'low', model: 'mock:fast', reasoning_effort: null },
+      { profile: 'medium', model: 'mock:balanced', reasoning_effort: 'medium' },
+      { profile: 'high', model: 'mock:deep', reasoning_effort: 'high' },
+    ]
+  }
+
   constructor(
     private store: MockSessionStore,
     private access: MockRepositoryAccess,
