@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { SessionHistoryApi } from '@xi/api-client'
 import { useInspectedRun, useLiveHistory, useSessionSummary } from '@/application/history'
-import { wireEvent, wireRun, wireSession } from '../../api-fixtures'
+import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
 async function advance(ms = 50) {
@@ -30,14 +30,12 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
     }),
   )
   const detail = vi.fn(() =>
-    Response.json({ session: wireSession, runs: [wireRun('r', 'completed')], events: [] }),
+    Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], [])),
   )
   const api = testApi((url) => {
     if (url.pathname.endsWith('/sessions/s/summary')) return session()
     if (url.pathname.endsWith('/sessions/s/runs/r')) return run()
-    if (url.pathname.endsWith('/sessions/s/runs'))
-      return Response.json({ runs: [wireRun('r', 'completed')] })
-    if (url.pathname.endsWith('/sessions/s')) return detail()
+    if (url.pathname.endsWith('/sessions/s/run-page')) return detail()
     throw new Error('Unexpected request: ' + url)
   })
   let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
@@ -99,5 +97,5 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   })
   await advance()
   expect(result.current.run.summary?.content).toBe('After reconnect')
-  expect(detail).toHaveBeenCalledTimes(1)
+  expect(detail).toHaveBeenCalledTimes(2)
 })

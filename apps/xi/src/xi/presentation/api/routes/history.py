@@ -65,22 +65,22 @@ def history_routes(container: AppContainer) -> APIRouter:
     async def get_patch(session_id: str, event_id: PathEventId) -> str:
         return await container.get_session_patch.execute(session_id, event_id)
 
-    @router.get("/{session_id}/run-history")
-    async def get_run_history(
+    @router.get("/{session_id}/run-event-page")
+    async def get_run_event_page(
         session_id: str,
         run_id: str | None = None,
         cursor: EventCursor = 0,
         summarize_patches: bool = False,
         page_size: Annotated[
-            int | None,
+            int,
             Query(
                 ge=1,
                 le=100,
                 description="Return run previews and a bounded first page. Continue through history_through when present.",
             ),
-        ] = None,
-    ) -> session.GetSessionResponse:
-        return await container.get_run_history.execute(
+        ] = 64,
+    ) -> session.GetRunEventPageResponse:
+        return await container.get_run_event_page.execute(
             session_id,
             run_id,
             cursor,
@@ -107,20 +107,10 @@ def history_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/activity")
     async def list_activity(
-        session_id: str,
-        cursor: HistoryCursor = 0,
-        defer_patch_inputs: bool = False,
-        run_ids: Annotated[list[str] | None, Query(min_length=1, max_length=50)] = None,
-    ) -> history.RunHistoryPageResponse | history.ListSessionEventsResponse:
-        if run_ids is not None:
-            return await container.read_run_history_page.execute(
-                session_id, run_ids, cursor, defer_patch_inputs=defer_patch_inputs
-            )
+        session_id: str, cursor: HistoryCursor = 0
+    ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
-            session_id,
-            cursor,
-            compact=True,
-            defer_patch_inputs=defer_patch_inputs,
+            session_id, cursor, compact=True, defer_patch_inputs=True
         )
 
     @router.get("/{session_id}/events/{event_id}")
@@ -190,8 +180,22 @@ def history_routes(container: AppContainer) -> APIRouter:
                             yield f"event: replay_end\ndata: {through}\n\n"
                             return
                         if page.events:
-                            updates.history_changed = True
+                            try:
+                                page = await read_page(cursor)
+                            except NotFoundError:
+                                return
+                            continue
                         page = None
+
+                    # Drain committed history before publishing the latest transient state.
+                    # A generation clear is produced only after its durable event is recorded.
+                    if updates.history_changed:
+                        updates.history_changed = False
+                        try:
+                            page = await read_page(cursor)
+                        except NotFoundError:
+                            return
+                        continue
 
                     opening_run = (
                         updates.opening_run.value if updates.opening_run else None
@@ -202,22 +206,21 @@ def history_routes(container: AppContainer) -> APIRouter:
                         last_opening_run = opening_run
                         yield f"event: workspace_opening\ndata: {json.dumps(opening_run)}\n\n"
 
-                    pending = tuple(updates.previews)
-                    updates.previews.clear()
-                    for preview in pending:
-                        if preview and run_id is not None and preview.run_id != run_id:
-                            preview = None
-                        if (
-                            preview is not None
-                            and preview.kind == "reasoning"
+                    if updates.history_changed:
+                        continue
+                    preview = updates.preview
+                    if preview is not None and (
+                        (run_id is not None and preview.run_id != run_id)
+                        or (
+                            preview.kind == "reasoning"
                             and not include_reasoning_preview
-                        ):
-                            preview = None
-                        if preview != last_preview:
-                            last_preview = preview
-                            payload = _preview_json.dump_json(preview).decode()
-                            yield f"event: generation_preview\ndata: {payload}\n\n"
-
+                        )
+                    ):
+                        preview = None
+                    if preview != last_preview:
+                        last_preview = preview
+                        payload = _preview_json.dump_json(preview).decode()
+                        yield f"event: generation_preview\ndata: {payload}\n\n"
                     pending_summaries = tuple(updates.summary_updates)
                     updates.summary_updates.clear()
                     if through is None:
@@ -227,13 +230,6 @@ def history_routes(container: AppContainer) -> APIRouter:
                                 continue
                             yield f"event: summary_updated\ndata: {json.dumps(target)}\n\n"
 
-                    if updates.history_changed:
-                        updates.history_changed = False
-                        try:
-                            page = await read_page(cursor)
-                        except NotFoundError:
-                            return
-                        continue
                     try:
                         async with asyncio.timeout(10):
                             await updates.ready.wait()

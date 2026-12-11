@@ -8,6 +8,7 @@ from ._usage import ModelUsage
 @dataclass(frozen=True, slots=True)
 class TextGenerated:
     text: str
+    output_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

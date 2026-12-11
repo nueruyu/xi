@@ -54,13 +54,13 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     runs,
     query.data?.events ?? noEvents,
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
-    query.data?.conversationPage,
+    query.data?.runPageInfo,
   )
   const runId = inspector.target.kind === 'run' ? inspector.target.id : null
   const workspace = useWorkspaceChanges(
     sessionId,
     query.data?.events ?? noEvents,
-    pane.open && inspector.tab === 'changes' && query.data?.conversationPage !== undefined,
+    pane.open && inspector.tab === 'changes' && query.data !== undefined,
   )
   const sessionSummary = useSessionSummary(
     sessionId,
@@ -78,7 +78,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     history.deferredBodyIds,
     viewport.nearby,
   )
-  const controls = useRunControls(sessionId, runs, query.data?.conversationPage)
+  const controls = useRunControls(sessionId, runs, query.data?.runPageInfo)
   const approvals = usePublicationApprovals(sessionId, controls)
 
   if (query.isLoading) return <PageStatus state="loading" message="Loading session…" />
@@ -104,7 +104,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           runs={runs}
           events={query.data.events}
           hasUnloadedRuns={history.runCount > runs.length}
-          paged={history.paged}
           onChoose={(match) => {
             viewport.showMatch(match)
             pane.hide(false)

@@ -4,7 +4,6 @@ import {
   appendHistoryRecord,
   collectChanges,
   buildRunHistories,
-  restoreLoadedToolHistory,
 } from '@/domain/history'
 
 function activity(id: number, text: string, repository = 'example/xi'): HistoryRecord {
@@ -89,18 +88,3 @@ it.each(['tool_result', 'tool_error', 'tool_cancelled', 'tool_interrupted'])(
     expect(appendHistoryRecord(entries, event(4, 'tool_progress'))).toBe(entries)
   },
 )
-
-it('retains a complete on-screen tool transcript across the history window boundary', () => {
-  const call = { ...activity(2, 'shell'), kind: 'tool_call' }
-  const message = { ...activity(3, 'A note'), kind: 'text' }
-  const result = { ...activity(4, 'shell'), kind: 'tool_result' }
-  const summary = { runId: result.runId, throughEventId: result.id, eventCount: 2 }
-  expect(restoreLoadedToolHistory([summary], [call, message, result])).toEqual({
-    restored: [call, result],
-    remaining: [],
-  })
-  expect(restoreLoadedToolHistory([summary], [message, result])).toEqual({
-    restored: [],
-    remaining: [summary],
-  })
-})

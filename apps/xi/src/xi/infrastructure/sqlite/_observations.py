@@ -174,6 +174,7 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
             patch_lines=lines,
             observed_at=datetime.now(UTC).isoformat(),
             ignore_conflict=launch,
+            output_id=observed.output_id if isinstance(observed, AgentText) else None,
         )
         if launch and not inserted:
             raise ConflictError("This tool call or execution ID was already used.")

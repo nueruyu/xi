@@ -42,14 +42,24 @@ def _argument_preview(part: ToolCallPart) -> str:
 
 
 def _generation_preview(
-    stream: AgentStream[object, object], index: int
+    stream: AgentStream[object, object],
+    index: int,
+    output_id: str | None = None,
+    first_index: int | None = None,
 ) -> GenerationPreview | None:
     parts = stream.response.parts
     if index >= len(parts):
         return None
     part = parts[index]
-    if isinstance(part, TextPart) and part.content:
-        return GenerationPreview(stream.run_id, _tail(part.content))
+    if isinstance(part, TextPart):
+        start = first_index if first_index is not None else index
+        text = "".join(
+            item.content
+            for item in parts[start : index + 1]
+            if isinstance(item, TextPart)
+        )
+        if text.strip():
+            return GenerationPreview(stream.run_id, _tail(text), output_id=output_id)
     if isinstance(part, ThinkingPart) and part.content:
         return GenerationPreview(stream.run_id, _tail(part.content), kind="reasoning")
     if isinstance(part, ToolCallPart):
@@ -69,11 +79,17 @@ class GenerationPreviewPublisher:
         self._publish = publish
         self._loop = asyncio.get_running_loop()
         self._index: int | None = None
+        self._output_id: str | None = None
+        self._first_index: int | None = None
         self._pending: asyncio.TimerHandle | None = None
         self._next_update_at = 0.0
 
-    def update(self, index: int) -> None:
+    def update(
+        self, index: int, output_id: str | None = None, first_index: int | None = None
+    ) -> None:
         self._index = index
+        self._output_id = output_id
+        self._first_index = first_index
         if self._pending is not None:
             return
         if self._loop.time() >= self._next_update_at:
@@ -100,7 +116,11 @@ class GenerationPreviewPublisher:
         self._pending = None
         if self._index is not None:
             try:
-                self._publish(_generation_preview(self._stream, self._index))
+                self._publish(
+                    _generation_preview(
+                        self._stream, self._index, self._output_id, self._first_index
+                    )
+                )
             except Exception:
                 _log.exception("Could not publish generation preview")
             self._next_update_at = self._loop.time() + _PREVIEW_INTERVAL_SECONDS

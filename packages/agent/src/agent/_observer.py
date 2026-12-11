@@ -11,6 +11,7 @@ class GenerationPreview:
     text: str
     tool_name: str | None = None
     kind: Literal["text", "reasoning", "tool"] = "text"
+    output_id: str | None = None
 
 
 class AgentObserver(ABC):

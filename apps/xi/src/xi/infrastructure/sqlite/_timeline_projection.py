@@ -70,7 +70,7 @@ def timeline_sql(
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
         CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag},
-        e.activity_id
+        e.activity_id, e.output_id
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -84,20 +84,17 @@ def summarized_timeline_sql() -> str:
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
         CASE WHEN {patch} THEN '' ELSE e.text END AS text,
         CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines,
-        e.activity_id
+        e.activity_id, e.output_id
         FROM run_events e JOIN runs ON runs.id = e.run_id"""
 
 
-# A completed answer can repeat text streamed earlier in the same run. Its
-# later event ID stays in the compact timeline so consumers can resume there.
-VISIBLE_MESSAGES = """(e.kind != 'text' OR NOT EXISTS (
+# Only legacy completion events carry a copy of the assistant message.
+VISIBLE_MESSAGES = """(e.kind != 'text' OR e.output_id IS NOT NULL OR NOT EXISTS (
     SELECT 1 FROM run_events answer WHERE answer.run_id = e.run_id
-    AND answer.kind = 'completed' AND answer.id > e.id AND answer.text = e.text
+    AND answer.kind = 'completed' AND answer.text != ''
+    AND answer.id > e.id AND answer.text = e.text
 ))"""
 
-
-OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
-    AND runs.rowid < {RECENT_RUN_ROWID}"""
 
 TOOL_HISTORY_COUNTS = """count(*) AS event_count,
     count(*) FILTER (WHERE e.kind IN ('tool_call', 'tool_reply', 'tool_rejected')) AS calls,
@@ -132,4 +129,5 @@ def timeline_entry(row: Row) -> SessionTimelineEntry:
         "text_deferred" in row.keys() and bool(row["text_deferred"]),
         row["summary_lines"] if "summary_lines" in row.keys() else None,
         row["activity_id"],
+        row["output_id"],
     )

@@ -1,4 +1,4 @@
-import type { ApiSchemas, GetSessionQuery } from '../api.js'
+import type { ApiSchemas, GetRunPageQuery } from '../api.js'
 import { HttpError } from '../http.js'
 import {
   eventDto,
@@ -44,11 +44,11 @@ function workspaceChange(kind: string) {
   return kind === 'diff' || kind === 'diff_summary' || kind === 'diff_unavailable'
 }
 
-export function mockConversationPage(
+export function mockRunPage(
   snapshot: StoredSnapshot,
-  direction: NonNullable<GetSessionQuery['run_page']>,
+  direction: NonNullable<NonNullable<GetRunPageQuery>['run_page']>,
   anchor?: string | null,
-): ApiSchemas['GetSessionResponse'] {
+): ApiSchemas['GetRunPageResponse'] {
   const { session, runs, events, sessionUsage, summary } = snapshot
   const index = anchor ? runs.findIndex((run) => run.id === anchor) : -1
   if (direction !== 'latest' && index < 0) throw new HttpError(404, 'Run not found.')
@@ -105,11 +105,11 @@ export function mockConversationPage(
     runs: pageRuns,
     events: pageEvents.sort((a, b) => a.id - b.id),
     session_usage: direction === 'latest' ? sessionUsageDto(sessionUsage) : undefined,
-    conversation_start: {
+    run_page_start: {
       covered_run_ids: pageRuns.map((run) => run.id),
       live_resume_cursor: direction === 'latest' ? (events.at(-1)?.id ?? 0) : 0,
     },
-    conversation_page: {
+    run_page_info: {
       first_run_number: firstRunNumber,
       total_runs: runs.length,
       active_run_id: current?.id ?? null,

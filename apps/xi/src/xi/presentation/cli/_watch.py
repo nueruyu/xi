@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from ...application.history import SessionTimelineEntryDTO
-from ...application.session import GetSessionResponse
+from ...application.session import GetRunEventPageResponse
 
 _GATEWAY_ERRORS = {502, 503, 504}
 _TERMINAL = {"completed", "failed", "stopped", "cancelled", "interrupted"}
@@ -173,7 +173,7 @@ def _resume_hint(
 
 def _history(
     client: httpx.Client, path: str, run_id: str | None, cursor: int, as_json: bool
-) -> GetSessionResponse:
+) -> GetRunEventPageResponse:
     params = {"page_size": "64"}
     if run_id is not None:
         params["run_id"] = run_id
@@ -181,12 +181,9 @@ def _history(
         params["summarize_patches"] = "true"
     if cursor:
         params["cursor"] = str(cursor)
-    response = client.get(f"{path}/run-history", params=params)
-    if response.status_code == 404:
-        # Older servers only offer the complete session snapshot.
-        response = client.get(path)
+    response = client.get(f"{path}/run-event-page", params=params)
     response.raise_for_status()
-    return GetSessionResponse.model_validate_json(response.content)
+    return GetRunEventPageResponse.model_validate_json(response.content)
 
 
 def watch(

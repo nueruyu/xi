@@ -1,5 +1,5 @@
 import type { ConfigTarget } from '@/application/environment-config'
-import type { ConversationRequest, MessageTextPart } from '@/application/read-models'
+import type { RunPageRequest, MessageTextPart } from '@/application/read-models'
 import type { MessageRef } from '@/domain/history'
 
 export const queryKeys = {
@@ -9,15 +9,11 @@ export const queryKeys = {
   sessionSummary: (id: string) => ['session-summary', id] as const,
   runInspections: (id: string) => ['run-inspection', id] as const,
   runInspection: (id: string, runId: string | null) => ['run-inspection', id, runId] as const,
-  conversationPage: (id: string, request: ConversationRequest) =>
-    ['conversation-page', id, request] as const,
-  changesIndex: (id: string, open: boolean) => ['changes-index', id, open] as const,
-  conversationSearch: (id: string) => ['conversation-search', id] as const,
-  closedConversationSearch: (id: string) => ['closed-conversation-search', id] as const,
-  archivedRunHistory: (id: string, runIds: readonly string[]) =>
-    ['archived-run-history', id, runIds] as const,
+  runPage: (id: string, request: RunPageRequest) => ['run-page', id, request] as const,
+  sessionChanges: (id: string, open: boolean) => ['session-changes', id, open] as const,
+  searchableMessages: (id: string) => ['searchable-messages', id] as const,
+  closedSearchableMessages: (id: string) => ['closed-searchable-messages', id] as const,
   sessionExport: (id: string) => ['session-export', id] as const,
-  runs: (id: string) => ['session-runs', id] as const,
   instructionDelivery: (id: string) => ['instruction-delivery', id] as const,
   config: (id: string) => ['environment-config', id] as const,
   configPreview: (target: ConfigTarget, text: string) => ['config-preview', target, text] as const,

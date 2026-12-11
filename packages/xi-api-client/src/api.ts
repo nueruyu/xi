@@ -5,9 +5,8 @@ export type ApiSchemas = components['schemas']
 
 type GetQuery<Path extends keyof paths> = NonNullable<paths[Path]['get']>['parameters']['query']
 
-export type GetSessionQuery = NonNullable<GetQuery<'/api/sessions/{session_id}'>>
-export type ListSessionRunsQuery = GetQuery<'/api/sessions/{session_id}/runs'>
-export type GetRunHistoryQuery = GetQuery<'/api/sessions/{session_id}/run-history'>
+export type GetRunPageQuery = GetQuery<'/api/sessions/{session_id}/run-page'>
+export type GetRunEventPageQuery = GetQuery<'/api/sessions/{session_id}/run-event-page'>
 export type ListActivityQuery = GetQuery<'/api/sessions/{session_id}/activity'>
 export type ToolActivityQuery = GetQuery<'/api/sessions/{session_id}/runs/{run_id}/tools'>
 export type MessageBodiesQuery = GetQuery<'/api/sessions/{session_id}/message-bodies'>
@@ -52,10 +51,6 @@ export interface EnvironmentConfigApi {
 }
 
 export interface RunApi {
-  listSessionRuns(
-    id: string,
-    query?: ListSessionRunsQuery,
-  ): Promise<ApiSchemas['ListSessionRunsResponse']>
   getSessionRun(id: string, runId: string): Promise<ApiSchemas['RunDTO']>
   sendMessage(
     id: string,
@@ -67,12 +62,19 @@ export interface RunApi {
 }
 
 export interface SessionHistoryApi {
-  getSession(id: string, query?: GetSessionQuery): Promise<ApiSchemas['GetSessionResponse']>
-  getRunHistory(id: string, query?: GetRunHistoryQuery): Promise<ApiSchemas['GetSessionResponse']>
+  getSession(id: string): Promise<ApiSchemas['GetSessionResponse']>
+  getRunPage(id: string, query?: GetRunPageQuery): Promise<ApiSchemas['GetRunPageResponse']>
+  getSearchableMessages(id: string): Promise<ApiSchemas['SearchableMessagesResponse']>
+  getSessionChanges(id: string): Promise<ApiSchemas['SessionChangesResponse']>
+  getRunList(id: string): Promise<ApiSchemas['RunListResponse']>
+  getRunEventPage(
+    id: string,
+    query?: GetRunEventPageQuery,
+  ): Promise<ApiSchemas['GetRunEventPageResponse']>
   listActivity(
     id: string,
     query?: ListActivityQuery,
-  ): Promise<ApiSchemas['RunHistoryPageResponse'] | ApiSchemas['ListSessionEventsResponse']>
+  ): Promise<ApiSchemas['ListSessionEventsResponse']>
   getToolActivity(
     id: string,
     runId: string,

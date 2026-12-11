@@ -9,7 +9,7 @@ export {
   useSessions,
 } from './session'
 export {
-  refreshRuns,
+  refreshRunPage,
   runQueries,
   useCancelQueuedRun,
   useInstructionDeliveryQuery,
@@ -20,7 +20,7 @@ export { historyQueries } from './history'
 export { usePublicationApprovalQueries, usePublicationDiff } from './publication'
 export { UnconfirmedDelivery } from './delivery-error'
 export {
-  useChangeIndex,
+  useSessionChangesQuery,
   useRunToolHistory,
   useMessageBodies,
   useMessageCharacters,
@@ -36,9 +36,8 @@ export {
 } from './live-sync'
 export { releaseHistoryDetails } from './release-history-details'
 export {
-  useConversationSearchIndex,
+  useSearchableMessages,
   useConversationNavigationQueries,
-  useDiscardConversationSearchIndex,
-  type SearchIndexText,
+  useDiscardSearchableMessages,
 } from './conversation'
 export { useSessionSummaryQuery, useRunInspectionQuery } from './inspection'

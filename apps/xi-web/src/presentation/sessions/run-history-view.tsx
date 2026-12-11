@@ -6,7 +6,7 @@ import {
 } from '@/domain/history'
 import { useMemo } from 'react'
 import {
-  CopyButton,
+  AssistantMessage,
   ActivityIndicator,
   RunView,
   RunChangesButton,
@@ -15,7 +15,6 @@ import {
 } from 'coding-agent-ui'
 import { useRunActivity, type useConversationBodies } from '@/application/history'
 import { Run, type GenerationPreview } from '@/domain/run'
-import { StreamingPreview } from './streaming-preview'
 import { RunUsageButton } from './model-usage'
 import { HistoryRecordRow } from './history-record-row'
 import { InstructionMessage } from './instruction-message'
@@ -56,20 +55,17 @@ export function RunHistoryView({
     focusComposer: () => void
   }
 }) {
-  const answer = records.find((event) => event.kind === 'completed')?.text
   const active = Run.isActive(run)
   const thinking =
     waitingForResponse &&
+    active &&
     !preview &&
-    !answer &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
-  const activityPreview = preview && preview.kind !== 'text' ? preview : null
-  const hasActivityPreview = activityPreview !== null
   const timeline = useMemo(
-    () => buildRunTimeline(run, activity.entries, activity.summary, hasActivityPreview),
-    [run, activity.entries, activity.summary, hasActivityPreview],
+    () => buildRunTimeline(run, activity.entries, activity.summary, preview),
+    [run, activity.entries, activity.summary, preview],
   )
 
   function followUp({ input, eventId }: FollowUpMessage, delivered: boolean) {
@@ -133,7 +129,6 @@ export function RunHistoryView({
               onClick={actions.changes.open}
             />
           )}
-          {answer && <CopyButton label="Copy answer as Markdown" text={answer} />}
           {actions.cancel && (
             <CancelRunButton disabled={actions.cancelling} onClick={actions.cancel} />
           )}
@@ -152,21 +147,26 @@ export function RunHistoryView({
               records={item.records}
               counts={item.counts}
               archive={item.archived ? activity : undefined}
-              preview={item.id === timeline.previewActivityId ? activityPreview : null}
+              preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
             />
           )
         if (item.kind === 'follow-up') return followUp(item, true)
-        const event = item.event
-        return (
-          <HistoryRecordRow
-            key={event.id}
-            event={event}
-            loading={bodies.isLoading(event.id)}
-            requestMessage={bodies.request}
-          />
-        )
+        if (item.kind === 'assistant') {
+          const deferred = item.deferredId
+          return (
+            <AssistantMessage
+              key={item.key}
+              id={item.eventId === undefined ? item.key : eventMessageId(item.eventId)}
+              text={item.text}
+              streaming={item.streaming}
+              deferredId={deferred}
+              loading={deferred !== undefined && bodies.isLoading(deferred)}
+              load={deferred === undefined ? undefined : () => bodies.request(deferred)}
+            />
+          )
+        }
+        return <HistoryRecordRow key={item.event.id} event={item.event} />
       })}
-      {preview && !activityPreview && <StreamingPreview key={preview.kind} preview={preview} />}
       {timeline.pendingFollowUps.map((item) => followUp(item, false))}
     </RunView>
   )

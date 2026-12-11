@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...domain.run import RunStatus
 from ._metrics import AgentMetrics
-from ._usage import SessionUsage, UsageBreakdown
+from ._usage import UsageBreakdown
 from ._view import RunView
 
 
@@ -74,11 +74,3 @@ def run_dto(run: RunView) -> RunDTO:
             for entry in run.follow_ups
         ],
     )
-
-
-class ListSessionRunsResponse(BaseModel):
-    session_usage: SessionUsage | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    runs: list[RunDTO]
-    partial: bool = Field(default=False, exclude_if=lambda value: not value)

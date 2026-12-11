@@ -14,3 +14,8 @@ class RunId:
 @dataclass(frozen=True, slots=True)
 class InstructionId:
     value: str
+
+
+@dataclass(frozen=True, slots=True)
+class OutputId:
+    value: str

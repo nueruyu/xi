@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement
 from xi_db import (
     instructions,
-    run_events,
     run_follow_ups,
     run_metrics,
     runs,
@@ -23,7 +22,6 @@ from ...application.run import (
     InstructionDeliveryView,
     RunQueryService,
     RunView,
-    SessionRunPage,
     SessionUsage,
     UsageBreakdown,
 )
@@ -43,7 +41,6 @@ from ._queries import (
     follow_up_rowid,
     instruction_columns,
     run_rowid,
-    session_exists,
 )
 from ._rows import instruction_from_row
 
@@ -86,7 +83,44 @@ async def read_run_views(
     session_id: str,
     run_id: str | None = None,
     *,
-    after: int | None = None,
+    run_ids: tuple[str, ...] | None = None,
+    defer_long_instructions: bool = False,
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection,
+        session_id,
+        run_id,
+        run_ids=run_ids,
+        defer_long_instructions=defer_long_instructions,
+        include_usage=True,
+    )
+
+
+async def read_run_previews(
+    connection: AsyncConnection, session_id: str, run_id: str | None = None
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection, session_id, run_id, previews=True, include_usage=False
+    )
+
+
+async def read_search_runs(
+    connection: AsyncConnection, session_id: str, instruction_window: int
+) -> tuple[RunView, ...]:
+    return await _read_run_views(
+        connection,
+        session_id,
+        instruction_window=instruction_window,
+        include_usage=False,
+    )
+
+
+async def _read_run_views(
+    connection: AsyncConnection,
+    session_id: str,
+    run_id: str | None = None,
+    *,
+    include_usage: bool,
     previews: bool = False,
     instruction_window: int | None = None,
     run_ids: tuple[str, ...] | None = None,
@@ -97,15 +131,6 @@ async def read_run_views(
     if run_id is not None:
         selection = (runs.c.id == run_id,)
         input_selection = (run_follow_ups.c.run_id == run_id,)
-    elif after is not None:
-        changed = runs.alias("changed")
-        changed_runs = (
-            select(run_events.c.run_id)
-            .join_from(run_events, changed, changed.c.id == run_events.c.run_id)
-            .where(changed.c.session_id == session_id, run_events.c.id > after)
-        )
-        selection = (runs.c.id.in_(changed_runs),)
-        input_selection = (run_follow_ups.c.run_id.in_(changed_runs),)
     elif run_ids is not None:
         # Keep the existing single JSON bind and SQLite membership subquery.
         page_runs = select(
@@ -177,8 +202,9 @@ async def read_run_views(
                     InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
                 )
             )
+    usage_columns = _USAGE_COLUMNS if include_usage else ()
     statement = (
-        select(runs.c.id, *columns, runs.c.status, runs.c.created_at, *_USAGE_COLUMNS)
+        select(runs.c.id, *columns, runs.c.status, runs.c.created_at, *usage_columns)
         .join_from(
             runs, instructions, instructions.c.id == runs.c.initial_instruction_id
         )
@@ -196,8 +222,8 @@ async def read_run_views(
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
                 InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
-                _read_usage(row),
-                _read_metrics(row),
+                _read_usage(row) if include_usage else None,
+                _read_metrics(row) if include_usage else None,
             )
             async for row in cursor.mappings()
         ]
@@ -334,23 +360,6 @@ class SqliteRunQueryService(RunQueryService):
                 for row in rows
                 if row["instruction_id"] is not None
             ]
-
-    async def runs(
-        self, session_id: SessionId, after: int | None = None
-    ) -> SessionRunPage | None:
-        async with self._db.connection() as connection:
-            await connection.exec_driver_sql("BEGIN")
-            if not await session_exists(connection, session_id):
-                return None
-            views = await read_run_views(connection, session_id.value, after=after)
-            if after is None:
-                usage = SessionUsage.from_runs(
-                    (run.status, run.usage, run.metrics) for run in views
-                )
-            else:
-                # A delta carries totals for the whole session, without loading older instructions.
-                usage = await read_session_usage(connection, session_id.value)
-            return SessionRunPage(views, usage)
 
     async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None:
         async with self._db.connection() as connection:

@@ -1,4 +1,4 @@
-import type { SessionSearchEntries } from '@/application/read-models'
+import type { SearchableMessages } from '@/application/read-models'
 import {
   mergeRunHistoryRecords,
   restoreDeferredMessages,
@@ -50,23 +50,23 @@ function collectSearchMessages(runs: readonly Run[], byRun: ReadonlyMap<string, 
 export function buildSearchSource(
   runs: readonly Run[],
   events: readonly HistoryRecord[],
-  searchIndex?: SessionSearchEntries,
+  searchableMessages?: SearchableMessages,
 ) {
-  if (!searchIndex) return collectSearchMessages(runs, buildRunHistories(events))
+  if (!searchableMessages) return collectSearchMessages(runs, buildRunHistories(events))
 
-  // Use the current runs and history, filling in text and older events from the index.
+  // Use the current runs and history, filling in text and older events from the searchable messages.
   const currentRuns = new Map(runs.map((run) => [run.id, run]))
-  const indexedRuns = retainInstructionText(
-    searchIndex.runs
+  const mergedRuns = retainInstructionText(
+    searchableMessages.runs
       .map((run) => {
         const current = currentRuns.get(run.id)
         currentRuns.delete(run.id)
         return current ?? run
       })
       .concat([...currentRuns.values()]),
-    searchIndex.runs,
+    searchableMessages.runs,
   )
-  const currentWithText = restoreDeferredMessages(events, searchIndex.events)
-  const indexedEvents = mergeRunHistoryRecords(currentWithText, searchIndex.events)
-  return collectSearchMessages(indexedRuns, buildRunHistories(indexedEvents))
+  const currentWithText = restoreDeferredMessages(events, searchableMessages.events)
+  const mergedEvents = mergeRunHistoryRecords(currentWithText, searchableMessages.events)
+  return collectSearchMessages(mergedRuns, buildRunHistories(mergedEvents))
 }

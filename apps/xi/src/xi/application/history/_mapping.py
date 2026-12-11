@@ -18,4 +18,5 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         detail_deferred=entry.detail_deferred,
         text_deferred=entry.text_deferred,
         activity_id=entry.activity_id,
+        output_id=entry.output_id,
     )

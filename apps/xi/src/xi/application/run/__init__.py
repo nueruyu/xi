@@ -1,7 +1,6 @@
 from ._agent import CodingAgent, CodingAgentRequest, GenerationPreview
 from ._context_service import ContextService
 from ._dto import (
-    ListSessionRunsResponse,
     RunDTO,
     SendFollowUpRequest,
     SendMessageRequest,
@@ -46,17 +45,12 @@ from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.execute_run import ExecuteRun
 from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
-from ._use_cases.list_session_runs import ListSessionRuns
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
 from ._use_cases.stop_run import StopRun
 from ._use_cases.summarize_run import SummarizeRun
-from ._view import (
-    InstructionDeliveryView,
-    RunView,
-    SessionRunPage,
-)
+from ._view import InstructionDeliveryView, RunView
 
 __all__ = [
     "ContextService",
@@ -70,11 +64,8 @@ __all__ = [
     "SummarizeRun",
     "ToolFinished",
     "ModelUsage",
-    "SessionRunPage",
     "SessionUsage",
     "GetSessionRun",
-    "ListSessionRuns",
-    "ListSessionRunsResponse",
     "RunQueryService",
     "AcknowledgeInstructionDelivery",
     "CodingAgentRequest",

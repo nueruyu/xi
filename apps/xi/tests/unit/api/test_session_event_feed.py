@@ -15,20 +15,20 @@ def test_late_subscribers_get_only_the_active_preview_for_their_session() -> Non
         feed.subscribe(SessionId("other"), True) as other,
         feed.subscribe(session, False) as history_only,
     ):
-        assert list(first.previews) == list(second.previews) == [preview]
+        assert first.preview == second.preview == preview
         feed.publish(session, None)
-        assert list(first.previews) == list(second.previews) == [preview, None]
+        assert first.preview is None and second.preview is None
         assert not other.ready.is_set() and not history_only.ready.is_set()
 
     with feed.subscribe(session, True) as reconnected:
-        assert not reconnected.previews
+        assert reconnected.preview is None
         first.ready.clear()
         feed.publish(session, preview)
         assert not first.ready.is_set()
         assert reconnected.ready.is_set()
 
 
-def test_pending_preview_snapshots_coalesce_on_each_side_of_a_clear() -> None:
+def test_preview_is_the_latest_transient_snapshot() -> None:
     feed = SessionEventFeed()
     session = SessionId("session")
     latest_tool = GenerationPreview("run", "command: final", "shell")
@@ -40,10 +40,10 @@ def test_pending_preview_snapshots_coalesce_on_each_side_of_a_clear() -> None:
         feed.publish(session, None)
         feed.publish(session, GenerationPreview("run", "final"))
         feed.publish(session, latest_text)
-        assert list(reader.previews) == [latest_tool, None, latest_text]
+        assert reader.preview == latest_text
 
         with feed.subscribe(session, True) as reconnected:
-            assert list(reconnected.previews) == [latest_text]
+            assert reconnected.preview == latest_text
 
 
 def test_workspace_opening_is_scoped_and_restored_on_reconnect() -> None:
@@ -65,6 +65,7 @@ def test_workspace_opening_is_scoped_and_restored_on_reconnect() -> None:
         assert reader.ready.is_set() and reader.opening_run is None
         with feed.subscribe(session, True) as reconnected:
             assert reconnected.opening_run is None
+
 
 
 def test_summary_notifications_are_scoped_and_coalesced() -> None:

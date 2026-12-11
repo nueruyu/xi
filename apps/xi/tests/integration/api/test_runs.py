@@ -84,7 +84,7 @@ async def test_next_run_waits_for_the_current_run_to_release_the_workspace(
     release_summary = asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             if not self.runs:
                 started.set()
                 await release.wait()
@@ -351,7 +351,7 @@ def test_stop_waits_for_cleanup_and_leaves_queued_run_alone(tmp_path: Path) -> N
     deliver, delivered = Event(), Event()
 
     class StoppableAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             if request.instruction == "Start long work":
                 started.set()
                 assert await asyncio.to_thread(deliver.wait, 5)
@@ -572,7 +572,7 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
     started, release = asyncio.Event(), asyncio.Event()
 
     class BlockingAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             started.set()
             await release.wait()
             return await super().run(request)
@@ -632,68 +632,6 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
                 await worker
 
 
-def test_run_refresh_returns_only_changed_runs_in_insertion_order(
-    tmp_path: Path,
-) -> None:
-    import sqlite3
-
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        env = create_environment(client)
-        sid = create_session(client, env)
-        path = "/api/sessions/" + sid
-        foreign = "/api/sessions/" + create_session(client, env)
-
-        def send(target: str, message: str) -> str:
-            return client.post(target + "/messages", json={"prompt": message}).json()[
-                "run"
-            ]["id"]
-
-        send(path, "Unchanged")
-        active = send(path, "Existing task")
-        start = client.get(path).json()["events"][-1]["id"]
-        assert client.get(path + "/runs", params={"after": start}).json() == {
-            "runs": [],
-            "partial": True,
-        }
-        new = send(path, "New queued task")
-        send(foreign, "Elsewhere")
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.execute("UPDATE runs SET status='running' WHERE id=?", (active,))
-            db.execute(
-                "INSERT INTO instructions(id,session_id,prompt,created_at) VALUES('follow',?,'Check another file','today')",
-                (sid,),
-            )
-            db.execute(
-                "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('follow',?,0)",
-                (active,),
-            )
-            db.execute(
-                "UPDATE run_follow_ups SET delivered=1 WHERE instruction_id='follow'"
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id,kind,text,detail) VALUES (?, ?, ?, ?)",
-                [
-                    (active, "started", "Run started.", None),
-                    (active, "follow_up_accepted", "", "follow"),
-                    (active, "follow_up_delivered", "", "follow"),
-                ],
-            )
-        changed = client.get(path + "/runs", params={"after": start}).json()
-        assert changed["partial"] and [r["id"] for r in changed["runs"]] == [
-            active,
-            new,
-        ]
-        assert changed["runs"][0]["follow_ups"] == [
-            {"id": "follow", "prompt": "Check another file", "delivered": True}
-        ]
-        all_runs = client.get(path + "/runs").json()
-        assert "partial" not in all_runs and len(all_runs["runs"]) == 3
-        assert changed["runs"] == all_runs["runs"][1:]
-
-
 def test_reads_one_runs_instructions_across_a_terminal_transition(
     tmp_path: Path,
 ) -> None:
@@ -735,7 +673,7 @@ def test_reads_one_runs_instructions_across_a_terminal_transition(
         assert client.get(path + "/runs/missing").status_code == 404
 
 
-def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
+def test_session_and_run_endpoints_retain_usage_after_restart(
     tmp_path: Path,
 ) -> None:
     from decimal import Decimal
@@ -748,7 +686,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
     )
 
     class MeteredAgent(RecordingAgent):
-        async def run(self, request: CodingAgentRequest) -> str:
+        async def run(self, request: CodingAgentRequest) -> None:
             for n in (1, 2):
                 await container.run_observations.record(
                     request.run_id,
@@ -777,7 +715,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
                         + n * 100,
                     ),
                 )
-            return "Done"
+            await super().run(request)
 
     settings = Settings(tmp_path)
     container = make_container(settings, agent=MeteredAgent())
@@ -788,29 +726,39 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
             client.post(f"{path}/messages", json={"prompt": "one"}).status_code == 202
         )
         wait_completed(client, session_id)
-        cursor = client.get(path).json()["events"][-1]["id"]
         assert (
             client.post(f"{path}/messages", json={"prompt": "two"}).status_code == 202
         )
         wait_completed(client, session_id)
-        delta = client.get(f"{path}/runs?after={cursor}").json()
-        assert delta["partial"] and len(delta["runs"]) == 1
-        usage = delta["runs"][0]["usage"]
+        snapshot = client.get(f"{path}/run-page").json()
+        assert len(snapshot["runs"]) == 2
+        usage = snapshot["runs"][-1]["usage"]
         total = usage["total"]
         assert total["requests"] == 2 and Decimal(total["cost_usd"]) == Decimal(
             "0.00006"
         )
-        metrics = delta["runs"][0]["metrics"]
+        metrics = snapshot["runs"][-1]["metrics"]
         assert metrics["peak_context_window_used"] == 0.2
         assert metrics["history_tokens_estimate"] == 1_200
-        assert delta["session_usage"]["missing_runs"] == 0
-        totals = delta["session_usage"]["recorded"]["total"]
-        session_metrics = delta["session_usage"]["metrics"]
+        assert snapshot["session_usage"]["missing_runs"] == 0
+        totals = snapshot["session_usage"]["recorded"]["total"]
+        session_metrics = snapshot["session_usage"]["metrics"]
         assert totals["requests"] == 4 and totals["input_tokens"] == 48
         assert session_metrics["tool_calls"] == 2
         assert session_metrics["peak_context_window_used"] == 0.2
         assert session_metrics["history_tokens_estimate"] == 1_200
         assert Decimal(totals["cost_usd"]) == Decimal("0.00012")
+        for endpoint in (
+            "searchable-messages",
+            "changes",
+            "run-list",
+            "run-event-page",
+        ):
+            lightweight = client.get(f"{path}/{endpoint}").json()["runs"]
+            assert lightweight
+            assert all(
+                "usage" not in run and "metrics" not in run for run in lightweight
+            )
 
     with TestClient(
         create_app(
@@ -818,7 +766,7 @@ def test_session_and_run_endpoints_retain_usage_after_restart_and_delta(
         ),
         base_url="http://localhost",
     ) as client:
-        assert client.get(path).json()["session_usage"] == delta["session_usage"]
-        restored = client.get(f"{path}/runs/{delta['runs'][0]['id']}").json()
+        assert client.get(path).json()["session_usage"] == snapshot["session_usage"]
+        restored = client.get(f"{path}/runs/{snapshot['runs'][-1]['id']}").json()
         assert restored["usage"] == usage
         assert restored["metrics"] == metrics

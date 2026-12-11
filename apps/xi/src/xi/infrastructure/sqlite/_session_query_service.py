@@ -5,15 +5,19 @@ from typing import Literal, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.engine import RowMapping as Row
+from sqlalchemy.ext.asyncio import AsyncConnection
 from xi_db import run_events, session_summaries
 from xi_db import runs as run_table
 from xi_db import sessions as session_table
 
-from ...application.history import ToolHistorySummary
 from ...application.session import (
-    ConversationPageRequest,
-    ConversationStart,
-    SessionDetail,
+    RunEventPage,
+    RunList,
+    RunPage,
+    RunPageRequest,
+    SearchableMessages,
+    SessionChanges,
+    SessionHistory,
     SessionListItem,
     SessionQueryService,
     SessionView,
@@ -21,22 +25,17 @@ from ...application.session import (
 from ...domain.environment import EnvironmentId
 from ...domain.run import RunId
 from ...domain.session import SessionId, SessionSummary
-from ._conversation_page import read_conversation_page
 from ._database import SqliteDatabase
-from ._queries import fetch_rows, run_rowid, session_event_cursor
+from ._queries import fetch_rows, run_rowid, session_exists
 from ._rows import repository_names
-from ._run_query_service import read_run_views
+from ._run_page import read_run_page
+from ._run_query_service import read_run_previews, read_run_views, read_search_runs
 from ._timeline_projection import (
-    OLD_TOOLS,
-    RECENT_RUN_ROWID,
-    TOOL_HISTORY_COUNTS,
     VISIBLE_MESSAGES,
     summarized_timeline_sql,
     timeline_entry,
     timeline_sql,
-    tool_history_summary,
 )
-from ._tool_history_groups import with_tool_history_groups
 
 _session_columns = (
     session_table.c.id,
@@ -55,14 +54,16 @@ _session_detail = select(
     *_session_columns, session_summaries.c.content.label("summary_content")
 ).select_from(_session_from)
 
-_active_run_statuses = ("queued", "running", "stopping")
+_search_recent_runs = 50
 
-_recent_or_required_activity = f"""(
-    runs.rowid >= {RECENT_RUN_ROWID}
-    OR runs.status IN (SELECT value FROM json_each(:active_run_statuses))
-    OR e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
-                  'run_diff', 'run_diff_summary', 'run_diff_unavailable')
-)"""
+
+async def _read_session(
+    connection: AsyncConnection, session_id: SessionId
+) -> Row | None:
+    result = await connection.execute(
+        _session_detail.where(session_table.c.id == session_id.value)
+    )
+    return result.mappings().one_or_none()
 
 
 def _session_view(row: Row) -> SessionView:
@@ -153,22 +154,18 @@ class SqliteSessionQueryService(SessionQueryService):
                 for row in rows
             ]
 
-    async def run_history(
+    async def run_event_page(
         self,
         session_id: SessionId,
         run_id: RunId | None,
         cursor: int = 0,
-        page_size: int | None = None,
+        page_size: int = 64,
         *,
         summarize_patches: bool = False,
-    ) -> SessionDetail | None:
+    ) -> RunEventPage | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            result = await connection.execute(
-                _session_detail.where(session_table.c.id == session_id.value)
-            )
-            session = result.mappings().one_or_none()
-            if session is None:
+            if not await session_exists(connection, session_id):
                 return None
             if run_id is None:
                 latest_id = await connection.scalar(
@@ -178,32 +175,23 @@ class SqliteSessionQueryService(SessionQueryService):
                     .limit(1)
                 )
                 if latest_id is None:
-                    return SessionDetail(_session_view(session), (), ())
+                    return RunEventPage((), ())
                 run_id = RunId(latest_id)
-            runs = await read_run_views(
-                connection,
-                session_id.value,
-                run_id.value,
-                previews=page_size is not None,
-            )
+            runs = await read_run_previews(connection, session_id.value, run_id.value)
             if not runs:
-                return SessionDetail(_session_view(session), (), ())
-            values: tuple[str | int, ...] = (run_id.value, cursor)
-            if page_size is not None:
-                values += (page_size,)
+                return RunEventPage((), ())
+            values = (run_id.value, cursor, page_size)
             projection = (
                 summarized_timeline_sql() if summarize_patches else timeline_sql(False)
             )
             rows = await fetch_rows(
                 connection,
-                projection
-                + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id"
-                + (" LIMIT ?" if page_size is not None else ""),
+                projection + " WHERE e.run_id = ? AND e.id > ? ORDER BY e.id LIMIT ?",
                 values,
             )
             timeline = tuple(timeline_entry(row) for row in rows)
             through = None
-            if page_size is not None and len(timeline) == page_size:
+            if len(timeline) == page_size:
                 last = await connection.execute(
                     select(func.max(run_events.c.id)).where(
                         run_events.c.run_id == run_id.value
@@ -212,134 +200,93 @@ class SqliteSessionQueryService(SessionQueryService):
                 last_id = int(last.scalar_one())
                 if last_id > timeline[-1].cursor:
                     through = last_id
-            return SessionDetail(_session_view(session), runs, timeline, through)
+            return RunEventPage(runs, timeline, through)
 
-    async def detail(
-        self,
-        session_id: SessionId,
-        *,
-        defer_patches: bool = False,
-        compact: bool = False,
-        defer_patch_inputs: bool = False,
-        include_events: bool = True,
-        run_previews: bool = False,
-        changes_index: bool = False,
-        defer_old_tools: bool = False,
-        defer_old_instructions: bool = False,
-        limit_activity: bool = False,
-        message_window: int | None = None,
-        page: ConversationPageRequest | None = None,
-    ) -> SessionDetail | None:
+    async def full_history(self, session_id: SessionId) -> SessionHistory | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
-            result = await connection.execute(
-                _session_detail.where(session_table.c.id == session_id.value)
-            )
-            session_row = result.mappings().one_or_none()
-            if session_row is None:
+            row = await _read_session(connection, session_id)
+            if row is None:
                 return None
-            summary = _summary(session_row)
-            if page is not None:
-                detail = await read_conversation_page(
-                    connection, _session_view(session_row), page, self._formats
-                )
-                return replace(detail, summary=summary)
-            runs = await read_run_views(
+            runs = await read_run_views(connection, session_id.value)
+            events = await fetch_rows(
                 connection,
-                session_id.value,
-                previews=run_previews or changes_index,
-                instruction_window=message_window
-                if compact and defer_old_instructions and not run_previews
-                else None,
+                timeline_sql(False) + " WHERE runs.session_id = :session ORDER BY e.id",
+                {"session": session_id.value, "formats": self._formats},
             )
-            if changes_index:
-                rows = await fetch_rows(
-                    connection,
-                    timeline_sql(False, True)
-                    + """ WHERE runs.session_id = :session
-                          AND e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
-                                         'run_diff', 'run_diff_summary', 'run_diff_unavailable')
-                          ORDER BY e.id""",
-                    {"session": session_id.value, "formats": self._formats},
-                )
-                return SessionDetail(
-                    _session_view(session_row),
-                    runs,
-                    tuple(timeline_entry(row) for row in rows),
-                    summary=summary,
-                )
-            if run_previews or not include_events:
-                return SessionDetail(
-                    _session_view(session_row), runs, (), summary=summary
-                )
+            return SessionHistory(
+                _session_view(row),
+                runs,
+                tuple(timeline_entry(event) for event in events),
+                summary=_summary(row),
+            )
+
+    async def run_page(
+        self, session_id: SessionId, page: RunPageRequest
+    ) -> RunPage | None:
+        async with self._db.connection() as connection:
+            await connection.exec_driver_sql("BEGIN")
+            row = await _read_session(connection, session_id)
+            if row is None:
+                return None
+            detail = await read_run_page(
+                connection, _session_view(row), page, self._formats
+            )
+            return replace(detail, summary=_summary(row))
+
+    async def searchable_messages(
+        self, session_id: SessionId
+    ) -> SearchableMessages | None:
+        async with self._db.connection() as connection:
+            await connection.exec_driver_sql("BEGIN")
+            if not await session_exists(connection, session_id):
+                return None
+            runs = await read_search_runs(
+                connection, session_id.value, _search_recent_runs
+            )
             bindings = {"session": session_id.value, "formats": self._formats}
-            filters = ["runs.session_id = :session"]
-            if compact:
-                filters.append(VISIBLE_MESSAGES)
-
             defer_message_bodies: Literal["older"] | None = None
-            summarize_old_tools = False
-            first_recent = 0
-            if (
-                compact
-                and message_window is not None
-                and 0 < message_window < len(runs)
-            ):
-                first_recent = len(runs) - message_window
-                bindings["first_recent"] = runs[first_recent].id.value
+            if len(runs) > _search_recent_runs:
+                bindings["first_recent"] = runs[-_search_recent_runs].id.value
                 defer_message_bodies = "older"
-                if limit_activity:
-                    filters.append(_recent_or_required_activity)
-                    bindings["active_run_statuses"] = json.dumps(_active_run_statuses)
-                elif defer_old_tools:
-                    filters.append(f"NOT ({OLD_TOOLS})")
-                    summarize_old_tools = True
-
             events = await fetch_rows(
                 connection,
                 timeline_sql(
-                    defer_patches,
-                    compact,
-                    defer_patch_inputs,
-                    defer_message_bodies=defer_message_bodies,
+                    False, True, True, defer_message_bodies=defer_message_bodies
                 )
-                + " WHERE "
-                + " AND ".join(filters)
-                + " ORDER BY e.id",
+                + " WHERE runs.session_id = :session"
+                + " AND e.kind IN ('text', 'completed', 'follow_up_accepted')"
+                + f" AND {VISIBLE_MESSAGES} ORDER BY e.id",
                 bindings,
             )
-            tool_history_summaries: tuple[ToolHistorySummary, ...] = ()
-            if summarize_old_tools:
-                summaries = await fetch_rows(
-                    connection,
-                    f"""SELECT e.run_id, max(e.id) AS cursor, {TOOL_HISTORY_COUNTS}
-                        FROM run_events e JOIN runs ON runs.id=e.run_id
-                        WHERE runs.session_id=:session AND {OLD_TOOLS}
-                        GROUP BY e.run_id ORDER BY cursor""",
-                    bindings,
-                )
-                tool_history_summaries = tuple(
-                    await with_tool_history_groups(
-                        connection, [tool_history_summary(row) for row in summaries]
-                    )
-                )
-            start = None
-            if compact and limit_activity:
-                # This is the live high-water mark of the SQLite snapshot, even if
-                # its last event belongs to an old run omitted from the response.
-                start = ConversationStart(
-                    tuple(
-                        run.id
-                        for index, run in enumerate(runs)
-                        if index >= first_recent or run.status in _active_run_statuses
-                    ),
-                    await session_event_cursor(connection, session_id.value),
-                )
-            return SessionDetail(
-                _session_view(session_row),
-                runs,
-                tuple(timeline_entry(row) for row in events),
-                conversation_start=start,
-                tool_history_summaries=tool_history_summaries,
-                summary=summary,
+            return SearchableMessages(
+                runs, tuple(timeline_entry(event) for event in events)
             )
+
+    async def session_changes(self, session_id: SessionId) -> SessionChanges | None:
+        async with self._db.connection() as connection:
+            await connection.exec_driver_sql("BEGIN")
+            if not await session_exists(connection, session_id):
+                return None
+            runs = await read_run_previews(connection, session_id.value)
+            events = await fetch_rows(
+                connection,
+                timeline_sql(False, True)
+                + """ WHERE runs.session_id = :session
+                      AND e.kind IN ('diff', 'diff_summary', 'diff_unavailable',
+                                     'run_diff', 'run_diff_summary', 'run_diff_unavailable')
+                      ORDER BY e.id""",
+                {"session": session_id.value, "formats": self._formats},
+            )
+            return SessionChanges(
+                runs, tuple(timeline_entry(event) for event in events)
+            )
+
+    async def run_list(self, session_id: SessionId) -> RunList | None:
+        async with self._db.connection() as connection:
+            await connection.exec_driver_sql("BEGIN")
+            row = await _read_session(connection, session_id)
+            if row is None:
+                return None
+            runs = await read_run_previews(connection, session_id.value)
+            return RunList(_session_view(row), runs, summary=_summary(row))

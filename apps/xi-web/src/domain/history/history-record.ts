@@ -1,4 +1,4 @@
-import type { HistoryRecord, ToolHistorySummary, ToolExecutionState, ToolOutcome } from './models'
+import type { HistoryRecord, ToolExecutionState, ToolOutcome } from './models'
 
 // Older servers and browser snapshots encode the outcome only in the event kind.
 const legacyOutcomes = new Map<string, ToolOutcome>([
@@ -48,30 +48,6 @@ export function appendHistoryRecord(
   }
   if (events[low]?.id === event.id) return events
   return [...events.slice(0, low), event, ...events.slice(low)]
-}
-
-export function restoreLoadedToolHistory(
-  summaries: readonly ToolHistorySummary[],
-  previous: readonly HistoryRecord[],
-) {
-  const toolsByRun = new Map(
-    summaries.map((summary) => [summary.runId, { summary, events: [] as HistoryRecord[] }]),
-  )
-  if (toolsByRun.size) {
-    for (const event of previous) {
-      const group = toolsByRun.get(event.runId)
-      if (group && event.id <= group.summary.throughEventId && event.kind.startsWith('tool_'))
-        group.events.push(event)
-    }
-  }
-  const restored: HistoryRecord[] = []
-  const remaining: ToolHistorySummary[] = []
-  for (const { summary, events } of toolsByRun.values()) {
-    if (events.length === summary.eventCount && events.at(-1)?.id === summary.throughEventId)
-      restored.push(...events)
-    else remaining.push(summary)
-  }
-  return { restored, remaining }
 }
 
 export function isWorkspaceChange(event: HistoryRecord) {

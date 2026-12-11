@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { recentRunCount } from '@/application/read-models'
 import {
-  useConversationSearchIndex,
-  useDiscardConversationSearchIndex,
+  useSearchableMessages,
+  useDiscardSearchableMessages,
   useMessageBodies,
   useMessageCharacters,
 } from '@/application/queries'
@@ -24,12 +23,11 @@ export function useConversationSearch(
   term: string,
   limit: number,
   hasUnloadedRuns: boolean,
-  paged: boolean,
 ) {
-  const needsSearchIndex = open && term !== '' && (hasUnloadedRuns || runs.length > recentRunCount)
-  const searchIndex = useConversationSearchIndex(sessionId, needsSearchIndex, !paged || open)
-  const discardSearchIndex = useDiscardConversationSearchIndex(sessionId)
-  const indexReady = !needsSearchIndex || searchIndex.data !== undefined
+  const needsMessages = open && term !== '' && hasUnloadedRuns
+  const messagesQuery = useSearchableMessages(sessionId, needsMessages, open)
+  const discardSearchableMessages = useDiscardSearchableMessages(sessionId)
+  const ready = !needsMessages || messagesQuery.data !== undefined
   const createSearcher = useCreateConversationSearcher()
   const searcher = useRef<ConversationSearcher | null>(null)
   const [result, setResult] = useState<{
@@ -40,14 +38,14 @@ export function useConversationSearch(
   } | null>(null)
   const [failed, setFailed] = useState(false)
   const { messages, deferred } = useMemo(
-    () => (open && indexReady ? buildSearchSource(runs, events, searchIndex.data) : emptySource),
-    [open, indexReady, searchIndex.data, runs, events],
+    () => (open && ready ? buildSearchSource(runs, events, messagesQuery.data) : emptySource),
+    [open, ready, messagesQuery.data, runs, events],
   )
   const sameQuery = result?.query === term && result.source === messages
   const matches = sameQuery ? result.matches : []
   // Keep the previous page visible, but wait for the searcher to fill the new page
   // before deciding that deferred messages are needed.
-  const current = indexReady && sameQuery && result.limit === limit
+  const current = ready && sameQuery && result.limit === limit
   const filter = useMemo(() => createCharacterFilter(term), [term])
   const candidates = useMemo(
     () => deferred.filter((entry) => filter.mayMatch(entry.characters)),
@@ -62,12 +60,12 @@ export function useConversationSearch(
   })
   const characters = useMessageCharacters(sessionId, characterIds)
   const bodies = useMessageBodies(sessionId, bodyIds)
-  const failedRead = [needsSearchIndex ? searchIndex : undefined, characters, bodies].find(
+  const failedRead = [needsMessages ? messagesQuery : undefined, characters, bodies].find(
     (read) => read?.isError,
   )
   useEffect(() => {
     if (!open) {
-      if (paged) discardSearchIndex()
+      discardSearchableMessages()
       setResult(null)
       setFailed(false)
       return
@@ -78,7 +76,7 @@ export function useConversationSearch(
       instance.close()
       searcher.current = null
     }
-  }, [open, paged, discardSearchIndex, createSearcher])
+  }, [open, discardSearchableMessages, createSearcher])
   useEffect(() => {
     searcher.current?.setMessages(messages)
   }, [messages])
