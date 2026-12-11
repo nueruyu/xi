@@ -40,6 +40,17 @@ class ToolFinished:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolOutputSummary:
+    execution_id: ToolExecutionId
+    call_id: str
+    name: str
+    content: str
+    original_bytes: int
+    summary_bytes: int
+    metadata: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
 class ToolStarted:
     name: str
     call_id: str
@@ -111,6 +122,7 @@ ExecutionObservation = (
     | ToolCall
     | ToolStarted
     | ToolFinished
+    | ToolOutputSummary
     | ToolProgress
     | ApprovalRequested
     | ModelToolResponse
@@ -127,7 +139,9 @@ class RunObservation:
 
     @property
     def records_session_activity(self) -> bool:
-        return not isinstance(self.observed, (InferenceUsageRecord, AgentMetrics))
+        return not isinstance(
+            self.observed, (InferenceUsageRecord, AgentMetrics, ToolOutputSummary)
+        )
 
 
 RecordObservation = Callable[[RunObservation], Awaitable[None]]

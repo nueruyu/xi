@@ -16,6 +16,7 @@ from agent.events import (
     ToolExecutionProgress,
     ToolExecutionQueued,
     ToolExecutionStarted,
+    ToolOutputSummarized,
     UserPromptDelivered,
 )
 
@@ -33,6 +34,7 @@ from ...application.run import (
     RunObservation,
     ToolCall,
     ToolFinished,
+    ToolOutputSummary,
     ToolProgress,
     ToolStarted,
 )
@@ -84,6 +86,18 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
             )
         case ToolExecutionFinished(_, call_id, name, outcome, result):
             return ToolFinished(call_id, name, outcome, _detail(result))
+        case ToolOutputSummarized(
+            id, call_id, name, content, original_bytes, summary_bytes, metadata
+        ):
+            return ToolOutputSummary(
+                ToolExecutionId(id),
+                call_id,
+                name,
+                content,
+                original_bytes,
+                summary_bytes,
+                metadata,
+            )
         case ToolCallRejected(call_id, name, arguments, reason):
             return ModelToolResponse(
                 name, call_id, tool_detail(arguments), "failed", tool_detail(reason)

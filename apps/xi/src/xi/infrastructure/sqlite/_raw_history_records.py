@@ -34,7 +34,8 @@ WITH selected_runs AS (
     SELECT r.run_order, r.id, e.id, 'e:' || e.id, e.kind, e.text, e.detail,
         CASE WHEN e.kind IN (
             'tool_call', 'tool_started', 'tool_result', 'tool_error',
-            'tool_cancelled', 'tool_interrupted', 'tool_reply', 'tool_rejected'
+            'tool_cancelled', 'tool_interrupted', 'tool_reply', 'tool_rejected',
+            'tool_output_summary'
         ) THEN e.text END,
         coalesce(e.tool_execution_id, launch.tool_execution_id), e.repository, NULL,
         CASE WHEN e.text = 'shell' AND launch.tool_execution_id IS NOT NULL
@@ -45,7 +46,7 @@ WITH selected_runs AS (
         AND launch.tool_call_id = e.tool_call_id AND launch.text = e.text
         AND launch.tool_execution_id IS NOT NULL
         AND e.kind IN ('tool_call','tool_started','tool_result','tool_error',
-                       'tool_cancelled','tool_interrupted')
+                       'tool_cancelled','tool_interrupted','tool_output_summary')
     WHERE e.id <= :through_event AND e.kind NOT IN ('tool_progress','usage_updated')
 )
 SELECT * FROM records

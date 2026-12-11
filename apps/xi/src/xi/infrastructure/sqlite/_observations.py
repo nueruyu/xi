@@ -23,6 +23,7 @@ from ...application.run import (
     RunObservation,
     ToolCall,
     ToolFinished,
+    ToolOutputSummary,
     ToolProgress,
     ToolStarted,
     WorkspaceDiff,
@@ -50,6 +51,22 @@ def _activity_columns(
             return "reasoning", text, None, None
         case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
+        case ToolOutputSummary():
+            return (
+                "tool_output_summary",
+                observed.name,
+                json.dumps(
+                    {
+                        "execution_id": observed.execution_id.value,
+                        "content": observed.content,
+                        "original_bytes": observed.original_bytes,
+                        "summary_bytes": observed.summary_bytes,
+                        "metadata": observed.metadata,
+                    },
+                    ensure_ascii=False,
+                ),
+                None,
+            )
         case ToolCall(name, arguments):
             return tool_event_kind("queued"), name, arguments, None
         case ToolStarted(name):
@@ -104,7 +121,14 @@ async def record_observation(db: SqliteDatabase, observation: RunObservation) ->
     call_id = None
     if isinstance(
         observed,
-        (ToolCall, ToolStarted, ToolFinished, ModelToolResponse, ToolProgress),
+        (
+            ToolCall,
+            ToolStarted,
+            ToolFinished,
+            ModelToolResponse,
+            ToolProgress,
+            ToolOutputSummary,
+        ),
     ):
         call_id = observed.call_id
     lines = (

@@ -111,7 +111,13 @@ class PydanticToolOutputSummaries:
         try:
             await self._observer.on_event(
                 ToolOutputSummarized(
-                    execution_id, output.call_id, output.name, content, before, after
+                    execution_id,
+                    output.call_id,
+                    output.name,
+                    content,
+                    before,
+                    after,
+                    output.metadata,
                 )
             )
         except Exception:

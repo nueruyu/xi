@@ -69,6 +69,7 @@ class ToolOutputSummarized:
     content: str
     original_bytes: int
     summary_bytes: int
+    metadata: dict[str, object]
 
 
 AgentEvent = (
