@@ -4,9 +4,11 @@ from bisect import bisect_right
 from ...application.tool_execution import OutputStream
 from ...application.workspace import CommandResult
 
-_HEAD_BYTES = 8 * 1024
-_TAIL_BYTES = 8 * 1024
-_EXCERPT_BYTES = _HEAD_BYTES + _TAIL_BYTES
+from .._workspace_limits import MAX_SHELL_OUTPUT_BYTES
+
+_EXCERPT_BYTES = MAX_SHELL_OUTPUT_BYTES
+_HEAD_BYTES = _EXCERPT_BYTES // 2
+_TAIL_BYTES = _EXCERPT_BYTES - _HEAD_BYTES
 _OMITTED = "\n[Output omitted; use xic output-read for saved ranges]\n"
 
 

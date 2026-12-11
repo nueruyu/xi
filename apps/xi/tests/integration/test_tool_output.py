@@ -78,7 +78,7 @@ async def test_large_command_finishes_and_omitted_bytes_are_retrievable(
     assert str(detail["stdout"]).startswith("start")
     assert str(detail["stdout"]).endswith("end")
     assert "needle" not in str(detail["stdout"])
-    assert len(json.dumps(detail)) < 9000
+    assert len(json.dumps(detail)) < 34 * 1024
     environment.execute.assert_not_called()
 
     reopened = FileToolOutputStore(tmp_path / "outputs", _LIMITS)

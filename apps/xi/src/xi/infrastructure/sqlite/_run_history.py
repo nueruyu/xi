@@ -156,6 +156,31 @@ class SqliteRunHistory:
                         )
             return HistoryPage(tuple(entries), None)
 
+    async def summarized_executions(
+        self, session_id: SessionId, run_id: RunId
+    ) -> frozenset[str]:
+        launch = run_events.alias("launch")
+        statement = (
+            select(launch.c.tool_execution_id)
+            .select_from(
+                run_events.join(
+                    launch,
+                    (launch.c.run_id == run_events.c.run_id)
+                    & (launch.c.tool_call_id == run_events.c.tool_call_id)
+                    & (launch.c.text == run_events.c.text)
+                    & launch.c.tool_execution_id.is_not(None),
+                ).join(runs, runs.c.id == run_events.c.run_id)
+            )
+            .where(
+                runs.c.session_id == session_id.value,
+                run_events.c.run_id == run_id.value,
+                run_events.c.kind == "tool_output_summary",
+            )
+        )
+        async with self._db.connection() as connection:
+            result = await connection.execute(statement)
+            return frozenset(str(value) for value in result.scalars())
+
     async def records(
         self, session_id: SessionId, run_id: RunId
     ) -> AsyncIterator[HistoryEntry]:

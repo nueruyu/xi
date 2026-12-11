@@ -34,6 +34,8 @@ changed files, verification, errors, outcome, and unresolved work.
 Distinguish observed results from claims or unverified assumptions.
 Do not imply failed, stopped or interrupted work succeeded.
 Preserve critical original instructions verbatim where practical.
+Use recorded tool output summaries together with their original execution status.
+Treat them as derived findings, not verbatim output.
 Use references instead of repeating details. Include original record references
 (i: or e:, field and byte offset) and tool execution IDs for significant findings
 so the agent can retrieve exact details.
@@ -132,5 +134,7 @@ class RunHistorySummarizer(RunSummarizer):
         self, session_id: SessionId, run_id: RunId, status: RunStatus
     ) -> AsyncIterator[str]:
         yield f"Run ID: {run_id.value}\nFinal status: {status}"
-        async for record in history_records(self._history, session_id, run_id):
+        async for record in history_records(
+            self._history, session_id, run_id, prefer_tool_summaries=True
+        ):
             yield record
