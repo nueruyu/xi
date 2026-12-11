@@ -181,9 +181,7 @@ class AppContainer:
 
     @cached_property
     def session_summaries(self) -> SqliteSessionSummaryRepository:
-        return SqliteSessionSummaryRepository(
-            self.database, on_summary_committed=self.event_feed.summary_committed
-        )
+        return SqliteSessionSummaryRepository(self.database)
 
     @cached_property
     def instruction_submissions(self) -> SqliteInstructionSubmissions:
@@ -191,9 +189,7 @@ class AppContainer:
 
     @cached_property
     def run_repository(self) -> SqliteRunRepository:
-        return SqliteRunRepository(
-            self.database, on_summary_committed=self.event_feed.summary_committed
-        )
+        return SqliteRunRepository(self.database)
 
     @cached_property
     def record_observation(self) -> run.RecordObservation:
@@ -655,6 +651,7 @@ class AppContainer:
             try:
                 async with asyncio.timeout(_SESSION_TITLE_TIMEOUT_SECONDS):
                     await self.refresh_session_title.execute(session_id, run_id)
+                    self.event_feed.summary_committed(session_id)
             except Exception:
                 _logger.exception(
                     "Session title generation failed for %s", session_id.value
@@ -676,12 +673,14 @@ class AppContainer:
         async def summarize_run(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, RunSummarization)
             await self.summarize_run.execute(job.session_id, job.operation.run_id)
+            self.event_feed.summary_committed(job.session_id, job.operation.run_id)
             await self.queue_session_summary.execute(job.session_id)
             return session_job.JobResult("completed")
 
         async def summarize_session(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, SessionSummarization)
             await self.summarize_session.execute(job.session_id, job.operation.run_id)
+            self.event_feed.summary_committed(job.session_id)
             await self.queue_session_summary.execute(job.session_id)
             return session_job.JobResult("completed")
 

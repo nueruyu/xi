@@ -143,44 +143,6 @@ async def test_summary_uses_original_records_and_is_persisted_once(
     ]
 
 
-async def test_summary_notifications_follow_committed_state(tmp_path: Path) -> None:
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    await container.database.initialize()
-    session = await _session(container)
-    run_id = await _queue(container, session, "Inspect")
-    await _complete(container, run_id)
-    with container.event_feed.subscribe(session, False) as updates:
-        with pytest.raises(RuntimeError, match="rollback"):
-            async with container.transaction_scope():
-                run = await container.run_repository.get(run_id)
-                assert run is not None
-                await container.run_repository.save(
-                    run.with_summary(RunSummary("Discarded", "Discarded body"))
-                )
-                await container.session_summaries.update_title(session, "Discarded")
-                assert not updates.summary_updates
-                raise RuntimeError("rollback")
-        assert not updates.summary_updates
-        async with container.transaction_scope():
-            run = await container.run_repository.get(run_id)
-            assert run is not None and run.summary is None
-            await container.run_repository.save(
-                run.with_summary(RunSummary("Run", "Run body"))
-            )
-            await container.session_summaries.update_title(session, "Session")
-            assert not updates.summary_updates
-        assert updates.summary_updates == {run_id, None}
-        updates.summary_updates.clear()
-        async with container.transaction_scope():
-            await container.session_summaries.advance(
-                session, run_id, "Session body", after=None
-            )
-            assert not updates.summary_updates
-        assert updates.summary_updates == {None}
-        detail = await container.get_session_summary.execute(session.value)
-        assert detail is not None and detail.content == "Session body"
-
-
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
     tmp_path: Path,
 ) -> None:
@@ -603,6 +565,8 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
     await container.database.initialize()
     session = await _session(container)
     first = await _queue(container, session, "Repair the parser")
+    subscription = container.event_feed.subscribe(session, False)
+    updates = subscription.__enter__()
     worker = asyncio.create_task(container.session_job_worker.run())
 
     async def wait_title(title: str) -> None:
@@ -628,8 +592,12 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         assert initial.session.title is None
         assert initial.summary is not None and initial.summary.content == ""
         assert initial.runs[0].status == "running"
+        assert updates.summary_updates == {None}
+        updates.summary_updates.clear()
         release.set()
         await wait_summary(first)
+        assert updates.summary_updates == {first, None}
+        updates.summary_updates.clear()
         after_first = await container.get_session.execute(session.value)
         assert after_first.session.summary_title == "Repair the parser"
         assert after_first.summary is not None
@@ -659,8 +627,10 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         final = await container.get_session.execute(session.value)
         assert final.session.title == "My workspace"
         assert final.session.summary_title == "Review database access"
+        assert updates.summary_updates == {second, None}
     finally:
         release.set()
         worker.cancel()
         with pytest.raises(asyncio.CancelledError):
             await worker
+        subscription.__exit__(None, None, None)
