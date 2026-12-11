@@ -4,13 +4,13 @@ import { useXiApi } from '@/application/api-context'
 import { queryKeys } from './keys'
 import { historyQueries } from './history'
 import { readLiveCatchUpPage } from './history-reads'
-import { refreshRuns } from './run'
+import { refreshRunPage } from './run'
 import { releaseHistoryDetails } from './release-history-details'
 
 import {
   receiveLiveHistory,
   receiveGenerationPreview,
-  reconcileInitialSnapshot,
+  reconcileLatestRunPage,
   type CachedSession,
 } from '@/application/session-cache'
 import type { LiveHistoryBatch } from '@/application/read-models'
@@ -75,7 +75,7 @@ export function useLiveHistorySnapshot(id: string, pollWhileDisconnected: boolea
   const client = useQueryClient()
   return useQuery({
     ...historyQueries.initialSnapshot(history, id, (snapshot) =>
-      reconcileInitialSnapshot(
+      reconcileLatestRunPage(
         snapshot,
         client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
       ),
@@ -85,7 +85,7 @@ export function useLiveHistorySnapshot(id: string, pollWhileDisconnected: boolea
 }
 
 export function useLiveHistoryCache(id: string) {
-  const { history, runs } = useXiApi()
+  const { history } = useXiApi()
   const client = useQueryClient()
   const release = useCallback(
     (previous?: CachedSession, next?: CachedSession) =>
@@ -94,7 +94,7 @@ export function useLiveHistoryCache(id: string) {
   )
   return useMemo(() => {
     const key = queryKeys.sessionSnapshot(id)
-    const refresh = () => refreshRuns(runs, client, id)
+    const refresh = () => refreshRunPage(client, id)
     return {
       resumeCursor: () => client.getQueryData<CachedSession>(key)?.liveResumeCursor ?? 0,
       setPreview(preview: GenerationPreview | null) {
@@ -119,7 +119,7 @@ export function useLiveHistoryCache(id: string) {
         }),
       release,
     }
-  }, [client, history, id, release, runs])
+  }, [client, history, id, release])
 }
 
 export function useLiveHistoryCatchUp(

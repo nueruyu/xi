@@ -1,8 +1,8 @@
-import type { MessageTextPart, SessionSearchEntries } from '@/application/read-models'
+import type { MessageTextPart, SearchableMessages } from '@/application/read-models'
 import type { InstructionText, Run } from '@/domain/run'
 import type { MessageRef } from '@/domain/history'
 
-export function applyMessageText<T extends SessionSearchEntries>(
+export function applyMessageText<T extends SearchableMessages>(
   data: T,
   values: ReadonlyMap<MessageRef, string | null>,
   part: MessageTextPart,

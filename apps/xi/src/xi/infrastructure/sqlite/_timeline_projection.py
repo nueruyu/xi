@@ -96,9 +96,6 @@ VISIBLE_MESSAGES = """(e.kind != 'text' OR e.output_id IS NOT NULL OR NOT EXISTS
 ))"""
 
 
-OLD_TOOLS = f"""{TOOL_EVENTS} AND runs.status = 'completed'
-    AND runs.rowid < {RECENT_RUN_ROWID}"""
-
 TOOL_HISTORY_COUNTS = """count(*) AS event_count,
     count(*) FILTER (WHERE e.kind IN ('tool_call', 'tool_reply', 'tool_rejected')) AS calls,
     count(*) FILTER (WHERE e.kind IN ('tool_error', 'tool_rejected')) AS failed,

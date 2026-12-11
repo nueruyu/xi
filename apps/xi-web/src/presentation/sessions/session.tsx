@@ -49,14 +49,14 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     runs,
     query.data?.events ?? noEvents,
     query.data?.toolHistorySummaries ?? noToolHistorySummaries,
-    query.data?.conversationPage,
+    query.data?.runPageInfo,
   )
   const changeSelection = useChangeSelection(
     sessionId,
     runs,
     query.data?.events ?? noEvents,
-    query.data?.conversationPage?.firstRunNumber ?? 1,
-    pane.open && pane.tab === 'changes' && query.data?.conversationPage !== undefined,
+    query.data?.runPageInfo?.firstRunNumber ?? 1,
+    pane.open && pane.tab === 'changes' && query.data !== undefined,
   )
   const viewport = useConversationViewport(history, !pane.coversConversation)
   const bodies = useConversationBodies(
@@ -65,7 +65,7 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
     history.deferredBodyIds,
     viewport.nearby,
   )
-  const controls = useRunControls(sessionId, runs, query.data?.conversationPage)
+  const controls = useRunControls(sessionId, runs, query.data?.runPageInfo)
   const approvals = usePublicationApprovals(sessionId, controls)
 
   function openChanges(runId: string | null) {
@@ -95,7 +95,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           runs={runs}
           events={query.data.events}
           hasUnloadedRuns={history.runCount > runs.length}
-          paged={history.paged}
           onChoose={(match) => {
             viewport.showMatch(match)
             pane.hide(false)

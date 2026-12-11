@@ -1,15 +1,9 @@
-import type { ApiSchemas, ListSessionRunsQuery, RunApi } from '../api.js'
+import type { ApiSchemas, RunApi } from '../api.js'
 import { HttpError } from '../http.js'
 import { publicationScript } from './publication-script.js'
 import type { MockSessionStore, NewSessionEvent } from './store.js'
 import type { MockRepositoryAccess } from './repository-access.js'
-import {
-  runDto,
-  runInProgress,
-  sessionUsageDto,
-  type StoredPublication,
-  type StoredRun,
-} from './models.js'
+import { runDto, runInProgress, type StoredPublication, type StoredRun } from './models.js'
 
 function instructionText(text: string) {
   const prompt = text.trim()
@@ -34,11 +28,6 @@ export class MockRunApi implements RunApi {
     string,
     { kind: 'queue' | 'follow-up'; runId: string; prompt: string }
   >()
-
-  async listSessionRuns(id: string, _query?: ListSessionRunsQuery) {
-    const { runs, sessionUsage } = this.store.get(id)
-    return { runs: runs.map(runDto), session_usage: sessionUsageDto(sessionUsage), partial: false }
-  }
 
   async getSessionRun(id: string, runId: string) {
     const run = this.store.get(id).runs.find((run) => run.id === runId)

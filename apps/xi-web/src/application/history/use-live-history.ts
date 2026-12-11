@@ -62,8 +62,7 @@ export function useLiveHistory(id: string) {
   const detail = query.data
   const previous = useRef<CachedSession>(undefined)
   useEffect(() => {
-    if (detail?.conversationPage && previous.current?.session.id === id)
-      release(previous.current, detail)
+    if (detail && previous.current?.session.id === id) release(previous.current, detail)
     previous.current = detail
   }, [release, detail, id])
   useEffect(() => () => release(), [release])

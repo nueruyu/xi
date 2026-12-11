@@ -15,6 +15,7 @@ from ...application.session import (
     CreateSessionResponse,
     GetSessionResponse,
     ListSessionsResponse,
+    RunListResponse,
     SessionDTO,
 )
 from ._approvals import approvals, approvals_parser
@@ -171,15 +172,14 @@ def _execute(client: httpx.Client, args: argparse.Namespace) -> int:
                 rows.extend(["", f"Follow-up ({label}):", follow_up.prompt])
             _print(args.json, run.model_dump(), rows)
             return 0
-        detail = GetSessionResponse.model_validate_json(
-            client.get(
-                path,
-                params={}
-                if args.json
-                else {"include_events": "false", "run_previews": "true"},
+        detail = (
+            GetSessionResponse.model_validate_json(
+                client.get(path).raise_for_status().content
             )
-            .raise_for_status()
-            .content
+            if args.json
+            else RunListResponse.model_validate_json(
+                client.get(f"{path}/run-list").raise_for_status().content
+            )
         )
         rows = [
             f"{_one_line(_session_title(detail.session))} ({detail.session.id})",

@@ -31,7 +31,6 @@ export function useConversationViewport(
   const [scrollMargin, setScrollMargin] = useState(0)
   const [focusedRun, setFocusedRun] = useState<string>()
   const {
-    pinnedStartRunId,
     rangeIncludesLatest,
     searchFocusTarget,
     prependedRunFocus,
@@ -103,7 +102,7 @@ export function useConversationViewport(
       setAwayFromLatest(false)
       virtualizer.scrollToEnd()
     }
-  }, [visible, hasRuns, scrollMargin, pinnedStartRunId, rangeIncludesLatest, virtualizer])
+  }, [visible, hasRuns, scrollMargin, rangeIncludesLatest, virtualizer])
 
   useLayoutEffect(() => {
     if (!visible || !pendingRunFocus || !panel.current) return
@@ -171,7 +170,6 @@ export function useConversationViewport(
     const atStart = viewport.scrollTop < loadEarlierDistancePx
     const loadButtonFocused = document.activeElement === earlierButton.current
     if (atStart && !loadButtonFocused && !history.historyFailure) showEarlier(false)
-    else history.pinRunRange()
   }
 
   return {

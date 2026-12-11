@@ -21,12 +21,6 @@ class SessionTimelineEntry:
 
 
 @dataclass(frozen=True, slots=True)
-class RunHistoryPage:
-    entries: tuple[SessionTimelineEntry, ...]
-    next_cursor: int | None
-
-
-@dataclass(frozen=True, slots=True)
 class ToolHistoryGroup:
     id: int
     first_event_id: int

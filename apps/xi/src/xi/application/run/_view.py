@@ -7,7 +7,7 @@ from ...domain.run import (
     RunStatus,
 )
 from ._metrics import AgentMetrics
-from ._usage import SessionUsage, UsageBreakdown
+from ._usage import UsageBreakdown
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +43,3 @@ def run_view(run: Run) -> RunView:
             for entry in run.live_inputs
         ),
     )
-
-
-@dataclass(frozen=True, slots=True)
-class SessionRunPage:
-    runs: tuple[RunView, ...]
-    session_usage: SessionUsage | None

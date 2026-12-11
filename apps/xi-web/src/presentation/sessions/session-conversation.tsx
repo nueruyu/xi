@@ -62,11 +62,7 @@ export function SessionConversation({
           aria-disabled={history.loadingHistory}
           onClick={() => viewport.showEarlier(true)}
         >
-          {history.loadingHistory
-            ? 'Loading history…'
-            : history.paged
-              ? 'Show earlier runs'
-              : `Show ${history.earlierCount} earlier runs`}
+          {history.loadingHistory ? 'Loading history…' : 'Show earlier runs'}
         </Button>
       )}
       {history.runCount === 0 && (
@@ -121,7 +117,7 @@ export function SessionConversation({
           aria-disabled={history.loadingHistory}
           onClick={history.showLater}
         >
-          {history.paged ? 'Show later runs' : `Show ${history.laterCount} later runs`}
+          Show later runs
         </Button>
       )}
     </ConversationViewport>

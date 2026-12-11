@@ -11,7 +11,7 @@ import { SessionChanges } from '@/presentation/sessions/session-changes'
 import { useChangeSelection } from '@/presentation/sessions/use-change-selection'
 import { RunHistoryView } from '@/presentation/sessions/run-history-view'
 import { queryTest, testApi } from '../../query-test'
-import { wireEvent, wireRun, wireSession } from '../../api-fixtures'
+import { wireRunPage, wireEvent, wireRun, wireSession } from '../../api-fixtures'
 
 const emptyRuns: readonly Run[] = []
 const emptyEvents: readonly HistoryRecord[] = []
@@ -54,18 +54,14 @@ function Changes({ open }: { open: boolean }) {
 }
 
 it('does not fetch a deferred patch until review and reuses it after reopening the pane', async () => {
+  const events = [{ ...wireEvent(42, 'diff'), text: '', detail: 'deferred', repository }]
   const detail = vi.fn(() =>
-    Response.json({
-      session: wireSession,
-      runs: [],
-      events: [{ ...wireEvent(42, 'diff'), text: '', detail: 'deferred', repository }],
-    }),
+    Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], events)),
   )
   const patch = vi.fn(() => Response.json(patchFor('demo.py')))
   const api = testApi((url) => {
     if (url.pathname.endsWith('/patches/42')) return patch()
-    if (url.pathname.endsWith('/sessions/s')) {
-      expect(url.searchParams.get('compact')).toBe('true')
+    if (url.pathname.endsWith('/run-page')) {
       return detail()
     }
     throw new Error('Unexpected request: ' + url)
@@ -95,12 +91,9 @@ it('renders renamed and modified files separately and opens only the selected fi
     patchFor('src/main.py'),
   ].join('\n')
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      return Response.json({
-        session: wireSession,
-        runs: [],
-        events: [{ ...wireEvent(1, 'diff'), text: patch, repository }],
-      })
+    if (url.pathname.endsWith('/run-page')) {
+      const events = [{ ...wireEvent(1, 'diff'), text: patch, repository }]
+      return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], events))
     }
     throw new Error('Unexpected request: ' + url)
   })
@@ -167,8 +160,8 @@ it('copies original instructions, Markdown, code and the full patch rather than 
     { ...wireEvent(3, 'completed'), text: '' },
   ]
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/sessions/s')) {
-      return Response.json({ session: wireSession, runs: [], events })
+    if (url.pathname.endsWith('/run-page')) {
+      return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], events))
     }
     throw new Error('Unexpected request: ' + url)
   })

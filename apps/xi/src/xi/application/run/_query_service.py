@@ -4,7 +4,7 @@ from collections.abc import Collection
 from ...domain.run import RunId
 from ...domain.session import SessionId
 from ...domain.tool_execution import ToolCallReference, ToolExecutionId
-from ._view import RunView, SessionRunPage
+from ._view import RunView
 
 
 class RunQueryService(ABC):
@@ -24,8 +24,3 @@ class RunQueryService(ABC):
 
     @abstractmethod
     async def run(self, session_id: SessionId, run_id: RunId) -> RunView | None: ...
-
-    @abstractmethod
-    async def runs(
-        self, session_id: SessionId, after: int | None = None
-    ) -> SessionRunPage | None: ...

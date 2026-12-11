@@ -37,9 +37,6 @@ it('retries a follow-up after reloading even when a different run is active', as
       sent.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
       return new Response(null, { status: sent.length === 1 ? 504 : 202 })
     }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({ runs: [wireRun('a', 'interrupted'), wireRun('b', 'running')] })
-    }
     throw new Error('Unexpected request: ' + url)
   })
   const first = composerTest(api)
@@ -75,9 +72,6 @@ it('keeps a rejected follow-up editable for a new queued instruction', async () 
     }
     if (url.pathname.endsWith('/messages')) {
       return Response.json({ run: wireRun('b', 'queued') }, { status: 202 })
-    }
-    if (url.pathname.endsWith('/runs')) {
-      return Response.json({ runs: [wireRun('a', 'completed')] })
     }
     throw new Error('Unexpected request: ' + url)
   })
@@ -130,7 +124,6 @@ it.each(['accepted', 'rejected'] as const)(
     })
     const request = vi.fn((url: URL) => {
       if (url.pathname.endsWith('/messages')) return pending
-      if (url.pathname.endsWith('/runs')) return Response.json({ runs: [] })
       throw new Error('Unexpected request: ' + url)
     })
     const api = testApi(request)

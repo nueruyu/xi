@@ -11,10 +11,10 @@ from ...application.exceptions import NotFoundError
 from ...application.history import ToolHistorySummary
 from ...application.run import RunView
 from ...application.session import (
-    ConversationPage,
-    ConversationPageRequest,
-    ConversationStart,
-    SessionDetail,
+    RunPage,
+    RunPageInfo,
+    RunPageRequest,
+    RunPageStart,
     SessionView,
 )
 from ...domain.run import RunId
@@ -37,7 +37,7 @@ _workspace_changes = "('diff', 'diff_summary', 'diff_unavailable')"
 
 
 async def _candidates(
-    connection: AsyncConnection, session_id: str, page: ConversationPageRequest
+    connection: AsyncConnection, session_id: str, page: RunPageRequest
 ) -> list[Row]:
     statement = select(runs.c.id, run_rowid.label("rowid")).where(
         runs.c.session_id == session_id
@@ -70,12 +70,12 @@ def _run_bytes(run: RunView) -> int:
     )
 
 
-async def read_conversation_page(
+async def read_run_page(
     connection: AsyncConnection,
     session: SessionView,
-    page: ConversationPageRequest,
+    page: RunPageRequest,
     formats: str,
-) -> SessionDetail:
+) -> RunPage:
     session_id = session.id.value
     candidates = await _candidates(connection, session_id, page)
     run_ids = tuple(str(row["id"]) for row in candidates)
@@ -174,13 +174,13 @@ async def read_conversation_page(
         )
         active = result.mappings().first()
 
-    return SessionDetail(
+    return RunPage(
         session,
         tuple(views[id] for id in ids),
         tuple(timeline_entry(record) for record in records),
-        conversation_start=ConversationStart(tuple(RunId(id) for id in ids), cursor),
+        run_page_start=RunPageStart(tuple(RunId(id) for id in ids), cursor),
         tool_history_summaries=tuple(summaries),
-        conversation_page=ConversationPage(
+        run_page_info=RunPageInfo(
             int(counts["earlier"]) + 1,
             int(counts["total"]),
             RunId(active["id"]) if active else None,
@@ -194,7 +194,7 @@ async def read_conversation_page(
 async def _page_records(
     connection: AsyncConnection,
     session_id: str,
-    page: ConversationPageRequest,
+    page: RunPageRequest,
     formats: str,
     ids: tuple[str, ...],
     summaries: list[ToolHistorySummary],

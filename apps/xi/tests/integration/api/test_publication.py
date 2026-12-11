@@ -144,8 +144,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         }
         assert session_cards[session]["work_state"] == "approval"
         assert session_cards[other]["work_state"] is None
-        run_views = client.get(f"{path}/runs").json()
-        assert "partial" not in run_views
+        run_views = client.get(f"{path}/run-page").json()
         assert run_views["runs"][0]["status"] == "running"
         diff_path = f"{approval_path}/{approval_id}/diff"
         assert client.get(diff_path).json() == {

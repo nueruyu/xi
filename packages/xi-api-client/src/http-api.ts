@@ -2,10 +2,9 @@ import type {
   ApiSchemas,
   EnvironmentApi,
   EnvironmentConfigApi,
-  GetRunHistoryQuery,
-  GetSessionQuery,
+  GetRunPageQuery,
+  GetRunEventPageQuery,
   ListActivityQuery,
-  ListSessionRunsQuery,
   MessageBodiesQuery,
   MessageCharactersQuery,
   PublicationApi,
@@ -110,10 +109,34 @@ class HttpXiApi
     return this.read('post', '/api/sessions', { body })
   }
 
-  getSession(sessionId: string, query?: GetSessionQuery) {
+  getSession(sessionId: string) {
     return this.read('get', '/api/sessions/{session_id}', {
       path: { session_id: sessionId },
+    })
+  }
+
+  getRunPage(sessionId: string, query?: GetRunPageQuery) {
+    return this.read('get', '/api/sessions/{session_id}/run-page', {
+      path: { session_id: sessionId },
       query,
+    })
+  }
+
+  getSearchableMessages(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/searchable-messages', {
+      path: { session_id: sessionId },
+    })
+  }
+
+  getSessionChanges(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/changes', {
+      path: { session_id: sessionId },
+    })
+  }
+
+  getRunList(sessionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/run-list', {
+      path: { session_id: sessionId },
     })
   }
 
@@ -152,21 +175,14 @@ class HttpXiApi
     })
   }
 
-  listSessionRuns(sessionId: string, query?: ListSessionRunsQuery) {
-    return this.read('get', '/api/sessions/{session_id}/runs', {
-      path: { session_id: sessionId },
-      query,
-    })
-  }
-
   getSessionRun(sessionId: string, runId: string) {
     return this.read('get', '/api/sessions/{session_id}/runs/{run_id}', {
       path: { session_id: sessionId, run_id: runId },
     })
   }
 
-  getRunHistory(sessionId: string, query?: GetRunHistoryQuery) {
-    return this.read('get', '/api/sessions/{session_id}/run-history', {
+  getRunEventPage(sessionId: string, query?: GetRunEventPageQuery) {
+    return this.read('get', '/api/sessions/{session_id}/run-event-page', {
       path: { session_id: sessionId },
       query,
     })

@@ -1,31 +1,16 @@
-import { HttpError, type GetSessionQuery, type SessionHistoryApi } from '@xi/api-client'
+import { HttpError, type ApiSchemas, type SessionHistoryApi } from '@xi/api-client'
 import {
-  recentRunCount,
-  type ConversationRequest,
+  type RunPageRequest,
   type FullSessionHistory,
-  type InitialConversationSnapshot,
+  type RunPage,
   type LiveHistoryBatch,
   type MessageTextPart,
-  type RunHistoryPage,
-  type SessionSearchEntries,
+  type SearchableMessages,
+  type SessionChanges,
   type SessionSnapshot,
 } from '@/application/read-models'
 import { toHistoryRecord, toRun, toSession, toSessionUsage } from '@/application/api-mapping'
-import {
-  isSearchableHistoryRecord,
-  type MessageRef,
-  type ToolHistoryCounts,
-  type ToolHistorySummary,
-} from '@/domain/history'
-import { Run } from '@/domain/run'
-
-const compactHistory = {
-  compact: true,
-  defer_patch_inputs: true,
-  message_window: recentRunCount,
-  defer_old_instructions: true,
-  defer_old_tools: true,
-} satisfies GetSessionQuery
+import type { MessageRef, ToolHistoryCounts, ToolHistorySummary } from '@/domain/history'
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -59,39 +44,31 @@ function readToolHistoryDetail(
     }
     return { counts, groups: parsed }
   } catch {
-    // Older servers omit grouping metadata; their transcripts can still be opened.
+    // Keep the transcript readable if grouping metadata is malformed.
     return {}
   }
 }
 
-export async function readInitialSnapshot(
-  api: Pick<SessionHistoryApi, 'getSession'>,
+export async function readLatestRunPage(
+  api: Pick<SessionHistoryApi, 'getRunPage'>,
   id: string,
-): Promise<InitialConversationSnapshot> {
-  return readConversationPage(api, id, { direction: 'latest' })
+): Promise<RunPage> {
+  return readRunPage(api, id, { direction: 'latest' })
 }
 
-export async function readConversationPage(
-  api: Pick<SessionHistoryApi, 'getSession'>,
+export async function readRunPage(
+  api: Pick<SessionHistoryApi, 'getRunPage'>,
   id: string,
-  request: ConversationRequest,
-): Promise<InitialConversationSnapshot> {
-  const { snapshot, start } = await readSnapshot(api, id, {
-    ...compactHistory,
-    limit_activity: true,
+  request: RunPageRequest,
+): Promise<RunPage> {
+  const data = await api.getRunPage(id, {
     run_page: request.direction,
     run_anchor: 'anchor' in request ? request.anchor : undefined,
   })
-  // Older servers ignore limit_activity and do not send coverage metadata.
-  const coveredRunIds = start?.covered_run_ids ?? [
-    ...new Set([
-      ...snapshot.runs.slice(-recentRunCount).map((run) => run.id),
-      ...snapshot.runs.filter(Run.isActive).map((run) => run.id),
-    ]),
-  ]
-  const liveResumeCursor = start?.live_resume_cursor ?? snapshot.events.at(-1)?.id ?? 0
-  // The wire format encodes legacy summaries as pseudo-events. Keep them out
-  // of the event ID namespace when constructing the Web snapshot.
+  const snapshot = toSnapshot(data)
+  const page = data.run_page_info
+  const start = data.run_page_start
+  // Deferred tool summaries are not individual event records.
   const toolHistorySummaries = snapshot.events
     .filter((event) => event.kind === 'tool_history')
     .map((event) => ({
@@ -102,74 +79,54 @@ export async function readConversationPage(
     }))
   return {
     ...snapshot,
+    runPageInfo: {
+      firstRunNumber: page.first_run_number,
+      totalRuns: page.total_runs,
+      current:
+        page.active_run_id && page.active_status
+          ? { id: page.active_run_id, status: page.active_status }
+          : undefined,
+      queuedCount: page.queued_runs,
+    },
     events: snapshot.events.filter((event) => event.kind !== 'tool_history'),
-    coveredRunIds,
-    liveResumeCursor,
+    coveredRunIds: start.covered_run_ids,
+    liveResumeCursor: start.live_resume_cursor,
     toolHistorySummaries,
   }
 }
 
-export async function readSessionSearchEntries(
-  api: Pick<SessionHistoryApi, 'getSession'>,
+export async function readSearchableMessages(
+  api: Pick<SessionHistoryApi, 'getSearchableMessages'>,
   id: string,
-): Promise<SessionSearchEntries> {
-  const { snapshot } = await readSnapshot(api, id, compactHistory)
-  return { runs: snapshot.runs, events: snapshot.events.filter(isSearchableHistoryRecord) }
+): Promise<SearchableMessages> {
+  const data = await api.getSearchableMessages(id)
+  return toRunRecords(data)
 }
 
-export async function readChangeIndex(api: Pick<SessionHistoryApi, 'getSession'>, id: string) {
-  const { snapshot } = await readSnapshot(api, id, { changes_index: true })
-  return snapshot
+export async function readSessionChanges(
+  api: Pick<SessionHistoryApi, 'getSessionChanges'>,
+  id: string,
+): Promise<SessionChanges> {
+  return toRunRecords(await api.getSessionChanges(id))
 }
 
 export async function readFullSessionHistory(
   api: Pick<SessionHistoryApi, 'getSession'>,
   id: string,
 ): Promise<FullSessionHistory> {
-  const { snapshot } = await readSnapshot(api, id)
-  return { ...snapshot, scope: 'full' }
+  return { ...toSnapshot(await api.getSession(id)), scope: 'full' }
 }
 
-async function readSnapshot(
-  api: Pick<SessionHistoryApi, 'getSession'>,
-  id: string,
-  query?: GetSessionQuery,
-) {
-  const data = await api.getSession(id, query)
-  const page = data.conversation_page
-  const snapshot: SessionSnapshot = {
-    conversationPage: page
-      ? {
-          firstRunNumber: page.first_run_number,
-          totalRuns: page.total_runs,
-          current:
-            page.active_run_id && page.active_status
-              ? { id: page.active_run_id, status: page.active_status }
-              : undefined,
-          queuedCount: page.queued_runs,
-        }
-      : undefined,
+function toRunRecords(data: Pick<ApiSchemas['GetSessionResponse'], 'runs' | 'events'>) {
+  return { runs: data.runs.map(toRun), events: data.events.map(toHistoryRecord) }
+}
+
+function toSnapshot(data: ApiSchemas['GetSessionResponse']): SessionSnapshot {
+  return {
+    ...toRunRecords(data),
     session: toSession(data.session),
     sessionUsage: toSessionUsage(data.session_usage),
-    runs: data.runs.map(toRun),
-    events: data.events.map(toHistoryRecord),
   }
-  return { snapshot, start: data.conversation_start }
-}
-
-export async function readRunHistoryPage(
-  api: SessionHistoryApi,
-  id: string,
-  runIds: readonly string[],
-  after: number,
-): Promise<RunHistoryPage> {
-  const page = await api.listActivity(id, {
-    cursor: after,
-    defer_patch_inputs: true,
-    run_ids: [...runIds],
-  })
-  if (!('next_cursor' in page)) throw new Error('Invalid run history continuation.')
-  return { events: page.events.map(toHistoryRecord), nextCursor: page.next_cursor }
 }
 
 export async function readLiveCatchUpPage(
@@ -178,7 +135,7 @@ export async function readLiveCatchUpPage(
   after: number,
 ): Promise<LiveHistoryBatch | null> {
   try {
-    const data = await api.listActivity(id, { cursor: after, defer_patch_inputs: true })
+    const data = await api.listActivity(id, { cursor: after })
     const events = data.events.map(toHistoryRecord)
     return { events, receivedThrough: events.at(-1)?.id ?? after }
   } catch (error) {
@@ -208,20 +165,10 @@ export async function readMessageText(
   const instructions = refs.filter((ref): ref is string => typeof ref === 'string')
   const result = new Map<MessageRef, string | null>()
   if (events.length) {
-    try {
-      const data = await (part === 'characters'
-        ? api.getMessageCharacters(id, { ids: events, bucketed: true })
-        : api.getMessageBodies(id, { ids: events }))
-      for (const [key, value] of Object.entries(data)) result.set(Number(key), value)
-    } catch (error) {
-      if (
-        part !== 'characters' ||
-        !(error instanceof HttpError) ||
-        (error.status !== 404 && error.status !== 405)
-      )
-        throw error
-      for (const eventId of events) result.set(eventId, null)
-    }
+    const data = await (part === 'characters'
+      ? api.getMessageCharacters(id, { ids: events, bucketed: true })
+      : api.getMessageBodies(id, { ids: events }))
+    for (const [key, value] of Object.entries(data)) result.set(Number(key), value)
   }
   if (instructions.length) {
     const data = await api.getInstructionText(id, {

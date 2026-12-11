@@ -376,11 +376,10 @@ def test_second_server_cannot_recover_another_servers_running_work(
         with pytest.raises(RuntimeError, match="Another xi API process"):
             with TestClient(app(), base_url="http://localhost"):
                 pytest.fail("A second server entered its lifespan")
-        assert first.get(path + "/runs").json()["runs"][0]["status"] == "running"
+        run_path = f"{path}/runs/{run['id']}"
+        assert first.get(run_path).json()["status"] == "running"
     with TestClient(app(), base_url="http://localhost") as replacement:
-        assert (
-            replacement.get(path + "/runs").json()["runs"][0]["status"] == "interrupted"
-        )
+        assert replacement.get(run_path).json()["status"] == "interrupted"
 
 
 def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> None:

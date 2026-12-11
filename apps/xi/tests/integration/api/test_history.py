@@ -253,7 +253,7 @@ def test_deferred_patch_bodies_are_scoped_to_the_session(tmp_path: Path) -> None
                 ],
             )
         full = client.get(path)
-        compact = client.get(path + "?defer_patches=true")
+        compact = client.get(path + "/run-page")
         assert len(full.content) - len(compact.content) > len(patch)
         events = compact.json()["events"]
         assert [e["id"] for e in events] == [e["id"] for e in full.json()["events"]]
@@ -262,13 +262,16 @@ def test_deferred_patch_bodies_are_scoped_to_the_session(tmp_path: Path) -> None
         assert (
             alias["detail"] == "workspace" and unavailable["text"] == "Missing baseline"
         )
+        index = client.get(path + "/changes").json()
+        assert set(index) == {"runs", "events"}
+        assert index["events"] == events[-3:]
         suffix = f"/patches/{change['id']}"
         assert client.get(path + suffix).json() == patch
         assert client.get(f"/api/sessions/{other}" + suffix).status_code == 404
         assert client.get(path + f"/patches/{events[0]['id']}").status_code == 404
 
 
-def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> None:
+def test_run_event_page_selects_one_run_and_show_omits_events(tmp_path: Path) -> None:
     import asyncio
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -278,19 +281,19 @@ def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> No
         env = create_environment(client)
         path = "/api/sessions/" + create_session(client, env)
         other = "/api/sessions/" + create_session(client, env)
-        assert client.get(path + "/run-history").json()["runs"] == []
+        assert client.get(path + "/run-event-page").json()["runs"] == []
         runs = [
             client.post(path + "/messages", json={"prompt": prompt}).json()["run"]
             for prompt in ("First", "Second")
         ]
-        compact = client.get(path + "?include_events=false").json()
-        assert compact["runs"] == runs and compact["events"] == []
+        compact = client.get(path + "/run-list").json()
+        assert compact["runs"] == runs and "events" not in compact
         for i, params in [(0, {"run_id": runs[0]["id"]}), (1, {})]:
-            history = client.get(path + "/run-history", params=params).json()
+            history = client.get(path + "/run-event-page", params=params).json()
             assert history["runs"] == [runs[i]]
             assert [e["run_id"] for e in history["events"]] == [runs[i]["id"]]
             next_page = client.get(
-                path + "/run-history",
+                path + "/run-event-page",
                 params={**params, "cursor": history["events"][-1]["id"]},
             ).json()
             assert next_page["runs"] == history["runs"] and next_page["events"] == []
@@ -303,7 +306,7 @@ def test_run_history_selects_one_run_and_show_omits_events(tmp_path: Path) -> No
             )
             assert [e.model_dump() for e in page.events] == history["events"]
         foreign = client.get(
-            other + "/run-history", params={"run_id": runs[0]["id"]}
+            other + "/run-event-page", params={"run_id": runs[0]["id"]}
         ).json()
         assert foreign["runs"] == [] and foreign["events"] == []
 
@@ -338,7 +341,7 @@ def test_compact_tool_results_preserve_exit_code_and_load_exact_output(
                 ],
             )
         full = client.get(path).json()["events"]
-        compact = client.get(path + "?compact=true").json()["events"]
+        compact = client.get(path + "/activity").json()["events"]
         assert compact[1]["detail_deferred"] and json.loads(compact[1]["detail"]) == {
             "exit_code": 17
         }
@@ -379,7 +382,7 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
                     (second, "text", "Answer"),
                 ],
             )
-        before = client.get(path + "?compact=true").json()["events"]
+        before = client.get(path + "/activity").json()["events"]
         assert [e["text"] for e in before[-3:]] == ["Working on it", "Answer", "Answer"]
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute(
@@ -391,7 +394,7 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
                 (first,),
             )
         full = client.get(path).json()["events"]
-        compact = client.get(path + "?compact=true").json()["events"]
+        compact = client.get(path + "/activity").json()["events"]
         assert [e["id"] for e in compact] == [
             e["id"] for e in full if e["id"] != before[-2]["id"]
         ]
@@ -422,7 +425,7 @@ def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
             == 202
         )
         wait_completed(client, session)
-        events = client.get(path + "?compact=true").json()["events"]
+        events = client.get(path + "/run-page").json()["events"]
         outputs = [e for e in events if e["kind"] == "text"]
         assert [e["output_id"] for e in outputs] == ["first", "last"]
         [completion] = [e for e in events if e["kind"] == "completed"]
@@ -463,10 +466,8 @@ def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -
                     (rid, "apply_patch", "{}"),
                 ],
             )
-        full = client.get(path + "?compact=true").json()["events"]
-        compact = client.get(path + "?compact=true&defer_patch_inputs=true").json()[
-            "events"
-        ]
+        full = client.get(path).json()["events"]
+        compact = client.get(path + "/run-page").json()["events"]
         assert [e.get("detail_deferred", False) for e in compact] == [
             False,
             True,
@@ -480,13 +481,12 @@ def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -
         assert compact[3:] == full[3:]
         for event in full[1:3]:
             assert client.get(path + f"/events/{event['id']}").json() == event
-        assert (
-            client.get(path + "/activity?defer_patch_inputs=true").json()["events"]
-            == compact
-        )
+        assert client.get(path + "/activity").json()["events"] == compact
 
 
-def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None:
+def test_searchable_messages_contain_only_searchable_events_and_defers_old_bodies(
+    tmp_path: Path,
+) -> None:
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -501,6 +501,8 @@ def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None
             client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
             for task in ["First", "Second"]
         ]
+        for index in range(49):
+            client.post(path + "/messages", json={"prompt": f"Task {index}"})
         large = "A measured paragraph.\n" * 120
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.executemany(
@@ -513,13 +515,15 @@ def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None
                     (older, "failed", large),
                 ],
             )
-        full = client.get(path + "?compact=true").json()["events"]
-        events = client.get(path + "?compact=true&message_window=1").json()["events"]
-        assert [e["id"] for e in events] == [e["id"] for e in full]
+        full = client.get(path).json()["events"]
+        indexed = client.get(path + "/searchable-messages").json()
+        assert set(indexed) == {"runs", "events"}
+        events = indexed["events"]
+        assert [e["id"] for e in events] == [e["id"] for e in full[-5:-1]]
         assert [e for e in events if e.get("text_deferred")] == [
             {**e, "text": "", "text_deferred": True} for e in full[-5:-3]
         ]
-        assert events[-3:] == full[-3:]
+        assert events[-2:] == full[-3:-1]
         params = [("ids", e["id"]) for e in full[-5:-3]]
         assert client.get(path + "/message-bodies", params=params).json() == {
             str(e["id"]): e["text"] for e in full[-5:-3]
@@ -534,88 +538,6 @@ def test_windowed_messages_can_be_read_in_scoped_batches(tmp_path: Path) -> None
         assert (
             client.get(path + "/message-bodies", params=params * 17).status_code == 422
         )
-        assert (
-            client.get(path + "?compact=true&message_window=2").json()["events"] == full
-        )
-
-
-def test_limited_activity_loads_older_runs_by_cursor(tmp_path: Path) -> None:
-    import sqlite3
-
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        env = create_environment(client)
-        path, foreign = [
-            "/api/sessions/" + create_session(client, env) for _ in range(2)
-        ]
-        older, queued, latest = [
-            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
-            for task in ("Older", "Queued", "Latest")
-        ]
-        long_answer = "An older paragraph.\n" * 100
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.execute("UPDATE runs SET status='completed' WHERE id=?", (older,))
-            db.execute(
-                "INSERT INTO run_events(run_id,kind,text) VALUES (?, 'completed', '')",
-                (older,),
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', ?)",
-                [(older, long_answer)]
-                + [(older, f"Old answer {i}") for i in range(109)]
-                + [(latest, "New answer")],
-            )
-            db.execute(
-                "INSERT INTO run_events(run_id, kind, text, repository) VALUES (?, 'diff', 'patch', 'repo')",
-                (older,),
-            )
-            db.execute(
-                "INSERT INTO run_events(run_id, kind, text) VALUES (?, 'text', 'Late old answer')",
-                (older,),
-            )
-
-        data = client.get(
-            path, params={"compact": True, "message_window": 1, "limit_activity": True}
-        ).json()
-        assert [run["id"] for run in data["runs"]] == [older, queued, latest]
-        events = data["events"]
-        assert [event["run_id"] for event in events if event["kind"] == "queued"] == [
-            queued,
-            latest,
-        ]
-        assert [e["text"] for e in events if e["kind"] == "text"] == ["New answer"]
-        assert [e["run_id"] for e in events if e["kind"] == "diff"] == [older]
-
-        query = {"run_ids": older}
-        first = client.get(path + "/activity", params=query).json()
-        assert len(first["events"]) == 100
-        assert first["next_cursor"] == first["events"][-1]["id"]
-        last = client.get(
-            path + "/activity", params={**query, "cursor": first["next_cursor"]}
-        ).json()
-        assert last["next_cursor"] is None
-        full_snapshot = client.get(path, params={"compact": True}).json()
-        assert "conversation_start" not in full_snapshot
-        full = full_snapshot["events"]
-        assert full[-1]["id"] > events[-1]["id"]
-        assert data["conversation_start"] == {
-            "covered_run_ids": [queued, latest],
-            "live_resume_cursor": full[-1]["id"],
-        }
-        expected = [e for e in full if e["run_id"] == older]
-        assert any(event["text"] == long_answer for event in expected)
-        assert first["events"] + last["events"] == [
-            {**event, "text": "", "text_deferred": True}
-            if event["text"] == long_answer
-            else event
-            for event in expected
-        ]
-        assert client.get(foreign + "/activity", params=query).json() == {
-            "events": [],
-            "next_cursor": None,
-        }
 
 
 def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
@@ -643,8 +565,8 @@ def test_plain_watch_patch_counts_match_full_snapshot_and_stream(
                     (rid, "text", "The answer", None),
                 ],
             )
-        full = client.get(path + "/run-history").json()["events"]
-        summary = client.get(path + "/run-history?summarize_patches=true").json()[
+        full = client.get(path + "/run-event-page").json()["events"]
+        summary = client.get(path + "/run-event-page?summarize_patches=true").json()[
             "events"
         ]
         assert summary == [
@@ -682,14 +604,14 @@ def test_patch_summary_keeps_raw_and_deferred_views(
             RunDiff("example/two", None),
         ):
             asyncio.run(container.run_observations.record(RunId(rid), observation))
-        raw = client.get(path + "/run-history", params={"run_id": rid}).json()[
+        raw = client.get(path + "/run-event-page", params={"run_id": rid}).json()[
             "events"
         ][1:]
         assert [entry["text"] for entry in raw] == [patch, "", ""]
         assert all("diff_lines" not in entry for entry in raw)
         assert client.get(path + "/patches/" + str(raw[0]["id"])).json() == patch
         summarized = client.get(
-            path + "/run-history", params={"run_id": rid, "summarize_patches": True}
+            path + "/run-event-page", params={"run_id": rid, "summarize_patches": True}
         ).json()["events"][1:]
         assert summarized == [
             {**raw[0], "text": "", "diff_lines": 3},
@@ -708,98 +630,7 @@ def test_patch_summary_keeps_raw_and_deferred_views(
         ]
 
 
-def test_old_tool_history_preserves_cursors_and_pages_per_completed_run(
-    tmp_path: Path,
-) -> None:
-    import sqlite3
-
-    container = make_container(Settings(tmp_path), agent=RecordingAgent())
-    with TestClient(
-        create_app(container, start_worker=False), base_url="http://localhost"
-    ) as client:
-        env = create_environment(client)
-        path, other = ["/api/sessions/" + create_session(client, env) for _ in range(2)]
-        old, failed, latest = [
-            client.post(path + "/messages", json={"prompt": task}).json()["run"]["id"]
-            for task in ("Old", "Failure", "Current")
-        ]
-        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
-            db.execute(
-                "UPDATE runs SET status='completed',outcome_text='Done' WHERE id=?",
-                (old,),
-            )
-            db.execute(
-                "UPDATE runs SET status='failed',outcome_text='Failed' WHERE id=?",
-                (failed,),
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id,kind,text) VALUES (?, ?, ?)",
-                [(old, "completed", "Done"), (failed, "failed", "Failed")],
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_call', 'shell', 1)",
-                [(old,)] * 102,
-            )
-            db.execute(
-                "INSERT INTO run_events(run_id,kind,text) VALUES(?, 'text','Conversation note')",
-                (old,),
-            )
-            db.executemany(
-                "INSERT INTO run_events(run_id,kind,text,activity_id) VALUES(?, 'tool_result', 'shell', ?)",
-                [(failed, 1), (latest, 1), (old, 2)],
-            )
-        full = client.get(path + "?compact=true&message_window=1").json()["events"]
-        compact = client.get(
-            path + "?compact=true&message_window=1&defer_old_tools=true"
-        ).json()["events"]
-        tools = [
-            e for e in full if e["run_id"] == old and e["kind"].startswith("tool_")
-        ]
-        assert len(tools) == 103
-        marker = compact[-1]
-        assert (
-            marker["kind"] == "tool_history"
-            and marker["text"] == "103"
-            and marker["id"] == full[-1]["id"]
-        )
-        detail = json.loads(marker["detail"])
-        groups = detail.pop("groups")
-        assert detail == {
-            "calls": 102,
-            "failed": 0,
-            "cancelled": 0,
-            "interrupted": 0,
-        }
-        assert len(groups) == 2
-        assert groups[0]["calls"] == 102
-        assert groups[0]["id"] == 1 and groups[0]["first_event_id"] == tools[0]["id"]
-        assert groups[1] == {
-            "id": 2,
-            "first_event_id": tools[-1]["id"],
-            "calls": 0,
-            "failed": 0,
-            "cancelled": 0,
-            "interrupted": 0,
-        }
-        endpoint = path + f"/runs/{old}/tools"
-        through = {"through": marker["id"]}
-        first = client.get(endpoint, params=through).json()["events"]
-        second = client.get(
-            endpoint, params={**through, "cursor": first[-1]["id"]}
-        ).json()["events"]
-        assert len(first) == 100 and first + second == tools
-        assert (
-            client.get(other + f"/runs/{old}/tools", params=through).json()["events"]
-            == []
-        )
-        assert (
-            client.get(endpoint, params={"through": first[1]["id"]}).json()["events"]
-            == first[:2]
-        )
-        assert compact[:-1] == [e for e in full if e not in tools]
-
-
-def test_run_index_projects_only_normalized_prompts_and_keeps_full_history(
+def test_run_list_projects_only_normalized_prompts_and_keeps_full_history(
     tmp_path: Path,
 ) -> None:
     import sqlite3
@@ -827,12 +658,11 @@ def test_run_index_projects_only_normalized_prompts_and_keeps_full_history(
             and full["runs"][0]["follow_ups"]
         )
         assert full["events"]
-        index = client.get(path + "?run_previews=true").json()
-        assert index["events"] == []
+        index = client.get(path + "/run-list").json()
+        assert "events" not in index
         assert index["runs"] == [
             {**run, "prompt": " ".join(prompt.split())[:160], "follow_ups": []}
         ]
-        assert client.get(path + "?include_events=false").json()["runs"] == full["runs"]
 
 
 def test_message_character_endpoint_bounds_and_scopes_history(tmp_path: Path) -> None:
@@ -901,7 +731,7 @@ def test_bucketed_search_is_opt_in_for_messages_and_instructions(
         }
 
 
-def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -> None:
+def test_run_event_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -> None:
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
@@ -923,19 +753,26 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
                 )
 
         append(214)
-        full = client.get(
-            path + "/run-history", params={"summarize_patches": True}
+        full = client.get(path).json()["events"]
+        expected = [
+            {**event, "text": "", "diff_lines": 2} if event["kind"] == "diff" else event
+            for event in full
+        ]
+        default = client.get(
+            path + "/run-event-page", params={"summarize_patches": True}
         ).json()
+        assert len(default["events"]) == 64
+        assert default["history_through"] == full[-1]["id"]
         head = client.get(
-            path + "/run-history", params={"page_size": 8, "summarize_patches": True}
+            path + "/run-event-page", params={"page_size": 8, "summarize_patches": True}
         ).json()
         through = head["history_through"]
-        assert through == full["events"][-1]["id"]
-        assert len(head["runs"][0]["prompt"]) == 160 and "history_through" not in full
+        assert through == full[-1]["id"]
+        assert len(head["runs"][0]["prompt"]) == 160
         assert (
             "history_through"
             not in client.get(
-                path + "/run-history", params={"page_size": 8, "cursor": through}
+                path + "/run-event-page", params={"page_size": 8, "cursor": through}
             ).json()
         )
         assert len(head["events"]) == 8
@@ -955,13 +792,13 @@ def test_run_history_pages_keep_the_original_snapshot_boundary(tmp_path: Path) -
             for frame in stream
             if "event: activity" in frame
         ]
-        assert head["events"] + tail == full["events"]
+        assert head["events"] + tail == expected
         assert (
             client.get(other + "/events", params=params).text
             == f"event: replay_end\ndata: {through}\n\n"
         )
         assert (
-            client.get(path + "/run-history", params={"cursor": through}).json()[
+            client.get(path + "/run-event-page", params={"cursor": through}).json()[
                 "events"
             ][0]["id"]
             > through
@@ -1004,12 +841,10 @@ def test_archived_instructions_keep_full_text_for_reads_and_recovery(
                 "INSERT INTO run_follow_ups(instruction_id,run_id,delivered) VALUES ('follow',?,1)",
                 (old,),
             )
+        for index in range(48):
+            client.post(path + "/messages", json={"prompt": f"Task {index}"})
         plain = client.get(path).json()
-        flags = {"compact": True, "message_window": 1}
-        assert client.get(path, params=flags).json()["runs"] == plain["runs"]
-        indexed = client.get(
-            path, params={**flags, "defer_old_instructions": True}
-        ).json()["runs"]
+        indexed = client.get(path + "/searchable-messages").json()["runs"]
         first = indexed[0]
         assert first["prompt"] == prompt[:160] and first["prompt_ref"]
         item = first["follow_ups"][0]
@@ -1104,7 +939,7 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
                 ],
             )
             db.execute("UPDATE runs SET status='running' WHERE id=?", (run_id,))
-        active = client.get(path, params={"run_page": "latest"}).json()
+        active = client.get(path + "/run-page").json()
         assert any(event["kind"] == "tool_call" for event in active["events"])
         assert not any(event["kind"] == "tool_history" for event in active["events"])
 
@@ -1118,7 +953,7 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
                    VALUES (?, 'tool_interrupted', 'shell', 'three', 1)""",
                 (run_id,),
             )
-        snapshot = client.get(path, params={"run_page": "latest"}).json()
+        snapshot = client.get(path + "/run-page").json()
         tools = [
             event for event in snapshot["events"] if event["kind"].startswith("tool_")
         ]
@@ -1154,7 +989,7 @@ def test_interrupted_run_summarizes_tool_outcomes_without_discarding_history(
         assert archived[-1]["kind"] == "tool_interrupted"
 
 
-def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index(
+def test_run_pages_bound_payload_and_seek_without_loading_the_run_list(
     tmp_path: Path,
 ) -> None:
     import sqlite3
@@ -1187,8 +1022,8 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
                 "INSERT INTO run_events(run_id, kind, text, repository) VALUES (?, 'diff', 'patch', 'repo')",
                 (runs[0],),
             )
-        latest = client.get(path, params={"run_page": "latest"}).json()
-        page = latest["conversation_page"]
+        latest = client.get(path + "/run-page").json()
+        page = latest["run_page_info"]
         assert page["total_runs"] == len(runs)
         assert page["active_run_id"] == runs[0]
         assert page["active_status"] == "running"
@@ -1206,26 +1041,27 @@ def test_conversation_pages_bound_payload_and_seek_without_loading_the_run_index
             == ""
         )
         assert (
-            latest["conversation_start"]["live_resume_cursor"]
-            == latest["events"][-1]["id"]
+            latest["run_page_start"]["live_resume_cursor"] == latest["events"][-1]["id"]
         )
 
         older = client.get(
-            path, params={"run_page": "before", "run_anchor": runs[start]}
+            path + "/run-page",
+            params={"run_page": "before", "run_anchor": runs[start]},
         ).json()
-        old_start = older["conversation_page"]["first_run_number"] - 1
+        old_start = older["run_page_info"]["first_run_number"] - 1
         assert [run["id"] for run in older["runs"]] == runs[old_start:start]
-        assert older["conversation_start"]["live_resume_cursor"] == 0
+        assert older["run_page_start"]["live_resume_cursor"] == 0
 
         later = client.get(
-            path, params={"run_page": "after", "run_anchor": runs[start - 1]}
+            path + "/run-page",
+            params={"run_page": "after", "run_anchor": runs[start - 1]},
         ).json()
         assert [run["id"] for run in later["runs"]] == runs[start:]
         target = client.get(
-            path, params={"run_page": "at", "run_anchor": runs[8]}
+            path + "/run-page", params={"run_page": "at", "run_anchor": runs[8]}
         ).json()
         assert target["runs"][0]["id"] == runs[8]
-        assert target["conversation_page"]["first_run_number"] == 9
+        assert target["run_page_info"]["first_run_number"] == 9
         assert len(client.get(path).json()["runs"]) == len(runs)
 
 
@@ -1273,7 +1109,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
                 await observe(ToolCall("shell", "args", "d", ToolExecutionId("d")))
 
         asyncio.run(record_activity())
-        active = client.get(path, params={"run_page": "latest"}).json()["events"]
+        active = client.get(path + "/run-page").json()["events"]
         by_kind = {event["kind"]: event for event in active}
         delivery_id = by_kind["follow_up_delivered"]["id"]
         assert all(
@@ -1293,7 +1129,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         ] == [event for event in active if event["id"] > delivery_id]
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (run_id,))
-        snapshot = client.get(path, params={"run_page": "latest"}).json()["events"]
+        snapshot = client.get(path + "/run-page").json()["events"]
         marker = next(event for event in snapshot if event["kind"] == "tool_history")
         first_ids = {
             activity_id: min(
