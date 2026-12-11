@@ -1,8 +1,9 @@
-import { skipToken, useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toRun } from '@/application/api-mapping'
 import { queryKeys } from './keys'
-import type { CachedSession } from '@/application/session-cache'
+import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
+import { historyQueries } from './history'
 import type { Run, SessionUsage } from '@/domain/run'
 import type { ApiSchemas } from '@xi/api-client'
 
@@ -34,11 +35,17 @@ export function useRunInspectionQuery<T>(
 }
 
 export function useSessionUsageQuery(id: string) {
-  return useQuery<CachedSession, Error, SessionUsage | undefined>({
-    queryKey: queryKeys.sessionSnapshot(id),
-    queryFn: skipToken,
+  const history = useXiApi().history
+  const client = useQueryClient()
+  return useQuery({
+    ...historyQueries.initialSnapshot(history, id, (snapshot) =>
+      reconcileLatestRunPage(
+        snapshot,
+        client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
+      ),
+    ),
     enabled: false,
-    select: (snapshot) => snapshot.sessionUsage,
+    select: (snapshot): SessionUsage | undefined => snapshot.sessionUsage,
   })
 }
 

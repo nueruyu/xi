@@ -3,7 +3,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { SessionHistoryApi } from '@xi/api-client'
-import { useLiveHistory, useRunSummary, useRunUsage, useSessionSummary } from '@/application/history'
+import { useLiveHistory, useRunSummary, useRunUsage, useSessionSummary, useWorkspaceChanges } from '@/application/history'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
@@ -116,4 +116,40 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   await advance()
   expect(screen.getByText('After reconnect')).toBeTruthy()
   expect(detail).toHaveBeenCalledTimes(2)
+})
+
+it('refreshes changes for runs outside the retained conversation page', async () => {
+  vi.useFakeTimers()
+  const repository = 'example/one'
+  const event = { ...wireEvent(5, 'run_diff'), run_id: 'old', repository, text: 'updated patch' }
+  let events: typeof event[] = []
+  const changes = vi.fn(() => Response.json({ runs: [], events }))
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/run-page'))
+      return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], []))
+    if (url.pathname.endsWith('/changes')) return changes()
+    throw new Error('Unexpected request: ' + url)
+  })
+  let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
+  api.history.streamEvents = (_id, _query, callbacks) => {
+    handlers = callbacks
+    callbacks.onOpen?.()
+    return () => {}
+  }
+  const { Wrapper } = queryTest(api)
+  function Changes() {
+    const { changes } = useWorkspaceChanges('s')
+    return <span>{changes.runs.get('old')?.get(repository)?.text ?? 'No changes'}</span>
+  }
+  function Page() {
+    useLiveHistory('s')
+    return <Changes />
+  }
+  render(<Page />, { wrapper: Wrapper })
+  await advance()
+  expect(screen.getByText('No changes')).toBeTruthy()
+  events = [event]
+  act(() => handlers.onActivity(event))
+  await advance()
+  expect(screen.getByText('updated patch')).toBeTruthy()
 })

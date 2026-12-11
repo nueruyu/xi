@@ -1,4 +1,8 @@
-import { useRunInspectionQuery, useSessionSummaryQuery, useSessionUsageQuery } from '@/application/queries'
+import {
+  useRunInspectionQuery,
+  useSessionSummaryQuery,
+  useSessionUsageQuery,
+} from '@/application/queries'
 
 export function useSessionSummary(sessionId: string, enabled = true) {
   const query = useSessionSummaryQuery(sessionId, enabled)
