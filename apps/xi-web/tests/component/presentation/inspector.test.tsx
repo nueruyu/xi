@@ -64,13 +64,10 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   }
   function Page({ target }: { target: 'closed' | 'session' | 'run' | 'usage' }) {
     useLiveHistory('s')
-    return target === 'session' ? (
-      <SessionSummary />
-    ) : target === 'run' ? (
-      <RunSummary />
-    ) : target === 'usage' ? (
-      <RunUsage />
-    ) : null
+    if (target === 'session') return <SessionSummary />
+    if (target === 'run') return <RunSummary />
+    if (target === 'usage') return <RunUsage />
+    return null
   }
   const { rerender } = render(<Page target="closed" />, { wrapper: Wrapper })
   await advance()
@@ -126,12 +123,17 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
 it('refreshes changes for runs outside the retained conversation page', async () => {
   vi.useFakeTimers()
   const repository = 'example/one'
-  const event = { ...wireEvent(5, 'run_diff'), run_id: 'old', repository, text: 'updated patch' }
-  let events: typeof event[] = []
+  const event = {
+    ...wireEvent(5, 'run_diff'),
+    run_id: 'old',
+    repository,
+    text: 'updated patch',
+  }
+  let events: Array<typeof event> = []
   const changes = vi.fn(() => Response.json({ runs: [], events }))
+  const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/run-page'))
-      return Response.json(wireRunPage(wireSession, [wireRun('r', 'completed')], []))
+    if (url.pathname.endsWith('/run-page')) return Response.json(initial)
     if (url.pathname.endsWith('/changes')) return changes()
     throw new Error('Unexpected request: ' + url)
   })
