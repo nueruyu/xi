@@ -30,6 +30,7 @@ from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
 from xi.infrastructure.agent_context import AgentContextService, RunHistorySummarizer
+from xi_config import ModelProfile
 
 from .support import RecordingAgent, make_container, make_summary_agent
 
@@ -221,7 +222,7 @@ async def test_context_prioritizes_recent_detail(
     contexts = AgentContextService(
         container.database,
         container.run_history,
-        budget,
+        {ModelProfile.MEDIUM: budget},
     )
     context = await contexts.build(
         current.session_id, current.id, instruction=current.initial_instruction.prompt
@@ -254,7 +255,7 @@ async def test_large_unsummarized_run_falls_back_without_context_overflow(
     context = await AgentContextService(
         container.database,
         container.run_history,
-        budget,
+        {ModelProfile.MEDIUM: budget},
     ).build(
         current.session_id, current.id, instruction=current.initial_instruction.prompt
     )

@@ -9,7 +9,7 @@ from xi.application.run import (
     WorkspaceDiff,
 )
 from xi.composition import AppContainer, Settings
-from xi.domain.run import RunId
+from xi.domain.run import ModelProfile, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.session_job import RunExecution, RunSummarization
 from xi.presentation.api.main import create_app
@@ -315,8 +315,12 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
         session = create_session(client, create_environment(client))
         path = f"/api/sessions/{session}"
         run_ids = [
-            client.post(f"{path}/messages", json={"prompt": prompt}).json()["run"]["id"]
-            for prompt in ("First", "Cancel", "Last")
+            client.post(f"{path}/messages", json=message).json()["run"]["id"]
+            for message in (
+                {"prompt": "First"},
+                {"prompt": "Cancel"},
+                {"prompt": "Last", "model_profile": "high"},
+            )
         ]
         assert client.post(f"{path}/runs/{run_ids[1]}/cancel").status_code == 204
 
@@ -332,6 +336,10 @@ def test_session_jobs_recover_queued_runs_after_restart(tmp_path: Path) -> None:
             "completed",
         ]
         assert [run.run_id.value for run in agent.runs] == [run_ids[0], run_ids[2]]
+        assert [run.model_profile for run in agent.runs] == [
+            ModelProfile.MEDIUM,
+            ModelProfile.HIGH,
+        ]
         recovered = [
             job.operation
             for job in restarted.session_jobs.list()
@@ -600,6 +608,10 @@ async def test_instruction_submission_ids_make_retries_safe(tmp_path: Path) -> N
             f"{path}/messages", json={**request, "prompt": "Different"}
         )
         assert different.status_code == 409
+        different_profile = await client.post(
+            f"{path}/messages", json={**request, "model_profile": "high"}
+        )
+        assert different_profile.status_code == 409
 
         session_id = SessionId(created.json()["session"]["id"])
         jobs = container.session_jobs.list(session_id)

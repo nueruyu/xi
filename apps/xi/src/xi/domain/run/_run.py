@@ -1,6 +1,8 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from xi_config import ModelProfile
+
 from .._ids import InstructionId, RunId, SessionId
 from ..exceptions import ConflictError
 from ._instruction import Instruction
@@ -55,6 +57,7 @@ class Run:
     live_inputs: tuple[RunInput, ...] = ()
     outcome_text: str | None = None
     summary: RunSummary | None = None
+    model_profile: ModelProfile = ModelProfile.MEDIUM
 
     @classmethod
     def queue(
@@ -62,6 +65,8 @@ class Run:
         run_id: RunId,
         session_id: SessionId,
         instruction: Instruction,
+        *,
+        model_profile: ModelProfile = ModelProfile.MEDIUM,
     ) -> "Run":
         return cls(
             run_id,
@@ -69,6 +74,7 @@ class Run:
             instruction,
             "queued",
             instruction.created_at,
+            model_profile=model_profile,
         )
 
     @property

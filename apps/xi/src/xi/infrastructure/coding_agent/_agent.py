@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from agent import Agent, AgentRequest
@@ -14,7 +14,7 @@ from ...application.run import (
     ListPendingInstructions,
     RecordObservation,
 )
-from ...domain.run import RunId, RunRepository
+from ...domain.run import ModelProfile, RunId, RunRepository
 from ...domain.session import SessionId
 from ._observer import XiAgentObserver
 from ._prompt_receiver import XiUserPromptReceiver
@@ -32,7 +32,7 @@ _CONTEXT_INSTRUCTIONS = (
 class XiCodingAgent(CodingAgent):
     def __init__(
         self,
-        agent: Agent,
+        agents: Mapping[ModelProfile, Agent],
         tools: Callable[[RunId], Sequence[Callable[..., Any]]],
         pending: ListPendingInstructions,
         acknowledge: AcknowledgeInstructionDelivery,
@@ -43,7 +43,7 @@ class XiCodingAgent(CodingAgent):
         publish_preview: Callable[[SessionId, GenerationPreview | None], None]
         | None = None,
     ) -> None:
-        self._agent = agent
+        self._agents = agents
         self._tools = tools
         self._pending = pending
         self._acknowledge = acknowledge
@@ -68,7 +68,7 @@ class XiCodingAgent(CodingAgent):
             self._publish_preview,
         )
         try:
-            await self._agent.run(
+            await self._agents[request.model_profile].run(
                 AgentRequest(
                     request.run_id.value,
                     request.session_id.value,

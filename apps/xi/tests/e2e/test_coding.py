@@ -63,6 +63,7 @@ from xi.infrastructure.workbench import (
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
+from xi_config import ModelProfile
 from xi_sandbox.guest_bridge import Handler
 
 pytestmark = pytest.mark.coding_e2e
@@ -179,7 +180,7 @@ async def test_llm_creates_and_verifies_calculator(
     host = WorkspaceChangeObserver(runtime.attach, observations.record)
     queries = SqliteRunQueryService(database)
     agent = XiCodingAgent(
-        Agent(AgentConfig(model)),
+        {ModelProfile.MEDIUM: Agent(AgentConfig(model))},
         CodingTools(
             ExecuteWorkspaceCommand(
                 runs, WorkspaceCommandExecutor(runtime.attached, outputs)

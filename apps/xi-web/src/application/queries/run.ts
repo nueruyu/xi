@@ -1,4 +1,4 @@
-import { HttpError, type RunApi } from '@xi/api-client'
+import { HttpError, type ApiSchemas, type RunApi } from '@xi/api-client'
 import {
   mutationOptions,
   useMutation,
@@ -18,6 +18,7 @@ async function sendInstruction(
   runId: string | null,
   prompt: string,
   submissionId?: string,
+  modelProfile?: ApiSchemas['ModelProfile'],
 ) {
   const body = { prompt, submission_id: submissionId }
   try {
@@ -25,7 +26,7 @@ async function sendInstruction(
       await api.sendFollowUp(id, runId, body)
       return
     }
-    const data = await api.sendMessage(id, body)
+    const data = await api.sendMessage(id, { ...body, model_profile: modelProfile })
     if (!data?.run?.id) throw new UnconfirmedDelivery()
   } catch (error) {
     if (
@@ -42,13 +43,8 @@ async function sendInstruction(
 export const runQueries = {
   sendInstruction: (api: RunApi, id: string) =>
     mutationOptions({
-      mutationFn: ({
-        draft,
-        runId,
-      }: {
-        draft: { text: string; submissionId: string }
-        runId: string | null
-      }) => sendInstruction(api, id, runId, draft.text, draft.submissionId),
+      mutationFn: ({ draft, runId }: InstructionAttempt) =>
+        sendInstruction(api, id, runId, draft.text, draft.submissionId, draft.modelProfile),
     }),
   stop: (api: RunApi, id: string) =>
     mutationOptions({ mutationFn: (runId: string) => api.stopRun(id, runId) }),
@@ -82,7 +78,7 @@ export function useStopRun(id: string) {
 }
 
 interface InstructionAttempt {
-  draft: { text: string; submissionId: string }
+  draft: { text: string; submissionId: string; modelProfile?: ApiSchemas['ModelProfile'] }
   runId: string | null
 }
 

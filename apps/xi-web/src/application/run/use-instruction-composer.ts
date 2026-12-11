@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { instructionExceedsLimit, type Run } from '@/domain/run'
 import { useInstructionDeliveryQuery } from '@/application/queries'
 import { useStore } from 'zustand'
-import { resolveDeliveryTarget } from './instruction-draft'
+import { resolveDeliveryTarget, type InstructionDraft } from './instruction-draft'
 import { useInstructionDraftStore } from './instruction-draft-context'
 
 export function useInstructionComposer(
@@ -14,6 +14,11 @@ export function useInstructionComposer(
 ) {
   const draftStore = useInstructionDraftStore()
   const draft = useStore(draftStore.getSessionStore(sessionId))
+  const [selectedProfile, setModelProfile] = useState<
+    NonNullable<InstructionDraft['modelProfile']>
+  >(() => draft?.modelProfile ?? 'medium')
+  const modelProfile =
+    draft?.attemptedRun === null ? (draft.modelProfile ?? 'medium') : selectedProfile
   const { send, sending, error } = useInstructionDeliveryQuery(
     sessionId,
     draft?.submissionId,
@@ -28,14 +33,17 @@ export function useInstructionComposer(
   function submit(toCurrent: boolean) {
     if (!draft || !canSend) return
     const runId = resolveDeliveryTarget(draft, toCurrent ? (currentRunId ?? null) : null)
-    draftStore.recordDeliveryAttempt(sessionId, draft.submissionId, runId)
-    send({ draft, runId }, { onSuccess: onSent })
+    const profile = runId === null ? modelProfile : undefined
+    draftStore.recordDeliveryAttempt(sessionId, draft.submissionId, runId, profile)
+    send({ draft: { ...draft, modelProfile: profile }, runId }, { onSuccess: onSent })
   }
 
   return {
     text,
     setText: (text: string) => draftStore.setText(sessionId, text),
     submit,
+    modelProfile,
+    setModelProfile,
     canSend,
     sending,
     retrying,

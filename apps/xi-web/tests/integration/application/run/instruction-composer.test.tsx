@@ -41,6 +41,7 @@ it('retries a follow-up after reloading even when a different run is active', as
   })
   const first = composerTest(api)
   const original = renderHook(() => first.useComposer('a'), { wrapper: first.Providers })
+  act(() => original.result.current.setModelProfile('high'))
   act(() => original.result.current.setText('Keep the original destination'))
   act(() => original.result.current.submit(true))
   await waitFor(() => expect(original.result.current.retrying).toBe(true))
@@ -61,6 +62,40 @@ it('retries a follow-up after reloading even when a different run is active', as
     path: '/api/sessions/s/runs/a/follow-ups',
     body: { prompt: 'Keep the original destination', submission_id: expect.any(String) },
   })
+})
+
+it('keeps the selected profile on an unconfirmed new-run retry after reload', async () => {
+  const sent: unknown[] = []
+  const api = testApi((url, init) => {
+    if (init?.method !== 'POST' || !url.pathname.endsWith('/messages')) {
+      throw new Error('Unexpected request: ' + url)
+    }
+    sent.push(JSON.parse(String(init.body)))
+    return sent.length === 1
+      ? new Response(null, { status: 504 })
+      : Response.json({ run: wireRun('received', 'queued') }, { status: 202 })
+  })
+  const first = composerTest(api)
+  const original = renderHook(() => first.useComposer(), { wrapper: first.Providers })
+  expect(original.result.current.modelProfile).toBe('medium')
+  act(() => original.result.current.setModelProfile('high'))
+  act(() => original.result.current.setText('Start a new run'))
+  act(() => original.result.current.submit(false))
+  await waitFor(() =>
+    expect(original.result.current.error).toContain('Delivery could not be confirmed'),
+  )
+  original.unmount()
+  first.client.clear()
+
+  const second = composerTest(api)
+  const reloaded = renderHook(() => second.useComposer('other'), { wrapper: second.Providers })
+  expect(reloaded.result.current.modelProfile).toBe('high')
+  act(() => reloaded.result.current.submit(false))
+  await waitFor(() => expect(reloaded.result.current.text).toBe(''))
+  expect(sent).toEqual([
+    { prompt: 'Start a new run', submission_id: expect.any(String), model_profile: 'high' },
+    sent[0],
+  ])
 })
 
 it('keeps a rejected follow-up editable for a new queued instruction', async () => {

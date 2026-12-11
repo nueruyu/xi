@@ -45,10 +45,17 @@ export function createInstructionDraftStore(
         return newDraft(current?.text ? current.text + '\n\n' + prompt : prompt)
       }, true)
     },
-    recordDeliveryAttempt(sessionId: string, submissionId: string, attemptedRun: string | null) {
+    recordDeliveryAttempt(
+      sessionId: string,
+      submissionId: string,
+      attemptedRun: string | null,
+      modelProfile?: InstructionDraft['modelProfile'],
+    ) {
       getSessionStore(sessionId).setState(
         (current) =>
-          current?.submissionId === submissionId ? { ...current, attemptedRun } : current,
+          current?.submissionId === submissionId
+            ? { ...current, attemptedRun, modelProfile }
+            : current,
         true,
       )
     },

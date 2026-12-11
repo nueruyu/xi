@@ -65,8 +65,10 @@ configure the Low, Medium, and High model profiles, then restart the API server.
 Set `XI_CONFIG_FILE` to use a different file. Each profile can specify a model
 identifier, reasoning effort, optional temperature, maximum output tokens, and
 `context_window` (the model context budget). All three profiles must be present.
-The coding agent uses Medium and run summarization uses Low. Provider credentials
-remain in environment variables. Without a context_window override, the context
+Choose Low, Medium, or High in the Composer for a new run. The selection
+controls the coding model and context budget, including for queued runs. Medium
+is the default; follow-ups keep the current run's profile and summarization
+still uses Low. Provider credentials remain in environment variables. Without a context_window override, the context
 builder uses a 32,768-token budget and estimates tokens from UTF-8 bytes divided
 by three. Older run summaries can be reduced to titles or references, or omitted
 from context when necessary; the original history remains retrievable.

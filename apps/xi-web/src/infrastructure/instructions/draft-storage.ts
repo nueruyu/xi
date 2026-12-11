@@ -21,7 +21,10 @@ function load(sessionId: string): InstructionDraft | null {
           (parsed.attemptedRun === null || typeof parsed.attemptedRun === 'string')
             ? parsed.attemptedRun
             : undefined
-        return { text: parsed.text, submissionId: parsed.submissionId, attemptedRun }
+        const profile = 'modelProfile' in parsed ? parsed.modelProfile : undefined
+        const modelProfile =
+          profile === 'low' || profile === 'medium' || profile === 'high' ? profile : undefined
+        return { text: parsed.text, submissionId: parsed.submissionId, attemptedRun, modelProfile }
       }
     } catch {
       // Drafts written before submission IDs were introduced are plain text.

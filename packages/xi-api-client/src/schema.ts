@@ -700,6 +700,11 @@ export interface components {
             sessions: components["schemas"]["SessionListItemDTO"][];
         };
         /**
+         * ModelProfile
+         * @enum {string}
+         */
+        ModelProfile: "low" | "medium" | "high";
+        /**
          * ModelUsage
          * @description Cumulative measured model consumption.
          */
@@ -945,6 +950,8 @@ export interface components {
             prompt: string;
             /** Submission Id */
             submission_id?: string | null;
+            /** @default medium */
+            model_profile?: components["schemas"]["ModelProfile"];
         };
         /** SendMessageResponse */
         SendMessageResponse: {

@@ -124,7 +124,7 @@ from xi.infrastructure.workbench import (
 )
 from xi.infrastructure.workbench._repositories import PreparedRepository
 from xi.infrastructure.xic import XicRequestHandler
-from xi_config import DEFAULT_CODING_MODEL
+from xi_config import DEFAULT_CODING_MODEL, ModelProfile
 from xi_github import GitHubPullRequest, GitHubPullRequests, InstallationToken
 from xi_sandbox import Sandbox
 from xi_sandbox.exceptions import CommandTimeoutError
@@ -148,7 +148,7 @@ class _Workbench:
         self.contexts = AgentContextService(
             self.db,
             SqliteRunHistory(self.db, self.outputs),
-            ContextBudget(32768),
+            {ModelProfile.MEDIUM: ContextBudget(32768)},
         )
         self.events: list[RunObservation] = []
         self.observations = RunObservationService(
@@ -236,7 +236,7 @@ class _Workbench:
         runtime = Agent(config or AgentConfig(DEFAULT_CODING_MODEL))
         runtime._runner._model = model
         return XiCodingAgent(
-            runtime,
+            {ModelProfile.MEDIUM: runtime},
             tools
             or CodingTools(
                 ExecuteWorkspaceCommand(

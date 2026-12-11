@@ -2,7 +2,20 @@ import { composerLabels } from './composer-labels'
 import type { ReactNode, RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
 import { useInstructionComposer } from '@/application/run'
-import { Composer } from 'coding-agent-ui'
+import {
+  Composer,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from 'coding-agent-ui'
+
+const profileOptions = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+] as const
 
 export function SessionComposer({
   sessionId,
@@ -29,6 +42,8 @@ export function SessionComposer({
     text,
     setText,
     submit,
+    modelProfile,
+    setModelProfile,
     canSend,
     canAddToCurrent,
     sending,
@@ -70,6 +85,27 @@ export function SessionComposer({
       canSubmit={canSend}
       iconOnly={iconOnly}
       context={context}
+      options={
+        <Select
+          items={[...profileOptions]}
+          value={modelProfile}
+          onValueChange={(profile) => {
+            if (profile !== null) setModelProfile(profile)
+          }}
+          disabled={deleting || sending || retrying}
+        >
+          <SelectTrigger aria-label="New run model profile" size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {profileOptions.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
       error={error}
       validationMessage={
         overLimit
