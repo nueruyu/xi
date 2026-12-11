@@ -5,7 +5,12 @@ import { SessionChanges } from './session-changes'
 import { SessionConfigEditor } from './session-config-editor'
 import { InspectorUsage } from './model-usage'
 import { InspectionSummary } from './inspection-summary'
-import { useRunSummary, useRunUsage, useSessionSummary, useSessionUsage } from '@/application/history'
+import {
+  useRunSummary,
+  useRunUsage,
+  useSessionSummary,
+  useSessionUsage,
+} from '@/application/history'
 
 function SessionSummaryTab({ sessionId }: { sessionId: string }) {
   return <InspectionSummary {...useSessionSummary(sessionId)} />

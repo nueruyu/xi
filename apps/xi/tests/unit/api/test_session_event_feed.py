@@ -67,7 +67,6 @@ def test_workspace_opening_is_scoped_and_restored_on_reconnect() -> None:
             assert reconnected.opening_run is None
 
 
-
 def test_summary_notifications_are_scoped_and_coalesced() -> None:
     feed = SessionEventFeed()
     session = SessionId("session")

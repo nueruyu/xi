@@ -12,4 +12,9 @@ export { useWorkspaceChanges } from './use-workspace-changes'
 export { useRunActivity } from './use-run-activity'
 export { useHistoryRecord, useRepositoryPatch } from './use-history-details'
 export { useSessionExport } from './use-session-export'
-export { useSessionSummary, useRunSummary, useRunUsage, useSessionUsage } from './use-inspection-details'
+export {
+  useSessionSummary,
+  useRunSummary,
+  useRunUsage,
+  useSessionUsage,
+} from './use-inspection-details'

@@ -122,7 +122,8 @@ export function useLiveHistoryCache(id: string) {
         )
         const changed = runTransitions.has(event.kind)
         if (changed) void invalidateInspection(client, id, event.runId)
-        if (isWorkspaceChange(event) || isRunChange(event)) void invalidateSessionChanges(client, id)
+        if (isWorkspaceChange(event) || isRunChange(event))
+          void invalidateSessionChanges(client, id)
         return changed
       },
       refresh,

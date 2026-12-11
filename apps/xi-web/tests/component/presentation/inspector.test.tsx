@@ -3,7 +3,13 @@
 import { act, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { SessionHistoryApi } from '@xi/api-client'
-import { useLiveHistory, useRunSummary, useRunUsage, useSessionSummary, useWorkspaceChanges } from '@/application/history'
+import {
+  useLiveHistory,
+  useRunSummary,
+  useRunUsage,
+  useSessionSummary,
+  useWorkspaceChanges,
+} from '@/application/history'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
