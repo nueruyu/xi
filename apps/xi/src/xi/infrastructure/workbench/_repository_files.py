@@ -6,7 +6,7 @@ from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
 from ._context_patch import BEGIN_PATCH, unified_update
 
 _MAX_LINE_OR_OFFSET = 2**31 - 1
-_MAX_READ_LINES = 200
+_MAX_READ_LINES = 400
 _MAX_SEARCH_QUERY_BYTES = 4096
 _MAX_SEARCH_MATCHES = 100
 _MAX_GLOB_BYTES = 1024
