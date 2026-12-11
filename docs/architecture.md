@@ -148,6 +148,12 @@ The xic adapter also limits the escaped response so it fits a shell excerpt.
 Transient progress and usage snapshots are not historical sources.
 
 A Run owns its optional RunSummary, consisting only of a title and content.
+Generated output is bounded by Unicode character counts: 60 for Run titles,
+1,000 for Run summary content, 50 for generated session titles, and 600 for
+session summary content. Each inference requests only the fields it uses;
+the output schema and prompt share the same limit values. Invalid generated
+output is corrected through the agent's structured output validation, not
+truncated. Context token budgets remain independent of these limits.
 SummarizeRun calls the RunSummarizer port using run identity and status and
 persists its result separately from the original outcome. The infrastructure
 adapter owns history access, prompts and Low-profile inference. Completed,

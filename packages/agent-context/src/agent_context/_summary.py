@@ -17,5 +17,5 @@ class Summary:
 class SummaryBatch:
     previous_summary: Summary | None
     records: tuple[str, ...]
-    max_summary_bytes: int
+    max_summary_chars: int
     max_title_chars: int
