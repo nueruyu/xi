@@ -20,6 +20,11 @@ from ._metrics import PydanticAgentMetricsMeter
 from ._prompts import PromptDeliveryTracker
 from ._settings import model_settings
 from ._stream import PydanticStreamHandler
+from ._tool_output_summaries import (
+    SUMMARY_INSTRUCTIONS,
+    SUMMARY_TOOL_NAME,
+    PydanticToolOutputSummaries,
+)
 from ._tools import PydanticToolAdapter
 from ._usage import PydanticUsageMeter
 
@@ -64,8 +69,18 @@ class PydanticAgentRunner:
         meter = PydanticUsageMeter(observer.on_event)
         metrics = PydanticAgentMetricsMeter(observer.on_event)
         accepted: set[str] = set()
-        stream = PydanticStreamHandler(observer, prompts, accepted)
+        summaries = (
+            PydanticToolOutputSummaries(
+                executions, observer, request.summarizable_output_fields
+            )
+            if executions is not None and request.summarizable_output_fields
+            else None
+        )
+        internal_names = frozenset({SUMMARY_TOOL_NAME}) if summaries else frozenset()
+        stream = PydanticStreamHandler(observer, prompts, accepted, internal_names)
         instructions = request.instructions
+        if summaries is not None:
+            instructions = f"{instructions}\n{SUMMARY_INSTRUCTIONS}".strip()
         if request.context:
             instructions = f"{instructions}\n{_HISTORICAL_CONTEXT_INSTRUCTIONS}".strip()
         tool_adapter = (
@@ -74,6 +89,7 @@ class PydanticAgentRunner:
                 accepted=accepted,
                 control_names=frozenset(tool.__name__ for tool in controls),
                 tools="all",
+                internal_names=internal_names,
             )
             if executions is not None
             else None
@@ -83,13 +99,15 @@ class PydanticAgentRunner:
             output_type=output_type,
             instructions=instructions,
             model_settings=self._model_settings,
-            toolsets=[FunctionToolset(tools), FunctionToolset(controls)]
-            if tools
-            else [],
+            toolsets=[
+                *([FunctionToolset(tools), FunctionToolset(controls)] if tools else []),
+                *([FunctionToolset([summaries.summarize_tool_output])] if summaries else []),
+            ],
             name="agent",
             capabilities=[
                 *([tool_adapter] if tool_adapter is not None else []),
                 *([prompts.hooks()] if prompts is not None else []),
+                *([summaries.hooks()] if summaries is not None else []),
                 meter.hooks(),
                 metrics.hooks(),
             ],

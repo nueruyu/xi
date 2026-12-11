@@ -22,6 +22,7 @@ class PydanticToolAdapter(BackgroundTools[object]):
     manager: ToolExecutionManager
     accepted: set[str]
     control_names: frozenset[str]
+    internal_names: frozenset[str] = frozenset()
 
     def get_instructions(self) -> str:
         return TOOL_EXECUTION_INSTRUCTIONS
@@ -35,6 +36,8 @@ class PydanticToolAdapter(BackgroundTools[object]):
         args: dict[str, Any],
         handler: Callable[[dict[str, Any]], Awaitable[Any]],
     ) -> Any:
+        if call.tool_name in self.internal_names:
+            return await handler(args)
         control = call.tool_name in self.control_names
 
         async def invoke() -> object:

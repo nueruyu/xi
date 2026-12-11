@@ -61,6 +61,16 @@ class ToolExecutionFinished:
     result: object
 
 
+@dataclass(frozen=True, slots=True)
+class ToolOutputSummarized:
+    execution_id: str
+    call_id: str
+    name: str
+    content: str
+    original_bytes: int
+    summary_bytes: int
+
+
 AgentEvent = (
     TextGenerated
     | ReasoningGenerated
@@ -70,6 +80,7 @@ AgentEvent = (
     | ToolExecutionStarted
     | ToolExecutionProgress
     | ToolExecutionFinished
+    | ToolOutputSummarized
     | ModelUsage
     | AgentMetrics
 )

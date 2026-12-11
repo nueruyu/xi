@@ -18,7 +18,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.result import AgentStream
 
-from .._observer import AgentObserver
+from .._observer import AgentObserver, GenerationPreview
 from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
 from ._preview import GenerationPreviewPublisher
 from ._prompts import PromptDeliveryTracker
@@ -38,10 +38,12 @@ class PydanticStreamHandler:
         observer: AgentObserver,
         prompts: PromptDeliveryTracker | None,
         accepted: set[str],
+        internal_names: frozenset[str] = frozenset(),
     ) -> None:
         self._observer = observer
         self._prompts = prompts
         self._accepted = accepted
+        self._internal_names = internal_names
         self._proposed: dict[str, ToolCallPart] = {}
 
     async def observe(
@@ -59,9 +61,15 @@ class PydanticStreamHandler:
     ) -> GenerationPreviewPublisher | None:
         if isinstance(events, AgentStream):
             return GenerationPreviewPublisher(
-                cast(AgentStream[object, object], events), self._observer.on_preview
+                cast(AgentStream[object, object], events), self._publish_preview
             )
         return None
+
+    def _publish_preview(self, preview: GenerationPreview | None) -> None:
+        if preview is not None and preview.tool_name in self._internal_names:
+            self._observer.on_preview(None)
+        else:
+            self._observer.on_preview(preview)
 
     async def _consume(
         self,
@@ -86,7 +94,8 @@ class PydanticStreamHandler:
                     await self._prompts.delivered(event.enqueue_id)
             elif isinstance(event, FunctionToolCallEvent):
                 part = event.part
-                self._proposed[part.tool_call_id] = part
+                if part.tool_name not in self._internal_names:
+                    self._proposed[part.tool_call_id] = part
             elif isinstance(event, FunctionToolResultEvent):
                 result = event.part
                 call = self._proposed.pop(result.tool_call_id, None)
