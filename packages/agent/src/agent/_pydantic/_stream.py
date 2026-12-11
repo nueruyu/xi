@@ -8,6 +8,7 @@ from pydantic_ai.messages import (
     EnqueuedMessagesEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
+    ModelResponseOrigin,
     PartDeltaEvent,
     PartEndEvent,
     PartStartEvent,
@@ -21,6 +22,14 @@ from .._observer import AgentObserver
 from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
 from ._preview import GenerationPreviewPublisher
 from ._prompts import PromptDeliveryTracker
+
+
+def _event_output_id(
+    origin: ModelResponseOrigin | None, first_index: int | None
+) -> str | None:
+    if origin is None or first_index is None:
+        return None
+    return f"{origin.response_id}:{first_index}"
 
 
 class PydanticStreamHandler:
@@ -59,12 +68,19 @@ class PydanticStreamHandler:
         events: AsyncIterable[AgentStreamEvent],
         preview: GenerationPreviewPublisher | None,
     ) -> None:
+        first_index: int | None = None
+        text_parts: list[str] = []
         async for event in events:
+            if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                if first_index is None:
+                    first_index = event.index
             if preview is not None:
                 if isinstance(event, (PartStartEvent, PartDeltaEvent)):
-                    preview.update(event.index)
-                elif isinstance(event, PartEndEvent):
-                    preview.finish(event.index)
+                    preview.update(
+                        event.index,
+                        _event_output_id(event.origin, first_index),
+                        first_index,
+                    )
             if isinstance(event, EnqueuedMessagesEvent):
                 if self._prompts is not None:
                     await self._prompts.delivered(event.enqueue_id)
@@ -90,9 +106,17 @@ class PydanticStreamHandler:
                     )
             elif isinstance(event, PartEndEvent):
                 part = event.part
-                if isinstance(part, (TextPart, ThinkingPart)) and part.content.strip():
-                    await self._observer.on_event(
-                        ReasoningGenerated(part.content)
-                        if isinstance(part, ThinkingPart)
-                        else TextGenerated(part.content)
-                    )
+                if isinstance(part, ThinkingPart) and part.content.strip():
+                    await self._observer.on_event(ReasoningGenerated(part.content))
+                elif isinstance(part, TextPart):
+                    text_parts.append(part.content)
+                    if event.next_part_kind == "text":
+                        continue
+                    text = "".join(text_parts)
+                    if text.strip():
+                        identifier = _event_output_id(event.origin, first_index)
+                        await self._observer.on_event(TextGenerated(text, identifier))
+                    first_index = None
+                    text_parts.clear()
+                if preview is not None:
+                    preview.finish(event.index)

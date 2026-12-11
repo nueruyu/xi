@@ -1,6 +1,7 @@
 export {
   mergeRunHistoryRecords,
   receiveLiveHistory,
+  receiveGenerationPreview,
   reconcileSearchableMessages,
   restoreDeferredMessages,
   type CachedSession,

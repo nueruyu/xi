@@ -180,8 +180,22 @@ def history_routes(container: AppContainer) -> APIRouter:
                             yield f"event: replay_end\ndata: {through}\n\n"
                             return
                         if page.events:
-                            updates.history_changed = True
+                            try:
+                                page = await read_page(cursor)
+                            except NotFoundError:
+                                return
+                            continue
                         page = None
+
+                    # Drain committed history before publishing the latest transient state.
+                    # A generation clear is produced only after its durable event is recorded.
+                    if updates.history_changed:
+                        updates.history_changed = False
+                        try:
+                            page = await read_page(cursor)
+                        except NotFoundError:
+                            return
+                        continue
 
                     opening_run = (
                         updates.opening_run.value if updates.opening_run else None
@@ -192,29 +206,21 @@ def history_routes(container: AppContainer) -> APIRouter:
                         last_opening_run = opening_run
                         yield f"event: workspace_opening\ndata: {json.dumps(opening_run)}\n\n"
 
-                    pending = tuple(updates.previews)
-                    updates.previews.clear()
-                    for preview in pending:
-                        if preview and run_id is not None and preview.run_id != run_id:
-                            preview = None
-                        if (
-                            preview is not None
-                            and preview.kind == "reasoning"
-                            and not include_reasoning_preview
-                        ):
-                            preview = None
-                        if preview != last_preview:
-                            last_preview = preview
-                            payload = _preview_json.dump_json(preview).decode()
-                            yield f"event: generation_preview\ndata: {payload}\n\n"
-
                     if updates.history_changed:
-                        updates.history_changed = False
-                        try:
-                            page = await read_page(cursor)
-                        except NotFoundError:
-                            return
                         continue
+                    preview = updates.preview
+                    if preview is not None and (
+                        (run_id is not None and preview.run_id != run_id)
+                        or (
+                            preview.kind == "reasoning"
+                            and not include_reasoning_preview
+                        )
+                    ):
+                        preview = None
+                    if preview != last_preview:
+                        last_preview = preview
+                        payload = _preview_json.dump_json(preview).decode()
+                        yield f"event: generation_preview\ndata: {payload}\n\n"
                     try:
                         async with asyncio.timeout(10):
                             await updates.ready.wait()

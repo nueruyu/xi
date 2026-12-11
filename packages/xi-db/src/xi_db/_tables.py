@@ -137,6 +137,7 @@ run_events = Table(
     Column("observed_at", Text),
     Column("patch_lines", Integer),
     Column("activity_id", Integer),
+    Column("output_id", Text),
     sqlite_autoincrement=True,
 )
 Index("run_events_by_run", run_events.c.run_id, run_events.c.id)

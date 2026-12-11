@@ -8,24 +8,32 @@ from unittest.mock import create_autospec
 from agent import Agent
 from agent_context import Summary
 from fastapi.testclient import TestClient
-from xi.application.run import CodingAgent, CodingAgentRequest
+from xi.application.run import AgentText, CodingAgent, CodingAgentRequest
 from xi.composition import AppContainer, Settings
-from xi.domain.run import RunId
+from xi.domain.run import OutputId, RunId
 from xi.domain.session import Session, SessionId
 
 
 class RecordingAgent(CodingAgent):
     def __init__(self) -> None:
         self.runs: list[CodingAgentRequest] = []
+        self.record_text: Callable[[RunId, AgentText], Awaitable[None]] | None = None
 
-    async def run(self, request: CodingAgentRequest) -> str:
+    async def run(self, request: CodingAgentRequest) -> None:
         self.runs.append(request)
         entries = (
             cast(list[object], json.loads(request.context)["entries"])
             if request.context
             else []
         )
-        return f"Completed with {len(entries)} previous runs."
+        if self.record_text is not None:
+            await self.record_text(
+                request.run_id,
+                AgentText(
+                    f"Completed with {len(entries)} previous runs.",
+                    OutputId(f"{request.run_id.value}:test"),
+                ),
+            )
 
 
 def make_summary_agent(run: Callable[..., Awaitable[Summary]] | None = None) -> Agent:
@@ -49,7 +57,7 @@ def make_container(
     ] = lambda _run, create_session: nullcontext(),
 ) -> AppContainer:
     session_agent = session_summary_agent or make_summary_agent()
-    return AppContainer(
+    container = AppContainer(
         settings,
         agent=agent,
         summary_agent=summary_agent or make_summary_agent(),
@@ -57,6 +65,9 @@ def make_container(
         delete_workspace=delete_workspace,
         open_workspace=open_workspace,
     )
+    if isinstance(agent, RecordingAgent):
+        agent.record_text = container.run_observations.record
+    return container
 
 
 class DeletionLog:

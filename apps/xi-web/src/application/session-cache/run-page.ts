@@ -77,7 +77,7 @@ function cached(snapshot: RunPage): CachedSession {
 }
 
 export function reconcileLatestRunPage(incoming: RunPage, current?: CachedSession): CachedSession {
-  const next = cached(incoming)
+  const next = { ...cached(incoming), preview: current?.preview }
   const page = next.runPageInfo
   if (!current) return boundRunCache(next)
   const previous = current.runPageInfo
@@ -151,6 +151,7 @@ export function mergeRunPage(
     )
     return boundRunCache({
       ...fresh,
+      preview: current.preview,
       runs: retainInstructionText(fresh.runs, current.runs),
       events: mergeRunHistoryRecords(
         preserved,

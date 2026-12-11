@@ -1,6 +1,7 @@
 import json
-from collections.abc import Sequence
-from typing import cast
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
+from typing import Any, cast
 
 import httpx2
 import pytest
@@ -13,14 +14,27 @@ from agent import (
     UserPrompt,
     UserPromptReceiver,
 )
-from agent.events import AgentEvent, ToolExecutionFinished, ToolExecutionQueued
+from agent.events import (
+    AgentEvent,
+    TextGenerated,
+    ToolExecutionFinished,
+    ToolExecutionQueued,
+)
 from openai import AsyncOpenAI
+from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRequestRejectedError
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.models import (
+    CompletedStreamedResponse,
+    ModelRequestParameters,
+    StreamedResponse,
+)
 from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.models.test import TestModel as AgentTestModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
+from pydantic_ai.settings import ModelSettings
 
 
 class Receiver(UserPromptReceiver):
@@ -35,9 +49,6 @@ class Observer(AgentObserver):
     async def on_event(self, event: AgentEvent) -> None:
         self.events.append(event)
 
-    def on_preview(self, preview: GenerationPreview | None) -> None:
-        pass
-
 
 async def test_plain_function_schema_and_execution() -> None:
     agent = Agent(AgentConfig("openai:test"))
@@ -51,15 +62,13 @@ async def test_plain_function_schema_and_execution() -> None:
         received.append(path)
         return "file"
 
-    assert (
-        await agent.run(
-            AgentRequest("run", "conversation", "Read a file"),
-            tools=(read_file,),
-            observer=observer,
-            prompt_receiver=Receiver(),
-        )
-        == "Done"
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Read a file"),
+        tools=(read_file,),
+        observer=observer,
+        prompt_receiver=Receiver(),
     )
+    assert result == "Done"
     request = model.last_model_request_parameters
     assert request is not None
     tool = next(tool for tool in request.function_tools if tool.name == "read_file")
@@ -70,6 +79,58 @@ async def test_plain_function_schema_and_execution() -> None:
     [finished] = [e for e in observer.events if isinstance(e, ToolExecutionFinished)]
     assert queued.execution_id == finished.execution_id
     assert finished.outcome == "completed" and finished.result == "file"
+    [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
+    assert answer.output_id is not None
+
+
+async def test_adjacent_text_parts_share_an_output_identity() -> None:
+    class RepeatedTextModel(AgentTestModel):
+        calls = 0
+
+        @asynccontextmanager
+        async def request_stream(
+            self,
+            messages: list[ModelMessage],
+            model_settings: ModelSettings | None,
+            model_request_parameters: ModelRequestParameters,
+            run_context: RunContext[Any] | None = None,
+        ) -> AsyncGenerator[StreamedResponse]:
+            self.calls += 1
+            parts = [TextPart("**Same"), TextPart("**")]
+            response = ModelResponse(
+                parts=[
+                    *parts,
+                    *(
+                        [ToolCallPart("read_file", {"path": "a"})]
+                        if self.calls == 1
+                        else []
+                    ),
+                ],
+                model_name=self.model_name,
+            )
+            yield CompletedStreamedResponse(
+                response,
+                model_request_parameters=model_request_parameters,
+                replay_events=True,
+            )
+
+    async def read_file(path: str) -> str:
+        return path
+
+    agent = Agent(AgentConfig("openai:test"))
+    agent._runner._model = RepeatedTextModel()
+    observer = Observer()
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Read"),
+        tools=(read_file,),
+        observer=observer,
+    )
+    outputs = [e for e in observer.events if isinstance(e, TextGenerated)]
+    assert [e.text for e in outputs] == ["**Same**", "**Same**"]
+    first, second = outputs
+    assert first.output_id is not None and second.output_id is not None
+    assert first.output_id != second.output_id
+    assert result == "**Same**"
 
 
 async def test_preview_notification_failure_does_not_fail_inference() -> None:
@@ -83,15 +144,13 @@ async def test_preview_notification_failure_does_not_fail_inference() -> None:
     agent = Agent(AgentConfig("openai:test"))
     agent._runner._model = AgentTestModel(call_tools=[], custom_output_text="Done")
     observer = FailingPreviewObserver()
-    assert (
-        await agent.run(
-            AgentRequest("run", "conversation", "Answer"),
-            tools=(),
-            observer=observer,
-            prompt_receiver=Receiver(),
-        )
-        == "Done"
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Answer"),
+        tools=(),
+        observer=observer,
+        prompt_receiver=Receiver(),
     )
+    assert result == "Done"
     assert observer.notifications > 0
 
 

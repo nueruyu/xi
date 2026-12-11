@@ -2,7 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from ...domain.run import RunId
+from ...domain.run import OutputId, RunId
 from ...domain.tool_execution import (
     ProcessOutput,
     ToolExecutionId,
@@ -15,6 +15,7 @@ from ._usage import InferenceUsageRecord
 @dataclass(frozen=True, slots=True)
 class AgentText:
     text: str
+    output_id: OutputId | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -37,7 +37,7 @@ from ...application.run import (
     ToolStarted,
 )
 from ...domain.exceptions import ConflictError
-from ...domain.run import InstructionId, RunId, RunRepository
+from ...domain.run import InstructionId, OutputId, RunId, RunRepository
 from ...domain.session import SessionId
 from ...domain.tool_execution import ProcessOutput, ToolExecutionId
 from ..agent_usage import agent_metrics, model_usage
@@ -56,8 +56,10 @@ def _detail(value: object) -> str:
 
 def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
     match event:
-        case TextGenerated(text):
-            return AgentText(text)
+        case TextGenerated(text, output_id):
+            return AgentText(
+                text, OutputId(output_id) if output_id is not None else None
+            )
         case ReasoningGenerated(text):
             return AgentReasoning(text)
         case RuntimeUsage():
@@ -135,7 +137,11 @@ class XiAgentObserver(AgentObserver):
         self._publish_preview(
             self._session_id,
             GenerationPreview(
-                preview.run_id, preview.text, preview.tool_name, preview.kind
+                preview.run_id,
+                preview.text,
+                preview.tool_name,
+                preview.kind,
+                preview.output_id,
             )
             if preview is not None
             else None,

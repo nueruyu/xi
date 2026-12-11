@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from xi.application.run import (
     AgentText,
+    CodingAgentRequest,
     GenerationPreview,
     RunDiff,
     RunObservation,
@@ -13,7 +14,7 @@ from xi.application.run import (
     WorkspaceDiff,
 )
 from xi.composition import Settings
-from xi.domain.run import RunId
+from xi.domain.run import OutputId, RunId
 from xi.domain.session import SessionId
 from xi.domain.tool_execution import ProcessOutput, ToolExecutionId
 from xi.presentation.api.main import create_app
@@ -24,6 +25,7 @@ from .support import (
     create_environment,
     create_session,
     make_container,
+    wait_completed,
 )
 
 
@@ -117,10 +119,10 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                         container.event_feed.publish(preview_session, None)
                         container.event_feed.publish(
                             preview_session,
-                            GenerationPreview(run.run.id, "part one"),
+                            GenerationPreview(
+                                run.run.id, "part one", output_id="part-1"
+                            ),
                         )
-                        # The snapshots and clears arrive before the SSE writer resumes.
-                        container.event_feed.publish(preview_session, None)
                         assert await anext(lines) == "event: generation_preview"
                         assert json.loads(
                             (await anext(lines)).removeprefix("data: ")
@@ -129,7 +131,16 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "text": "part one",
                             "tool_name": None,
                             "kind": "text",
+                            "output_id": "part-1",
                         }
+                        assert await anext(lines) == ""
+                        await container.run_observations.record(
+                            RunId(run.run.id), AgentText("part one", OutputId("part-1"))
+                        )
+                        container.event_feed.publish(preview_session, None)
+                        assert await anext(lines) == f"id: {cursor + 2}"
+                        assert await anext(lines) == "event: activity"
+                        assert '"output_id":"part-1"' in await anext(lines)
                         assert await anext(lines) == ""
                         assert await anext(lines) == "event: generation_preview"
                         assert await anext(lines) == "data: null"
@@ -144,7 +155,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                                 ),
                             )
                             remaining = await container.list_session_events.execute(
-                                identifier, cursor + 1
+                                identifier, cursor + 2
                             )
                             assert len(remaining.events) == 1
                             progress = remaining.events[0]
@@ -171,6 +182,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             (event.kind, event.tool_state) for event in finished.events
                         ] == [
                             ("tool_call", "queued"),
+                            ("text", None),
                             ("tool_result", "completed"),
                         ]
                         assert await anext(lines) == f"id: {finished.events[-1].id}"
@@ -210,6 +222,7 @@ async def test_sse_resumes_after_saved_event(tmp_path: Path) -> None:
                             "text": "Reasoning text",
                             "tool_name": None,
                             "kind": "reasoning",
+                            "output_id": None,
                         }
         finally:
             server.should_exit = True
@@ -393,6 +406,41 @@ def test_compact_timeline_preserves_unique_messages_and_the_last_cursor(
             == compact[-2:]
         )
         assert client.get(path + f"/events/{before[-2]['id']}").json() == before[-2]
+
+
+def test_compact_timeline_preserves_output_identity(tmp_path: Path) -> None:
+    class RepeatedTextAgent(RecordingAgent):
+        async def run(self, request: CodingAgentRequest) -> None:
+            for identifier in (OutputId("first"), OutputId("last")):
+                await container.run_observations.record(
+                    request.run_id, AgentText("Same", identifier)
+                )
+
+    container = make_container(Settings(tmp_path), agent=RepeatedTextAgent())
+    with TestClient(create_app(container), base_url="http://localhost") as client:
+        session = create_session(client, create_environment(client))
+        path = f"/api/sessions/{session}"
+        assert (
+            client.post(path + "/messages", json={"prompt": "Answer"}).status_code
+            == 202
+        )
+        wait_completed(client, session)
+        events = client.get(path + "/run-page").json()["events"]
+        outputs = [e for e in events if e["kind"] == "text"]
+        assert [e["output_id"] for e in outputs] == ["first", "last"]
+        [completion] = [e for e in events if e["kind"] == "completed"]
+        assert completion["text"] == ""
+        import sqlite3
+
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as database:
+            assert database.execute("SELECT outcome_text FROM runs").fetchone() == (
+                None,
+            )
+        replay = client.get(
+            path + "/activity", params={"cursor": outputs[0]["id"]}
+        ).json()["events"]
+        assert outputs[1] in replay
+        assert completion in replay
 
 
 def test_compact_patch_inputs_expand_to_the_original_arguments(tmp_path: Path) -> None:

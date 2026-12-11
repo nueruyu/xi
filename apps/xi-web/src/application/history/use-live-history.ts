@@ -5,7 +5,6 @@ import {
   useLiveHistorySnapshot,
 } from '@/application/queries'
 import { useEffect, useRef, useState } from 'react'
-import type { GenerationPreview } from '@/domain/run'
 import { useXiApi } from '@/application/api-context'
 import type { CachedSession } from '@/application/session-cache'
 import type { SessionConnection } from '@/application/read-models'
@@ -17,7 +16,6 @@ export function useLiveHistory(id: string) {
   const history = useXiApi().history
   const cache = useLiveHistoryCache(id)
   const { release } = cache
-  const [preview, setPreview] = useState<GenerationPreview | null>(null)
   const [openingRun, setOpeningRun] = useState<string | null>(null)
   const [streamAttempt, setStreamAttempt] = useState(0)
   const [connection, setConnection] = useState<SessionConnection>('connecting')
@@ -33,12 +31,10 @@ export function useLiveHistory(id: string) {
     if (!ready) return
     const unsubscribe = startSessionHistorySync(history, id, cache, {
       onConnection: setConnection,
-      onPreview: setPreview,
       onWorkspaceOpening: setOpeningRun,
     })
     return () => {
       unsubscribe()
-      setPreview(null)
       setOpeningRun(null)
     }
   }, [cache, history, id, ready, streamAttempt])
@@ -85,5 +81,5 @@ export function useLiveHistory(id: string) {
           },
         }
       : detail
-  return { ...query, data, connection, preview, openingRun }
+  return { ...query, data, connection, preview: data?.preview ?? null, openingRun }
 }

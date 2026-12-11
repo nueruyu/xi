@@ -14,6 +14,7 @@ export type RunStatus =
 
 export interface GenerationPreview {
   readonly runId: string
+  readonly outputId?: string
   readonly text: string
   readonly toolName: string | null
   readonly kind: 'text' | 'reasoning' | 'tool'

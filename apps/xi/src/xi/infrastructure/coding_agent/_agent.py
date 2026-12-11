@@ -52,14 +52,23 @@ class XiCodingAgent(CodingAgent):
         self._record = record
         self._publish_preview = publish_preview
 
-    async def run(self, request: CodingAgentRequest) -> str:
+    async def run(self, request: CodingAgentRequest) -> None:
         repositories = ", ".join(request.repositories)
         instructions = (
             f"{_CONTEXT_INSTRUCTIONS}\n{INSTRUCTIONS}\n"
             f"Session repositories: {repositories}."
         )
+        observer = XiAgentObserver(
+            request.run_id,
+            request.session_id,
+            self._runs,
+            self._transaction,
+            self._record,
+            self._acknowledge,
+            self._publish_preview,
+        )
         try:
-            return await self._agent.run(
+            await self._agent.run(
                 AgentRequest(
                     request.run_id.value,
                     request.session_id.value,
@@ -68,15 +77,7 @@ class XiCodingAgent(CodingAgent):
                     request.context,
                 ),
                 tools=self._tools(request.run_id),
-                observer=XiAgentObserver(
-                    request.run_id,
-                    request.session_id,
-                    self._runs,
-                    self._transaction,
-                    self._record,
-                    self._acknowledge,
-                    self._publish_preview,
-                ),
+                observer=observer,
                 prompt_receiver=XiUserPromptReceiver(request.run_id, self._pending),
             )
         except (AgentCleanupError, AgentObservationError) as error:

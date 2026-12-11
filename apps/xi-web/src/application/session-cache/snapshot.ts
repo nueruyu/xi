@@ -1,4 +1,5 @@
 import type { RunPage, LiveHistoryBatch, SearchableMessages } from '@/application/read-models'
+import type { GenerationPreview } from '@/domain/run'
 import {
   appendHistoryRecord,
   isAssistantMessage,
@@ -9,8 +10,34 @@ import { retainInstructionText } from './message-text'
 import { boundRunCache } from './run-page'
 
 export type CachedSession = Omit<RunPage, 'coveredRunIds'> & {
+  preview?: GenerationPreview | null
   runUpdateCursor: number
   runIdsWithLoadedHistory: readonly string[]
+}
+
+const terminalEvents = new Set(['completed', 'failed', 'stopped', 'interrupted', 'cancelled'])
+
+export function receiveGenerationPreview(
+  snapshot: CachedSession,
+  preview: GenerationPreview | null,
+): CachedSession {
+  if (
+    preview?.outputId &&
+    snapshot.events.some(
+      (event) => event.runId === preview.runId && event.outputId === preview.outputId,
+    )
+  )
+    return snapshot
+  return { ...snapshot, preview }
+}
+
+function endsPreview(preview: GenerationPreview, event: HistoryRecord) {
+  if (preview.runId !== event.runId) return false
+  return (
+    terminalEvents.has(event.kind) ||
+    (preview.kind === 'reasoning' && event.kind === 'reasoning') ||
+    (preview.outputId !== undefined && event.outputId === preview.outputId)
+  )
 }
 
 export function receiveLiveHistory(
@@ -19,8 +46,10 @@ export function receiveLiveHistory(
 ): CachedSession {
   const known = new Set(snapshot.runs.map((run) => run.id))
   const visible = events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
+  const preview = snapshot.preview
   return boundRunCache({
     ...snapshot,
+    preview: preview && events.some((event) => endsPreview(preview, event)) ? null : preview,
     events: visible.reduce(appendHistoryRecord, snapshot.events),
     liveResumeCursor: Math.max(snapshot.liveResumeCursor, receivedThrough),
   })
