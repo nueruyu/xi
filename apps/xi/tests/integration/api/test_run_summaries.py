@@ -100,7 +100,10 @@ async def test_summary_uses_original_records_and_is_persisted_once(
         assert "references" in request.instructions
         assert "60 characters" in request.instructions
         assert "1000 characters" in request.instructions
-        return {"title": "Repair parser", "content": "Parser repaired; verification pending."}
+        return {
+            "title": "Repair parser",
+            "content": "Parser repaired; verification pending.",
+        }
 
     container = make_container(
         Settings(tmp_path),
@@ -559,7 +562,7 @@ async def test_run_worker_updates_titles_at_start_and_content_after_completion(
         source = json.loads(request.prompt)
         if "user_instruction" in source:
             title_requests.append(source)
-            assert "50" in request.instructions
+            assert "50 characters" in request.instructions
             assert set(output_type.model_fields) == {"title"}
             return {"title": source["user_instruction"]}
         return {"content": "Updated session content."}
