@@ -10,5 +10,5 @@ class AgentRequest:
     instructions: str = ""
     context: str = ""
     summarizable_output_fields: Mapping[str, tuple[str, ...]] = field(
-        default_factory=dict
+        default_factory=dict[str, tuple[str, ...]]
     )

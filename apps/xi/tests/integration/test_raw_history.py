@@ -69,7 +69,9 @@ class HistoryFixture:
             await self.history.record(run_id, "queued", "Instruction queued.")
 
     async def observe(
-        self, run_id: RunId, *events: AgentText | ToolCall | ToolFinished | ToolOutputSummary
+        self,
+        run_id: RunId,
+        *events: AgentText | ToolCall | ToolFinished | ToolOutputSummary,
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:

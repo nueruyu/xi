@@ -76,7 +76,7 @@ class PydanticAgentRunner:
             if executions is not None and request.summarizable_output_fields
             else None
         )
-        internal_names = frozenset({SUMMARY_TOOL_NAME}) if summaries else frozenset()
+        internal_names = frozenset({SUMMARY_TOOL_NAME}) if summaries else frozenset[str]()
         stream = PydanticStreamHandler(observer, prompts, accepted, internal_names)
         instructions = request.instructions
         if summaries is not None:

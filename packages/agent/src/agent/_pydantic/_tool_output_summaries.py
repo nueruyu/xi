@@ -45,17 +45,18 @@ def _result(part: ModelRequestPart) -> tuple[str, _ResultPart, str] | None:
         if part.outcome not in {"success", "failed"} or part.files:
             return None
         return part.tool_call_id, part, part.model_response_str(wrap_if_error=False)
-    if (
-        isinstance(part, DataCapabilityPart)
-        and isinstance(part.source, ToolResultSource)
-        and part.source.tool_call_id is not None
-        and isinstance(part.content, str)
-    ):
-        return (
-            part.source.tool_call_id,
-            cast(DataCapabilityPart[str], part),
-            part.content,
-        )
+    if isinstance(part, DataCapabilityPart):
+        capability = cast(DataCapabilityPart[object], part)
+        if (
+            isinstance(capability.source, ToolResultSource)
+            and capability.source.tool_call_id is not None
+            and isinstance(capability.content, str)
+        ):
+            return (
+                capability.source.tool_call_id,
+                cast(DataCapabilityPart[str], capability),
+                capability.content,
+            )
     return None
 
 

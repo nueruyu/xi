@@ -29,7 +29,9 @@ function InspectionOutput({ record, input }: { record: HistoryRecord; input: boo
   return (
     <Grid>
       {!input && (
-        <Notice>Original recorded result before summarization. Large shell output may be excerpted.</Notice>
+        <Notice>
+          Original recorded result before summarization. Large shell output may be excerpted.
+        </Notice>
       )}
       {record.detail ? (
         <OutputBlock label={input ? 'Arguments' : 'Result'} text={formatToolDetail(record.detail)} />

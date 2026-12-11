@@ -17,7 +17,7 @@ async def history_records(
     summarized = (
         await history.summarized_executions(session_id, run_id)
         if prefer_tool_summaries
-        else frozenset()
+        else frozenset[str]()
     )
     async for entry in history.records(session_id, run_id):
         if (

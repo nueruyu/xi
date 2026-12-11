@@ -60,6 +60,17 @@ export const Inspector = memo(function Inspector({
   const tool =
     inspector.target.kind === 'tool' ? toolExecutionDetails(inspector.target.call, events) : null
   const runId = run?.id ?? null
+  const runParent =
+    tool && run
+      ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
+      : undefined
+  const summary = tool ? (
+    <ToolInspectionSummary call={tool} />
+  ) : runId === null ? (
+    <SessionSummaryTab sessionId={sessionId} />
+  ) : (
+    <RunSummaryTab sessionId={sessionId} runId={runId} />
+  )
   return (
     <TabbedPane
       id="session-details"
@@ -67,10 +78,7 @@ export const Inspector = memo(function Inspector({
       breadcrumb={{
         root: 'Session',
         current: tool ? 'Tool Execution' : run ? `Run #${run.number}` : undefined,
-        parent:
-          tool && run
-            ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
-            : undefined,
+        parent: runParent,
         onRoot: run
           ? () => {
               inspector.inspectSession()
@@ -91,13 +99,7 @@ export const Inspector = memo(function Inspector({
         {
           value: 'summary',
           label: inspectorTabs.summary,
-          content: tool ? (
-            <ToolInspectionSummary call={tool} />
-          ) : runId === null ? (
-            <SessionSummaryTab sessionId={sessionId} />
-          ) : (
-            <RunSummaryTab sessionId={sessionId} runId={runId} />
-          ),
+          content: summary,
         },
         {
           value: 'changes',
