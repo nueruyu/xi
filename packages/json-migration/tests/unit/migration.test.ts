@@ -28,12 +28,9 @@ it('rejects data stripped by validation before applying operations', () => {
   const input = { name: 'A', title: 'Keep' }
   expect(() => migration.migrate(input)).toThrow('$.title')
 
-  const nested = defineMigration(
-    1,
-    z.object({ item: source }),
-    z.object({ item: target }),
-    [atProperty('item', renameProperty('name', 'title'))],
-  )
+  const nested = defineMigration(1, z.object({ item: source }), z.object({ item: target }), [
+    atProperty('item', renameProperty('name', 'title')),
+  ])
   expect(() => nested.migrate({ item: input })).toThrow('$.item.title')
   expect(input).toEqual({ name: 'A', title: 'Keep' })
 })

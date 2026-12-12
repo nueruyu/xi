@@ -26,7 +26,10 @@ it('preserves delivery identity and target', () => {
   const migrator = composerMigrator(id)
   for (const attemptedRun of [undefined, null, 'running']) {
     const draft = { text: 'Retry', submissionId: 'existing', attemptedRun }
-    const legacy = [{ ...draft, modelProfile: 'high' }, { modelProfile: 'high', draft }]
+    const legacy = [
+      { ...draft, modelProfile: 'high' },
+      { modelProfile: 'high', draft },
+    ]
     for (const state of legacy) {
       const document = decodeComposer(JSON.stringify(state))
       const result = migrator.migrate(document)

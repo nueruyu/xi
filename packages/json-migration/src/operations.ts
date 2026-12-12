@@ -2,12 +2,7 @@ import type { z } from 'zod'
 import { validateState } from './validation.js'
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly JsonValue[]
-  | { readonly [key: string]: JsonValue }
+  string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue }
 
 export type JsonOperation = (value: unknown) => unknown
 
