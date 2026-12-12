@@ -4,4 +4,4 @@ import { type environment, migration, schema } from './v001.js'
 
 export type StoredEnvironment = z.infer<typeof environment>
 
-export const environmentMigrator = createJsonMigrator(schema, [migration])
+export const environmentMigrator = createJsonMigrator(1, schema, [migration])

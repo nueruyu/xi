@@ -30,7 +30,7 @@ function migrateHosts(value: z.infer<typeof renamedDraft>) {
   }
 }
 
-export const migration = defineMigration(previousSchema, schema, [
+export const migration = defineMigration(1, previousSchema, schema, [
   atProperty(
     'drafts',
     eachProperty(

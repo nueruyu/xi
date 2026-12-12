@@ -1,18 +1,20 @@
 import { z } from 'zod'
 
 export const profileV0 = z.enum(['low', 'medium', 'high'])
-export const draftV0 = z.object({
+export const draftV0 = z.strictObject({
   text: z.string(),
   submissionId: z.string(),
   attemptedRun: z.string().nullable().optional(),
 })
 const flatV0 = draftV0.extend({ modelProfile: profileV0.default('medium') })
-const nestedV0 = z.object({
+const nestedV0 = z.strictObject({
   modelProfile: profileV0.default('medium'),
   draft: draftV0.nullable(),
 })
-export const schema = z.union([z.string(), nestedV0, flatV0])
-// Before versioning, the key held either literal prompt text or one of two JSON shapes.
+const structuredV0 = z.union([nestedV0, flatV0])
+export const schema = z.union([z.string(), structuredV0])
+
+// Versioned envelopes take precedence over the historical plain-text format.
 export function decodeComposer(raw: string): unknown {
   let value: unknown
   try {
@@ -20,9 +22,9 @@ export function decodeComposer(raw: string): unknown {
   } catch {
     return { version: 0, state: raw }
   }
-  if (value && typeof value === 'object') {
-    if ('version' in value && 'state' in value) return value
-    if ('draft' in value || 'submissionId' in value) return { version: 0, state: value }
+  if (value && typeof value === 'object' && 'version' in value && 'state' in value) {
+    return value
   }
-  return { version: 0, state: raw }
+  const state = structuredV0.safeParse(value).success ? value : raw
+  return { version: 0, state }
 }

@@ -3,10 +3,10 @@ import { createJsonMigrator, defineMigration } from 'json-migration'
 import { z } from 'zod'
 import { createVersionedStorage } from '@/infrastructure/storage'
 
-const migrator = createJsonMigrator(z.object({ title: z.string() }), [
-  defineMigration(z.object({ name: z.string() }), z.object({ title: z.string() }), ({ name }) => ({
-    title: name,
-  })),
+const previousSchema = z.object({ name: z.string() })
+const schema = z.object({ title: z.string() })
+const migrator = createJsonMigrator(1, schema, [
+  defineMigration(1, previousSchema, schema, ({ name }) => ({ title: name })),
 ])
 
 function storageWith(value: string | null) {

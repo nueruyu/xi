@@ -22,7 +22,7 @@ function migratePolicy(value: z.infer<typeof environmentV0>) {
   }
 }
 
-export const migration = defineMigration(previousSchema, schema, [
+export const migration = defineMigration(1, previousSchema, schema, [
   eachItem(
     transform(environmentV0, migratePolicy),
     removeProperty('repositoryPolicy'),

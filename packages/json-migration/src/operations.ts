@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { validateState } from './validation.js'
 
 export type JsonValue =
   | string
@@ -73,10 +74,11 @@ export function eachItem(...operations: JsonOperation[]): JsonOperation {
 export function eachProperty(...operations: JsonOperation[]): JsonOperation {
   return (value) => {
     const entries = Object.entries(requireObject(value))
-    return Object.fromEntries(entries.map(([key, item]) => [key, applyOperations(item, operations)]))
+    const migrated = entries.map(([key, item]) => [key, applyOperations(item, operations)])
+    return Object.fromEntries(migrated)
   }
 }
 
 export function transform<T>(schema: z.ZodType<T>, convert: (value: T) => unknown): JsonOperation {
-  return (value) => convert(schema.parse(value))
+  return (value) => convert(validateState(schema, value))
 }

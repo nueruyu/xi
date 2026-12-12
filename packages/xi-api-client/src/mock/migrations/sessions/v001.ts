@@ -161,7 +161,7 @@ function restoreMetadata(detail: z.infer<typeof snapshotV0>) {
   }
 }
 
-export const migration = defineMigration(previousSchema, schema, [
+export const migration = defineMigration(1, previousSchema, schema, [
   eachItem(
     transform(snapshotV0, restoreMetadata),
     atProperty(
