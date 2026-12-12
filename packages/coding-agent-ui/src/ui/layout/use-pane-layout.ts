@@ -32,7 +32,8 @@ export function usePaneLayout(visibility?: PaneVisibility) {
       setCanSplit,
       focusClose,
       show() {
-        origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        const active = document.activeElement
+        origin.current = active instanceof HTMLElement ? active : null
         setOpen(true)
         focusClose()
       },
@@ -42,7 +43,8 @@ export function usePaneLayout(visibility?: PaneVisibility) {
         setExpanded(false)
         if (restoreFocus)
           requestAnimationFrame(() => {
-            if (document.activeElement !== source && document.activeElement !== document.body) return
+            const active = document.activeElement
+            if (active !== source && active !== document.body) return
             const target = origin.current?.isConnected ? origin.current : trigger.current
             target?.focus({ preventScroll: true })
           })
