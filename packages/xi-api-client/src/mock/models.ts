@@ -176,6 +176,7 @@ export function eventDto({
     activity_id: activityId,
     observed_at: observedAt,
     tool_call_id: toolCallId,
+    tool_execution_id: event.kind === 'tool_call' && toolCallId ? String(event.id) : undefined,
     tool_state: toolState,
     text_deferred: textDeferred,
     detail_deferred: detailDeferred,

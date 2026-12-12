@@ -119,6 +119,12 @@ def history_routes(container: AppContainer) -> APIRouter:
     ) -> history.SessionTimelineEntryDTO:
         return await container.get_session_event.execute(session_id, event_id)
 
+    @router.get("/{session_id}/tool-executions/{execution_id}")
+    async def get_tool_execution(
+        session_id: str, execution_id: str
+    ) -> history.ListSessionEventsResponse:
+        return await container.get_tool_execution.execute(session_id, execution_id)
+
     @router.get(
         "/{session_id}/events",
         response_class=StreamingResponse,

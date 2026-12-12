@@ -161,6 +161,25 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     return eventDto(event)
   }
 
+  async getToolExecution(id: string, executionId: string) {
+    const { events } = this.store.get(id)
+    const launch = events.find(
+      (event) => event.kind === 'tool_call' && String(event.id) === executionId && event.toolCallId,
+    )
+    if (!launch) throw new HttpError(404, 'Tool execution not found.')
+    return {
+      events: events
+        .filter(
+          (event) =>
+            event.runId === launch.runId &&
+            event.toolCallId === launch.toolCallId &&
+            event.text === launch.text &&
+            !['tool_progress', 'tool_reply', 'tool_rejected'].includes(event.kind),
+        )
+        .map(eventDto),
+    }
+  }
+
   async getPatch(id: string, eventId: number) {
     const event = this.store
       .get(id)

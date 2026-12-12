@@ -12,6 +12,7 @@ from ...application.history import (
 )
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ...domain.tool_execution import ToolExecutionId
 from ._database import SqliteDatabase
 from ._queries import fetch_rows, session_exists
 from ._timeline_projection import (
@@ -107,6 +108,42 @@ class SqliteHistoryQueryService(HistoryQueryService):
             )
             row = result.mappings().first()
             return timeline_entry(row) if row is not None else None
+
+    async def tool_execution(
+        self, session_id: SessionId, execution_id: ToolExecutionId
+    ) -> list[SessionTimelineEntry] | None:
+        launch = run_events.alias("launch")
+        statement = (
+            select(run_events)
+            .join(
+                launch,
+                (launch.c.run_id == run_events.c.run_id)
+                & (launch.c.tool_call_id == run_events.c.tool_call_id)
+                & (launch.c.text == run_events.c.text),
+            )
+            .join(runs, runs.c.id == run_events.c.run_id)
+            .where(
+                runs.c.session_id == session_id.value,
+                launch.c.kind == "tool_call",
+                launch.c.tool_execution_id == execution_id.value,
+                run_events.c.kind.in_(
+                    (
+                        "tool_call",
+                        "tool_started",
+                        "tool_result",
+                        "tool_error",
+                        "tool_cancelled",
+                        "tool_interrupted",
+                        "tool_output_summary",
+                    )
+                ),
+            )
+            .order_by(run_events.c.id)
+        )
+        async with self._db.connection() as connection:
+            result = await connection.execute(statement)
+            entries = [timeline_entry(row) for row in result.mappings()]
+        return entries or None
 
     async def patch(self, session_id: SessionId, event_id: int) -> str | None:
         async with self._db.connection() as connection:

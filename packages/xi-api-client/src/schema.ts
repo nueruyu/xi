@@ -353,6 +353,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{session_id}/tool-executions/{execution_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tool Execution */
+        get: operations["get_tool_execution_api_sessions__session_id__tool_executions__execution_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/events": {
         parameters: {
             query?: never;
@@ -1089,6 +1106,8 @@ export interface components {
             activity_id?: number | null;
             /** Output Id */
             output_id?: string | null;
+            /** Tool Execution Id */
+            tool_execution_id?: string | null;
         };
         /** SessionUsage */
         SessionUsage: {
@@ -1976,6 +1995,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionTimelineEntryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tool_execution_api_sessions__session_id__tool_executions__execution_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSessionEventsResponse"];
                 };
             };
             /** @description Validation Error */

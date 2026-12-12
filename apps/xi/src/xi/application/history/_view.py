@@ -18,6 +18,7 @@ class SessionTimelineEntry:
     diff_lines: int | None = None
     activity_id: int | None = None
     output_id: str | None = None
+    tool_execution_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

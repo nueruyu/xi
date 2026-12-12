@@ -555,6 +555,10 @@ class AppContainer:
         return history.GetSessionEvent(self.history_query_service)
 
     @cached_property
+    def get_tool_execution(self) -> history.GetToolExecution:
+        return history.GetToolExecution(self.history_query_service)
+
+    @cached_property
     def get_session_patch(self) -> history.GetSessionPatch:
         return history.GetSessionPatch(self.history_query_service)
 

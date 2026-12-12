@@ -90,6 +90,7 @@ export function toHistoryRecord(dto: ApiSchemas['SessionTimelineEntryDTO']): His
     text: dto.text,
     textDeferred: dto.text_deferred,
     toolCallId: dto.tool_call_id,
+    toolExecutionId: dto.tool_execution_id,
     toolState: dto.tool_state ?? undefined,
     detailDeferred: dto.detail_deferred,
     observedAt: dto.observed_at,

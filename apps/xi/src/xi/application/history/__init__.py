@@ -24,6 +24,7 @@ from ._use_cases.get_message_bodies import GetMessageBodies
 from ._use_cases.get_message_characters import GetMessageCharacters
 from ._use_cases.get_session_event import GetSessionEvent
 from ._use_cases.get_session_patch import GetSessionPatch
+from ._use_cases.get_tool_execution import GetToolExecution
 from ._use_cases.list_session_events import ListSessionEvents
 from ._use_cases.read_run_history import ReadRunHistory
 from ._use_cases.search_history import SearchHistory
@@ -52,6 +53,7 @@ __all__ = [
     "GetMessageCharacters",
     "GetSessionEvent",
     "GetSessionPatch",
+    "GetToolExecution",
     "HistoryQueryService",
     "InstructionTextRequest",
     "ListSessionEvents",
