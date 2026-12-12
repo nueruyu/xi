@@ -280,7 +280,6 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         ),
     )
     records = SqliteRunHistory(history.db, history.outputs)
-    assert await records.summarized_executions(_SESSION, _OLD) == {_EXECUTION.value}
     entries = [entry async for entry in records.records(_SESSION, _OLD)]
     assert any(
         entry.kind == "tool_result" and entry.text == "original diagnostic"
@@ -292,3 +291,17 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         and "finding" in entry.text
         for entry in entries
     )
+    compact = [
+        entry
+        async for entry in records.records(
+            _SESSION, _OLD, prefer_tool_summaries=True
+        )
+    ]
+    assert not any(
+        entry.kind == "tool_result" and entry.field == "detail" for entry in compact
+    )
+    assert any(
+        entry.kind == "tool_output_summary" and "finding" in entry.text
+        for entry in compact
+    )
+    assert any(entry.kind == "tool_result" for entry in compact)
