@@ -3,9 +3,9 @@ from typing import NoReturn
 
 from ...application.history import DEFAULT_HISTORY_PAGE_ITEMS
 from ...application.tool_execution import MAX_OUTPUT_READ_BYTES
+from .._workspace_limits import MAX_SOURCE_READ_LINES
 
 _DEFAULT_LIST_LIMIT = 80
-_DEFAULT_READ_LINE_COUNT = 80
 _DEFAULT_SEARCH_MATCHES = 40
 
 
@@ -41,7 +41,7 @@ def parsers() -> dict[str, _Parser]:
     read = command("read", "Read numbered lines from a repository-relative path.")
     read.add_argument("path")
     read.add_argument("--start-line", type=int, default=1)
-    read.add_argument("--line-count", type=int, default=_DEFAULT_READ_LINE_COUNT)
+    read.add_argument("--line-count", type=int, default=MAX_SOURCE_READ_LINES)
     search = command("search", "Search repository files for matching lines.")
     search.add_argument("query")
     search.add_argument("path", nargs="?", default=".")

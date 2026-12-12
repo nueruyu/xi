@@ -1,4 +1,5 @@
 import asyncio
+import json
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -56,6 +57,27 @@ async def test_numbered_read_handles_unusual_paths_and_paginates(
     (repo / path).write_bytes(b"binary\x00data")
     with pytest.raises(ValueError, match="Binary"):
         await workspace.read_file(_SLUG, path, 1, 1)
+
+
+async def test_read_returns_contiguous_pages_within_shell_limit(
+    workspace: GitWorkspace, repo: Path
+) -> None:
+    path = "many.txt"
+    (repo / path).write_text("short code\n" * 400)
+    page = await workspace.read_file(_SLUG, path, 1, 400)
+    assert len(page.splitlines()) == 400
+    assert page.endswith("400\tshort code")
+    (repo / path).write_text(("long line " + "日" * 30 + "\n") * 400)
+    first = await workspace.read_file(_SLUG, path, 1, 400)
+    lines = first.split("\n")
+    next_line = len(lines)
+    assert lines[-1] == f"[Continue at line {next_line}]"
+    assert [int(line.split("\t", 1)[0]) for line in lines[:-1]] == list(
+        range(1, next_line)
+    )
+    assert len(json.dumps(first + "\n")) <= 16 * 1024
+    second = await workspace.read_file(_SLUG, path, next_line, 400)
+    assert second.startswith(f"{next_line}\t")
 
 
 async def test_file_selection_and_limits(workspace: GitWorkspace, repo: Path) -> None:
