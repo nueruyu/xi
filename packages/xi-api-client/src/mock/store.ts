@@ -1,15 +1,14 @@
-import { allowedHttpsHosts } from '@xi/shared/network-policy'
 import { HttpError } from '../http.js'
 import {
   runInProgress,
   type StoredRun,
   type StoredEvent,
-  type StoredSnapshot,
-  type StoredPolicy,
+  type StoredSessionSnapshot,
   type MockStorage,
 } from './models.js'
-import type { MockRepositoryContext } from './repository-access.js'
 import { activityId } from './activity-grouping.js'
+import { loadMockStorage, saveMockStorage } from './json-storage.js'
+import { sessionMigrator } from './migrations/sessions.js'
 
 const storageKey = 'xi.mock.sessions'
 export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
@@ -17,19 +16,6 @@ export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
 
 type Listener = (event: StoredEvent) => void
 type SummaryListener = (runId: string | null) => void
-type StoredSessionSnapshot = StoredSnapshot & MockRepositoryContext & { updatedAt?: string }
-
-type SavedSession = Omit<StoredSessionSnapshot, 'policy'> & { policy?: Partial<StoredPolicy> }
-
-function restorePolicy(saved?: Partial<StoredPolicy>): StoredPolicy {
-  const environment = saved?.environment ?? ''
-  return {
-    environment,
-    session: saved?.session ?? '',
-    inheritedHosts: saved?.inheritedHosts ?? allowedHttpsHosts(environment, []),
-  }
-}
-
 export class MockSessionStore {
   private details = new Map<string, StoredSessionSnapshot>()
 
@@ -37,40 +23,22 @@ export class MockSessionStore {
   private summaryListeners = new Map<string, Set<SummaryListener>>()
 
   constructor(private readonly storage: MockStorage) {
-    const saved = this.storage.getItem(storageKey)
+    const saved = loadMockStorage(this.storage, storageKey, sessionMigrator)
     if (!saved) return
-    for (const detail of JSON.parse(saved) as SavedSession[]) {
-      const runs = detail.runs.map((run): StoredRun => ({
-        ...run,
-        followUps: run.followUps ?? [],
-        model_profile: run.model_profile ?? 'medium',
-        status: runInProgress(run) ? 'interrupted' : run.status,
-      }))
-      const events: StoredEvent[] = []
-      for (const event of detail.events) {
-        events.push({
-          ...event,
-          activityId: event.activityId ?? activityId(event, events),
-        })
-      }
-      const updatedAt =
-        detail.updatedAt ??
-        detail.events.at(-1)?.observedAt ??
-        runs.at(-1)?.createdAt ??
-        detail.session.createdAt
-      this.details.set(detail.session.id, {
-        ...detail,
-        events,
-        policy: restorePolicy(detail.policy),
-        runs,
-        updatedAt,
+    let recovered = false
+    for (const detail of saved) {
+      const runs = detail.runs.map((run): StoredRun => {
+        if (!runInProgress(run)) return run
+        recovered = true
+        return { ...run, status: 'interrupted' }
       })
+      this.details.set(detail.session.id, { ...detail, runs })
     }
-    this.save()
+    if (recovered) this.save()
   }
 
   private save() {
-    this.storage.setItem(storageKey, JSON.stringify([...this.details.values()]))
+    saveMockStorage(this.storage, storageKey, sessionMigrator, [...this.details.values()])
   }
 
   all() {

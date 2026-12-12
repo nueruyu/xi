@@ -6,7 +6,8 @@
     "packages/coding-agent-ui",
     "packages/xi-shared",
     "packages/xi-api-client",
-    "packages/repository-analysis"
+    "packages/repository-analysis",
+    "packages/json-migration"
   ],
   "scripts": {
     "web": "npm run dev -w xi-web",
@@ -14,7 +15,7 @@
     "web:format": "npm run format --workspaces --if-present",
     "web:format:check": "npm run format:check --workspaces --if-present",
     "web:lint:architecture": "python3 packages/repository-analysis/run.py check --language typescript --policy .xi/repository.toml",
-    "web:build": "npm run build -w @xi/shared && npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
+    "web:build": "npm run build -w json-migration && npm run build -w @xi/shared && npm run build -w @xi/api-client && npm run build -w coding-agent-ui && npm run build -w xi-web",
     "web:test": "npm run test --workspaces --if-present",
     "web:e2e": "npm run e2e -w xi-web",
     "api:generate": "node packages/xi-api-client/generate-schema.mjs"

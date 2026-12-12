@@ -1,5 +1,4 @@
 import { createStore } from 'zustand'
-import { type PersistOptions, persist } from 'zustand/middleware'
 
 import type { EnvironmentDraft } from './environment-form'
 
@@ -16,24 +15,15 @@ function withoutDraft(drafts: EnvironmentDrafts['drafts'], key: string) {
   return next
 }
 
-export function createEnvironmentDraftStore(
-  options: PersistOptions<EnvironmentDrafts, Pick<EnvironmentDrafts, 'drafts'>>,
-) {
-  return createStore<EnvironmentDrafts>()(
-    persist(
-      (set) => ({
-        drafts: {},
-        edit: (key, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [key]: draft } })),
-        discard: (key) => set(({ drafts }) => ({ drafts: withoutDraft(drafts, key) })),
-        saved: (key, submitted) =>
-          set((state) => {
-            if (state.drafts[key] !== submitted) return state
-            return {
-              drafts: withoutDraft(state.drafts, key),
-            }
-          }),
+export function createEnvironmentDraftStore(initial: EnvironmentDrafts['drafts'] = {}) {
+  return createStore<EnvironmentDrafts>()((set) => ({
+    drafts: initial,
+    edit: (key, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [key]: draft } })),
+    discard: (key) => set(({ drafts }) => ({ drafts: withoutDraft(drafts, key) })),
+    saved: (key, submitted) =>
+      set((state) => {
+        if (state.drafts[key] !== submitted) return state
+        return { drafts: withoutDraft(state.drafts, key) }
       }),
-      { ...options, partialize: ({ drafts }) => ({ drafts }) },
-    ),
-  )
+  }))
 }

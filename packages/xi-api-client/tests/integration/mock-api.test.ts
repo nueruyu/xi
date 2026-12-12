@@ -26,7 +26,10 @@ it('lists sessions by latest activity and preserves the order after restart', as
   expect(await sessionIds()).toEqual([newer.id, older.id])
 
   vi.setSystemTime(new Date('2026-01-01T00:02:00Z'))
-  await api.runs.sendMessage(older.id, { prompt: 'Resume work' })
+  const { run } = await api.runs.sendMessage(older.id, {
+    prompt: 'Resume work',
+    model_profile: 'high',
+  })
   expect(await sessionIds()).toEqual([older.id, newer.id])
   await api.history.getSession(newer.id)
   expect(await sessionIds()).toEqual([older.id, newer.id])
@@ -35,6 +38,10 @@ it('lists sessions by latest activity and preserves the order after restart', as
   await api.sessions.renameSession(newer.id, { title: 'Renamed' })
   expect(await sessionIds()).toEqual([newer.id, older.id])
   const restarted = createMockXiApi()
+  expect(await restarted.runs.getSessionRun(older.id, run.id)).toMatchObject({
+    model_profile: 'high',
+    status: 'interrupted',
+  })
   expect((await restarted.sessions.listSessions()).sessions.map(({ id }) => id)).toEqual([
     newer.id,
     older.id,

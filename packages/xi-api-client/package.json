@@ -30,6 +30,8 @@
   },
   "dependencies": {
     "@xi/shared": "0.1.0",
-    "smol-toml": "^1.9.1"
+    "json-migration": "0.1.0",
+    "smol-toml": "^1.9.1",
+    "zod": "^4.4.3"
   }
 }

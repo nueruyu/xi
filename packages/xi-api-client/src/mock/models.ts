@@ -72,6 +72,11 @@ export interface StoredSnapshot {
   summary?: ApiSchemas['SessionSummaryDTO']
 }
 
+export type StoredSessionSnapshot = StoredSnapshot & {
+  policy: StoredPolicy
+  updatedAt?: string
+}
+
 export type MockStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 export function runInProgress(run: StoredRun) {

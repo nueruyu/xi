@@ -86,6 +86,14 @@ source = "src"
 [projects."@xi/api-client".options]
 tsconfig = "tsconfig.json"
 
+[projects.json-migration]
+root = "packages/json-migration"
+language = "typescript"
+source = "src"
+
+[projects.json-migration.options]
+tsconfig = "tsconfig.json"
+
 [projects.repository-analysis]
 root = "packages/repository-analysis"
 language = "python"
@@ -314,7 +322,16 @@ filename_pattern = "!(_*)"
 [architecture.projects."@xi/api-client".options]
 filename_pattern = "!(_*)"
 
+[architecture.projects.json-migration.options]
+filename_pattern = "!(_*)"
+
 # Rules that connect different projects.
+
+[[architecture.workspace.dependencies.forbidden]]
+name = "JSON migrations are independent of UI and xi packages"
+from = [{ project = "json-migration" }]
+to = [{ project = "xi-web" }, { project = "@xi/shared" }, { project = "@xi/api-client" }, { project = "coding-agent-ui" }]
+scope = "direct"
 
 [[architecture.workspace.dependencies.forbidden]]
 name = "xi-db does not depend on the Xi application"
