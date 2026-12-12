@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from functools import partial
 from typing import assert_never
 
 from pydantic import TypeAdapter
@@ -19,6 +20,7 @@ from ...application.run import (
     LocalCommit,
     ModelToolResponse,
     ModelUsage,
+    RecordRunObservation,
     RunDiff,
     RunObservation,
     ToolCall,
@@ -33,6 +35,7 @@ from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
 from ._run_events import append_run_event
 from ._timeline_projection import patch_line_count
+from ._tool_execution_repository import SqliteToolExecutionRepository
 
 usage_json = TypeAdapter(ModelUsage)
 metrics_json = TypeAdapter(AgentMetrics)
@@ -117,6 +120,12 @@ def _activity_columns(
 
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
+    await RecordRunObservation(
+        SqliteToolExecutionRepository(db), partial(_record_event, db)
+    ).execute(observation)
+
+
+async def _record_event(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
     call_id = None
     if isinstance(

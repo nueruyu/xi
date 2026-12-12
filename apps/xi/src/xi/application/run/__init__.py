@@ -46,6 +46,7 @@ from ._use_cases.cancel_queued_run import CancelQueuedRun
 from ._use_cases.execute_run import ExecuteRun
 from ._use_cases.get_session_run import GetSessionRun
 from ._use_cases.list_pending_instructions import ListPendingInstructions
+from ._use_cases.record_run_observation import RecordRunObservation
 from ._use_cases.recover_interrupted_runs import RecoverInterruptedRuns
 from ._use_cases.send_follow_up import SendFollowUp
 from ._use_cases.send_message import SendMessage
@@ -87,6 +88,7 @@ __all__ = [
     "SubmittedInstruction",
     "LocalCommit",
     "RecordObservation",
+    "RecordRunObservation",
     "RecoverInterruptedRuns",
     "RunDTO",
     "RunDiff",
