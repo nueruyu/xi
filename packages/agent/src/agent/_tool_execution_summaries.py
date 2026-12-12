@@ -54,7 +54,8 @@ class ToolExecutionSummaries:
                 return False
             self._summarized.add(summary.execution_id)
             _log.debug(
-                "tool_summary.accepted execution_id=%s original_bytes=%d summary_bytes=%d",
+                "tool_summary.accepted execution_id=%s "
+                "original_bytes=%d summary_bytes=%d",
                 summary.execution_id,
                 summary.original_bytes,
                 summary.summary_bytes,

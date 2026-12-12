@@ -107,9 +107,7 @@ class PydanticToolExecutionSummaries:
             return False
         reason = self._summaries.ineligibility_reason(execution_id)
         if reason is not None:
-            _log.debug(
-                "tool_summary.rejected run_id=%s reason=%s", self._run_id, reason
-            )
+            _log.debug("tool_summary.rejected run_id=%s reason=%s", self._run_id, reason)
             return False
         prepared = compact_execution_history(
             ctx.messages, self._executions.get(execution_id), content.strip()

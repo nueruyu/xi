@@ -2,7 +2,6 @@ import asyncio
 import logging
 
 import pytest
-
 from agent import AgentObserver
 from agent._tool_execution_summaries import ToolExecutionSummaries
 from agent.events import AgentEvent, ToolExecutionSummarized

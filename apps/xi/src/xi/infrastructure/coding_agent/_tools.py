@@ -12,6 +12,7 @@ from ...domain.run import RunId
 from ...domain.tool_execution import ToolExecutionId
 from ._command_output import CommandOutputExcerpt
 
+
 @dataclass(frozen=True, slots=True)
 class CodingTools:
     detail_formats: ClassVar[dict[str, Literal["patch", "process"]]] = {

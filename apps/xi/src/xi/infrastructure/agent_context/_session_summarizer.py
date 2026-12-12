@@ -20,6 +20,7 @@ from ..sqlite import SqliteDatabase, SqliteRunHistory
 from ._context_source import SqliteContextSource
 from ._summary_inference import run_summary_inference
 
+
 class SessionHistorySummarizer(SessionSummarizer):
     def __init__(
         self,

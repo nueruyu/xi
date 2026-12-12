@@ -1,12 +1,7 @@
 from collections.abc import AsyncIterator
 
 from agent import Agent
-from agent_context import (
-    ContextBudget,
-    Summarizer,
-    Summary,
-    SummaryBatch,
-)
+from agent_context import ContextBudget, Summarizer, Summary, SummaryBatch
 
 from ...application.run import (
     RUN_SUMMARY_PURPOSE,
@@ -23,6 +18,7 @@ from ..agent_interface import (
 from ..sqlite import SqliteRunHistory
 from ._history import history_records
 from ._summary_inference import run_summary_inference
+
 
 class _RunSummarizer(Summarizer):
     def __init__(
