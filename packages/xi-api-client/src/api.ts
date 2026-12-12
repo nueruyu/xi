@@ -91,10 +91,7 @@ export interface SessionHistoryApi {
   ): Promise<Record<number, string | null>>
   getMessageBodies(id: string, query: MessageBodiesQuery): Promise<Record<number, string>>
   getEvent(id: string, eventId: number): Promise<ApiSchemas['SessionTimelineEntryDTO']>
-  getToolExecution(
-    id: string,
-    executionId: string,
-  ): Promise<ApiSchemas['ToolExecutionResponse']>
+  getToolExecution(id: string, executionId: string): Promise<ApiSchemas['ToolExecutionResponse']>
   getPatch(id: string, eventId: number): Promise<string>
   streamEvents(id: string, query: StreamEventsQuery, handlers: SessionEventHandlers): () => void
 }

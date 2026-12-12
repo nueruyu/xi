@@ -1172,9 +1172,7 @@ def test_tool_inspection_is_scoped_and_preserves_original_result(
             "id"
         ]
         original = json.dumps({"exit_code": 0, "stdout": "details " * 1000})
-        summary = ToolExecutionSummary(
-            "finding", len(original), 80, {"exit_code": 0}
-        )
+        summary = ToolExecutionSummary("finding", len(original), 80, {"exit_code": 0})
 
         async def record_execution() -> None:
             run_id = RunId(rid)

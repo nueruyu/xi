@@ -55,9 +55,11 @@ export function ToolInspection({
           text={formatToolDetail(detail)}
         />
       ) : (
-        <Notice>{tab === 'output' && (state === 'queued' || state === 'running')
+        <Notice>
+          {tab === 'output' && (state === 'queued' || state === 'running')
             ? 'No result yet.'
-            : 'No details recorded.'}</Notice>
+            : 'No details recorded.'}
+        </Notice>
       )}
     </Grid>
   )
