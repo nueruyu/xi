@@ -71,13 +71,10 @@ export function eachItem(...operations: JsonOperation[]): JsonOperation {
 }
 
 export function eachProperty(...operations: JsonOperation[]): JsonOperation {
-  return (value) =>
-    Object.fromEntries(
-      Object.entries(requireObject(value)).map(([key, item]) => [
-        key,
-        applyOperations(item, operations),
-      ]),
-    )
+  return (value) => {
+    const entries = Object.entries(requireObject(value))
+    return Object.fromEntries(entries.map(([key, item]) => [key, applyOperations(item, operations)]))
+  }
 }
 
 export function transform<T>(schema: z.ZodType<T>, convert: (value: T) => unknown): JsonOperation {

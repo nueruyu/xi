@@ -1,6 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { addProperty, createJsonMigrator, defineMigration, renameProperty } from '../../src/index.js'
+import {
+  addProperty,
+  createJsonMigrator,
+  defineMigration,
+  renameProperty,
+} from '../../src/index.js'
 
 const v0 = z.object({ name: z.string() })
 const v1 = z.object({ title: z.string() })
