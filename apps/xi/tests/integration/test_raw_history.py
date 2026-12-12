@@ -75,7 +75,11 @@ class HistoryFixture:
     async def observe(
         self,
         run_id: RunId,
-        *events: AgentInference | AgentText | ToolCall | ToolFinished | ToolExecutionSummarized,
+        *events: AgentInference
+        | AgentText
+        | ToolCall
+        | ToolFinished
+        | ToolExecutionSummarized,
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:
@@ -372,6 +376,10 @@ async def test_context_excludes_request_lifecycle_but_raw_history_retains_it(
         async for record in history_records(records, _SESSION, _CURRENT)
     ]
     assert raw == [
-        "instruction", "queued", "inference_started", "text", "inference_finished"
+        "instruction",
+        "queued",
+        "inference_started",
+        "text",
+        "inference_finished",
     ]
     assert context == ["instruction", "queued", "text"]

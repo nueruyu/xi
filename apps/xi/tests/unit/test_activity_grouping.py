@@ -22,6 +22,5 @@ def test_message_boundary_still_splits_reasoning_and_new_tools() -> None:
             == 3
         )
     assert (
-        assign_activity_id("tool_result", latest_activity_id=3, call_activity_id=2)
-        == 2
+        assign_activity_id("tool_result", latest_activity_id=3, call_activity_id=2) == 2
     )

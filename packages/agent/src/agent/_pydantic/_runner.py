@@ -137,7 +137,9 @@ class PydanticAgentRunner:
             )
             return result.output
         except CancelledError:
-            await complete_before_cancellation(model_requests.finish_request("cancelled"))
+            await complete_before_cancellation(
+                model_requests.finish_request("cancelled")
+            )
             raise
         except Exception:
             await complete_before_cancellation(model_requests.finish_request("failed"))

@@ -27,11 +27,12 @@ export function inferenceActivity(records: RunHistory, status: RunStatus): Infer
   const finished = records.find(({ kind }) => kind === 'inference_finished')
   const startedAt = timestamp(started.observedAt)
   const finishedAt = timestamp(finished?.observedAt)
+  let durationMs: number | null = null
+  if (startedAt !== null && finishedAt !== null) durationMs = Math.max(0, finishedAt - startedAt)
   return {
     state: inferenceState(finished?.text, status),
     startedAt,
     finishedAt,
-    durationMs:
-      startedAt !== null && finishedAt !== null ? Math.max(0, finishedAt - startedAt) : null,
+    durationMs,
   }
 }
