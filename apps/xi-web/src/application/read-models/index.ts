@@ -13,3 +13,5 @@ export {
   type SearchableMessages,
   type SessionChanges,
 } from './session-history'
+
+export { toolExecutionInspection, type ToolExecutionInspection, type ToolOutputSummary } from './tool-execution-inspection'

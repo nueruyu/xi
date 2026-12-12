@@ -2,6 +2,7 @@ import {
   useRunInspectionQuery,
   useSessionSummaryQuery,
   useSessionUsageQuery,
+  useToolExecutionInspectionQuery,
 } from '@/application/queries'
 
 export function useSessionSummary(sessionId: string, enabled = true) {
@@ -42,4 +43,18 @@ export function useRunUsage(sessionId: string, runId: string) {
 
 export function useSessionUsage(sessionId: string) {
   return useSessionUsageQuery(sessionId).data
+}
+
+export function useToolExecutionInspection(
+  sessionId: string,
+  runId: string,
+  callId: string,
+  executionId: string,
+) {
+  const query = useToolExecutionInspectionQuery(sessionId, runId, callId, executionId)
+  return {
+    inspection: query.data,
+    error: query.error?.message,
+    reload: () => void query.refetch(),
+  }
 }
