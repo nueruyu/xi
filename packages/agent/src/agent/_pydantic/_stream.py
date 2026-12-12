@@ -19,7 +19,11 @@ from pydantic_ai.messages import (
 from pydantic_ai.result import AgentStream
 
 from .._observer import AgentObserver, GenerationPreview
-from ..events import ReasoningGenerated, TextGenerated, ToolCallRejected
+from ..events import (
+    ReasoningGenerated,
+    TextGenerated,
+    ToolCallRejected,
+)
 from ._preview import GenerationPreviewPublisher
 from ._prompts import PromptDeliveryTracker
 

@@ -22,6 +22,19 @@ async def _activity_id(
     if kind not in ACTIVITY_KINDS:
         return None
     events = run_events.c
+    if kind == "inference_finished":
+        # Requests are sequential within a Run. Update the start group even
+        # when intervening messages have opened another display group.
+        started = await connection.scalar(
+            select(events.activity_id)
+            .where(
+                events.run_id == run_id.value,
+                events.kind == "inference_started",
+            )
+            .order_by(events.id.desc())
+            .limit(1)
+        )
+        return assign_activity_id(kind, inference_activity_id=started)
     if kind in ACTIVITY_UPDATE_KINDS and call_id is not None:
         original = await connection.execute(
             select(events.activity_id)
@@ -46,6 +59,8 @@ async def _activity_id(
     row = latest.mappings().one_or_none()
     if row is None:
         return assign_activity_id(kind)
+    if kind == "inference_started":
+        return assign_activity_id(kind, latest_activity_id=int(row["activity_id"]))
     boundary = await connection.execute(
         select(events.id)
         .where(

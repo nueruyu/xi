@@ -22,5 +22,7 @@ must support cancellation and must not leave detached work behind.
 `Agent.run` accepts a typed output for supporting inference
 without tools or an additional prompt receiver. Tools and their control machinery
 are only created when supplied. Callers without tools or additional prompts may
-disable streaming with `stream_events=False`. Model usage and agent metrics are
-separate cumulative observations, including on failure.
+disable streaming with `stream_events=False`. Model request activity marks each
+SDK inference step independently of streaming and reasoning output. Provider
+attempts retried within a step stay in the same activity. Model usage and agent
+metrics are separate cumulative observations, including on failure.

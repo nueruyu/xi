@@ -17,6 +17,11 @@ class ReasoningGenerated:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelRequestActivity:
+    state: Literal["started", "completed", "failed", "cancelled"]
+
+
+@dataclass(frozen=True, slots=True)
 class UserPromptDelivered:
     prompt_id: str
 
@@ -75,6 +80,7 @@ class ToolExecutionSummarized:
 AgentEvent = (
     TextGenerated
     | ReasoningGenerated
+    | ModelRequestActivity
     | UserPromptDelivered
     | ToolCallRejected
     | ToolExecutionQueued

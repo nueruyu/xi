@@ -77,3 +77,23 @@ it('uses server group IDs and places the follow-up only at delivery', () => {
     records: [{ id: 9 }],
   })
 })
+
+it('keeps messages and delivered follow-ups ahead of subsequent activity', () => {
+  const records = [
+    event(1, 'inference_started', 1),
+    event(2, 'text'),
+    event(3, 'follow_up_delivered', undefined, undefined, 'f'),
+    event(4, 'reasoning', 2),
+    event(5, 'inference_finished', 1),
+    event(6, 'tool_call', 2, 'a'),
+  ]
+  const pending = buildRunTimeline(run, records.slice(0, 3), undefined, preview)
+  expect(pending.previewActivityId).toBe(2)
+  const timeline = buildRunTimeline(run, records, undefined, null)
+  expect(timeline.items).toMatchObject([
+    { kind: 'activity', id: 1, records: [{ id: 1 }, { id: 5 }] },
+    { kind: 'assistant', eventId: 2 },
+    { kind: 'follow-up', deliveryEventId: 3 },
+    { kind: 'activity', id: 2, records: [{ id: 4 }, { id: 6 }] },
+  ])
+})

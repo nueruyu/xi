@@ -9,6 +9,7 @@ from xi_db import inference_usage, run_events, run_metrics
 
 from ...application.history import tool_event_kind
 from ...application.run import (
+    AgentInference,
     AgentMetrics,
     AgentReasoning,
     AgentText,
@@ -52,6 +53,13 @@ def _activity_columns(
             return "text", text, None, None
         case AgentReasoning(text):
             return "reasoning", text, None, None
+        case AgentInference(state):
+            return (
+                "inference_started" if state == "started" else "inference_finished",
+                state,
+                None,
+                None,
+            )
         case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
         case ToolExecutionSummarized():
