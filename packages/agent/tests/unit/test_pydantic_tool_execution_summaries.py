@@ -20,7 +20,9 @@ def test_summary_directives_leave_only_the_next_action(
     next_action: ModelResponsePart | None,
 ) -> None:
     summary = ToolCallPart(
-        SUMMARY_TOOL_NAME, {"execution_id": "execution", "summary": "finding"}, "summary"
+        SUMMARY_TOOL_NAME,
+        {"execution_id": "execution", "summary": "finding"},
+        "summary",
     )
     rejected = ToolCallPart(
         SUMMARY_TOOL_NAME,

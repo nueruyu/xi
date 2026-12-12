@@ -114,14 +114,24 @@ def test_only_delivered_terminal_results_are_eligible() -> None:
     terminal = ToolReturnPart("shell", "finished", finished.call_id)
     request = ModelRequest(parts=[receipt])
     assert delivered_execution_ids([request], [finished]) == set()
-    assert delivered_execution_ids(
-        [ModelRequest(parts=[terminal]), ModelResponse(parts=[TextPart("Later")])],
-        [finished],
-    ) == set()
-    assert delivered_execution_ids(
-        [ModelRequest(parts=[ToolReturnPart("shell", "progress", running.call_id)])],
-        [running],
-    ) == set()
+    assert (
+        delivered_execution_ids(
+            [ModelRequest(parts=[terminal]), ModelResponse(parts=[TextPart("Later")])],
+            [finished],
+        )
+        == set()
+    )
+    assert (
+        delivered_execution_ids(
+            [
+                ModelRequest(
+                    parts=[ToolReturnPart("shell", "progress", running.call_id)]
+                )
+            ],
+            [running],
+        )
+        == set()
+    )
     delayed = BackgroundToolResultPart(
         content="finished",
         source=ToolResultSource(tool_name="shell", tool_call_id=finished.call_id),

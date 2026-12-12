@@ -62,7 +62,9 @@ def delivered_execution_ids(
 ) -> set[str]:
     """Identify terminal results newly visible in an inference."""
     completed = {
-        item.call_id: item for item in executions if not item.pending and not item.control
+        item.call_id: item
+        for item in executions
+        if not item.pending and not item.control
     }
     delivered: set[str] = set()
     for message in reversed(messages):

@@ -74,13 +74,12 @@ async def test_compacted_history_preserves_provider_call_return_pairing(
             await model.request(messages, None, ModelRequestParameters())
     [payload] = requests
     sent = cast(
-        list[dict[str, object]], payload["input" if provider == "openai" else "messages"]
+        list[dict[str, object]],
+        payload["input" if provider == "openai" else "messages"],
     )
     if provider == "openai":
         calls = {
-            str(item["call_id"])
-            for item in sent
-            if item.get("type") == "function_call"
+            str(item["call_id"]) for item in sent if item.get("type") == "function_call"
         }
         replies = {
             str(item["call_id"])
