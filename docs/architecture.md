@@ -185,9 +185,10 @@ tool dispatch. A summary-only response receives one small acknowledgement so
 the Run can continue. The SDK-independent summary manager accepts only a smaller
 representation and records at most one summary per execution; on recording
 failure the original stays in context. xi saves the summary on ToolExecution
-and records a reference in the event log. Execution identity and state remain available; important exit codes, errors
-and saved-output references belong in the summary. The original arguments, results and stored
-streams are never replaced. Run summarization prefers the execution summary
+and records a reference in the event log. Execution identity and state remain
+available; important exit codes, errors and saved-output references belong in
+the summary. The original arguments, results and stored streams are never
+replaced. Run summarization prefers the execution summary
 rather than the corresponding original details. Context-window enforcement is
 a separate concern.
 

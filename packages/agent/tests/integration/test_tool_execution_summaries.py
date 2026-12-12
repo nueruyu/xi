@@ -3,7 +3,13 @@ import json
 from collections.abc import AsyncIterator
 
 import pytest
-from agent import Agent, AgentConfig, AgentObserver, AgentRequest, current_tool_execution
+from agent import (
+    Agent,
+    AgentConfig,
+    AgentObserver,
+    AgentRequest,
+    current_tool_execution,
+)
 from agent._pydantic._tool_execution_summaries import SUMMARY_TOOL_NAME
 from agent.events import (
     AgentEvent,
@@ -43,7 +49,9 @@ async def test_summary_directive_is_applied_during_normal_inference(
         calls += 1
         if calls == 1:
             yield {
-                0: DeltaToolCall(name="shell", json_args=json.dumps({"command": original_command}))
+                0: DeltaToolCall(
+                    name="shell", json_args=json.dumps({"command": original_command})
+                )
             }
         elif calls == 2:
             execution = next(
@@ -51,7 +59,9 @@ async def test_summary_directive_is_applied_during_normal_inference(
             )
             directive = DeltaToolCall(
                 name=SUMMARY_TOOL_NAME,
-                json_args=json.dumps({"execution_id": execution.execution_id, "summary": summary}),
+                json_args=json.dumps(
+                    {"execution_id": execution.execution_id, "summary": summary}
+                ),
             )
             if alongside_final:
                 yield "Done"
@@ -77,12 +87,8 @@ async def test_summary_directive_is_applied_during_normal_inference(
     )
     assert result == "Done"
     assert calls == (2 if alongside_final else 3)
-    [recorded] = [
-        e for e in observer.events if isinstance(e, ToolExecutionSummarized)
-    ]
-    completed = next(
-        e for e in observer.events if isinstance(e, ToolExecutionFinished)
-    )
+    [recorded] = [e for e in observer.events if isinstance(e, ToolExecutionSummarized)]
+    completed = next(e for e in observer.events if isinstance(e, ToolExecutionFinished))
     assert recorded.execution_id == completed.execution_id
     assert completed.result == original_result
 
@@ -108,7 +114,9 @@ async def test_background_summary_waits_for_actual_result(
     ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
         nonlocal requested_summary
         executions = [
-            e for e in observer.events if isinstance(e, ToolExecutionQueued) and e.name == "shell"
+            e
+            for e in observer.events
+            if isinstance(e, ToolExecutionQueued) and e.name == "shell"
         ]
         if not executions:
             yield {0: DeltaToolCall(name="shell", json_args="{}")}
@@ -124,7 +132,9 @@ async def test_background_summary_waits_for_actual_result(
             yield {
                 0: DeltaToolCall(
                     name=SUMMARY_TOOL_NAME,
-                    json_args=json.dumps({"execution_id": execution_id, "summary": "background finding"}),
+                    json_args=json.dumps(
+                        {"execution_id": execution_id, "summary": "background finding"}
+                    ),
                 )
             }
         else:
@@ -132,7 +142,9 @@ async def test_background_summary_waits_for_actual_result(
             yield {
                 0: DeltaToolCall(
                     name=SUMMARY_TOOL_NAME,
-                    json_args=json.dumps({"execution_id": execution_id, "summary": "premature summary"}),
+                    json_args=json.dumps(
+                        {"execution_id": execution_id, "summary": "premature summary"}
+                    ),
                 ),
                 1: DeltaToolCall(
                     name="wait_tools",

@@ -23,7 +23,9 @@ def test_summary_directives_leave_only_the_next_action(
         SUMMARY_TOOL_NAME, {"execution_id": "execution", "summary": "finding"}, "summary"
     )
     rejected = ToolCallPart(
-        SUMMARY_TOOL_NAME, {"execution_id": "invalid", "summary": "irrelevant"}, "invalid"
+        SUMMARY_TOOL_NAME,
+        {"execution_id": "invalid", "summary": "irrelevant"},
+        "invalid",
     )
     reasoning = ThinkingPart("Reasoning")
     ordinary_parts = [reasoning] if next_action is None else [reasoning, next_action]
@@ -35,7 +37,9 @@ def test_summary_directives_leave_only_the_next_action(
     else:
         assert list(remaining.parts) == [
             reasoning,
-            ToolCallPart(SUMMARY_TOOL_NAME, {"execution_id": "", "summary": ""}, "summary"),
+            ToolCallPart(
+                SUMMARY_TOOL_NAME, {"execution_id": "", "summary": ""}, "summary"
+            ),
         ]
     assert response.parts[-2:] == [summary, rejected]
 

@@ -28,7 +28,7 @@ def _finished_execution() -> ToolExecution:
 def test_compaction_replaces_only_the_selected_execution(background: bool) -> None:
     execution = _finished_execution()
     original_command = "large command containing many arguments " * 50
-    original_output = "large diagnostic output " * 50
+    original_output = "large diagnostic output " * 50 if background else "ok"
     call = ToolCallPart("shell", {"command": original_command}, "call")
     unrelated_call = ToolCallPart("shell", {"command": "other"}, "other")
     answer = TextPart("Work continues")
@@ -62,7 +62,9 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
         original_bytes += len(original_output.encode())
         compact_result = replace(
             result,
-            content=json.dumps(expected_result, ensure_ascii=False, separators=(",", ":")),
+            content=json.dumps(
+                expected_result, ensure_ascii=False, separators=(",", ":")
+            ),
         )
         summary_bytes += len(compact_result.content.encode())
         messages.append(ModelRequest(parts=[result]))
@@ -87,10 +89,14 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
         response, parts=[answer, replace(call, args={}), unrelated_call]
     )
     if background:
-        assert updates[2] == replace(messages[2], parts=[compact_receipt, unrelated_result])
+        assert updates[2] == replace(
+            messages[2], parts=[compact_receipt, unrelated_result]
+        )
         assert updates[3] == replace(messages[3], parts=[compact_result])
     else:
-        assert updates[2] == replace(messages[2], parts=[compact_result, unrelated_result])
+        assert updates[2] == replace(
+            messages[2], parts=[compact_result, unrelated_result]
+        )
     # Preparing a summary must not mutate the recorded arguments or result.
     assert response.parts[1] == call
     assert call.args == {"command": original_command}
