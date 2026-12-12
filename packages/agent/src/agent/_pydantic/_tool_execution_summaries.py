@@ -149,7 +149,7 @@ def _find_results(messages: list[ModelMessage], call_id: str) -> list[_ResultLoc
                     or capability.source.tool_call_id != call_id
                 ):
                     continue
-            result = _result(part)
+            result = _result(cast(ModelRequestPart, part))
             if result is not None and result[0] == call_id:
                 results.append(
                     _ResultLocation(
