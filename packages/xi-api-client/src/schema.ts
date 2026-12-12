@@ -1128,6 +1128,37 @@ export interface components {
             /** Value */
             value?: string | boolean | string[] | null;
         };
+        /** ToolExecutionResponse */
+        ToolExecutionResponse: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Call Id */
+            call_id: string;
+            /** Name */
+            name: string;
+            /** Arguments */
+            arguments: string | null;
+            /** State */
+            state: ("queued" | "running") | ("completed" | "failed" | "cancelled" | "interrupted");
+            /** Result */
+            result: string | null;
+            summary: components["schemas"]["ToolExecutionSummaryDTO"] | null;
+        };
+        /** ToolExecutionSummaryDTO */
+        ToolExecutionSummaryDTO: {
+            /** Content */
+            content: string;
+            /** Original Bytes */
+            original_bytes: number;
+            /** Summary Bytes */
+            summary_bytes: number;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+        };
         /** UsageBreakdown */
         UsageBreakdown: {
             total: components["schemas"]["ModelUsage"];
@@ -2026,7 +2057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ListSessionEventsResponse"];
+                    "application/json": components["schemas"]["ToolExecutionResponse"];
                 };
             };
             /** @description Validation Error */

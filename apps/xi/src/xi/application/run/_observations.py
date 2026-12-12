@@ -7,6 +7,7 @@ from ...domain.tool_execution import (
     ProcessOutput,
     ToolExecutionId,
     ToolExecutionOutcome,
+    ToolExecutionSummary,
 )
 from ._metrics import AgentMetrics
 from ._usage import InferenceUsageRecord
@@ -37,23 +38,22 @@ class ToolFinished:
     name: str
     outcome: ToolExecutionOutcome
     detail: str
+    execution_id: ToolExecutionId | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class ToolOutputSummary:
+class ToolExecutionSummarized:
     execution_id: ToolExecutionId
     call_id: str
     name: str
-    content: str
-    original_bytes: int
-    summary_bytes: int
-    metadata: dict[str, object]
+    summary: ToolExecutionSummary
 
 
 @dataclass(frozen=True, slots=True)
 class ToolStarted:
     name: str
     call_id: str
+    execution_id: ToolExecutionId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +122,7 @@ ExecutionObservation = (
     | ToolCall
     | ToolStarted
     | ToolFinished
-    | ToolOutputSummary
+    | ToolExecutionSummarized
     | ToolProgress
     | ApprovalRequested
     | ModelToolResponse
@@ -140,7 +140,7 @@ class RunObservation:
     @property
     def records_session_activity(self) -> bool:
         return not isinstance(
-            self.observed, (InferenceUsageRecord, AgentMetrics, ToolOutputSummary)
+            self.observed, (InferenceUsageRecord, AgentMetrics, ToolExecutionSummarized)
         )
 
 

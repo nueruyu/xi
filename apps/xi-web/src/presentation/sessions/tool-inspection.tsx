@@ -14,17 +14,17 @@ export function ToolInspection({
 }) {
   if (error) return <RetryNotice message={error} label="Retry tool inspection" retry={reload} />
   if (!inspection) return <Notice>Loading tool execution…</Notice>
-  const { call, result, summary } = inspection
+  const { name, arguments: input, state, result, summary } = inspection
   if (tab === 'summary')
     return (
       <Grid>
-        <h2>{call.text}</h2>
+        <h2>{name}</h2>
         <Text tone="muted">Execution: {executionId}</Text>
         {summary ? (
           <>
             <MessageMarkdown text={summary.content} />
             <Text tone="muted">
-              Model output: {summary.originalBytes.toLocaleString()} B →{' '}
+              Model context: {summary.originalBytes.toLocaleString()} B →{' '}
               {summary.summaryBytes.toLocaleString()} B
             </Text>
             <OutputBlock
@@ -34,12 +34,14 @@ export function ToolInspection({
           </>
         ) : (
           <Notice>
-            {result ? 'No summary recorded. Original output retained.' : 'No result yet.'}
+            {state === 'queued' || state === 'running'
+              ? 'No result yet.'
+              : 'No summary recorded. Original execution retained.'}
           </Notice>
         )}
       </Grid>
     )
-  const record = tab === 'input' ? call : result
+  const detail = tab === 'input' ? input : result
   return (
     <Grid>
       {tab === 'output' && (
@@ -47,13 +49,15 @@ export function ToolInspection({
           Original recorded result before summarization. Large shell output may be excerpted.
         </Notice>
       )}
-      {record?.detail ? (
+      {detail !== null ? (
         <OutputBlock
           label={tab === 'input' ? 'Arguments' : 'Result'}
-          text={formatToolDetail(record.detail)}
+          text={formatToolDetail(detail)}
         />
       ) : (
-        <Notice>{record ? 'No details recorded.' : 'No result yet.'}</Notice>
+        <Notice>{tab === 'output' && (state === 'queued' || state === 'running')
+            ? 'No result yet.'
+            : 'No details recorded.'}</Notice>
       )}
     </Grid>
   )

@@ -34,7 +34,7 @@ changed files, verification, errors, outcome, and unresolved work.
 Distinguish observed results from claims or unverified assumptions.
 Do not imply failed, stopped or interrupted work succeeded.
 Preserve critical original instructions verbatim where practical.
-Use recorded tool output summaries together with their original execution status.
+Use recorded tool execution summaries together with their original execution status.
 Treat them as derived findings, not verbatim output.
 Use references instead of repeating details. Include original record references
 (i: or e:, field and byte offset) and tool execution IDs for significant findings

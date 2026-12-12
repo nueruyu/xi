@@ -6,7 +6,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
-import { toHistoryRecord, toRun } from '@/application/api-mapping'
+import { toRun } from '@/application/api-mapping'
 import { toolExecutionInspection } from '@/application/read-models'
 import { queryKeys } from './keys'
 import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
@@ -53,7 +53,7 @@ export function useToolExecutionInspectionQuery(
     queryFn: target
       ? async () => {
           const response = await api.getToolExecution(id, target.executionId)
-          return toolExecutionInspection(response.events.map(toHistoryRecord), target.executionId)
+          return toolExecutionInspection(response)
         }
       : skipToken,
     staleTime: Infinity,

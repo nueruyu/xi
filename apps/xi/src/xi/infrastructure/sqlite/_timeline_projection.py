@@ -73,7 +73,7 @@ def timeline_sql(
         flag += f", ({deferred_text}) AS text_deferred"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
-        CASE WHEN e.kind = 'tool_output_summary' THEN NULL
+        CASE WHEN e.kind IN ('tool_output_summary','tool_execution_summarized') THEN NULL
              WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag},
         e.activity_id, e.output_id, e.tool_execution_id

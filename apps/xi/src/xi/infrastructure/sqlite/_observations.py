@@ -24,8 +24,8 @@ from ...application.run import (
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
-    ToolOutputSummary,
     ToolProgress,
     ToolStarted,
     WorkspaceDiff,
@@ -54,20 +54,11 @@ def _activity_columns(
             return "reasoning", text, None, None
         case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
-        case ToolOutputSummary():
+        case ToolExecutionSummarized():
             return (
-                "tool_output_summary",
+                "tool_execution_summarized",
                 observed.name,
-                json.dumps(
-                    {
-                        "execution_id": observed.execution_id.value,
-                        "content": observed.content,
-                        "original_bytes": observed.original_bytes,
-                        "summary_bytes": observed.summary_bytes,
-                        "metadata": observed.metadata,
-                    },
-                    ensure_ascii=False,
-                ),
+                observed.execution_id.value,
                 None,
             )
         case ToolCall(name, arguments):
@@ -136,7 +127,7 @@ async def _record_event(db: SqliteDatabase, observation: RunObservation) -> None
             ToolFinished,
             ModelToolResponse,
             ToolProgress,
-            ToolOutputSummary,
+            ToolExecutionSummarized,
         ),
     ):
         call_id = observed.call_id

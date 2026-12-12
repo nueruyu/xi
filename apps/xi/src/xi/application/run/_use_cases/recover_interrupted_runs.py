@@ -47,6 +47,7 @@ class RecoverInterruptedRuns:
                                 call.name,
                                 "interrupted",
                                 "Tool execution was interrupted.",
+                                call.execution_id,
                             ),
                         )
                     )

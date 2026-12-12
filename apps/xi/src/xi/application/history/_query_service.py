@@ -2,7 +2,6 @@ from abc import ABC, abstractmethod
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
-from ...domain.tool_execution import ToolExecutionId
 from ._view import SessionTimelineEntry
 
 
@@ -31,11 +30,6 @@ class HistoryQueryService(ABC):
     async def event(
         self, session_id: SessionId, event_id: int
     ) -> SessionTimelineEntry | None: ...
-
-    @abstractmethod
-    async def tool_execution(
-        self, session_id: SessionId, execution_id: ToolExecutionId
-    ) -> list[SessionTimelineEntry] | None: ...
 
     @abstractmethod
     async def patch(self, session_id: SessionId, event_id: int) -> str | None: ...

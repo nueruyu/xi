@@ -9,7 +9,8 @@ export function isAssistantMessage(event: HistoryRecord) {
 
 export function isToolActivity(event: HistoryRecord) {
   return (
-    (event.kind.startsWith('tool_') && event.kind !== 'tool_output_summary') ||
+    (event.kind.startsWith('tool_') &&
+      !['tool_output_summary', 'tool_execution_summarized'].includes(event.kind)) ||
     event.toolState !== undefined
   )
 }
@@ -54,7 +55,12 @@ export function groupHistoryRecordsForDisplay(
 ): ReadonlyMap<string, readonly HistoryRecord[]> {
   const groups = new Map<string, HistoryRecord[]>()
   for (const event of history) {
-    if (['usage_updated', 'workspace', 'tool_output_summary'].includes(event.kind)) continue
+    if (
+      ['usage_updated', 'workspace', 'tool_output_summary', 'tool_execution_summarized'].includes(
+        event.kind,
+      )
+    )
+      continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])

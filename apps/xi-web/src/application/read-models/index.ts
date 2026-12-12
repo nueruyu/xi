@@ -16,5 +16,5 @@ export {
 export {
   toolExecutionInspection,
   type ToolExecutionInspection,
-  type ToolOutputSummary,
+  type ToolExecutionSummary,
 } from './tool-execution-inspection'

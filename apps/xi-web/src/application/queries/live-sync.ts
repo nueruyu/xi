@@ -42,7 +42,7 @@ function updatesToolInspection(event: HistoryRecord) {
   return (
     event.toolCallId &&
     (event.kind === 'tool_started' ||
-      event.kind === 'tool_output_summary' ||
+      event.kind === 'tool_execution_summarized' ||
       toolOutcome(event) !== undefined)
   )
 }

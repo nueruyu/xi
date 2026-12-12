@@ -16,7 +16,7 @@ from agent.events import (
     ToolExecutionProgress,
     ToolExecutionQueued,
     ToolExecutionStarted,
-    ToolExecutionSummarized,
+    ToolExecutionSummarized as RuntimeToolExecutionSummarized,
     UserPromptDelivered,
 )
 
@@ -33,15 +33,19 @@ from ...application.run import (
     RecordObservation,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
-    ToolOutputSummary,
     ToolProgress,
     ToolStarted,
 )
 from ...domain.exceptions import ConflictError
 from ...domain.run import InstructionId, OutputId, RunId, RunRepository
 from ...domain.session import SessionId
-from ...domain.tool_execution import ProcessOutput, ToolExecutionId
+from ...domain.tool_execution import (
+    ProcessOutput,
+    ToolExecutionId,
+    ToolExecutionSummary,
+)
 from ..agent_usage import agent_metrics, model_usage
 from ._tool_detail import tool_detail
 
@@ -72,8 +76,8 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
             return agent_metrics(event)
         case ToolExecutionQueued(id, call_id, name, arguments):
             return ToolCall(name, tool_detail(arguments), call_id, ToolExecutionId(id))
-        case ToolExecutionStarted(_, call_id, name):
-            return ToolStarted(name, call_id)
+        case ToolExecutionStarted(id, call_id, name):
+            return ToolStarted(name, call_id, ToolExecutionId(id))
         case ToolExecutionProgress(_, call_id, name, data):
             stdout, stderr = data.get("stdout"), data.get("stderr")
             return ToolProgress(
@@ -84,19 +88,18 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
                     stderr if isinstance(stderr, str) else None,
                 ),
             )
-        case ToolExecutionFinished(_, call_id, name, outcome, result):
-            return ToolFinished(call_id, name, outcome, _detail(result))
-        case ToolExecutionSummarized(
+        case ToolExecutionFinished(id, call_id, name, outcome, result):
+            return ToolFinished(
+                call_id, name, outcome, _detail(result), ToolExecutionId(id)
+            )
+        case RuntimeToolExecutionSummarized(
             id, call_id, name, content, original_bytes, summary_bytes, metadata
         ):
-            return ToolOutputSummary(
+            return ToolExecutionSummarized(
                 ToolExecutionId(id),
                 call_id,
                 name,
-                content,
-                original_bytes,
-                summary_bytes,
-                metadata,
+                ToolExecutionSummary(content, original_bytes, summary_bytes, metadata),
             )
         case ToolCallRejected(call_id, name, arguments, reason):
             return ModelToolResponse(

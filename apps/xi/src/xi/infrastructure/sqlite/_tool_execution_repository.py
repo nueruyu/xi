@@ -3,10 +3,12 @@ from typing import cast
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
-from xi_db import tool_executions
+from sqlalchemy.sql import ColumnElement
+from xi_db import runs, tool_executions
 
 from ...domain.exceptions import ConflictError
 from ...domain.run import RunId
+from ...domain.session import SessionId
 from ...domain.tool_execution import (
     ToolExecution,
     ToolExecutionId,
@@ -41,13 +43,24 @@ class SqliteToolExecutionRepository(ToolExecutionRepository):
                 raise ConflictError("This tool call or execution ID was already used.")
 
     async def get(self, run_id: RunId, call_id: str) -> ToolExecution | None:
+        return await self._find(
+            tool_executions.c.run_id == run_id.value,
+            tool_executions.c.call_id == call_id,
+        )
+
+    async def get_in_session(
+        self, session_id: SessionId, execution_id: ToolExecutionId
+    ) -> ToolExecution | None:
+        return await self._find(
+            tool_executions.c.id == execution_id.value,
+            tool_executions.c.run_id.in_(
+                select(runs.c.id).where(runs.c.session_id == session_id.value)
+            ),
+        )
+
+    async def _find(self, *conditions: ColumnElement[bool]) -> ToolExecution | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute(
-                select(tool_executions).where(
-                    tool_executions.c.run_id == run_id.value,
-                    tool_executions.c.call_id == call_id,
-                )
-            )
+            rows = await connection.execute(select(tool_executions).where(*conditions))
             row = rows.mappings().one_or_none()
         if row is None:
             return None

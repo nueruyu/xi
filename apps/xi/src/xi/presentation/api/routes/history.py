@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import TypeAdapter
 
-from ....application import history, session
+from ....application import history, session, tool_execution
 from ....application.exceptions import NotFoundError
 from ....application.run import GenerationPreview
 from ....composition import AppContainer
@@ -122,7 +122,7 @@ def history_routes(container: AppContainer) -> APIRouter:
     @router.get("/{session_id}/tool-executions/{execution_id}")
     async def get_tool_execution(
         session_id: str, execution_id: str
-    ) -> history.ListSessionEventsResponse:
+    ) -> tool_execution.ToolExecutionResponse:
         return await container.get_tool_execution.execute(session_id, execution_id)
 
     @router.get(

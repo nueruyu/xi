@@ -2,7 +2,7 @@
 
 import { act, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { SessionHistoryApi } from '@xi/api-client'
+import type { ApiSchemas, SessionHistoryApi } from '@xi/api-client'
 import {
   useLiveHistory,
   useRunSummary,
@@ -166,34 +166,24 @@ it('refreshes changes for runs outside the retained conversation page', async ()
 
 it('reads and refreshes a tool inspection independently of retained run history', async () => {
   vi.useFakeTimers()
-  const launch = {
-    ...wireEvent(1, 'tool_call'),
+  let execution: ApiSchemas['ToolExecutionResponse'] = {
+    id: 'execution',
     run_id: 'old',
-    text: 'shell',
-    tool_call_id: 'call',
-    tool_execution_id: 'execution',
-  }
-  const result = {
-    ...wireEvent(2, 'tool_result'),
-    run_id: 'old',
-    text: 'shell',
-    tool_call_id: 'call',
-    detail: 'original diagnostic',
+    call_id: 'call',
+    name: 'shell',
+    arguments: '{}',
+    state: 'completed',
+    result: 'original diagnostic',
+    summary: null,
   }
   const summarized = {
-    ...wireEvent(3, 'tool_output_summary'),
+    ...wireEvent(3, 'tool_execution_summarized'),
     run_id: 'old',
     text: 'shell',
     tool_call_id: 'call',
-    detail: JSON.stringify({
-      content: 'finding',
-      original_bytes: 100,
-      summary_bytes: 20,
-      metadata: { exit_code: 0 },
-    }),
+    detail: null,
   }
-  let events = [launch, result]
-  const read = vi.fn(() => Response.json({ events }))
+  const read = vi.fn(() => Response.json(execution))
   const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
   const api = testApi((url) => {
     if (url.pathname.endsWith('/run-page')) return Response.json(initial)
@@ -215,7 +205,7 @@ it('reads and refreshes a tool inspection independently of retained run history'
     })
     return (
       <>
-        <span>{inspection?.result?.detail}</span>
+        <span>{inspection?.result}</span>
         <span>{inspection?.summary?.content ?? 'No summary'}</span>
       </>
     )
@@ -234,7 +224,15 @@ it('reads and refreshes a tool inspection independently of retained run history'
   act(() => handlers.onActivity({ ...summarized, tool_call_id: 'another' }))
   await advance()
   expect(read).toHaveBeenCalledTimes(1)
-  events = [launch, result, summarized]
+  execution = {
+    ...execution,
+    summary: {
+      content: 'finding',
+      original_bytes: 100,
+      summary_bytes: 20,
+      metadata: { exit_code: 0 },
+    },
+  }
   act(() => handlers.onActivity({ ...summarized, id: 4, detail: null }))
   await advance()
   expect(screen.getByText('finding')).toBeTruthy()

@@ -94,7 +94,7 @@ export interface SessionHistoryApi {
   getToolExecution(
     id: string,
     executionId: string,
-  ): Promise<ApiSchemas['ListSessionEventsResponse']>
+  ): Promise<ApiSchemas['ToolExecutionResponse']>
   getPatch(id: string, eventId: number): Promise<string>
   streamEvents(id: string, query: StreamEventsQuery, handlers: SessionEventHandlers): () => void
 }

@@ -66,6 +66,7 @@ from ..infrastructure.sqlite import (
     SqliteSessionQueryService,
     SqliteSessionRepository,
     SqliteSessionSummaryRepository,
+    SqliteToolExecutionRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
@@ -555,8 +556,10 @@ class AppContainer:
         return history.GetSessionEvent(self.history_query_service)
 
     @cached_property
-    def get_tool_execution(self) -> history.GetToolExecution:
-        return history.GetToolExecution(self.history_query_service)
+    def get_tool_execution(self) -> tool_execution.GetToolExecution:
+        return tool_execution.GetToolExecution(
+            SqliteToolExecutionRepository(self.database)
+        )
 
     @cached_property
     def get_session_patch(self) -> history.GetSessionPatch:

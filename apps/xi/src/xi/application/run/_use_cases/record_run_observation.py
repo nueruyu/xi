@@ -2,14 +2,13 @@ from ....domain.exceptions import ConflictError
 from ....domain.tool_execution import (
     ToolExecution,
     ToolExecutionRepository,
-    ToolExecutionSummary,
 )
 from .._observations import (
     RecordObservation,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
-    ToolOutputSummary,
     ToolStarted,
 )
 
@@ -35,29 +34,23 @@ class RecordRunObservation:
                     observed.arguments,
                 )
             )
-        elif isinstance(observed, (ToolStarted, ToolFinished, ToolOutputSummary)):
+        elif isinstance(observed, (ToolStarted, ToolFinished, ToolExecutionSummarized)):
             execution = await self._executions.get(observation.run_id, observed.call_id)
             if execution is not None:
-                if execution.name != observed.name:
-                    raise ConflictError("Tool execution name does not match.")
+                if execution.name != observed.name or (
+                    observed.execution_id is not None
+                    and execution.id != observed.execution_id
+                ):
+                    raise ConflictError("Tool execution identity does not match.")
                 match observed:
                     case ToolStarted():
                         execution = execution.start()
                     case ToolFinished():
                         execution = execution.finish(observed.outcome, observed.detail)
-                    case ToolOutputSummary():
-                        if execution.id != observed.execution_id:
-                            raise ConflictError("Tool execution ID does not match.")
-                        execution = execution.summarize(
-                            ToolExecutionSummary(
-                                observed.content,
-                                observed.original_bytes,
-                                observed.summary_bytes,
-                                observed.metadata,
-                            )
-                        )
+                    case ToolExecutionSummarized():
+                        execution = execution.summarize(observed.summary)
                 await self._executions.save(execution)
-            elif isinstance(observed, ToolOutputSummary):
+            elif observed.execution_id is not None:
                 raise ConflictError("Tool execution not found.")
             # Historical untracked calls have events but no execution identity.
         await self._record(observation)

@@ -10,8 +10,8 @@ from xi.application.run import (
     AgentText,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
-    ToolOutputSummary,
 )
 from xi.application.tool_execution import ReadToolOutput
 from xi.domain.environment import (
@@ -23,7 +23,7 @@ from xi.domain.environment import (
 from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
-from xi.domain.tool_execution import ToolExecutionId
+from xi.domain.tool_execution import ToolExecutionId, ToolExecutionSummary
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
@@ -32,6 +32,7 @@ from xi.infrastructure.sqlite import (
     SqliteRunHistoryQueryService,
     SqliteRunRepository,
     SqliteSessionRepository,
+    SqliteToolExecutionRepository,
     record_observation,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
@@ -72,7 +73,7 @@ class HistoryFixture:
     async def observe(
         self,
         run_id: RunId,
-        *events: AgentText | ToolCall | ToolFinished | ToolOutputSummary,
+        *events: AgentText | ToolCall | ToolFinished | ToolExecutionSummarized,
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:
@@ -276,8 +277,11 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         _OLD,
         ToolCall("shell", "build", "call", _EXECUTION),
         ToolFinished("call", "shell", "completed", "original diagnostic"),
-        ToolOutputSummary(
-            _EXECUTION, "call", "shell", "finding", 100, 20, {"exit_code": 0}
+        ToolExecutionSummarized(
+            _EXECUTION,
+            "call",
+            "shell",
+            ToolExecutionSummary("finding", 100, 20, {"exit_code": 0}),
         ),
     )
     records = SqliteRunHistory(history.db, history.outputs)
@@ -287,7 +291,7 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         for entry in entries
     )
     assert any(
-        entry.kind == "tool_output_summary"
+        entry.kind == "tool_execution_summarized"
         and entry.execution_id == _EXECUTION.value
         and "finding" in entry.text
         for entry in entries
@@ -297,10 +301,21 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         async for entry in records.records(_SESSION, _OLD, prefer_tool_summaries=True)
     ]
     assert not any(
-        entry.kind == "tool_result" and entry.field == "detail" for entry in compact
+        entry.kind in {"tool_call", "tool_result"} and entry.field == "detail"
+        for entry in compact
     )
+    assert any(entry.kind == "tool_call" and entry.text == "build" for entry in entries)
+    execution = await SqliteToolExecutionRepository(history.db).get(_OLD, "call")
+    assert execution is not None and execution.summary is not None
+    assert execution.arguments == "build" and execution.result == "original diagnostic"
+    assert execution.summary.content == "finding"
+    async with history.db.connection() as connection:
+        marker = await connection.exec_driver_sql(
+            "SELECT detail FROM run_events WHERE kind='tool_execution_summarized'"
+        )
+        assert marker.scalar_one() == _EXECUTION.value
     assert any(
-        entry.kind == "tool_output_summary" and "finding" in entry.text
+        entry.kind == "tool_execution_summarized" and "finding" in entry.text
         for entry in compact
     )
     assert any(entry.kind == "tool_result" for entry in compact)
