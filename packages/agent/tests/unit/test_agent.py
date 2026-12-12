@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
@@ -27,8 +28,10 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRequestRejectedError
 from pydantic_ai.messages import (
     ModelMessage,
+    ModelMessagesTypeAdapter,
     ModelRequest,
     ModelResponse,
+    ModelResponsePart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -326,3 +329,180 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
     ]
     assert summary.execution_id == executions[0].execution_id
     assert summary.summary_bytes < summary.original_bytes
+
+
+@pytest.mark.parametrize("alongside_final", [True, False])
+async def test_summary_directives_do_not_retain_their_arguments(
+    alongside_final: bool,
+) -> None:
+    observer = Observer()
+    raw = "verbose " * 300
+    rejected = "rejected " * 500
+
+    async def shell(command: str) -> dict[str, object]:
+        return {
+            "execution_id": current_tool_execution().execution_id,
+            "stdout": raw,
+            "stderr": "",
+            "exit_code": 0,
+        }
+
+    class DirectiveModel(AgentTestModel):
+        calls = 0
+
+        @asynccontextmanager
+        async def request_stream(
+            self,
+            messages: list[ModelMessage],
+            model_settings: ModelSettings | None,
+            model_request_parameters: ModelRequestParameters,
+            run_context: RunContext[Any] | None = None,
+        ) -> AsyncGenerator[StreamedResponse]:
+            self.calls += 1
+            if self.calls == 1:
+                parts: list[ModelResponsePart] = [
+                    ToolCallPart("shell", {"command": "read"})
+                ]
+            elif self.calls == 2:
+                execution = next(
+                    event
+                    for event in observer.events
+                    if isinstance(event, ToolExecutionQueued)
+                )
+                parts = [
+                    ToolCallPart(
+                        "summarize_tool_output",
+                        {"execution_id": execution.execution_id, "summary": rejected},
+                    ),
+                    ToolCallPart(
+                        "summarize_tool_output",
+                        {"execution_id": execution.execution_id, "summary": "finding"},
+                    ),
+                ]
+                if alongside_final:
+                    parts.append(TextPart("Done"))
+            else:
+                assert self.calls == 3 and not alongside_final
+                history = ModelMessagesTypeAdapter.dump_json(messages).decode()
+                assert raw not in history and rejected not in history
+                assert history.count("finding") == 1
+                parts = [TextPart("Done")]
+            yield CompletedStreamedResponse(
+                ModelResponse(parts=parts, model_name=self.model_name),
+                model_request_parameters=model_request_parameters,
+                replay_events=True,
+            )
+
+    agent = Agent(AgentConfig("openai:test"))
+    model = DirectiveModel()
+    agent._runner._model = model
+    assert await agent.run(
+        AgentRequest(
+            "run",
+            "session",
+            "Inspect",
+            summarizable_output_fields={"shell": ("stdout", "stderr")},
+        ),
+        tools=(shell,),
+        observer=observer,
+    ) == "Done"
+    assert model.calls == (2 if alongside_final else 3)
+    assert sum(isinstance(e, ToolExecutionQueued) for e in observer.events) == 1
+    assert [
+        e.content for e in observer.events if isinstance(e, ToolOutputSummarized)
+    ] == ["finding"]
+
+
+async def test_background_result_is_eligible_only_after_delivery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("agent._tools._execution_manager._INITIAL_WAIT_SECONDS", 0.0)
+    observer = Observer()
+    release = asyncio.Event()
+    raw = "background diagnostic " * 100
+
+    async def shell(command: str) -> dict[str, object]:
+        await release.wait()
+        return {
+            "execution_id": current_tool_execution().execution_id,
+            "stdout": raw,
+            "stderr": "",
+            "exit_code": 7,
+        }
+
+    class DeferredModel(AgentTestModel):
+        calls = 0
+        requested = False
+
+        @asynccontextmanager
+        async def request_stream(
+            self,
+            messages: list[ModelMessage],
+            model_settings: ModelSettings | None,
+            model_request_parameters: ModelRequestParameters,
+            run_context: RunContext[Any] | None = None,
+        ) -> AsyncGenerator[StreamedResponse]:
+            self.calls += 1
+            history = ModelMessagesTypeAdapter.dump_json(messages).decode()
+            if self.calls == 1:
+                parts: list[ModelResponsePart] = [
+                    ToolCallPart("shell", {"command": "slow"})
+                ]
+            else:
+                execution = next(
+                    event
+                    for event in observer.events
+                    if isinstance(event, ToolExecutionQueued)
+                )
+                if self.requested:
+                    assert raw not in history
+                    assert "background finding" in history
+                    parts = [TextPart("Done")]
+                elif raw in history:
+                    self.requested = True
+                    parts = [
+                        ToolCallPart(
+                            "summarize_tool_output",
+                            {
+                                "execution_id": execution.execution_id,
+                                "summary": "background finding",
+                            },
+                        )
+                    ]
+                else:
+                    release.set()
+                    parts = [
+                        ToolCallPart(
+                            "summarize_tool_output",
+                            {
+                                "execution_id": execution.execution_id,
+                                "summary": "premature summary",
+                            },
+                        ),
+                        ToolCallPart(
+                            "wait_tools",
+                            {"execution_ids": [execution.execution_id]},
+                        ),
+                    ]
+            yield CompletedStreamedResponse(
+                ModelResponse(parts=parts, model_name=self.model_name),
+                model_request_parameters=model_request_parameters,
+                replay_events=True,
+            )
+
+    agent = Agent(AgentConfig("openai:test"))
+    agent._runner._model = DeferredModel()
+    async with asyncio.timeout(10):
+        assert await agent.run(
+            AgentRequest(
+                "run",
+                "session",
+                "Inspect",
+                summarizable_output_fields={"shell": ("stdout", "stderr")},
+            ),
+            tools=(shell,),
+            observer=observer,
+        ) == "Done"
+    assert [
+        e.content for e in observer.events if isinstance(e, ToolOutputSummarized)
+    ] == ["background finding"]
