@@ -9,6 +9,6 @@ class AgentRequest:
     prompt: str
     instructions: str = ""
     context: str = ""
-    summarizable_output_fields: Mapping[str, tuple[str, ...]] = field(
+    tool_summary_metadata_fields: Mapping[str, tuple[str, ...]] = field(
         default_factory=dict[str, tuple[str, ...]]
     )

@@ -1,8 +1,8 @@
 import asyncio
 
 from agent import AgentObserver
-from agent._tool_output_summaries import ToolOutputSummaries
-from agent.events import AgentEvent, ToolOutputSummarized
+from agent._tool_execution_summaries import ToolExecutionSummaries
+from agent.events import AgentEvent, ToolExecutionSummarized
 
 
 class Observer(AgentObserver):
@@ -19,14 +19,14 @@ class Observer(AgentObserver):
 
 async def test_summary_is_optional_atomic_and_recorded_only_once() -> None:
     observer = Observer()
-    summaries = ToolOutputSummaries(observer)
-    summary = ToolOutputSummarized(
+    summaries = ToolExecutionSummaries(observer)
+    summary = ToolExecutionSummarized(
         "execution", "call", "shell", "finding", 100, 20, {"exit_code": 0}
     )
     assert not await summaries.record(summary)
     summaries.mark_delivered("execution")
     assert not await summaries.record(
-        ToolOutputSummarized("execution", "call", "shell", "large", 10, 20, {})
+        ToolExecutionSummarized("execution", "call", "shell", "large", 10, 20, {})
     )
     observer.fail = True
     assert not await summaries.record(summary)

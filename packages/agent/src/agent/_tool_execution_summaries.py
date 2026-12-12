@@ -2,12 +2,12 @@ import asyncio
 import logging
 
 from ._observer import AgentObserver
-from .events import ToolOutputSummarized
+from .events import ToolExecutionSummarized
 
 _log = logging.getLogger(__name__)
 
 
-class ToolOutputSummaries:
+class ToolExecutionSummaries:
     """Accept at most one useful summary for each delivered execution."""
 
     def __init__(self, observer: AgentObserver) -> None:
@@ -22,7 +22,7 @@ class ToolOutputSummaries:
     def eligible(self, execution_id: str) -> bool:
         return execution_id in self._delivered and execution_id not in self._summarized
 
-    async def record(self, summary: ToolOutputSummarized) -> bool:
+    async def record(self, summary: ToolExecutionSummarized) -> bool:
         async with self._lock:
             if (
                 not self.eligible(summary.execution_id)
@@ -33,7 +33,7 @@ class ToolOutputSummaries:
             try:
                 await self._observer.on_event(summary)
             except Exception:
-                _log.exception("Could not record tool output summary")
+                _log.exception("Could not record tool execution summary")
                 return False
             self._summarized.add(summary.execution_id)
             return True

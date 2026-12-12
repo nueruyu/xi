@@ -75,7 +75,19 @@ class XiCodingAgent(CodingAgent):
                     request.instruction,
                     instructions,
                     request.context,
-                    summarizable_output_fields={"shell": ("stdout", "stderr")},
+                    tool_summary_metadata_fields={
+                        "shell": (
+                            "exit_code",
+                            "execution_status",
+                            "error",
+                            "stdout_bytes",
+                            "stderr_bytes",
+                            "stdout_saved_bytes",
+                            "stderr_saved_bytes",
+                            "output_status",
+                            "output_error",
+                        )
+                    },
                 ),
                 tools=self._tools(request.run_id),
                 observer=observer,

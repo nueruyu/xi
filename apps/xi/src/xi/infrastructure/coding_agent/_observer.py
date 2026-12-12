@@ -16,7 +16,7 @@ from agent.events import (
     ToolExecutionProgress,
     ToolExecutionQueued,
     ToolExecutionStarted,
-    ToolOutputSummarized,
+    ToolExecutionSummarized,
     UserPromptDelivered,
 )
 
@@ -86,7 +86,7 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
             )
         case ToolExecutionFinished(_, call_id, name, outcome, result):
             return ToolFinished(call_id, name, outcome, _detail(result))
-        case ToolOutputSummarized(
+        case ToolExecutionSummarized(
             id, call_id, name, content, original_bytes, summary_bytes, metadata
         ):
             return ToolOutputSummary(

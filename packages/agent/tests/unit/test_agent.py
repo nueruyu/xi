@@ -21,7 +21,7 @@ from agent.events import (
     TextGenerated,
     ToolExecutionFinished,
     ToolExecutionQueued,
-    ToolOutputSummarized,
+    ToolExecutionSummarized,
 )
 from openai import AsyncOpenAI
 from pydantic_ai import RunContext
@@ -227,17 +227,21 @@ async def test_historical_context_preserves_provider_message_roles(
         )
 
 
-async def test_tool_summary_changes_only_subsequent_model_context() -> None:
+@pytest.mark.parametrize("long_output", [True, False])
+async def test_tool_summary_changes_only_subsequent_model_context(
+    long_output: bool,
+) -> None:
     observer = Observer()
-    original = "verbose diagnostic " * 100
+    original_arguments = "original command " * 200
+    original = "verbose diagnostic " * (100 if long_output else 1)
     compacted: list[ModelMessage] = []
     parameters: list[ModelRequestParameters] = []
 
     async def shell(command: str) -> dict[str, object]:
         return {
             "execution_id": current_tool_execution().execution_id,
-            "exit_code": 7 if command == "first" else 0,
-            "stdout": original if command == "first" else "ok",
+            "exit_code": 7 if command == original_arguments else 0,
+            "stdout": original if command == original_arguments else "ok",
             "stderr": "",
         }
 
@@ -262,7 +266,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
             ]
             if self.calls == 1:
                 response = ModelResponse(
-                    parts=[ToolCallPart("shell", {"command": "first"})],
+                    parts=[ToolCallPart("shell", {"command": original_arguments})],
                     model_name=self.model_name,
                 )
             elif self.calls == 2:
@@ -275,7 +279,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
                 response = ModelResponse(
                     parts=[
                         ToolCallPart(
-                            "summarize_tool_output",
+                            "summarize_tool_execution",
                             {
                                 "execution_id": first.execution_id,
                                 "summary": "Diagnostic finding",
@@ -287,6 +291,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
                 )
             else:
                 assert self.calls == 3
+                assert original_arguments not in ModelMessagesTypeAdapter.dump_json(messages).decode()
                 compacted.extend(messages)
                 parameters.append(model_request_parameters)
                 assert all(original not in str(part.content) for part in returns)
@@ -297,7 +302,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
                 )
                 assert json.loads(summarized.model_response_str())["exit_code"] == 7
                 assert not any(
-                    part.tool_name == "summarize_tool_output" for part in returns
+                    part.tool_name == "summarize_tool_execution" for part in returns
                 )
                 response = ModelResponse(
                     parts=[TextPart("Done")], model_name=self.model_name
@@ -316,7 +321,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
             "run",
             "session",
             "Inspect diagnostics",
-            summarizable_output_fields={"shell": ("stdout", "stderr")},
+            tool_summary_metadata_fields={"shell": ("exit_code",)},
         ),
         tools=(shell,),
         observer=observer,
@@ -328,8 +333,12 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
     ]
     assert len(executions) == 2
     assert original in str(executions[0].result)
+    [first, _] = [
+        event for event in observer.events if isinstance(event, ToolExecutionQueued)
+    ]
+    assert original_arguments in str(first.arguments)
     [summary] = [
-        event for event in observer.events if isinstance(event, ToolOutputSummarized)
+        event for event in observer.events if isinstance(event, ToolExecutionSummarized)
     ]
     assert summary.execution_id == executions[0].execution_id
     assert summary.summary_bytes < summary.original_bytes
@@ -389,7 +398,8 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
         assert calls == replies and len(calls) == 2
         assert "Diagnostic finding" in str(sent)
         assert original not in str(sent)
-        assert "summarize_tool_output" not in str(sent)
+        assert original_arguments not in str(sent)
+        assert "summarize_tool_execution" not in str(sent)
 
 
 @pytest.mark.parametrize("alongside_final", [True, False])
@@ -432,12 +442,12 @@ async def test_summary_directives_do_not_retain_their_arguments(
                 )
                 parts = [
                     ToolCallPart(
-                        "summarize_tool_output",
+                        "summarize_tool_execution",
                         {"execution_id": execution.execution_id, "summary": rejected},
                     ),
                     ToolCallPart(
-                        "summarize_tool_output",
-                        {"execution_id": execution.execution_id, "summary": "finding"},
+                        "summarize_tool_execution",
+                        {"execution_id": execution.execution_id, "summary": "unique summarized diagnostic"},
                     ),
                 ]
                 if alongside_final:
@@ -446,7 +456,7 @@ async def test_summary_directives_do_not_retain_their_arguments(
                 assert self.calls == 3 and not alongside_final
                 history = ModelMessagesTypeAdapter.dump_json(messages).decode()
                 assert raw not in history and rejected not in history
-                assert history.count("finding") == 1
+                assert history.count("unique summarized diagnostic") == 1
                 parts = [TextPart("Done")]
             yield CompletedStreamedResponse(
                 ModelResponse(parts=parts, model_name=self.model_name),
@@ -462,7 +472,7 @@ async def test_summary_directives_do_not_retain_their_arguments(
             "run",
             "session",
             "Inspect",
-            summarizable_output_fields={"shell": ("stdout", "stderr")},
+            tool_summary_metadata_fields={"shell": ("exit_code",)},
         ),
         tools=(shell,),
         observer=observer,
@@ -471,8 +481,8 @@ async def test_summary_directives_do_not_retain_their_arguments(
     assert model.calls == (2 if alongside_final else 3)
     assert sum(isinstance(e, ToolExecutionQueued) for e in observer.events) == 1
     assert [
-        e.content for e in observer.events if isinstance(e, ToolOutputSummarized)
-    ] == ["finding"]
+        e.content for e in observer.events if isinstance(e, ToolExecutionSummarized)
+    ] == ["unique summarized diagnostic"]
 
 
 async def test_background_result_is_eligible_only_after_delivery(
@@ -508,7 +518,7 @@ async def test_background_result_is_eligible_only_after_delivery(
             history = ModelMessagesTypeAdapter.dump_json(messages).decode()
             if self.calls == 1:
                 parts: list[ModelResponsePart] = [
-                    ToolCallPart("shell", {"command": "slow"})
+                    ToolCallPart("shell", {"command": "original background command " * 100})
                 ]
             else:
                 execution = next(
@@ -518,13 +528,14 @@ async def test_background_result_is_eligible_only_after_delivery(
                 )
                 if self.requested:
                     assert raw not in history
+                    assert "original background command " * 100 not in history
                     assert "background finding" in history
                     parts = [TextPart("Done")]
                 elif raw in history:
                     self.requested = True
                     parts = [
                         ToolCallPart(
-                            "summarize_tool_output",
+                            "summarize_tool_execution",
                             {
                                 "execution_id": execution.execution_id,
                                 "summary": "background finding",
@@ -535,7 +546,7 @@ async def test_background_result_is_eligible_only_after_delivery(
                     release.set()
                     parts = [
                         ToolCallPart(
-                            "summarize_tool_output",
+                            "summarize_tool_execution",
                             {
                                 "execution_id": execution.execution_id,
                                 "summary": "premature summary",
@@ -560,12 +571,12 @@ async def test_background_result_is_eligible_only_after_delivery(
                 "run",
                 "session",
                 "Inspect",
-                summarizable_output_fields={"shell": ("stdout", "stderr")},
+                tool_summary_metadata_fields={"shell": ("exit_code",)},
             ),
             tools=(shell,),
             observer=observer,
         )
     assert result == "Done"
     assert [
-        e.content for e in observer.events if isinstance(e, ToolOutputSummarized)
+        e.content for e in observer.events if isinstance(e, ToolExecutionSummarized)
     ] == ["background finding"]

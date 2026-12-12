@@ -20,10 +20,10 @@ from ._metrics import PydanticAgentMetricsMeter
 from ._prompts import PromptDeliveryTracker
 from ._settings import model_settings
 from ._stream import PydanticStreamHandler
-from ._tool_output_summaries import (
+from ._tool_execution_summaries import (
     SUMMARY_INSTRUCTIONS,
     SUMMARY_TOOL_NAME,
-    PydanticToolOutputSummaries,
+    PydanticToolExecutionSummaries,
 )
 from ._tools import PydanticToolAdapter
 from ._usage import PydanticUsageMeter
@@ -70,10 +70,10 @@ class PydanticAgentRunner:
         metrics = PydanticAgentMetricsMeter(observer.on_event)
         accepted: set[str] = set()
         summaries = (
-            PydanticToolOutputSummaries(
-                executions, observer, request.summarizable_output_fields
+            PydanticToolExecutionSummaries(
+                executions, observer, request.tool_summary_metadata_fields
             )
-            if executions is not None and request.summarizable_output_fields
+            if executions is not None and request.tool_summary_metadata_fields
             else None
         )
         internal_names = (
@@ -104,7 +104,7 @@ class PydanticAgentRunner:
             toolsets=[
                 *([FunctionToolset(tools), FunctionToolset(controls)] if tools else []),
                 *(
-                    [FunctionToolset([summaries.summarize_tool_output])]
+                    [FunctionToolset([summaries.summarize_tool_execution])]
                     if summaries
                     else []
                 ),

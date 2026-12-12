@@ -62,7 +62,7 @@ class ToolExecutionFinished:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolOutputSummarized:
+class ToolExecutionSummarized:
     execution_id: str
     call_id: str
     name: str
@@ -81,7 +81,7 @@ AgentEvent = (
     | ToolExecutionStarted
     | ToolExecutionProgress
     | ToolExecutionFinished
-    | ToolOutputSummarized
+    | ToolExecutionSummarized
     | ModelUsage
     | AgentMetrics
 )
