@@ -1,4 +1,4 @@
-import type { ApiSchemas } from '@xi/api-client'
+import { modelProfiles, type ModelProfile } from '@/domain/run'
 import { Info } from 'lucide-react'
 import { useModelProfiles } from '@/application/run'
 import {
@@ -14,10 +14,9 @@ import {
   Text,
 } from 'coding-agent-ui'
 
-type ModelProfile = ApiSchemas['ModelProfile']
+import { profileLabels } from './format'
 
-const profileLabels: Record<ModelProfile, string> = { low: 'Low', medium: 'Medium', high: 'High' }
-const profileOptions = (['low', 'medium', 'high'] as const).map((value) => ({
+const profileOptions = modelProfiles.map((value) => ({
   value,
   label: profileLabels[value],
 }))

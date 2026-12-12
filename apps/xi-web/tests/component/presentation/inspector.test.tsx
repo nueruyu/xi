@@ -31,6 +31,7 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   const run = vi.fn(() =>
     Response.json({
       ...wireRun('r', 'completed'),
+      model_profile: 'high',
       summary: runSummary,
       metrics: { tool_calls: toolCalls },
     }),
@@ -55,8 +56,13 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
     return <span>{summary?.content ?? 'No summary'}</span>
   }
   function RunSummary() {
-    const { summary } = useRunSummary('s', 'r')
-    return <span>{summary?.content ?? 'No summary'}</span>
+    const { summary, modelProfile } = useRunSummary('s', 'r')
+    return (
+      <>
+        <span>{summary?.content ?? 'No summary'}</span>
+        <span>{modelProfile}</span>
+      </>
+    )
   }
   function RunUsage() {
     const { metrics } = useRunUsage('s', 'r')
@@ -86,6 +92,7 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   rerender(<Page target="run" />)
   await advance()
   expect(screen.getByText('No summary')).toBeTruthy()
+  expect(screen.getByText('high')).toBeTruthy()
   runSummary = { title: 'Run title', content: 'Run body' }
   act(() => handlers.onSummaryUpdated?.('other'))
   await advance()

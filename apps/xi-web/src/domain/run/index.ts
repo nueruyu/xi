@@ -12,6 +12,14 @@ export type RunStatus =
   | 'failed'
   | 'interrupted'
 
+export const modelProfiles = ['low', 'medium', 'high'] as const
+export type ModelProfile = (typeof modelProfiles)[number]
+export const defaultModelProfile: ModelProfile = 'medium'
+
+export function isModelProfile(value: unknown): value is ModelProfile {
+  return modelProfiles.some((profile) => profile === value)
+}
+
 export interface GenerationPreview {
   readonly runId: string
   readonly outputId?: string
@@ -36,6 +44,7 @@ export interface Run extends InstructionText {
   readonly metrics?: AgentMetrics
   readonly id: string
   readonly status: RunStatus
+  readonly modelProfile: ModelProfile
   readonly createdAt: string
   readonly followUps: readonly FollowUp[]
 }

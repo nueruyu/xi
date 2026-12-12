@@ -4,16 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { ApiProvider } from '@/application/api-context'
 import { ConversationSearcherProvider } from '@/application/conversation-search'
-import { InstructionDraftStoreProvider } from '@/application/run'
+import { InstructionComposerStoreProvider } from '@/application/run'
 import { createConversationSearchWorker } from '@/infrastructure/history'
-import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
+import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { EnvironmentDraftProvider } from '@/application/environment'
 import { browserEnvironmentDrafts } from '@/infrastructure/environments'
 import { router } from './router'
 
 const api = import.meta.env.MODE === 'mock' ? createMockXiApi() : createHttpXiApi()
 const environmentDrafts = browserEnvironmentDrafts()
-const instructionDraftStore = createBrowserInstructionDraftStore()
+const instructionComposerStore = createBrowserInstructionComposerStore()
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function App() {
@@ -21,11 +21,11 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ApiProvider value={api}>
         <EnvironmentDraftProvider value={environmentDrafts}>
-          <InstructionDraftStoreProvider value={instructionDraftStore}>
+          <InstructionComposerStoreProvider value={instructionComposerStore}>
             <ConversationSearcherProvider value={createConversationSearchWorker}>
               <RouterProvider router={router} />
             </ConversationSearcherProvider>
-          </InstructionDraftStoreProvider>
+          </InstructionComposerStoreProvider>
         </EnvironmentDraftProvider>
       </ApiProvider>
     </QueryClientProvider>

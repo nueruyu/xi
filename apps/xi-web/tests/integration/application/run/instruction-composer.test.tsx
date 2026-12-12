@@ -5,22 +5,22 @@ import { expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { XiApi } from '@xi/api-client'
 import {
-  InstructionDraftStoreProvider,
+  InstructionComposerStoreProvider,
   useInstructionComposer,
   useInstructionReuse,
 } from '@/application/run'
 import { instructionLimit } from '@/domain/run'
-import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
+import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { queryTest, testApi } from '../../../query-test'
 import { wireRun } from '../../../api-fixtures'
 
 function composerTest(api: XiApi) {
   const { client, Wrapper } = queryTest(api)
-  const store = createBrowserInstructionDraftStore()
+  const store = createBrowserInstructionComposerStore()
   function Providers({ children }: { children: ReactNode }) {
     return (
       <Wrapper>
-        <InstructionDraftStoreProvider value={store}>{children}</InstructionDraftStoreProvider>
+        <InstructionComposerStoreProvider value={store}>{children}</InstructionComposerStoreProvider>
       </Wrapper>
     )
   }
@@ -62,6 +62,26 @@ it('retries a follow-up after reloading even when a different run is active', as
     path: '/api/sessions/s/runs/a/follow-ups',
     body: { prompt: 'Keep the original destination', submission_id: expect.any(String) },
   })
+})
+
+it('restores the selection independently of the draft and retains it after clearing', () => {
+  const api = testApi(() => {
+    throw new Error('Unexpected request')
+  })
+  const first = composerTest(api)
+  const original = renderHook(() => first.useComposer(), { wrapper: first.Providers })
+  act(() => original.result.current.setModelProfile('low'))
+  act(() => original.result.current.setText('Unsent instruction'))
+  original.unmount()
+
+  const second = composerTest(api)
+  const restored = renderHook(() => second.useComposer(), { wrapper: second.Providers })
+  expect(restored.result.current.modelProfile).toBe('low')
+  expect(restored.result.current.text).toBe('Unsent instruction')
+  act(() => restored.result.current.setText(''))
+  expect(restored.result.current.modelProfile).toBe('low')
+  expect(second.store.getSessionStore('s').getState().draft).toBeNull()
+  restored.unmount()
 })
 
 it('keeps the selected profile on an unconfirmed new-run retry after reload', async () => {

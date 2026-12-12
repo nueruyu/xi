@@ -67,8 +67,8 @@ identifier, reasoning effort, optional temperature, maximum output tokens, and
 `context_window` (the model context budget). All three profiles must be present.
 Choose Low, Medium, or High in the Composer for a new run. The selection
 controls the coding model and context budget, including for queued runs. Medium
-is the default. The browser keeps the selection with the session draft across
-reloads. Follow-ups keep the current run's profile and summarization still uses
+is the default. The browser keeps the selection per session, independently of draft
+text, across reloads. The Run inspector shows the selected profile. Follow-ups keep the current run's profile and summarization still uses
 Low. Open the info button next to the selector to compare each
 profile's coding model and requested reasoning effort. Provider credentials
 remain in environment variables. Without a context_window override, the context

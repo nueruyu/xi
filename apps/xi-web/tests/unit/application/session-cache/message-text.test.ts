@@ -20,6 +20,7 @@ it('keeps instruction IDs separate from numeric event IDs and retains text acros
       {
         id: 'r',
         status: 'completed',
+        modelProfile: 'high',
         prompt: 'Partial',
         promptRef: '7',
         createdAt: '',

@@ -222,16 +222,17 @@ async def test_context_prioritizes_recent_detail(
     current = await container.run_repository.get(RunId(queued.run.id))
     assert current is not None
     budget = ContextBudget(350, estimator=lambda text: len(text.encode("utf-8")))
+    larger_budget = ContextBudget(4000, estimator=budget.estimator)
     contexts = AgentContextService(
         container.database,
         container.run_history,
-        {ModelProfile.HIGH: budget},
+        {ModelProfile.MEDIUM: budget, ModelProfile.HIGH: larger_budget},
     )
     context = await contexts.build(
         current.session_id,
         current.id,
         instruction=current.initial_instruction.prompt,
-        model_profile=current.model_profile,
+        model_profile=ModelProfile.MEDIUM,
     )
     entries = json.loads(context)["entries"]
     assert [(entry["reference"], entry["level"]) for entry in entries] == [
@@ -242,6 +243,16 @@ async def test_context_prioritizes_recent_detail(
     assert "Detailed recent outcome" in context
     assert "x" * 2000 not in context
     assert budget.allows(context + current.initial_instruction.prompt)
+
+    larger_context = await contexts.build(
+        current.session_id,
+        current.id,
+        instruction=current.initial_instruction.prompt,
+        model_profile=current.model_profile,
+    )
+    assert "x" * 2000 in larger_context
+    assert "Detailed recent outcome" in larger_context
+    assert larger_budget.allows(larger_context + current.initial_instruction.prompt)
 
 
 async def test_large_unsummarized_run_falls_back_without_context_overflow(

@@ -1,4 +1,4 @@
-import { HttpError, type ApiSchemas, type RunApi } from '@xi/api-client'
+import { HttpError, type RunApi } from '@xi/api-client'
 import {
   mutationOptions,
   useMutation,
@@ -10,6 +10,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
+import type { ModelProfile } from '@/domain/run'
 import { UnconfirmedDelivery } from './delivery-error'
 import { queryKeys } from './keys'
 
@@ -32,12 +33,9 @@ export function useModelProfilesQuery() {
 async function sendInstruction(
   api: RunApi,
   id: string,
-  runId: string | null,
-  prompt: string,
-  submissionId?: string,
-  modelProfile?: ApiSchemas['ModelProfile'],
+  { draft, runId, modelProfile }: InstructionAttempt,
 ) {
-  const body = { prompt, submission_id: submissionId }
+  const body = { prompt: draft.text, submission_id: draft.submissionId }
   try {
     if (runId !== null) {
       await api.sendFollowUp(id, runId, body)
@@ -60,8 +58,7 @@ async function sendInstruction(
 export const runQueries = {
   sendInstruction: (api: RunApi, id: string) =>
     mutationOptions({
-      mutationFn: ({ draft, runId }: InstructionAttempt) =>
-        sendInstruction(api, id, runId, draft.text, draft.submissionId, draft.modelProfile),
+      mutationFn: (attempt: InstructionAttempt) => sendInstruction(api, id, attempt),
     }),
   stop: (api: RunApi, id: string) =>
     mutationOptions({ mutationFn: (runId: string) => api.stopRun(id, runId) }),
@@ -95,8 +92,9 @@ export function useStopRun(id: string) {
 }
 
 interface InstructionAttempt {
-  draft: { text: string; submissionId: string; modelProfile?: ApiSchemas['ModelProfile'] }
+  draft: { text: string; submissionId: string }
   runId: string | null
+  modelProfile: ModelProfile
 }
 
 interface DeliveryState {

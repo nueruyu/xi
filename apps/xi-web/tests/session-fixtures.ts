@@ -15,7 +15,7 @@ export const session: Session = {
 }
 
 export function run(id: string, status: RunStatus): Run {
-  return { id, status, prompt: id, followUps: [], createdAt: 'today' }
+  return { id, status, modelProfile: 'medium', prompt: id, followUps: [], createdAt: 'today' }
 }
 
 export function activity(id: number, kind: string): HistoryRecord {

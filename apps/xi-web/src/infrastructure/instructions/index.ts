@@ -1,1 +1,1 @@
-export { createBrowserInstructionDraftStore } from './draft-storage'
+export { createBrowserInstructionComposerStore } from './composer-storage'

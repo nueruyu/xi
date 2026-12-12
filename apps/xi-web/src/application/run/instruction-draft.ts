@@ -1,12 +1,8 @@
-import type { ApiSchemas } from '@xi/api-client'
-
 export interface InstructionDraft {
-  text: string
-  submissionId: string
+  readonly text: string
+  readonly submissionId: string
   // Undefined until sent. Null queues a run; a run ID delivers a follow-up.
-  attemptedRun?: string | null
-  // This selection is frozen along with the text once delivery is attempted.
-  modelProfile?: ApiSchemas['ModelProfile']
+  readonly attemptedRun?: string | null
 }
 
 export function resolveDeliveryTarget(draft: InstructionDraft, requestedRun: string | null) {
