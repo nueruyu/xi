@@ -230,6 +230,8 @@ async def test_historical_context_preserves_provider_message_roles(
 async def test_tool_summary_changes_only_subsequent_model_context() -> None:
     observer = Observer()
     original = "verbose diagnostic " * 100
+    compacted: list[ModelMessage] = []
+    parameters: list[ModelRequestParameters] = []
 
     async def shell(command: str) -> dict[str, object]:
         return {
@@ -285,6 +287,8 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
                 )
             else:
                 assert self.calls == 3
+                compacted.extend(messages)
+                parameters.append(model_request_parameters)
                 assert all(original not in str(part.content) for part in returns)
                 summarized = next(
                     part
@@ -329,6 +333,63 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
     ]
     assert summary.execution_id == executions[0].execution_id
     assert summary.summary_bytes < summary.original_bytes
+
+    [request_parameters] = parameters
+    for provider in ("openai", "openrouter"):
+        requests: list[dict[str, object]] = []
+
+        def capture(request: httpx2.Request) -> httpx2.Response:
+            requests.append(json.loads(request.content))
+            return httpx2.Response(
+                400,
+                json={"error": {"message": "Captured", "type": "invalid_request_error"}},
+            )
+
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(capture)
+        ) as client:
+            sdk_client = AsyncOpenAI(api_key="test", http_client=client)
+            provider_model = (
+                OpenAIResponsesModel(
+                    "gpt-5.4", provider=OpenAIProvider(openai_client=sdk_client)
+                )
+                if provider == "openai"
+                else OpenRouterModel(
+                    "openai/gpt-5.4",
+                    provider=OpenRouterProvider(openai_client=sdk_client),
+                )
+            )
+            with pytest.raises(ModelRequestRejectedError):
+                await provider_model.request(compacted, None, request_parameters)
+        [payload] = requests
+        key = "input" if provider == "openai" else "messages"
+        sent = cast(list[dict[str, object]], payload[key])
+        if provider == "openai":
+            calls = {
+                str(item["call_id"])
+                for item in sent
+                if item.get("type") == "function_call"
+            }
+            replies = {
+                str(item["call_id"])
+                for item in sent
+                if item.get("type") == "function_call_output"
+            }
+        else:
+            calls = {
+                str(call["id"])
+                for item in sent
+                for call in cast(list[dict[str, object]], item.get("tool_calls", []))
+            }
+            replies = {
+                str(item["tool_call_id"])
+                for item in sent
+                if item.get("role") == "tool"
+            }
+        assert calls == replies and len(calls) == 2
+        assert "Diagnostic finding" in str(sent)
+        assert original not in str(sent)
+        assert "summarize_tool_output" not in str(sent)
 
 
 @pytest.mark.parametrize("alongside_final", [True, False])
@@ -396,7 +457,7 @@ async def test_summary_directives_do_not_retain_their_arguments(
     agent = Agent(AgentConfig("openai:test"))
     model = DirectiveModel()
     agent._runner._model = model
-    assert await agent.run(
+    result = await agent.run(
         AgentRequest(
             "run",
             "session",
@@ -405,7 +466,8 @@ async def test_summary_directives_do_not_retain_their_arguments(
         ),
         tools=(shell,),
         observer=observer,
-    ) == "Done"
+    )
+    assert result == "Done"
     assert model.calls == (2 if alongside_final else 3)
     assert sum(isinstance(e, ToolExecutionQueued) for e in observer.events) == 1
     assert [
@@ -493,7 +555,7 @@ async def test_background_result_is_eligible_only_after_delivery(
     agent = Agent(AgentConfig("openai:test"))
     agent._runner._model = DeferredModel()
     async with asyncio.timeout(10):
-        assert await agent.run(
+        result = await agent.run(
             AgentRequest(
                 "run",
                 "session",
@@ -502,7 +564,8 @@ async def test_background_result_is_eligible_only_after_delivery(
             ),
             tools=(shell,),
             observer=observer,
-        ) == "Done"
+        )
+    assert result == "Done"
     assert [
         e.content for e in observer.events if isinstance(e, ToolOutputSummarized)
     ] == ["background finding"]
