@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { allowedHttpsHosts } from '@xi/shared/network-policy'
 import { loadMockStorage } from '../../src/mock/json-storage.js'
-import { environmentMigrator } from '../../src/mock/migrations/environments.js'
-import { sessionMigrator } from '../../src/mock/migrations/sessions.js'
+import { environmentMigrator } from '../../src/mock/migrations/environments/index.js'
+import { sessionMigrator } from '../../src/mock/migrations/sessions/index.js'
 
 it('restores a legacy environment policy and retains its explicit hosts', () => {
   const environment = {

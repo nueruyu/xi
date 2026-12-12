@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { createVersionedStorage } from '@/infrastructure/storage'
 
 const migrator = createJsonMigrator(z.object({ title: z.string() }), [
-  defineMigration(z.object({ name: z.string() }), ({ name }) => ({ title: name })),
+  defineMigration(z.object({ name: z.string() }), z.object({ title: z.string() }), ({ name }) => ({
+    title: name,
+  })),
 ])
 
 function storageWith(value: string | null) {

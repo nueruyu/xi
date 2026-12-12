@@ -8,7 +8,7 @@ import {
 } from './models.js'
 import { activityId } from './activity-grouping.js'
 import { loadMockStorage, saveMockStorage } from './json-storage.js'
-import { sessionMigrator } from './migrations/sessions.js'
+import { sessionMigrator } from './migrations/sessions/index.js'
 
 const storageKey = 'xi.mock.sessions'
 export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &

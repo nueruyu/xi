@@ -11,7 +11,7 @@ import { HttpError } from '../http.js'
 import type { MockStorage } from './models.js'
 import { parsePolicy } from './repository-policy.js'
 import { loadMockStorage, saveMockStorage } from './json-storage.js'
-import { environmentMigrator, type StoredEnvironment } from './migrations/environments.js'
+import { environmentMigrator, type StoredEnvironment } from './migrations/environments/index.js'
 
 const storageKey = 'xi.mock.environments'
 const sample: StoredEnvironment = {

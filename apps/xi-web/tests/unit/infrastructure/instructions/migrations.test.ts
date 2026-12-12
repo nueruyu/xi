@@ -12,15 +12,18 @@ it('restores original prompt text including JSON-looking text', () => {
   expect(id).toHaveBeenCalledOnce()
 })
 
-it.each([undefined, null, 'running'])('preserves delivery target %s', (attemptedRun) => {
+it('preserves delivery identity and target', () => {
   const id = vi.fn(() => 'unused')
   const migrator = composerMigrator(id)
-  const draft = { text: 'Retry', submissionId: 'existing', attemptedRun }
-  for (const legacy of [{ ...draft, modelProfile: 'high' }, { modelProfile: 'high', draft }]) {
-    expect(migrator.migrate(decodeComposer(JSON.stringify(legacy)))).toEqual({
-      state: { modelProfile: 'high', draft },
-      migrated: true,
-    })
+  for (const attemptedRun of [undefined, null, 'running']) {
+    const draft = { text: 'Retry', submissionId: 'existing', attemptedRun }
+    const legacy = [{ ...draft, modelProfile: 'high' }, { modelProfile: 'high', draft }]
+    for (const state of legacy) {
+      expect(migrator.migrate(decodeComposer(JSON.stringify(state)))).toEqual({
+        state: { modelProfile: 'high', draft },
+        migrated: true,
+      })
+    }
   }
   expect(id).not.toHaveBeenCalled()
 })
