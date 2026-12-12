@@ -154,6 +154,23 @@ async def test_records_model_request_termination_before_first_token(
     ]
 
 
+async def test_records_model_requests_without_streaming() -> None:
+    agent = Agent(AgentConfig("openai:test"))
+    agent._runner._model = AgentTestModel(call_tools=[], custom_output_text="Done")
+    observer = Observer()
+    result = await agent.run(
+        AgentRequest("run", "conversation", "Answer"),
+        observer=observer,
+        stream_events=False,
+    )
+    assert result == "Done"
+    assert [
+        event.state
+        for event in observer.events
+        if isinstance(event, ModelRequestActivity)
+    ] == ["started", "completed"]
+
+
 async def test_adjacent_text_parts_share_an_output_identity() -> None:
     class RepeatedTextModel(AgentTestModel):
         calls = 0

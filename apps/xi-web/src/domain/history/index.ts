@@ -1,5 +1,6 @@
 export { appendHistoryRecord, toolOutcome, isWorkspaceChange, isRunChange } from './history-record'
 export { collectChanges } from './changes'
+export { inferenceActivity, type InferenceActivity } from './inference-activity'
 export { buildRunTimeline, type RunTimelineItem, type FollowUpMessage } from './run-timeline'
 export {
   acceptedFollowUp,

@@ -1,15 +1,13 @@
 import json
 from collections.abc import AsyncIterable
-from typing import Literal, cast
+from typing import cast
 
 from pydantic_ai import RunContext
-from pydantic_ai.capabilities import Hooks
 from pydantic_ai.messages import (
     AgentStreamEvent,
     EnqueuedMessagesEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
-    ModelResponse,
     ModelResponseOrigin,
     PartDeltaEvent,
     PartEndEvent,
@@ -18,13 +16,10 @@ from pydantic_ai.messages import (
     ThinkingPart,
     ToolCallPart,
 )
-from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.result import AgentStream
 
-from .._cancellation import complete_before_cancellation
 from .._observer import AgentObserver, GenerationPreview
 from ..events import (
-    ModelRequestActivity,
     ReasoningGenerated,
     TextGenerated,
     ToolCallRejected,
@@ -54,42 +49,6 @@ class PydanticStreamHandler:
         self._accepted = accepted
         self._internal_names = internal_names
         self._proposed: dict[str, ToolCallPart] = {}
-        self._request_active = False
-
-    def hooks(self) -> Hooks:
-        return Hooks(
-            before_model_request=self._before_model_request,
-            after_model_request=self._after_model_request,
-        )
-
-    async def _before_model_request(
-        self, ctx: RunContext, request_context: ModelRequestContext
-    ) -> ModelRequestContext:
-        await complete_before_cancellation(self._start_request())
-        return request_context
-
-    async def _start_request(self) -> None:
-        # A retry can advance the graph without a response hook for the previous step.
-        await self.finish_request("failed")
-        await self._observer.on_event(ModelRequestActivity("started"))
-        self._request_active = True
-
-    async def _after_model_request(
-        self,
-        ctx: RunContext,
-        *,
-        request_context: ModelRequestContext,
-        response: ModelResponse,
-    ) -> ModelResponse:
-        await complete_before_cancellation(self.finish_request("completed"))
-        return response
-
-    async def finish_request(
-        self, state: Literal["completed", "failed", "cancelled"]
-    ) -> None:
-        if self._request_active:
-            self._request_active = False
-            await self._observer.on_event(ModelRequestActivity(state))
 
     async def observe(
         self, _context: RunContext, events: AsyncIterable[AgentStreamEvent]

@@ -1,0 +1,37 @@
+import type { RunStatus } from '@/domain/run'
+import type { RunHistory } from './run-history'
+
+export type InferenceState = 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+
+export interface InferenceActivity {
+  state: InferenceState
+  startedAt: number | null
+  finishedAt: number | null
+  durationMs: number | null
+}
+
+function timestamp(value: string | null | undefined) {
+  const parsed = Date.parse(value ?? '')
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function inferenceState(outcome: string | undefined, status: RunStatus): InferenceState {
+  if (outcome === 'completed' || outcome === 'failed' || outcome === 'cancelled') return outcome
+  if (outcome === undefined && (status === 'running' || status === 'stopping')) return 'running'
+  return 'interrupted'
+}
+
+export function inferenceActivity(records: RunHistory, status: RunStatus): InferenceActivity | null {
+  const started = records.find(({ kind }) => kind === 'inference_started')
+  if (!started) return null
+  const finished = records.find(({ kind }) => kind === 'inference_finished')
+  const startedAt = timestamp(started.observedAt)
+  const finishedAt = timestamp(finished?.observedAt)
+  return {
+    state: inferenceState(finished?.text, status),
+    startedAt,
+    finishedAt,
+    durationMs:
+      startedAt !== null && finishedAt !== null ? Math.max(0, finishedAt - startedAt) : null,
+  }
+}

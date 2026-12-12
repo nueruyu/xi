@@ -7,6 +7,7 @@ import pytest
 from persistent_storage import StorageLimits
 from xi.application.history import HistoryPage, ReadRunHistory, SearchHistory
 from xi.application.run import (
+    AgentInference,
     AgentText,
     RunObservation,
     ToolCall,
@@ -24,6 +25,7 @@ from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
 from xi.domain.tool_execution import ToolExecutionId, ToolExecutionSummary
+from xi.infrastructure.agent_context._history import history_records
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
@@ -73,7 +75,7 @@ class HistoryFixture:
     async def observe(
         self,
         run_id: RunId,
-        *events: AgentText | ToolCall | ToolFinished | ToolExecutionSummarized,
+        *events: AgentInference | AgentText | ToolCall | ToolFinished | ToolExecutionSummarized,
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:
@@ -352,3 +354,24 @@ async def test_output_read_pages_fit_the_shell_without_losing_ascii_bytes(
         end = offset + len(data)
         assert header == f"Bytes {offset}:{end} of {len(original)} saved bytes."
         offset = end
+
+
+async def test_context_excludes_request_lifecycle_but_raw_history_retains_it(
+    history: HistoryFixture,
+) -> None:
+    await history.observe(
+        _CURRENT,
+        AgentInference("started"),
+        AgentText("Answer"),
+        AgentInference("completed"),
+    )
+    records = SqliteRunHistory(history.db, history.outputs)
+    raw = [entry.kind async for entry in records.records(_SESSION, _CURRENT)]
+    context = [
+        json.loads(record)["kind"]
+        async for record in history_records(records, _SESSION, _CURRENT)
+    ]
+    assert raw == [
+        "instruction", "queued", "inference_started", "text", "inference_finished"
+    ]
+    assert context == ["instruction", "queued", "text"]

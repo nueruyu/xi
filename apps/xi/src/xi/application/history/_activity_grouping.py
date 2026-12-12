@@ -33,11 +33,14 @@ def assign_activity_id(
     kind: str,
     *,
     call_activity_id: int | None = None,
+    inference_activity_id: int | None = None,
     latest_activity_id: int | None = None,
     boundary_after_start: bool = False,
 ) -> int | None:
     if kind not in ACTIVITY_KINDS:
         return None
+    if kind == "inference_finished":
+        return inference_activity_id
     if kind in ACTIVITY_UPDATE_KINDS and call_activity_id is not None:
         return call_activity_id
     if latest_activity_id is None:

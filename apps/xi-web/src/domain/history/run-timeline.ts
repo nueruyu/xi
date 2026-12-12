@@ -2,7 +2,6 @@ import type { FollowUp, GenerationPreview, Run } from '@/domain/run'
 import type { ToolHistoryCounts, ToolHistorySummary } from './models'
 import {
   isAssistantMessage,
-  isInferenceActivity,
   isRunActivity,
   type RunHistory,
   type RunHistoryRecord,
@@ -95,7 +94,6 @@ export function buildRunTimeline(
   const inputs = new Map(run.followUps.map((input) => [input.id, input]))
   const accepted = new Map<string, number>()
   const delivered = new Set<string>()
-  let lastInference: RunHistoryRecord | undefined
   for (const record of records) {
     if (record.kind === 'follow_up_accepted' && record.detail) {
       accepted.set(record.detail, record.id)
@@ -104,7 +102,6 @@ export function buildRunTimeline(
 
   for (const record of records) {
     if (isRunActivity(record)) {
-      if (isInferenceActivity(record)) lastInference = record
       // Older servers omit Activity IDs and return one undivided group.
       group(record.activityId ?? firstActivityId, record.id).records.push(record)
     } else if (record.kind === 'follow_up_delivered') {
@@ -149,9 +146,7 @@ export function buildRunTimeline(
   let previewActivityId: number | null = null
   if (activityPreview) {
     const last = items.at(-1)
-    if (lastInference?.kind === 'inference_started' && lastInference.activityId != null) {
-      previewActivityId = lastInference.activityId
-    } else if (last?.kind === 'activity') {
+    if (last?.kind === 'activity') {
       previewActivityId = last.id
     } else {
       previewActivityId = nextActivityId

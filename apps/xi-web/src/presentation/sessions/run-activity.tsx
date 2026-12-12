@@ -1,40 +1,15 @@
 import { ActivityEntry, ActivityGroup, Notice, RetryNotice } from 'coding-agent-ui'
-import { isInferenceActivity, type RunHistory, type ToolHistoryCounts } from '@/domain/history'
+import {
+  inferenceActivity,
+  isInferenceActivity,
+  type RunHistory,
+  type ToolHistoryCounts,
+} from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
 import { useHistoryFoldout } from './history-foldouts'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
 import { StreamingPreview } from './streaming-preview'
-import { runActivityLabel } from './tool-activity'
-
-function inferenceActivity(records: RunHistory, status: RunStatus) {
-  const started = records.find(({ kind }) => kind === 'inference_started')
-  if (!started) return null
-  const finished = records.find(({ kind }) => kind === 'inference_finished')
-  const running = !finished && (status === 'running' || status === 'stopping')
-  const start = Date.parse(started.observedAt ?? '')
-  const end = Date.parse(finished?.observedAt ?? '')
-  const startTime = Number.isFinite(start) ? new Date(start).toLocaleTimeString() : null
-  const endTime = Number.isFinite(end) ? new Date(end).toLocaleTimeString() : null
-  const duration = Number.isFinite(end - start)
-    ? `${(Math.max(0, end - start) / 1000).toFixed(1)}s`
-    : null
-  const state = running
-    ? 'Inferring…'
-    : finished?.text === 'completed'
-      ? 'Inference completed'
-      : finished?.text === 'failed'
-        ? 'Inference failed'
-        : finished?.text === 'cancelled'
-          ? 'Inference cancelled'
-          : 'Inference interrupted'
-  return {
-    running,
-    label: [state, startTime, duration].filter(Boolean).join(' · '),
-    timing: [startTime && `Started ${startTime}`, endTime && `Ended ${endTime}`, duration]
-      .filter(Boolean)
-      .join(' · '),
-  }
-}
+import { formatInferenceActivity, runActivityLabel } from './run-activity-label'
 
 export function RunActivity({
   sessionId,
@@ -60,7 +35,9 @@ export function RunActivity({
   const groupId = `${runId}-${activityId}`
   const foldout = useHistoryFoldout(`run-activity-${groupId}`)
   const inference = inferenceActivity(records, status)
-  const label = runActivityLabel(records, status, counts, preview, inference?.label)
+  const formatted = inference && formatInferenceActivity(inference)
+  const running = inference?.state === 'running'
+  const label = runActivityLabel(records, status, counts, preview, formatted?.label)
   let reasoningIndex = 0
   function reasoningRow(text: string) {
     const id = `${groupId}-reasoning-${reasoningIndex++}`
@@ -91,11 +68,11 @@ export function RunActivity({
   return (
     <ActivityGroup
       label={label}
-      active={inference?.running || preview?.kind === 'reasoning'}
-      activeLabel={inference?.running ? 'Inference in progress' : undefined}
+      active={running || preview?.kind === 'reasoning'}
+      activeLabel={running ? 'Inference in progress' : undefined}
       {...foldout}
     >
-      {inference?.timing && <ActivityEntry>{inference.timing}</ActivityEntry>}
+      {formatted?.timing && <ActivityEntry>{formatted.timing}</ActivityEntry>}
       {archive?.loading && <Notice>Loading tool activity…</Notice>}
       {archive?.error && (
         <RetryNotice
