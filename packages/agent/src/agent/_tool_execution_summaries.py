@@ -20,20 +20,44 @@ class ToolExecutionSummaries:
         self._delivered.add(execution_id)
 
     def eligible(self, execution_id: str) -> bool:
-        return execution_id in self._delivered and execution_id not in self._summarized
+        return self.ineligibility_reason(execution_id) is None
+
+    def ineligibility_reason(self, execution_id: str) -> str | None:
+        if execution_id not in self._delivered:
+            return "not_delivered"
+        if execution_id in self._summarized:
+            return "already_summarized"
+        return None
 
     async def record(self, summary: ToolExecutionSummarized) -> bool:
         async with self._lock:
-            if (
-                not self.eligible(summary.execution_id)
-                or not summary.content.strip()
-                or not 0 < summary.summary_bytes < summary.original_bytes
-            ):
+            reason = self.ineligibility_reason(summary.execution_id)
+            if reason is None:
+                if not summary.content.strip():
+                    reason = "blank_summary"
+                elif not 0 < summary.summary_bytes < summary.original_bytes:
+                    reason = "non_reducing_summary"
+            if reason is not None:
+                _log.debug(
+                    "tool_summary.rejected execution_id=%s reason=%s",
+                    summary.execution_id,
+                    reason,
+                )
                 return False
             try:
                 await self._observer.on_event(summary)
             except Exception:
-                _log.exception("Could not record tool execution summary")
+                _log.exception(
+                    "tool_summary.rejected execution_id=%s reason=recording_failed",
+                    summary.execution_id,
+                )
                 return False
             self._summarized.add(summary.execution_id)
+            _log.debug(
+                "tool_summary.accepted execution_id=%s "
+                "original_bytes=%d summary_bytes=%d",
+                summary.execution_id,
+                summary.original_bytes,
+                summary.summary_bytes,
+            )
             return True

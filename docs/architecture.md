@@ -171,6 +171,16 @@ adapter owns history access, prompts and Low-profile inference. Completed,
 failed, stopped and interrupted executions are eligible; runs cancelled
 before execution are excluded. Summary failure does not change Run status.
 
+The xi infrastructure agent_interface feature owns model-facing coding
+instructions, history representation, and summary prompts/output schemas.
+Coding agents and context adapters select and execute work; the interface
+formats it without storage access or inference. The independent agent package
+retains instructions for its own execution protocols, including tool
+summarization. Coding instructions distinguish requested scope from completion,
+encourage progress after sufficient investigation, and require appropriate
+verification before finishing. Tool summary diagnostics report directive counts
+and rejection reasons without duplicating source content.
+
 The independent agent-context package owns lazy representation selection,
 budgeting and bounded excerpts. Its ContextSource lists candidate metadata
 and loads only requested representations. xi's SqliteContextSource supplies

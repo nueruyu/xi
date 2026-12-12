@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 
 import pytest
@@ -32,7 +33,9 @@ class Observer(AgentObserver):
 @pytest.mark.parametrize("alongside_final", [False, True])
 async def test_summary_directive_is_applied_during_normal_inference(
     alongside_final: bool,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="agent._pydantic._tool_execution_summaries")
     observer = Observer()
     original_command = "long command " * 100
     original_result = "verbose diagnostic " * 100
@@ -91,11 +94,17 @@ async def test_summary_directive_is_applied_during_normal_inference(
     completed = next(e for e in observer.events if isinstance(e, ToolExecutionFinished))
     assert recorded.execution_id == completed.execution_id
     assert completed.result == original_result
+    messages = [record.getMessage() for record in caplog.records]
+    assert any("directives=0 accepted=0 rejected=0" in m for m in messages)
+    assert any("directives=1 accepted=1 rejected=0" in m for m in messages)
+    assert not any(original_result in m or original_command in m for m in messages)
 
 
 async def test_background_summary_waits_for_actual_result(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="agent._pydantic._tool_execution_summaries")
     monkeypatch.setattr("agent._tools._execution_manager._INITIAL_WAIT_SECONDS", 0.0)
     observer = Observer()
     release = asyncio.Event()
@@ -164,3 +173,7 @@ async def test_background_summary_waits_for_actual_result(
     assert [
         e.content for e in observer.events if isinstance(e, ToolExecutionSummarized)
     ] == ["background finding"]
+    assert any("reason=not_delivered" in r.getMessage() for r in caplog.records)
+    assert any(
+        "directives=1 accepted=0 rejected=1" in r.getMessage() for r in caplog.records
+    )

@@ -70,7 +70,7 @@ class PydanticAgentRunner:
         metrics = PydanticAgentMetricsMeter(observer.on_event)
         accepted: set[str] = set()
         summaries = (
-            PydanticToolExecutionSummaries(executions, observer)
+            PydanticToolExecutionSummaries(executions, observer, run_id=request.run_id)
             if executions is not None and request.summarize_tool_executions
             else None
         )
