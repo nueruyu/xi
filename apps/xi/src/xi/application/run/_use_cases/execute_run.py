@@ -11,7 +11,7 @@ from contextlib import (
 from ....domain.exceptions import ConflictError
 from ....domain.run import ExecutionResult, Run, RunId, RunRepository, RunStatus
 from ....domain.session import Session, SessionId, SessionRepository
-from ....domain.session_job import RunSummarization
+from ....domain.session_job import SessionSummarization
 from ... import HistoryRecorder, TransactionRunner, complete_before_cancellation
 from ...exceptions import NotFoundError, RunRecoveryRequiredError
 from ...session_job import SessionJobQueue
@@ -99,7 +99,7 @@ class ExecuteRun:
             await self._runs.save(finished)
             await record_status(self._history, finished)
             await self._sessions.save(workspace_session.release_workspace(run_id))
-            await self._queue.enqueue_next(session_id, RunSummarization(run_id))
+            await self._queue.enqueue_next(session_id, SessionSummarization(run_id))
             return finished.status
 
         return await self._persist_outcome(run_id, record_outcome)

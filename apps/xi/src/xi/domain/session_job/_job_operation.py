@@ -10,13 +10,8 @@ class RunExecution:
 
 
 @dataclass(frozen=True, slots=True)
-class RunSummarization:
-    run_id: RunId
-
-
-@dataclass(frozen=True, slots=True)
 class SessionSummarization:
-    run_id: RunId
+    through_run_id: RunId
 
 
-JobOperation: TypeAlias = RunExecution | RunSummarization | SessionSummarization
+JobOperation: TypeAlias = RunExecution | SessionSummarization

@@ -1,7 +1,7 @@
 from ....domain.run import RunRepository
 from ....domain.session import SessionSummaryRepository
-from ....domain.session_job import RunExecution, RunSummarization, SessionSummarization
 from ... import TransactionScope
+from .._enqueue_run_execution import enqueue_run_execution
 from .._session_job_queue import SessionJobQueue
 
 
@@ -20,11 +20,7 @@ class RecoverSessionJobs:
 
     async def execute(self) -> None:
         async with self._transaction_scope():
-            for run in await self._runs.unsummarized():
-                await self._queue.enqueue(run.session_id, RunSummarization(run.id))
             for run in await self._runs.queued():
-                await self._queue.enqueue(run.session_id, RunExecution(run.id))
-            for session_id, run_id in (
-                await self._summaries.pending_sessions()
-            ).items():
-                await self._queue.enqueue(session_id, SessionSummarization(run_id))
+                await enqueue_run_execution(
+                    run, self._runs, self._summaries, self._queue
+                )

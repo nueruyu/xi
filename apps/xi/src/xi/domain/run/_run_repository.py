@@ -22,6 +22,15 @@ class RunRepository(ABC):
     @abstractmethod
     async def queued(self) -> list[Run]: ...
     @abstractmethod
-    async def unsummarized(self) -> list[Run]: ...
+    async def previous_finished_run_id(self, run: Run) -> RunId | None: ...
+    @abstractmethod
+    async def recent_finished_run_ids(
+        self,
+        session_id: SessionId,
+        through_run_id: RunId,
+        *,
+        after_run_id: RunId | None,
+        limit: int,
+    ) -> list[RunId]: ...
     @abstractmethod
     async def executing(self) -> list[RunId]: ...

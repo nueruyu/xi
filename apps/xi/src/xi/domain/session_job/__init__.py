@@ -1,7 +1,6 @@
 from ._job_operation import (
     JobOperation,
     RunExecution,
-    RunSummarization,
     SessionSummarization,
 )
 from ._session_job import JobOutcome, JobStatus, SessionJob, SessionJobId
@@ -12,7 +11,6 @@ __all__ = [
     "JobOutcome",
     "JobStatus",
     "RunExecution",
-    "RunSummarization",
     "SessionSummarization",
     "SessionJob",
     "SessionJobId",

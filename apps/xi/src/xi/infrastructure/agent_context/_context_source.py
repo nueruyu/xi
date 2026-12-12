@@ -40,8 +40,7 @@ class SqliteContextSource(ContextSource):
         budget: ContextBudget,
         *,
         summaries_only: bool = False,
-        after_run_id: RunId | None = None,
-        include_current: bool = False,
+        current_only: bool = False,
     ) -> None:
         self._database = database
         self._history = history
@@ -49,8 +48,7 @@ class SqliteContextSource(ContextSource):
         self._run_id = run_id
         self._budget = budget
         self._summaries_only = summaries_only
-        self._after_run_id = after_run_id
-        self._include_current = include_current
+        self._current_only = current_only
         self._sources: dict[str, _RunSource] = {}
 
     async def list_entries(self) -> Sequence[ContextEntry]:
@@ -70,21 +68,10 @@ class SqliteContextSource(ContextSource):
             .where(
                 runs.c.session_id == self._session_id.value,
                 runs.c.status.in_(("completed", "failed", "stopped", "interrupted")),
-                row_id <= current if self._include_current else row_id < current,
+                row_id == current if self._current_only else row_id < current,
             )
             .order_by(row_id)
         )
-        if self._after_run_id is not None:
-            after = (
-                select(row_id)
-                .where(
-                    runs.c.id == self._after_run_id.value,
-                    runs.c.session_id == self._session_id.value,
-                )
-                .correlate(None)
-                .scalar_subquery()
-            )
-            statement = statement.where(row_id > func.coalesce(after, 0))
         if self._summaries_only:
             statement = statement.where(summarized)
         async with self._database.connection() as connection:
@@ -98,7 +85,7 @@ class SqliteContextSource(ContextSource):
                 reference,
                 self._representations(source),
                 priority=priority,
-                required=self._include_current and reference == self._run_id.value,
+                required=self._current_only,
             )
             for priority, (reference, source) in enumerate(self._sources.items())
         )
