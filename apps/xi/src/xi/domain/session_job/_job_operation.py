@@ -12,6 +12,7 @@ class RunExecution:
 @dataclass(frozen=True, slots=True)
 class SessionSummarization:
     through_run_id: RunId
+    requires_queued_run: bool = False
 
 
 JobOperation: TypeAlias = RunExecution | SessionSummarization

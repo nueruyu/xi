@@ -43,10 +43,19 @@ class SummarizeSession:
                 limit=_MAX_RUNS_PER_SUMMARIZATION,
             )
 
+        failures: dict[RunId, Exception] = {}
         for run_id in targets:
-            generated = await self._summarize_run.execute(session_id, run_id)
+            try:
+                generated = await self._summarize_run.execute(session_id, run_id)
+            except Exception as error:
+                failures[run_id] = error
+                continue
             if generated and on_summary_committed is not None:
                 on_summary_committed(run_id)
+
+        for run_id in targets:
+            if run_id in failures:
+                raise failures[run_id]
             run = await self._runs.get_in_session(session_id, run_id)
             if run is None or run.summary is None:
                 return
