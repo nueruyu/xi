@@ -1,9 +1,8 @@
-import json
 from collections.abc import AsyncIterator
-from dataclasses import asdict
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ..agent_interface import render_history_record
 from ..sqlite import SqliteRunHistory
 
 
@@ -17,9 +16,4 @@ async def history_records(
     async for entry in history.records(
         session_id, run_id, prefer_tool_summaries=prefer_tool_summaries
     ):
-        fields = {
-            key: value
-            for key, value in asdict(entry).items()
-            if key not in {"run_id", "cursor"} and value is not None
-        }
-        yield json.dumps(fields, ensure_ascii=False)
+        yield render_history_record(entry)

@@ -45,6 +45,12 @@
     },
     "agent._tools._execution_manager": {
       "level": "DEBUG"
+    },
+    "agent._pydantic._tool_execution_summaries": {
+      "level": "DEBUG"
+    },
+    "agent._tool_execution_summaries": {
+      "level": "DEBUG"
     }
   }
 }

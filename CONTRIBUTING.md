@@ -252,8 +252,8 @@ command and VM lifecycle diagnostics, start the server from the repository root:
 uv run --locked --env-file .env uvicorn xi.presentation.api.main:app --host 127.0.0.1 --port 8000 --log-config .xi/logging.json
 ```
 
-The diagnostic configuration enables debug logs only for the sandbox,
-workspace and tool cleanup modules. Match the tool's execution ID with
+The diagnostic configuration enables debug logs for sandbox, workspace,
+tool cleanup, and tool execution summarization. Match the tool's execution ID with
 `correlation`, then follow the operation and SDK handle IDs. The command
 deadline, cancellation or original error is logged before termination;
 termination logs distinguish kill, pending receive, and exit wait. The last
@@ -267,6 +267,13 @@ The configuration writes diagnostics to stderr; redirect it to a private log
 file when collecting evidence. It does not issue extra commands inside a stuck
 guest. Collect host and VM resource metrics separately when reproducing CPU
 saturation.
+
+For tool summarization, `tool_summary.inference` reports the Run ID, newly
+visible terminal results and counts of received, accepted and rejected directives.
+`tool_summary.rejected` records the reason; `tool_summary.accepted` records the
+execution ID and original/summary byte sizes. These diagnostics distinguish no
+model directive from a rejected directive without duplicating tool arguments,
+results or summary text.
 
 `SandboxManager` owns named and temporary VM lifecycles. `Sandbox` is the
 trusted running-guest interface; its process executor and filesystem share only

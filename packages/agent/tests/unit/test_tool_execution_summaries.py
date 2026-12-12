@@ -1,4 +1,7 @@
 import asyncio
+import logging
+
+import pytest
 
 from agent import AgentObserver
 from agent._tool_execution_summaries import ToolExecutionSummaries
@@ -17,7 +20,10 @@ class Observer(AgentObserver):
         self.events.append(event)
 
 
-async def test_summary_is_optional_atomic_and_recorded_only_once() -> None:
+async def test_summary_is_optional_atomic_and_recorded_only_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="agent._tool_execution_summaries")
     observer = Observer()
     summaries = ToolExecutionSummaries(observer)
     summary = ToolExecutionSummarized(
@@ -28,6 +34,9 @@ async def test_summary_is_optional_atomic_and_recorded_only_once() -> None:
     assert not await summaries.record(
         ToolExecutionSummarized("execution", "call", "shell", "large", 10, 20, {})
     )
+    assert not await summaries.record(
+        ToolExecutionSummarized("execution", "call", "shell", " ", 100, 20, {})
+    )
     observer.fail = True
     assert not await summaries.record(summary)
     assert summaries.eligible("execution")
@@ -36,3 +45,13 @@ async def test_summary_is_optional_atomic_and_recorded_only_once() -> None:
     assert sorted(results) == [False, True]
     assert observer.events == [summary]
     assert not summaries.eligible("execution")
+    messages = [record.getMessage() for record in caplog.records]
+    for reason in (
+        "not_delivered",
+        "non_reducing_summary",
+        "blank_summary",
+        "recording_failed",
+        "already_summarized",
+    ):
+        assert any(f"reason={reason}" in message for message in messages)
+    assert sum("tool_summary.accepted" in message for message in messages) == 1

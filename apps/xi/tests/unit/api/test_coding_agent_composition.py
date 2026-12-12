@@ -104,13 +104,19 @@ reasoning_effort = "high"
                 RunId(profile.value),
                 SessionId("session"),
                 f"Select {profile.value}",
-                (),
+                ("owner/repo",),
                 model_profile=profile,
             )
             await coding.run(request)
             runtime = agents[config]
             runtime.run.assert_awaited_once()
-            assert runtime.run.await_args.args[0].prompt == request.instruction
+            agent_request = runtime.run.await_args.args[0]
+            assert agent_request.prompt == request.instruction
+            assert "# Role and task execution" in agent_request.instructions
+            assert "# Completion and verification" in agent_request.instructions
+            assert "make the actual changes" in agent_request.instructions
+            assert "Session repositories: owner/repo." in agent_request.instructions
+            assert agent_request.summarize_tool_executions
 
         _ = container.run_summarizer
         agent.assert_called_with(expected[ModelProfile.LOW])
