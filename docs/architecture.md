@@ -283,7 +283,12 @@ runs and events in one snapshot. `application/session-cache` reconciles snapshot
 updates at their event cursors. `history` owns live synchronization, archive
 loading, navigation plans and export data. `conversation-search` owns search
 sources and archive search strategy. The composition root supplies the browser
-worker and instruction draft storage adapters. `SessionHistory` is a sequence of
+worker and browser draft storage adapters. The independent `json-migration`
+package validates versioned JSON and applies ordered migrations without
+depending on storage, React, or Zustand. Browser adapters and the mock API
+own their historical schemas and persist successful upgrades; runtime recovery
+is separate from format migration. Simple scalar UI preferences are unchanged.
+`SessionHistory` is a sequence of
 `HistoryRecord` values. `RunHistory` is the display projection for one run,
 with the start, progress and result records grouped with their tool call. `publication` owns
 approval decisions and diff previews.

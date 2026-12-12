@@ -295,6 +295,7 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(options).toBeFocused()
 
   await options.press('Enter')
+  await expect(renameItem).toBeFocused()
   await page.keyboard.press('End')
   await expect(deleteItem).toBeFocused()
   await deleteItem.press('Enter')

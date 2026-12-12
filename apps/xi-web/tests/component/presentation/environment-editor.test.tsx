@@ -90,30 +90,6 @@ it('keeps separate environment edits, saves only the selected draft and restores
   expect(editor.result.current.draft.name).toBe('Separate draft')
 })
 
-it('migrates an older environment draft without losing its explicit host list', () => {
-  sessionStorage.setItem(
-    'xi.environment-drafts',
-    JSON.stringify({
-      version: 0,
-      state: {
-        drafts: {
-          new: {
-            name: 'Saved draft',
-            image: 'python:3.11',
-            repositories: 'example/tools',
-            repositoryPolicy: '[repositories."example/tools"]\nread = "deny"',
-            httpsHosts: 'mirror.example.org',
-          },
-        },
-      },
-    }),
-  )
-  const draft = browserEnvironmentDrafts().getState().drafts.new
-  expect(draft.name).toBe('Saved draft')
-  expect(draft.environmentPolicy).toContain('read = "deny"')
-  expect(allowedHttpsHosts(draft.environmentPolicy!)).toEqual(['mirror.example.org'])
-})
-
 it('validates environment names and edits configuration through the GUI', async () => {
   const { Providers } = editorTest()
   function Editor() {

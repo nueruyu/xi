@@ -10,43 +10,31 @@ import type { ApiSchemas, EnvironmentApi } from '../api.js'
 import { HttpError } from '../http.js'
 import type { MockStorage } from './models.js'
 import { parsePolicy } from './repository-policy.js'
-
-type StoredEnvironment = Omit<
-  ApiSchemas['EnvironmentPayload'],
-  'environment_policy' | 'https_hosts' | 'repository_policy'
-> & {
-  environmentPolicy?: string
-  httpsHosts?: readonly string[]
-  repositoryPolicy?: string
-}
+import { loadMockStorage, saveMockStorage } from './json-storage.js'
+import { environmentMigrator, type StoredEnvironment } from './migrations/environments/index.js'
 
 const storageKey = 'xi.mock.environments'
 const sample: StoredEnvironment = {
   environmentPolicy: '',
-  httpsHosts: defaultHttpsHosts,
+  httpsHosts: [...defaultHttpsHosts],
   id: 'preview',
   name: 'Example workspace',
   image: defaultEnvironmentImage,
   repositories: ['example/xi', 'example/tools'],
 }
 
-function environmentDto({
-  environmentPolicy,
-  httpsHosts,
-  repositoryPolicy,
-  ...environment
-}: StoredEnvironment): ApiSchemas['EnvironmentPayload'] {
-  const text = environmentPolicy ?? legacyPolicy(repositoryPolicy ?? '', httpsHosts ?? [])
-  const { repositories, ...otherSections } = parse(text)
+function environmentDto(environment: StoredEnvironment): ApiSchemas['EnvironmentPayload'] {
+  const { environmentPolicy, httpsHosts, ...fields } = environment
+  const { repositories, ...otherSections } = parse(environmentPolicy)
   return {
-    ...environment,
-    environment_policy: text,
-    https_hosts: [...(httpsHosts ?? [])],
+    ...fields,
+    environment_policy: environmentPolicy,
+    https_hosts: [...httpsHosts],
     repository_policy: Object.keys(otherSections).length
       ? repositories
         ? stringify({ repositories })
         : ''
-      : text,
+      : environmentPolicy,
   }
 }
 
@@ -54,8 +42,7 @@ export class MockEnvironmentApi implements EnvironmentApi {
   constructor(private readonly storage: MockStorage) {}
 
   private stored(): StoredEnvironment[] {
-    const saved = this.storage.getItem(storageKey)
-    return saved ? (JSON.parse(saved) as StoredEnvironment[]) : [sample]
+    return loadMockStorage(this.storage, storageKey, environmentMigrator) ?? [sample]
   }
 
   async listEnvironments() {
@@ -85,10 +72,7 @@ export class MockEnvironmentApi implements EnvironmentApi {
     const existing = this.stored()
     const previous = existing.find((environment) => environment.id === id)
     let environmentPolicy =
-      input.environment_policy ??
-      input.repository_policy ??
-      (previous && environmentDto(previous).environment_policy) ??
-      ''
+      input.environment_policy ?? input.repository_policy ?? previous?.environmentPolicy ?? ''
     if (input.https_hosts != null)
       environmentPolicy = legacyPolicy(environmentPolicy, input.https_hosts)
     parsePolicy(environmentPolicy, repositories)
@@ -100,10 +84,10 @@ export class MockEnvironmentApi implements EnvironmentApi {
       environmentPolicy,
       httpsHosts: allowedHttpsHosts(environmentPolicy),
     }
-    this.storage.setItem(
-      storageKey,
-      JSON.stringify([...existing.filter((item) => item.id !== id), environment]),
-    )
+    saveMockStorage(this.storage, storageKey, environmentMigrator, [
+      ...existing.filter((item) => item.id !== id),
+      environment,
+    ])
     return { environment: environmentDto(environment) }
   }
 }
