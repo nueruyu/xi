@@ -23,24 +23,6 @@ export function usePaneLayout(visibility?: PaneVisibility) {
     })
   }, [])
 
-  const show = useCallback(() => {
-    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setOpen(true)
-    focusClose()
-  }, [focusClose, setOpen])
-
-  const hide = useCallback((restoreFocus = true) => {
-    const source = document.activeElement
-    setOpen(false)
-    setExpanded(false)
-    if (restoreFocus)
-      requestAnimationFrame(() => {
-        if (document.activeElement !== source && document.activeElement !== document.body) return
-        const target = origin.current?.isConnected ? origin.current : trigger.current
-        target?.focus({ preventScroll: true })
-      })
-  }, [setOpen])
-
   const toggleExpanded = useCallback(() => setExpanded((value) => !value), [])
   return useMemo(
     () => ({
@@ -49,13 +31,27 @@ export function usePaneLayout(visibility?: PaneVisibility) {
       canSplit,
       setCanSplit,
       focusClose,
-      show,
-      hide,
+      show() {
+        origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setOpen(true)
+        focusClose()
+      },
+      hide(restoreFocus = true) {
+        const source = document.activeElement
+        setOpen(false)
+        setExpanded(false)
+        if (restoreFocus)
+          requestAnimationFrame(() => {
+            if (document.activeElement !== source && document.activeElement !== document.body) return
+            const target = origin.current?.isConnected ? origin.current : trigger.current
+            target?.focus({ preventScroll: true })
+          })
+      },
       trigger,
       closeButton,
       coversPrimary: open && (expanded || !canSplit),
       toggleExpanded,
     }),
-    [open, expanded, canSplit, focusClose, show, hide, toggleExpanded],
+    [open, expanded, canSplit, focusClose, setOpen, toggleExpanded],
   )
 }

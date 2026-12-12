@@ -48,7 +48,8 @@ it('keeps secondary content mounted when closed and makes the primary inert when
     renderToStaticMarkup(
       <SplitPane
         mode={mode}
-        widthKey="test-pane"
+        widthFraction={0.5}
+        onWidthFractionChange={() => {}}
         onCanSplitChange={() => {}}
         resizeLabel="Resize"
         resizeControls="details"

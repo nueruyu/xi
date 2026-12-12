@@ -1,7 +1,7 @@
 import { sessionWorkState } from '@/domain/session'
 import { PanelRight } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useLayoutPreferences } from '@/application/layout-preferences'
+import { useUiPreferences } from '@/application/ui-preferences'
 import {
   useConversationBodies,
   useLiveHistory,
@@ -35,11 +35,12 @@ import { useConversationViewport } from './use-conversation-viewport'
 const noRuns: readonly Run[] = []
 const noEvents: readonly HistoryRecord[] = []
 const noToolHistorySummaries: readonly ToolHistorySummary[] = []
+
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const { inspectorOpen, setInspectorOpen } = useLayoutPreferences()
-  const pane = usePaneLayout({ open: inspectorOpen, onOpenChange: setInspectorOpen })
+  const { preferences, setInspectorOpen, setInspectorWidthFraction } = useUiPreferences()
+  const pane = usePaneLayout({ open: preferences.inspectorOpen, onOpenChange: setInspectorOpen })
   const [inspector] = useState(createInspectorStore)
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
@@ -118,7 +119,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       />
       <SplitPane
         mode={pane.open ? (pane.coversPrimary ? 'full' : 'split') : 'closed'}
-        widthKey="xi.session-details-width"
+        widthFraction={preferences.inspectorWidthFraction}
+        onWidthFractionChange={setInspectorWidthFraction}
         onCanSplitChange={pane.setCanSplit}
         resizeLabel="Resize inspector"
         resizeControls="session-details"
