@@ -104,9 +104,7 @@ async def test_cancel_queued_run_cancels_preparation_before_inference(
     await restarted.recover_session_jobs.execute()
     current = await _queue(restarted, session, "Continue")
     summary, execution = restarted.session_jobs.list(session)
-    assert summary.operation == SessionSummarization(
-        previous, requires_queued_run=True
-    )
+    assert summary.operation == SessionSummarization(previous, requires_queued_run=True)
     assert execution.operation == RunExecution(current)
 
     await restarted.cancel_queued_run.execute(session.value, current.value)
