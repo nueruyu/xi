@@ -72,6 +72,8 @@ and [.xi/repository.toml](.xi/repository.toml) for enforced rules.
   boundaries. Avoid duplicate coverage across scopes. Test coding-agent-ui
   independently with Node/jsdom; use browsers for layout, browser APIs and
   cross-feature behavior. Keep shared fixtures at the test root.
+- Keep test data and assertions understandable locally. Name values whose meaning
+  depends on external context; keep self-explanatory literals inline.
 - Run applicable checks in CONTRIBUTING.md. Live coding E2E requires a real VM
   and provider; mocks do not qualify.
 - Keep concept-modeling skills minimal and task-specific; do not leak answers,

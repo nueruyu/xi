@@ -470,6 +470,7 @@ async def test_inference_uses_summaries_without_opening_a_workspace(
         "get_tool_status": {"execution_id"},
         "list_tool_executions": set(),
         "wait_tools": {"execution_ids", "timeout_seconds"},
+        "summarize_tool_execution": {"execution_id", "summary"},
     }
 
     run = await workbench.runs.get(first.run_id)
@@ -1413,6 +1414,11 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             "Done",
         ]
     assert order == ["search", "inspect_fixture"]
+    [launch] = [
+        e.observed
+        for e in workbench.events
+        if isinstance(e.observed, ToolCall) and e.observed.call_id == "lookup"
+    ]
     assert [
         e.observed
         for e in workbench.events
@@ -1423,6 +1429,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             "search",
             "failed" if fails else "completed",
             "search failed" if fails else "search complete",
+            launch.execution_id,
         )
     ]
     assert {

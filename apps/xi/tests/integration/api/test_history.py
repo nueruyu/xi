@@ -9,6 +9,7 @@ from xi.application.run import (
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
     ToolProgress,
     WorkspaceDiff,
@@ -16,7 +17,11 @@ from xi.application.run import (
 from xi.composition import Settings
 from xi.domain.run import OutputId, RunId
 from xi.domain.session import SessionId
-from xi.domain.tool_execution import ProcessOutput, ToolExecutionId
+from xi.domain.tool_execution import (
+    ProcessOutput,
+    ToolExecutionId,
+    ToolExecutionSummary,
+)
 from xi.presentation.api.main import create_app
 
 from .support import (
@@ -1149,3 +1154,58 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         assert archived == [
             event for event in active if event["kind"].startswith("tool_")
         ]
+
+
+def test_tool_inspection_is_scoped_and_preserves_original_result(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        sid, other = create_session(client, env), create_session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Inspect"}).json()["run"][
+            "id"
+        ]
+        original = json.dumps({"exit_code": 0, "stdout": "details " * 1000})
+        summary = ToolExecutionSummary("finding", len(original), 80, {"exit_code": 0})
+
+        async def record_execution() -> None:
+            run_id = RunId(rid)
+            async with container.transaction_scope():
+                for observed in (
+                    ToolCall("shell", "{}", "call", ToolExecutionId("execution")),
+                    ToolFinished("call", "shell", "completed", original),
+                    ToolCall(
+                        "shell", "{}", "other-call", ToolExecutionId("other-execution")
+                    ),
+                    ToolExecutionSummarized(
+                        ToolExecutionId("execution"), "call", "shell", summary
+                    ),
+                ):
+                    await container.record_observation(RunObservation(run_id, observed))
+
+        asyncio.run(record_execution())
+        route = "/tool-executions/execution"
+        result = client.get(path + route)
+        assert result.status_code == 200
+        execution = result.json()
+        assert execution["id"] == "execution"
+        assert execution["state"] == "completed"
+        assert execution["arguments"] == "{}"
+        assert execution["result"] == original
+        assert execution["summary"] == {
+            "content": "finding",
+            "original_bytes": len(original),
+            "summary_bytes": 80,
+            "metadata": {"exit_code": 0},
+        }
+        assert client.get(f"/api/sessions/{other}" + route).status_code == 404
+        assert client.get(path + "/tool-executions/unknown").status_code == 404
+        compact = client.get(path + "/activity").json()["events"]
+        assert compact[-1]["kind"] == "tool_execution_summarized"
+        assert compact[-1]["detail"] is None

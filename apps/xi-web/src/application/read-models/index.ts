@@ -13,3 +13,8 @@ export {
   type SearchableMessages,
   type SessionChanges,
 } from './session-history'
+export {
+  toolExecutionInspection,
+  type ToolExecutionInspection,
+  type ToolExecutionSummary,
+} from './tool-execution-inspection'

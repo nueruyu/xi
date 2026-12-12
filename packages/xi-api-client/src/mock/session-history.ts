@@ -161,6 +161,41 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     return eventDto(event)
   }
 
+  async getToolExecution(
+    id: string,
+    executionId: string,
+  ): Promise<ApiSchemas['ToolExecutionResponse']> {
+    const { events } = this.store.get(id)
+    const launch = events.find(
+      (event) => event.kind === 'tool_call' && String(event.id) === executionId && event.toolCallId,
+    )
+    if (!launch?.toolCallId) throw new HttpError(404, 'Tool execution not found.')
+    const related = events.filter(
+      (event) => event.runId === launch.runId && event.toolCallId === launch.toolCallId,
+    )
+    const outcomes = {
+      tool_result: 'completed',
+      tool_error: 'failed',
+      tool_cancelled: 'cancelled',
+      tool_interrupted: 'interrupted',
+    } as const
+    const terminal = related.filter((event) => Object.hasOwn(outcomes, event.kind)).at(-1)
+    return {
+      id: executionId,
+      run_id: launch.runId,
+      call_id: launch.toolCallId,
+      name: launch.text,
+      arguments: launch.detail,
+      state: terminal
+        ? outcomes[terminal.kind as keyof typeof outcomes]
+        : related.some((event) => event.kind === 'tool_started')
+          ? 'running'
+          : 'queued',
+      result: terminal?.detail ?? null,
+      summary: null,
+    }
+  }
+
   async getPatch(id: string, eventId: number) {
     const event = this.store
       .get(id)

@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -9,6 +10,7 @@ from xi.application.run import (
     AgentText,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
 )
 from xi.application.tool_execution import ReadToolOutput
@@ -21,7 +23,7 @@ from xi.domain.environment import (
 from xi.domain.environment_config import WebResearchPolicy
 from xi.domain.run import Instruction, InstructionId, Run, RunId
 from xi.domain.session import Session, SessionId
-from xi.domain.tool_execution import ToolExecutionId
+from xi.domain.tool_execution import ToolExecutionId, ToolExecutionSummary
 from xi.infrastructure.sqlite import (
     SqliteDatabase,
     SqliteEnvironmentRepository,
@@ -30,6 +32,7 @@ from xi.infrastructure.sqlite import (
     SqliteRunHistoryQueryService,
     SqliteRunRepository,
     SqliteSessionRepository,
+    SqliteToolExecutionRepository,
     record_observation,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
@@ -68,7 +71,9 @@ class HistoryFixture:
             await self.history.record(run_id, "queued", "Instruction queued.")
 
     async def observe(
-        self, run_id: RunId, *events: AgentText | ToolCall | ToolFinished
+        self,
+        run_id: RunId,
+        *events: AgentText | ToolCall | ToolFinished | ToolExecutionSummarized,
     ) -> None:
         async with self.db.transaction_scope():
             for event in events:
@@ -265,3 +270,85 @@ async def test_xic_history_commands_are_repository_independent_and_bounded(
         await xic.execute(
             ["history-read", "--run", _OLD.value, "--limit", "0"], "", None
         )
+
+
+async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> None:
+    await history.observe(
+        _OLD,
+        ToolCall("shell", "build", "call", _EXECUTION),
+        ToolFinished("call", "shell", "completed", "original diagnostic"),
+        ToolExecutionSummarized(
+            _EXECUTION,
+            "call",
+            "shell",
+            ToolExecutionSummary("finding", 100, 20, {"exit_code": 0}),
+        ),
+    )
+    records = SqliteRunHistory(history.db, history.outputs)
+    entries = [entry async for entry in records.records(_SESSION, _OLD)]
+    assert any(
+        entry.kind == "tool_result" and entry.text == "original diagnostic"
+        for entry in entries
+    )
+    assert any(
+        entry.kind == "tool_execution_summarized"
+        and entry.execution_id == _EXECUTION.value
+        and "finding" in entry.text
+        for entry in entries
+    )
+    compact = [
+        entry
+        async for entry in records.records(_SESSION, _OLD, prefer_tool_summaries=True)
+    ]
+    assert not any(
+        entry.kind in {"tool_call", "tool_result"} and entry.field == "detail"
+        for entry in compact
+    )
+    assert any(entry.kind == "tool_call" and entry.text == "build" for entry in entries)
+    execution = await SqliteToolExecutionRepository(history.db).get(_OLD, "call")
+    assert execution is not None and execution.summary is not None
+    assert execution.arguments == "build" and execution.result == "original diagnostic"
+    assert execution.summary.content == "finding"
+    async with history.db.connection() as connection:
+        marker = await connection.exec_driver_sql(
+            "SELECT detail FROM run_events WHERE kind='tool_execution_summarized'"
+        )
+        assert marker.scalar_one() == _EXECUTION.value
+    assert any(
+        entry.kind == "tool_execution_summarized" and "finding" in entry.text
+        for entry in compact
+    )
+    assert any(entry.kind == "tool_result" for entry in compact)
+
+
+@pytest.mark.parametrize("base64_encoded", [True, False])
+async def test_output_read_pages_fit_the_shell_without_losing_ascii_bytes(
+    history: HistoryFixture, base64_encoded: bool
+) -> None:
+    original = b"line of data\n" * 3000
+    async with history.outputs.capture(_SESSION, _EXECUTION) as capture:
+        await capture.receive("stdout", original)
+    handler = XicRequestHandler(
+        _CURRENT,
+        WebResearchPolicy("disabled"),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        read_output=ReadToolOutput(history.outputs, history.runs),
+    )
+    offset = 0
+    while offset < len(original):
+        args = ["output-read", _EXECUTION.value, "--offset", str(offset)]
+        if base64_encoded:
+            args.append("--base64")
+        page = await handler.execute(args, "", None)
+        assert len(json.dumps(page + "\n")) <= 16 * 1024
+        header, body = page.split("\n", 1)
+        data = base64.b64decode(body) if base64_encoded else body.encode()
+        assert data and original[offset : offset + len(data)] == data
+        end = offset + len(data)
+        assert header == f"Bytes {offset}:{end} of {len(original)} saved bytes."
+        offset = end

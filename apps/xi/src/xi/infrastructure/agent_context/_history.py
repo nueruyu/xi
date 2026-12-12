@@ -8,9 +8,15 @@ from ..sqlite import SqliteRunHistory
 
 
 async def history_records(
-    history: SqliteRunHistory, session_id: SessionId, run_id: RunId
+    history: SqliteRunHistory,
+    session_id: SessionId,
+    run_id: RunId,
+    *,
+    prefer_tool_summaries: bool = False,
 ) -> AsyncIterator[str]:
-    async for entry in history.records(session_id, run_id):
+    async for entry in history.records(
+        session_id, run_id, prefer_tool_summaries=prefer_tool_summaries
+    ):
         fields = {
             key: value
             for key, value in asdict(entry).items()

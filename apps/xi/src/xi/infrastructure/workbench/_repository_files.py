@@ -1,12 +1,17 @@
+import json
 from pathlib import PurePosixPath
 
 from xi_sandbox import Sandbox
 
-from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
+from .._workspace_limits import (
+    MAX_PATCH_BYTES,
+    MAX_PATCH_KIB,
+    MAX_SHELL_OUTPUT_BYTES,
+    MAX_SOURCE_READ_LINES,
+)
 from ._context_patch import BEGIN_PATCH, unified_update
 
 _MAX_LINE_OR_OFFSET = 2**31 - 1
-_MAX_READ_LINES = 200
 _MAX_SEARCH_QUERY_BYTES = 4096
 _MAX_SEARCH_MATCHES = 100
 _MAX_GLOB_BYTES = 1024
@@ -170,17 +175,37 @@ async def _run(env: Sandbox, root: str, script: str, *args: str) -> str:
     return result.stdout.decode(errors="replace").removesuffix("\n")
 
 
+def _bounded_read_page(text: str, start_line: int) -> str:
+    if len(json.dumps(text + "\n")) <= MAX_SHELL_OUTPUT_BYTES:
+        return text
+    lines: list[str] = []
+    size = len(json.dumps(""))
+    for line in text.split("\n"):
+        # Reserve the bridge newline and the continuation marker after this line.
+        continuation = f"[Continue at line {start_line + len(lines) + 1}]"
+        line_size = len(json.dumps(line + "\n")) - 2
+        if (
+            size + line_size + len(json.dumps(continuation + "\n")) - 2
+            > MAX_SHELL_OUTPUT_BYTES
+        ):
+            break
+        lines.append(line)
+        size += line_size
+    lines.append(f"[Continue at line {start_line + len(lines)}]")
+    return "\n".join(lines)
+
+
 async def read_file(
     env: Sandbox, root: str, path: str, start_line: int, line_count: int
 ) -> str:
     if (
         not 1 <= start_line <= _MAX_LINE_OR_OFFSET
-        or not 1 <= line_count <= _MAX_READ_LINES
+        or not 1 <= line_count <= MAX_SOURCE_READ_LINES
     ):
         raise ValueError(
-            f"Use a positive start line and request 1 to {_MAX_READ_LINES} lines."
+            f"Use a positive start line and request 1 to {MAX_SOURCE_READ_LINES} lines."
         )
-    return await _run(
+    text = await _run(
         env,
         root,
         _READ,
@@ -190,6 +215,7 @@ async def read_file(
         str(_RESULT_BYTE_BUDGET),
         str(_MAX_LINE_BYTES),
     )
+    return _bounded_read_page(text, start_line)
 
 
 async def search_files(

@@ -11,6 +11,14 @@ export const queryKeys = {
   runInspections: (id: string) => ['run-inspection', id] as const,
   runInspection: (id: string, runId: string | null) => ['run-inspection', id, runId] as const,
   runPage: (id: string, request: RunPageRequest) => ['run-page', id, request] as const,
+  toolInspections: (id: string, runId?: string, callId?: string) => {
+    const key = ['tool-inspection', id]
+    if (runId !== undefined) key.push(runId)
+    if (callId !== undefined) key.push(callId)
+    return key
+  },
+  toolInspection: (id: string, runId: string, callId: string, executionId: string) =>
+    ['tool-inspection', id, runId, callId, executionId] as const,
   sessionChanges: (id: string) => ['session-changes', id] as const,
   searchableMessages: (id: string) => ['searchable-messages', id] as const,
   closedSearchableMessages: (id: string) => ['closed-searchable-messages', id] as const,

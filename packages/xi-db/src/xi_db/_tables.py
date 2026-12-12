@@ -182,6 +182,21 @@ Index(
     sqlite_where=text("activity_id IS NOT NULL"),
 )
 
+tool_executions = Table(
+    "tool_executions",
+    metadata,
+    Column("id", Text, primary_key=True, nullable=False),
+    Column("run_id", Text, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False),
+    Column("call_id", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("arguments", Text),
+    Column("state", Text, nullable=False),
+    Column("result", Text),
+    Column("summary", Text),
+    UniqueConstraint("run_id", "call_id"),
+)
+Index("tool_executions_by_run_state", tool_executions.c.run_id, tool_executions.c.state)
+
 run_publications = Table(
     "run_publications",
     metadata,

@@ -9,7 +9,12 @@ from ...application.history import (
 )
 from ...domain.run import RunId
 
-TOOL_EVENT_KINDS = (*TOOL_EVENT_STATES, "tool_progress", "tool_reply", "tool_rejected")
+TOOL_EVENT_KINDS = (
+    *TOOL_EVENT_STATES,
+    "tool_progress",
+    "tool_reply",
+    "tool_rejected",
+)
 TOOL_EVENTS = "e.kind IN (" + ", ".join(f"'{kind}'" for kind in TOOL_EVENT_KINDS) + ")"
 
 RECENT_RUN_ROWID = "(SELECT rowid FROM runs WHERE id = :first_recent)"
@@ -68,9 +73,10 @@ def timeline_sql(
         flag += f", ({deferred_text}) AS text_deferred"
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at,
         CASE WHEN e.kind IN ('diff', 'run_diff') THEN '' {text_projection} ELSE e.text END AS text,
-        CASE WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
+        CASE WHEN e.kind IN ('tool_output_summary','tool_execution_summarized') THEN NULL
+             WHEN e.kind IN ('diff', 'run_diff') AND e.detail IS NULL THEN 'deferred'
              {result_detail} ELSE e.detail END AS detail{flag},
-        e.activity_id, e.output_id
+        e.activity_id, e.output_id, e.tool_execution_id
         FROM {source} e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -84,7 +90,7 @@ def summarized_timeline_sql() -> str:
     return f"""SELECT e.id, e.run_id, e.kind, e.repository, e.tool_call_id, e.observed_at, e.detail,
         CASE WHEN {patch} THEN '' ELSE e.text END AS text,
         CASE WHEN {patch} THEN coalesce(e.patch_lines, xi_patch_lines(e.text)) END AS summary_lines,
-        e.activity_id, e.output_id
+        e.activity_id, e.output_id, e.tool_execution_id
         FROM run_events e JOIN runs ON runs.id = e.run_id"""
 
 
@@ -130,4 +136,5 @@ def timeline_entry(row: Row) -> SessionTimelineEntry:
         row["summary_lines"] if "summary_lines" in row.keys() else None,
         row["activity_id"],
         row["output_id"],
+        row["tool_execution_id"] if "tool_execution_id" in row.keys() else None,
     )

@@ -61,6 +61,17 @@ class ToolExecutionFinished:
     result: object
 
 
+@dataclass(frozen=True, slots=True)
+class ToolExecutionSummarized:
+    execution_id: str
+    call_id: str
+    name: str
+    content: str
+    original_bytes: int
+    summary_bytes: int
+    metadata: dict[str, object]
+
+
 AgentEvent = (
     TextGenerated
     | ReasoningGenerated
@@ -70,6 +81,7 @@ AgentEvent = (
     | ToolExecutionStarted
     | ToolExecutionProgress
     | ToolExecutionFinished
+    | ToolExecutionSummarized
     | ModelUsage
     | AgentMetrics
 )

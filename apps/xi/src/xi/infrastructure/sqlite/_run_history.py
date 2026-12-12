@@ -85,6 +85,8 @@ class SqliteRunHistory:
         tool: str | None,
         kind: str | None,
         token: str | None,
+        *,
+        prefer_tool_summaries: bool = False,
     ) -> AsyncGenerator[tuple[HistoryCursor, AsyncGenerator[HistoryRecord, None]]]:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
@@ -102,6 +104,7 @@ class SqliteRunHistory:
                     "through_run": snapshot.through_run,
                     "through_event": snapshot.through_event,
                     "record_limit": _MAX_RECORDS_PER_PAGE + 1,
+                    "prefer_tool_summaries": prefer_tool_summaries,
                 },
             ) as rows:
 
@@ -117,12 +120,18 @@ class SqliteRunHistory:
         run_id: RunId,
         cursor: str | None,
         limit: int,
+        *,
+        prefer_tool_summaries: bool = False,
     ) -> HistoryPage:
         entries: list[HistoryEntry] = []
-        async with self._records(session_id, run_id, None, None, cursor) as (
-            snapshot,
-            records,
-        ):
+        async with self._records(
+            session_id,
+            run_id,
+            None,
+            None,
+            cursor,
+            prefer_tool_summaries=prefer_tool_summaries,
+        ) as (snapshot, records):
             if snapshot.field >= _TEXT_FIELD_COUNT:
                 raise ValueError("Use xic output-read for saved stdout or stderr.")
             count = 0
@@ -157,11 +166,21 @@ class SqliteRunHistory:
             return HistoryPage(tuple(entries), None)
 
     async def records(
-        self, session_id: SessionId, run_id: RunId
+        self,
+        session_id: SessionId,
+        run_id: RunId,
+        *,
+        prefer_tool_summaries: bool = False,
     ) -> AsyncIterator[HistoryEntry]:
         cursor = None
         while True:
-            page = await self.read(session_id, run_id, cursor, _HISTORY_PAGE_ITEMS)
+            page = await self.read(
+                session_id,
+                run_id,
+                cursor,
+                _HISTORY_PAGE_ITEMS,
+                prefer_tool_summaries=prefer_tool_summaries,
+            )
             for entry in page.entries:
                 yield entry
             if page.next_cursor is None:

@@ -25,6 +25,7 @@ export function SessionConversation({
   deleting,
   focusComposer,
   onInspectRun,
+  onInspectTool,
 }: {
   sessionId: string
   waitingRun?: string
@@ -37,6 +38,7 @@ export function SessionConversation({
   deleting: boolean
   focusComposer: () => void
   onInspectRun: (runId: string, number: number, tab?: 'changes' | 'usage') => void
+  onInspectTool?: (runId: string, number: number, callId: string, executionId: string) => void
 }) {
   return (
     <ConversationViewport
@@ -98,6 +100,10 @@ export function SessionConversation({
                       deleting,
                       focusComposer,
                       inspect: () => onInspectRun(run.id, number),
+                      inspectTool: onInspectTool
+                        ? (callId, executionId) =>
+                            onInspectTool(run.id, number, callId, executionId)
+                        : undefined,
                       usage: () => onInspectRun(run.id, number, 'usage'),
                       changes: changes && {
                         open: () => onInspectRun(run.id, number, 'changes'),

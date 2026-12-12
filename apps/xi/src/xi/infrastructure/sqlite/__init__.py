@@ -12,6 +12,7 @@ from ._run_repository import SqliteRunRepository
 from ._session_query_service import SqliteSessionQueryService
 from ._session_repository import SqliteSessionRepository
 from ._session_summary_repository import SqliteSessionSummaryRepository
+from ._tool_execution_repository import SqliteToolExecutionRepository
 
 __all__ = [
     "SqliteRunHistory",
@@ -28,6 +29,7 @@ __all__ = [
     "SqliteSessionQueryService",
     "SqliteSessionRepository",
     "SqliteSessionSummaryRepository",
+    "SqliteToolExecutionRepository",
     "SqliteTransactionRunner",
     "SqliteTransactionScope",
 ]

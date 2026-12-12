@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { ToolInspection } from './tool-inspection'
 import { TabbedPane, type usePaneLayout } from 'coding-agent-ui'
 import { inspectorTabs, useInspector, type createInspectorStore } from './use-inspector'
 import { SessionChanges } from './session-changes'
@@ -10,6 +11,7 @@ import {
   useRunUsage,
   useSessionSummary,
   useSessionUsage,
+  useToolExecutionInspection,
 } from '@/application/history'
 
 function SessionSummaryTab({ sessionId }: { sessionId: string }) {
@@ -52,15 +54,36 @@ export const Inspector = memo(function Inspector({
   activeRunId?: string
 }) {
   const inspector = useInspector(store)
-  const run = inspector.target.kind === 'run' ? inspector.target : null
+  const run = inspector.target.kind !== 'session' ? inspector.target : null
+  const tool = inspector.target.kind === 'tool' ? inspector.target : null
   const runId = run?.id ?? null
+  const toolDetails = useToolExecutionInspection(
+    sessionId,
+    pane.open && tool
+      ? { runId: tool.id, callId: tool.callId, executionId: tool.executionId }
+      : null,
+  )
+  const runParent =
+    tool && run
+      ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
+      : undefined
+  const toolContent = (tab: 'summary' | 'input' | 'output') =>
+    tool && <ToolInspection executionId={tool.executionId} tab={tab} {...toolDetails} />
+  const summary = tool ? (
+    toolContent('summary')
+  ) : runId === null ? (
+    <SessionSummaryTab sessionId={sessionId} />
+  ) : (
+    <RunSummaryTab sessionId={sessionId} runId={runId} />
+  )
   return (
     <TabbedPane
       id="session-details"
       label="Session inspector"
       breadcrumb={{
         root: 'Session',
-        current: run ? `Run #${run.number}` : undefined,
+        current: tool ? 'Tool Execution' : run ? `Run #${run.number}` : undefined,
+        parent: runParent,
         onRoot: run
           ? () => {
               inspector.inspectSession()
@@ -81,16 +104,12 @@ export const Inspector = memo(function Inspector({
         {
           value: 'summary',
           label: inspectorTabs.summary,
-          content:
-            runId === null ? (
-              <SessionSummaryTab sessionId={sessionId} />
-            ) : (
-              <RunSummaryTab sessionId={sessionId} runId={runId} />
-            ),
+          content: summary,
         },
         {
           value: 'changes',
           label: inspectorTabs.changes,
+          available: tool === null,
           content: (
             <SessionChanges
               sessionId={sessionId}
@@ -102,6 +121,7 @@ export const Inspector = memo(function Inspector({
         {
           value: 'usage',
           label: inspectorTabs.usage,
+          available: tool === null,
           content:
             runId === null ? (
               <SessionUsageTab sessionId={sessionId} />
@@ -124,6 +144,18 @@ export const Inspector = memo(function Inspector({
           ),
           keepMounted: true,
           scroll: 'content',
+        },
+        {
+          value: 'input',
+          label: inspectorTabs.input,
+          available: tool !== null,
+          content: toolContent('input'),
+        },
+        {
+          value: 'output',
+          label: inspectorTabs.output,
+          available: tool !== null,
+          content: toolContent('output'),
         },
       ]}
     />

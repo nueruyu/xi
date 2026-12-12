@@ -8,7 +8,7 @@ from ...domain.tool_execution import ToolExecutionId
 OutputStream = Literal["stdout", "stderr"]
 OutputStatus = Literal["complete", "truncated", "failed"]
 
-MAX_OUTPUT_READ_BYTES = 1024
+MAX_OUTPUT_READ_BYTES = 16 * 1024
 MAX_OUTPUT_SEARCH_MATCHES = 20
 MAX_OUTPUT_SEARCH_BYTES = 256
 

@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import base64
 import json
+from bisect import bisect_right
 from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 
@@ -11,7 +12,7 @@ from xi_sandbox.guest_bridge import Reply, Request
 
 from ...application.history import HistoryPage, ReadRunHistory, SearchHistory
 from ...application.publication import PublishChanges
-from ...application.tool_execution import ReadToolOutput, SearchToolOutput
+from ...application.tool_execution import OutputPage, ReadToolOutput, SearchToolOutput
 from ...application.workspace import (
     ApplyWorkspacePatch,
     CommitChanges,
@@ -22,7 +23,7 @@ from ...application.workspace import (
 )
 from ...domain.environment_config import WebResearchPolicy
 from ...domain.run import RunId
-from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB
+from .._workspace_limits import MAX_PATCH_BYTES, MAX_PATCH_KIB, MAX_SHELL_OUTPUT_BYTES
 from ..web_research import read_public_page, search_public_pages
 from ..web_research.exceptions import SearchUnavailable
 from ._arguments import parsers
@@ -83,6 +84,31 @@ def _history_json(page: HistoryPage) -> str:
         cursor = dropped["cursor"]
         assert isinstance(cursor, str)
         next_cursor = cursor
+
+
+def _output_page_text(page: OutputPage, *, base64_encoded: bool, tail: bool) -> str:
+    def render(length: int) -> str:
+        start = len(page.data) - length if tail else 0
+        data = page.data[start : start + length]
+        body = (
+            base64.b64encode(data).decode("ascii")
+            if base64_encoded
+            else data.decode("utf-8", errors="replace")
+        )
+        offset = page.offset + start
+        end = offset + len(data)
+        return f"Bytes {offset}:{end} of {page.total_bytes} saved bytes.\n{body}"
+
+    # The shell wraps this text in JSON and the bridge adds a newline.
+    length = (
+        bisect_right(
+            range(len(page.data) + 1),
+            MAX_SHELL_OUTPUT_BYTES,
+            key=lambda n: len(json.dumps(render(n) + "\n")),
+        )
+        - 1
+    )
+    return render(length)
 
 
 @dataclass
@@ -253,13 +279,9 @@ class XicRequestHandler:
             options.limit,
             tail=name == "output-tail",
         )
-        body = (
-            base64.b64encode(page.data).decode("ascii")
-            if options.base64
-            else page.data.decode("utf-8", errors="replace")
+        return _output_page_text(
+            page, base64_encoded=options.base64, tail=name == "output-tail"
         )
-        end = page.offset + len(page.data)
-        return f"Bytes {page.offset}:{end} of {page.total_bytes} saved bytes.\n{body}"
 
     async def _publish(self, name: str, repo: str, options: argparse.Namespace) -> str:
         if self.publication is None:

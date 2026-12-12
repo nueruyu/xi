@@ -75,6 +75,7 @@ class XiCodingAgent(CodingAgent):
                     request.instruction,
                     instructions,
                     request.context,
+                    summarize_tool_executions=True,
                 ),
                 tools=self._tools(request.run_id),
                 observer=observer,

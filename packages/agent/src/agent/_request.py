@@ -8,3 +8,4 @@ class AgentRequest:
     prompt: str
     instructions: str = ""
     context: str = ""
+    summarize_tool_executions: bool = False

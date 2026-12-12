@@ -1,6 +1,13 @@
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toRun } from '@/application/api-mapping'
+import { toolExecutionInspection } from '@/application/read-models'
 import { queryKeys } from './keys'
 import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
 import { historyQueries } from './history'
@@ -34,6 +41,26 @@ export function useRunInspectionQuery<T>(
   })
 }
 
+export function useToolExecutionInspectionQuery(
+  id: string,
+  target: { runId: string; callId: string; executionId: string } | null,
+) {
+  const api = useXiApi().history
+  return useQuery({
+    queryKey: target
+      ? queryKeys.toolInspection(id, target.runId, target.callId, target.executionId)
+      : [...queryKeys.toolInspections(id), 'none'],
+    queryFn: target
+      ? async () => {
+          const response = await api.getToolExecution(id, target.executionId)
+          return toolExecutionInspection(response)
+        }
+      : skipToken,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
 export function useSessionUsageQuery(id: string) {
   const history = useXiApi().history
   const client = useQueryClient()
@@ -59,10 +86,24 @@ export function invalidateSessionChanges(client: QueryClient, id: string) {
   return invalidateRead(client, queryKeys.sessionChanges(id))
 }
 
+export function invalidateToolInspection(
+  client: QueryClient,
+  id: string,
+  runId?: string,
+  callId?: string,
+) {
+  return invalidateRead(client, queryKeys.toolInspections(id, runId, callId))
+}
+
 export async function invalidateInspection(client: QueryClient, id: string, runId?: string | null) {
   const keys =
     runId === undefined
-      ? [queryKeys.sessionSummary(id), queryKeys.runInspections(id), queryKeys.sessionChanges(id)]
+      ? [
+          queryKeys.sessionSummary(id),
+          queryKeys.runInspections(id),
+          queryKeys.sessionChanges(id),
+          queryKeys.toolInspections(id),
+        ]
       : [runId === null ? queryKeys.sessionSummary(id) : queryKeys.runInspection(id, runId)]
   await Promise.all(keys.map((queryKey) => invalidateRead(client, queryKey)))
 }

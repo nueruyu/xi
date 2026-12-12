@@ -14,6 +14,7 @@ from xi_db import (
     run_follow_ups,
     run_metrics,
     runs,
+    tool_executions,
 )
 
 from ...application.run import (
@@ -38,7 +39,6 @@ from ...domain.tool_execution import ToolCallReference, ToolExecutionId
 from ._database import SqliteDatabase
 from ._observations import metrics_json
 from ._queries import (
-    fetch_rows,
     follow_up_rowid,
     instruction_columns,
     run_rowid,
@@ -279,63 +279,39 @@ class SqliteRunQueryService(RunQueryService):
         execution_ids: Collection[ToolExecutionId] | None = None,
         call_id: str | None = None,
     ) -> list[ToolCallReference]:
-        selection = ""
-        values: list[str] = []
+        executions = tool_executions.c
+        conditions: list[ColumnElement[bool]] = []
         if execution_ids is not None:
             if not execution_ids:
                 return []
-            selection += (
-                " AND launch.tool_execution_id IN (SELECT value FROM json_each(?))"
-            )
-            values.append(
-                json.dumps([execution_id.value for execution_id in execution_ids])
+            conditions.append(
+                executions.id.in_(
+                    [execution_id.value for execution_id in execution_ids]
+                )
             )
         if call_id is not None:
-            selection += " AND launch.tool_call_id = ?"
-            values.append(call_id)
-        return await self._tool_calls(
-            run_id, selection, values, by_execution_id=execution_ids is not None
-        )
+            conditions.append(executions.call_id == call_id)
+        return await self._tool_calls(run_id, *conditions)
 
     async def unfinished_tool_calls(self, run_id: RunId) -> list[ToolCallReference]:
         return await self._tool_calls(
-            run_id,
-            """ AND NOT EXISTS (
-                SELECT 1 FROM run_events outcome
-                WHERE outcome.run_id = launch.run_id AND outcome.tool_call_id = launch.tool_call_id
-                  AND outcome.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
-            )""",
-            [],
+            run_id, tool_executions.c.state.in_(("queued", "running"))
         )
 
     async def _tool_calls(
-        self,
-        run_id: RunId,
-        selection: str,
-        values: list[str],
-        *,
-        by_execution_id: bool = False,
+        self, run_id: RunId, *conditions: ColumnElement[bool]
     ) -> list[ToolCallReference]:
-        # SQLite INDEXED BY keeps cursor ordering from favoring a full run-event scan.
-        index = "tool_launch_by_execution" if by_execution_id else "tool_launch_by_call"
+        executions = tool_executions.c
         async with self._db.connection() as connection:
-            rows = await fetch_rows(
-                connection,
-                f"""SELECT launch.tool_call_id, launch.text, launch.tool_execution_id
-                   FROM run_events launch INDEXED BY {index}
-                   WHERE launch.run_id = ? AND launch.tool_execution_id IS NOT NULL"""
-                + selection
-                + " ORDER BY launch.id",
-                (run_id.value, *values),
+            rows = await connection.execute(
+                select(executions.call_id, executions.name, executions.id)
+                .where(executions.run_id == run_id.value, *conditions)
+                .order_by(literal_column("tool_executions.rowid"))
             )
-        return [
-            ToolCallReference(
-                row["tool_call_id"],
-                row["text"],
-                ToolExecutionId(row["tool_execution_id"]),
-            )
-            for row in rows
-        ]
+            return [
+                ToolCallReference(row.call_id, row.name, ToolExecutionId(row.id))
+                for row in rows
+            ]
 
     async def pending_instructions(self, run_id: RunId) -> list[Instruction] | None:
         async with self._db.connection() as connection:

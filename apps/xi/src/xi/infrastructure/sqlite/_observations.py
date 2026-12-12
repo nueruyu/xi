@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from functools import partial
 from typing import assert_never
 
 from pydantic import TypeAdapter
@@ -19,9 +20,11 @@ from ...application.run import (
     LocalCommit,
     ModelToolResponse,
     ModelUsage,
+    RecordRunObservation,
     RunDiff,
     RunObservation,
     ToolCall,
+    ToolExecutionSummarized,
     ToolFinished,
     ToolProgress,
     ToolStarted,
@@ -32,6 +35,7 @@ from ...domain.tool_execution import ProcessOutput
 from ._database import SqliteDatabase
 from ._run_events import append_run_event
 from ._timeline_projection import patch_line_count
+from ._tool_execution_repository import SqliteToolExecutionRepository
 
 usage_json = TypeAdapter(ModelUsage)
 metrics_json = TypeAdapter(AgentMetrics)
@@ -50,6 +54,13 @@ def _activity_columns(
             return "reasoning", text, None, None
         case ToolFinished(_, name, outcome, detail):
             return tool_event_kind(outcome), name, detail, None
+        case ToolExecutionSummarized():
+            return (
+                "tool_execution_summarized",
+                observed.name,
+                observed.execution_id.value,
+                None,
+            )
         case ToolCall(name, arguments):
             return tool_event_kind("queued"), name, arguments, None
         case ToolStarted(name):
@@ -100,11 +111,24 @@ def _activity_columns(
 
 
 async def record_observation(db: SqliteDatabase, observation: RunObservation) -> None:
+    await RecordRunObservation(
+        SqliteToolExecutionRepository(db), partial(_record_event, db)
+    ).execute(observation)
+
+
+async def _record_event(db: SqliteDatabase, observation: RunObservation) -> None:
     observed = observation.observed
     call_id = None
     if isinstance(
         observed,
-        (ToolCall, ToolStarted, ToolFinished, ModelToolResponse, ToolProgress),
+        (
+            ToolCall,
+            ToolStarted,
+            ToolFinished,
+            ModelToolResponse,
+            ToolProgress,
+            ToolExecutionSummarized,
+        ),
     ):
         call_id = observed.call_id
     lines = (

@@ -31,21 +31,31 @@ WITH selected_runs AS (
     FROM selected_runs r JOIN run_follow_ups f ON f.run_id = r.id
     JOIN instructions i ON i.id = f.instruction_id
     UNION ALL
-    SELECT r.run_order, r.id, e.id, 'e:' || e.id, e.kind, e.text, e.detail,
+    SELECT r.run_order, r.id, e.id, 'e:' || e.id, e.kind, e.text,
+        CASE WHEN e.kind = 'tool_execution_summarized' THEN execution.summary
+            WHEN :prefer_tool_summaries AND execution.summary IS NOT NULL
+            AND e.kind IN ('tool_call','tool_result','tool_error','tool_cancelled','tool_interrupted')
+            AND EXISTS (
+                SELECT 1 FROM run_events summary
+                WHERE summary.run_id = e.run_id AND summary.tool_call_id = e.tool_call_id
+                    AND summary.kind = 'tool_execution_summarized'
+                    AND summary.id <= :through_event
+            ) THEN NULL ELSE e.detail END,
         CASE WHEN e.kind IN (
             'tool_call', 'tool_started', 'tool_result', 'tool_error',
-            'tool_cancelled', 'tool_interrupted', 'tool_reply', 'tool_rejected'
+            'tool_cancelled', 'tool_interrupted', 'tool_reply', 'tool_rejected',
+            'tool_output_summary', 'tool_execution_summarized'
         ) THEN e.text END,
-        coalesce(e.tool_execution_id, launch.tool_execution_id), e.repository, NULL,
-        CASE WHEN e.text = 'shell' AND launch.tool_execution_id IS NOT NULL
+        coalesce(e.tool_execution_id, execution.id), e.repository, NULL,
+        CASE WHEN e.text = 'shell' AND execution.id IS NOT NULL
             AND e.kind IN ('tool_result','tool_error','tool_cancelled','tool_interrupted')
         THEN 1 ELSE 0 END, e.output_id
     FROM selected_runs r JOIN run_events e ON e.run_id = r.id
-    LEFT JOIN run_events launch ON launch.run_id = e.run_id
-        AND launch.tool_call_id = e.tool_call_id AND launch.text = e.text
-        AND launch.tool_execution_id IS NOT NULL
+    LEFT JOIN tool_executions execution ON execution.run_id = e.run_id
+        AND execution.call_id = e.tool_call_id AND execution.name = e.text
         AND e.kind IN ('tool_call','tool_started','tool_result','tool_error',
-                       'tool_cancelled','tool_interrupted')
+                       'tool_cancelled','tool_interrupted','tool_output_summary',
+                       'tool_execution_summarized')
     WHERE e.id <= :through_event AND e.kind NOT IN ('tool_progress','usage_updated')
 )
 SELECT * FROM records

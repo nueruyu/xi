@@ -239,6 +239,12 @@ class HttpXiApi
     })
   }
 
+  getToolExecution(sessionId: string, executionId: string) {
+    return this.read('get', '/api/sessions/{session_id}/tool-executions/{execution_id}', {
+      path: { session_id: sessionId, execution_id: executionId },
+    })
+  }
+
   getPatch(sessionId: string, eventId: number) {
     return this.read('get', '/api/sessions/{session_id}/patches/{event_id}', {
       path: { session_id: sessionId, event_id: eventId },

@@ -145,6 +145,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           controls={controls}
           deleting={session.deleting}
           focusComposer={() => input.current?.focus()}
+          onInspectTool={(id, number, callId, executionId) => {
+            inspector.getState().inspectTool(id, number, callId, executionId)
+            pane.show()
+          }}
           onInspectRun={(id, number, tab) => {
             inspector.getState().inspectRun(id, number, tab)
             pane.show()

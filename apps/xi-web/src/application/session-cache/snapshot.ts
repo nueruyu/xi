@@ -45,7 +45,11 @@ export function receiveLiveHistory(
   { events, receivedThrough }: LiveHistoryBatch,
 ): CachedSession {
   const known = new Set(snapshot.runs.map((run) => run.id))
-  const visible = events.filter((event) => known.has(event.runId) || isWorkspaceChange(event))
+  const visible = events.filter(
+    (event) =>
+      !['tool_output_summary', 'tool_execution_summarized'].includes(event.kind) &&
+      (known.has(event.runId) || isWorkspaceChange(event)),
+  )
   const preview = snapshot.preview
   return boundRunCache({
     ...snapshot,

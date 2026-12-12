@@ -57,10 +57,12 @@ export function ToolStep({
   sessionId,
   call,
   runStatus,
+  onInspect,
 }: {
   sessionId: string
   call: RunHistoryRecord
   runStatus: RunStatus
+  onInspect?: () => void
 }) {
   const { result, started } = call
   const foldout = useHistoryFoldout(`event-${call.id}`)
@@ -90,6 +92,7 @@ export function ToolStep({
       running={running}
       repository={command ? repository : undefined}
       failure={failure ? failurePreview(failure) : undefined}
+      onInspect={onInspect}
     >
       {call.detailDeferred ? (
         <DeferredToolDetail sessionId={sessionId} eventId={call.id} input />

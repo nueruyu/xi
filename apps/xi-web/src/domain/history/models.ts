@@ -13,6 +13,7 @@ export interface HistoryRecord {
   readonly detailDeferred?: boolean
   readonly toolState?: ToolExecutionState
   readonly toolCallId?: string | null
+  readonly toolExecutionId?: string | null
   readonly observedAt?: string | null
   readonly detail: string | null
   readonly repository: string | null

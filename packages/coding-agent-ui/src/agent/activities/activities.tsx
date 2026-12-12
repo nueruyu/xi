@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import { Brain, ChevronRight, Terminal } from 'lucide-react'
+import { Brain, ChevronRight, PanelRight, Terminal } from 'lucide-react'
+import { Button } from '../../ui/controls/index.js'
 import { ActivityIndicator, Disclosure, DisclosureBody } from '../../ui/content/index.js'
 import { Stack } from '../../ui/layout/index.js'
 import { MessageMarkdown } from '../../ui/content/index.js'
@@ -48,6 +49,7 @@ export function ToolActivity({
   running,
   repository,
   failure,
+  onInspect,
   children,
   ...foldout
 }: Foldout & {
@@ -60,6 +62,7 @@ export function ToolActivity({
   running: boolean
   repository?: string | null
   failure?: string | null
+  onInspect?: () => void
   children: ReactNode
 }) {
   return (
@@ -78,6 +81,20 @@ export function ToolActivity({
               {state}
             </span>
             <Elapsed start={start} end={end} running={running} />
+            {onInspect && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Inspect tool execution"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onInspect()
+                }}
+              >
+                <PanelRight />
+              </Button>
+            )}
           </>
         }
       >

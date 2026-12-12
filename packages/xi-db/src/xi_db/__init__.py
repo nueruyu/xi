@@ -12,6 +12,7 @@ from ._tables import (
     runs,
     session_summaries,
     sessions,
+    tool_executions,
 )
 from ._upgrade import upgrade_database
 
@@ -29,5 +30,6 @@ __all__ = [
     "runs",
     "session_summaries",
     "sessions",
+    "tool_executions",
     "upgrade_database",
 ]

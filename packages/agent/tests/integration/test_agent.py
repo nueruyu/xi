@@ -23,7 +23,12 @@ from agent.events import (
 from openai import AsyncOpenAI
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRequestRejectedError
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+)
 from pydantic_ai.models import (
     CompletedStreamedResponse,
     ModelRequestParameters,

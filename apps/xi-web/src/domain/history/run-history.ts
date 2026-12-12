@@ -8,7 +8,11 @@ export function isAssistantMessage(event: HistoryRecord) {
 }
 
 export function isToolActivity(event: HistoryRecord) {
-  return event.kind.startsWith('tool_') || event.toolState !== undefined
+  return (
+    (event.kind.startsWith('tool_') &&
+      !['tool_output_summary', 'tool_execution_summarized'].includes(event.kind)) ||
+    event.toolState !== undefined
+  )
 }
 
 export function isRunActivity(event: HistoryRecord) {
@@ -51,7 +55,12 @@ export function groupHistoryRecordsForDisplay(
 ): ReadonlyMap<string, readonly HistoryRecord[]> {
   const groups = new Map<string, HistoryRecord[]>()
   for (const event of history) {
-    if (event.kind === 'usage_updated' || event.kind === 'workspace') continue
+    if (
+      ['usage_updated', 'workspace', 'tool_output_summary', 'tool_execution_summarized'].includes(
+        event.kind,
+      )
+    )
+      continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])
@@ -85,7 +94,8 @@ export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, 
       if (callId && field) {
         const call = calls.get(callId)
         if (call?.text === event.text) {
-          call[field] = event
+          const previous = call[field]
+          if (!previous || previous.id < event.id) call[field] = event
           continue
         }
         if (field === 'progress') continue
