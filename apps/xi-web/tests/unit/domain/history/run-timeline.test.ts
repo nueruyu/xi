@@ -25,6 +25,7 @@ const run: Run = {
   id: 'r',
   prompt: 'Task',
   status: 'running',
+  modelProfile: 'medium',
   createdAt: '',
   followUps: [{ id: 'f', prompt: 'Also test it', delivered: false }],
 }

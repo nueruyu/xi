@@ -3,8 +3,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { CopyProvider } from 'coding-agent-ui'
-import { InstructionDraftStoreProvider } from '@/application/run'
-import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
+import { InstructionComposerStoreProvider } from '@/application/run'
+import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { buildRunHistories, type RunHistory, type ToolHistorySummary } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
@@ -305,9 +305,9 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
     throw new Error('Unexpected request')
   })
   const { Wrapper } = queryTest(testApi(request))
-  const store = createBrowserInstructionDraftStore()
+  const store = createBrowserInstructionComposerStore()
   render(
-    <InstructionDraftStoreProvider value={store}>
+    <InstructionComposerStoreProvider value={store}>
       <CopyProvider>
         <RunHistoryView
           sessionId="s"
@@ -327,12 +327,12 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
           }}
         />
       </CopyProvider>
-    </InstructionDraftStoreProvider>,
+    </InstructionComposerStoreProvider>,
     { wrapper: Wrapper },
   )
   expect(screen.getAllByRole('button', { name: 'Use in draft' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Use in draft' }))
-  expect(store.getSessionStore('s').getState()?.text).toBe(prompt)
+  expect(store.getSessionStore('s').getState().draft?.text).toBe(prompt)
   expect(focus).toHaveBeenCalledTimes(1)
   expect(request).not.toHaveBeenCalled()
 })

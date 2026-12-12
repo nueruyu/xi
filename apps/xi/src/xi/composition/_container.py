@@ -112,6 +112,9 @@ class Settings:
     github_app_client_id: str | None = None
     github_app_private_key: Path | None = None
 
+    def coding_model_config(self, profile: ModelProfile) -> AgentConfig:
+        return _agent_config(self.model_profiles.resolve(profile))
+
     @classmethod
     def from_environment(cls) -> "Settings":
         key_file = os.getenv("XI_GITHUB_APP_PRIVATE_KEY_FILE")
@@ -377,11 +380,13 @@ class AppContainer:
 
     @cached_property
     def context_service(self) -> run.ContextService:
-        profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
         return AgentContextService(
             self.database,
             self.run_history,
-            context_budget(profile),
+            {
+                profile: context_budget(self.settings.model_profiles.resolve(profile))
+                for profile in ModelProfile
+            },
         )
 
     @cached_property
@@ -426,9 +431,11 @@ class AppContainer:
     def coding_agent(self) -> run.CodingAgent:
         if self._agent is not None:
             return self._agent
-        profile = self.settings.model_profiles.resolve(ModelProfile.MEDIUM)
         return XiCodingAgent(
-            Agent(_agent_config(profile)),
+            {
+                profile: Agent(self.settings.coding_model_config(profile))
+                for profile in ModelProfile
+            },
             CodingTools(self.execute_workspace_command).for_run,
             self.list_pending_instructions,
             self.acknowledge_instruction_delivery,

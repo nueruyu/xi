@@ -10,6 +10,7 @@ import {
   useSessionSummary,
   useWorkspaceChanges,
 } from '@/application/history'
+import { InspectionSummary } from '@/presentation/sessions/inspection-summary'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
@@ -31,6 +32,7 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
   const run = vi.fn(() =>
     Response.json({
       ...wireRun('r', 'completed'),
+      model_profile: 'high',
       summary: runSummary,
       metrics: { tool_calls: toolCalls },
     }),
@@ -55,8 +57,7 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
     return <span>{summary?.content ?? 'No summary'}</span>
   }
   function RunSummary() {
-    const { summary } = useRunSummary('s', 'r')
-    return <span>{summary?.content ?? 'No summary'}</span>
+    return <InspectionSummary {...useRunSummary('s', 'r')} />
   }
   function RunUsage() {
     const { metrics } = useRunUsage('s', 'r')
@@ -85,7 +86,8 @@ it('refreshes only the inspected data on updates and reconnect, without polling'
 
   rerender(<Page target="run" />)
   await advance()
-  expect(screen.getByText('No summary')).toBeTruthy()
+  expect(screen.getByText('No summary available yet.')).toBeTruthy()
+  expect(screen.getByText('Model profile: High')).toBeTruthy()
   runSummary = { title: 'Run title', content: 'Run body' }
   act(() => handlers.onSummaryUpdated?.('other'))
   await advance()

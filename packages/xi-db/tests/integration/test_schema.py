@@ -126,7 +126,7 @@ async def test_new_and_unversioned_databases_use_the_same_revision(
             revision = await connection.run_sync(
                 lambda conn: MigrationContext.configure(conn).get_current_revision()
             )
-            assert revision == "0007_text_output_identity"
+            assert revision == "0008_run_model_profile"
             schema_changes = await connection.run_sync(
                 lambda conn: compare_metadata(
                     MigrationContext.configure(conn), metadata
@@ -181,7 +181,7 @@ async def test_standalone_alembic_can_check_but_cannot_upgrade_database(
         versions = await connection.exec_driver_sql(
             "SELECT version_num FROM alembic_version"
         )
-        assert versions.scalar_one() == "0007_text_output_identity"
+        assert versions.scalar_one() == "0008_run_model_profile"
 
 
 async def test_database_has_no_activity_triggers(tmp_path: Path) -> None:
@@ -270,6 +270,11 @@ async def test_versioned_database_preserves_names_and_run_summaries(
         assert (
             await connection.exec_driver_sql("SELECT summary FROM runs WHERE id = 'r'")
         ).scalar_one() == "Inspected"
+        assert (
+            await connection.exec_driver_sql(
+                "SELECT model_profile FROM runs WHERE id = 'r'"
+            )
+        ).scalar_one() == "medium"
         assert (
             await connection.exec_driver_sql(
                 "SELECT name FROM sqlite_master WHERE name = 'session_summary_inputs'"

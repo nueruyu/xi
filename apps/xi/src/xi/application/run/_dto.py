@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...domain.run import RunStatus
+from ...domain.run import ModelProfile, RunStatus
 from ._metrics import AgentMetrics
 from ._usage import UsageBreakdown
 from ._view import RunView
@@ -13,6 +13,7 @@ class SendMessageRequest(BaseModel):
 
     prompt: str = Field(min_length=1, max_length=100_000)
     submission_id: UUID | None = None
+    model_profile: ModelProfile = ModelProfile.MEDIUM
 
 
 class SendFollowUpRequest(BaseModel):
@@ -44,6 +45,7 @@ class RunDTO(BaseModel):
     id: str
     prompt: str
     status: RunStatus
+    model_profile: ModelProfile
     created_at: str
     follow_ups: list[FollowUpDTO]
 
@@ -63,6 +65,7 @@ def run_dto(run: RunView) -> RunDTO:
         prompt=run.prompt,
         prompt_ref=run.prompt_ref.value if run.prompt_ref else None,
         status=run.status,
+        model_profile=run.model_profile,
         created_at=run.created_at,
         follow_ups=[
             FollowUpDTO(

@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { instructionLimit } from '@/domain/run'
 import { useInstructionComposer } from '@/application/run'
 import { Composer } from 'coding-agent-ui'
+import { ModelProfileSelector } from './model-profile-selector'
 
 export function SessionComposer({
   sessionId,
@@ -29,6 +30,8 @@ export function SessionComposer({
     text,
     setText,
     submit,
+    modelProfile,
+    setModelProfile,
     canSend,
     canAddToCurrent,
     sending,
@@ -70,6 +73,13 @@ export function SessionComposer({
       canSubmit={canSend}
       iconOnly={iconOnly}
       context={context}
+      options={
+        <ModelProfileSelector
+          value={modelProfile}
+          onChange={setModelProfile}
+          disabled={deleting || sending || retrying}
+        />
+      }
       error={error}
       validationMessage={
         overLimit

@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { queryKeys } from '@/application/queries'
 import { useSessionCatalog } from '@/application/session'
 import { useLiveHistory } from '@/application/history'
-import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
+import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { FindSession } from '@/presentation/shell/find-session'
 import { SessionNameInput } from '@/presentation/shell/session-name-input'
 import { useSessionMenu } from '@/presentation/shell/use-session-management'
@@ -80,7 +80,7 @@ it('updates the session list and open snapshot on rename without losing another 
     throw new Error('Unexpected request: ' + url)
   })
   api.history.streamEvents = vi.fn(() => () => {})
-  const draft = createBrowserInstructionDraftStore()
+  const draft = createBrowserInstructionComposerStore()
   draft.setText('other', 'Unsent work')
   const { client, Wrapper } = queryTest(api)
   const { result } = renderHook(
@@ -103,9 +103,8 @@ it('updates the session list and open snapshot on rename without losing another 
   expect(client.getQueryData(queryKeys.sessions)).toEqual(
     expect.arrayContaining([expect.objectContaining({ title: 'Renamed session' })]),
   )
-  expect(createBrowserInstructionDraftStore().getSessionStore('other').getState()?.text).toBe(
-    'Unsent work',
-  )
+  const restored = createBrowserInstructionComposerStore().getSessionStore('other').getState()
+  expect(restored.draft?.text).toBe('Unsent work')
 })
 
 it('uses the session name limit in the actual form input', () => {

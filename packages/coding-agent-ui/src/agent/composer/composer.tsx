@@ -22,6 +22,7 @@ export function Composer({
   canSubmit,
   iconOnly,
   context,
+  options,
   error,
   validationMessage,
   placeholder,
@@ -40,6 +41,7 @@ export function Composer({
   canSubmit: boolean
   iconOnly?: boolean
   context?: ReactNode
+  options?: ReactNode
   error?: string
   validationMessage?: string
   placeholder: string
@@ -81,6 +83,7 @@ export function Composer({
         <Row justify="between" data-slot="composer-tools">
           {context}
           <Row wrap gap="xs" data-slot="composer-actions">
+            {options}
             <span className="send-shortcut" title={shortcut}>
               <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} ↵</kbd>
             </span>

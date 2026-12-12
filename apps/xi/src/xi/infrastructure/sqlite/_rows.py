@@ -8,6 +8,7 @@ from ...domain.environment_config import DEFAULT_HTTPS_HOSTS
 from ...domain.run import (
     Instruction,
     InstructionId,
+    ModelProfile,
     Run,
     RunId,
     RunInput,
@@ -72,9 +73,10 @@ def run_from_row(row: Row, inputs: tuple[RunInput, ...] = ()) -> Run:
         instruction_from_row(row),
         cast(RunStatus, row["status"]),
         row["created_at"],
-        inputs,
-        row["outcome_text"],
-        RunSummary(row["summary_title"], row["summary"])
+        live_inputs=inputs,
+        outcome_text=row["outcome_text"],
+        summary=RunSummary(row["summary_title"], row["summary"])
         if row["summary_title"] is not None and row["summary"] is not None
         else None,
+        model_profile=ModelProfile(row["model_profile"]),
     )

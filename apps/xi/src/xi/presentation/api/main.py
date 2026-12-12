@@ -12,6 +12,7 @@ from ...composition import AppContainer, Settings
 from ...domain.exceptions import ConflictError
 from .routes.environments import environment_routes
 from .routes.history import history_routes
+from .routes.model_profiles import model_profile_routes
 from .routes.publication import publication_routes
 from .routes.run import run_routes
 from .routes.sessions import session_routes
@@ -92,6 +93,7 @@ def create_app(
     app.include_router(session_routes(components), prefix="/api")
     app.include_router(history_routes(components), prefix="/api")
     app.include_router(run_routes(components), prefix="/api")
+    app.include_router(model_profile_routes(components.settings), prefix="/api")
     app.include_router(publication_routes(components), prefix="/api")
     return app
 

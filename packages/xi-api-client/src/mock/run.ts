@@ -15,6 +15,14 @@ const mockSummaryTitleLimit = 80
 const simulatedRunDelayMs = 550
 
 export class MockRunApi implements RunApi {
+  async listModelProfiles(): Promise<ApiSchemas['CodingModelProfileDTO'][]> {
+    return [
+      { profile: 'low', model: 'mock:fast', reasoning_effort: null },
+      { profile: 'medium', model: 'mock:balanced', reasoning_effort: 'medium' },
+      { profile: 'high', model: 'mock:deep', reasoning_effort: 'high' },
+    ]
+  }
+
   constructor(
     private store: MockSessionStore,
     private access: MockRepositoryAccess,
@@ -26,7 +34,8 @@ export class MockRunApi implements RunApi {
 
   private submissions = new Map<
     string,
-    { kind: 'queue' | 'follow-up'; runId: string; prompt: string }
+    | { kind: 'queue'; runId: string; prompt: string; modelProfile: ApiSchemas['ModelProfile'] }
+    | { kind: 'follow-up'; runId: string; prompt: string }
   >()
 
   async getSessionRun(id: string, runId: string) {
@@ -37,13 +46,19 @@ export class MockRunApi implements RunApi {
 
   async sendMessage(id: string, body: ApiSchemas['SendMessageRequest']) {
     const model = this.store.get(id)
+    const modelProfile = body.model_profile ?? 'medium'
     const prompt = instructionText(body.prompt)
     const submissionId = body.submission_id
     const key = submissionId ? `${id}:${submissionId}` : undefined
     const prior = key ? this.submissions.get(key) : undefined
     if (prior) {
       const existing = model.runs.find((run) => run.id === prior.runId)
-      if (!existing || prior.kind !== 'queue' || prior.prompt !== prompt) {
+      if (
+        !existing ||
+        prior.kind !== 'queue' ||
+        prior.prompt !== prompt ||
+        prior.modelProfile !== modelProfile
+      ) {
         throw new HttpError(409, 'This submission was already used for a different instruction.')
       }
       return { run: runDto(existing) }
@@ -52,10 +67,11 @@ export class MockRunApi implements RunApi {
       id: crypto.randomUUID(),
       prompt,
       status: 'queued',
+      model_profile: modelProfile,
       createdAt: new Date().toISOString(),
       followUps: [],
     }
-    if (key) this.submissions.set(key, { kind: 'queue', runId: run.id, prompt })
+    if (key) this.submissions.set(key, { kind: 'queue', runId: run.id, prompt, modelProfile })
     this.store.record(id, { runId: run.id, kind: 'queued', text: 'Instruction queued.' }, [
       ...model.runs,
       run,

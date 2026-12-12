@@ -17,6 +17,7 @@ it.each(['queue', 'follow-up'] as const)(
         .execute({
           draft: { text: 'Inspect', submissionId: 'key' },
           runId: target === 'queue' ? null : 'run/1',
+          modelProfile: 'high',
         })
     const accepted =
       target === 'queue'
@@ -26,6 +27,7 @@ it.each(['queue', 'follow-up'] as const)(
               prompt: 'Inspect',
               follow_ups: [],
               status: 'queued',
+              model_profile: 'high',
               created_at: 'today',
             },
           })
@@ -43,6 +45,10 @@ it.each(['queue', 'follow-up'] as const)(
       target === 'queue' ? '/api/sessions/s/messages' : '/api/sessions/s/runs/run%2F1/follow-ups',
     )
     expect(options.method).toBe('POST')
-    expect(JSON.parse(options.body)).toEqual({ prompt: 'Inspect', submission_id: 'key' })
+    expect(JSON.parse(options.body)).toEqual({
+      prompt: 'Inspect',
+      submission_id: 'key',
+      ...(target === 'queue' ? { model_profile: 'high' } : {}),
+    })
   },
 )

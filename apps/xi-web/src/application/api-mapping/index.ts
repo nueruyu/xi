@@ -75,6 +75,7 @@ export function toRun(dto: ApiSchemas['RunDTO']): Run {
     usage: dto.usage ? toUsageBreakdown(dto.usage) : undefined,
     metrics: toMetrics(dto.metrics),
     status: dto.status,
+    modelProfile: dto.model_profile,
     createdAt: dto.created_at,
   }
 }

@@ -13,6 +13,7 @@ export {
   runQueries,
   useCancelQueuedRun,
   useInstructionDeliveryQuery,
+  useModelProfilesQuery,
   useSendingInstruction,
   useStopRun,
 } from './run'

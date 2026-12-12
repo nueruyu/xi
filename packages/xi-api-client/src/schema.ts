@@ -455,6 +455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Model Profiles */
+        get: operations["list_model_profiles_api_model_profiles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/publication-approvals": {
         parameters: {
             query?: never;
@@ -538,6 +555,14 @@ export interface components {
             peak_context_window_used?: number | null;
             /** History Tokens Estimate */
             history_tokens_estimate?: number | null;
+        };
+        /** CodingModelProfileDTO */
+        CodingModelProfileDTO: {
+            profile: components["schemas"]["ModelProfile"];
+            /** Model */
+            model: string;
+            /** Reasoning Effort */
+            reasoning_effort: string | null;
         };
         /** CreateSessionRequest */
         CreateSessionRequest: {
@@ -699,6 +724,11 @@ export interface components {
             /** Sessions */
             sessions: components["schemas"]["SessionListItemDTO"][];
         };
+        /**
+         * ModelProfile
+         * @enum {string}
+         */
+        ModelProfile: "low" | "medium" | "high";
         /**
          * ModelUsage
          * @description Cumulative measured model consumption.
@@ -881,6 +911,7 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "stopping" | "stopped" | "cancelled" | "completed" | "failed" | "interrupted";
+            model_profile: components["schemas"]["ModelProfile"];
             /** Created At */
             created_at: string;
             /** Follow Ups */
@@ -945,6 +976,8 @@ export interface components {
             prompt: string;
             /** Submission Id */
             submission_id?: string | null;
+            /** @default medium */
+            model_profile?: components["schemas"]["ModelProfile"];
         };
         /** SendMessageResponse */
         SendMessageResponse: {
@@ -2154,6 +2187,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_model_profiles_api_model_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingModelProfileDTO"][];
                 };
             };
         };

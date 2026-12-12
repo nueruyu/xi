@@ -5,6 +5,7 @@ import type { MessageRef } from '@/domain/history'
 export const queryKeys = {
   environments: ['environments'] as const,
   sessions: ['sessions'] as const,
+  modelProfiles: ['model-profiles'] as const,
   sessionSnapshot: (id: string) => ['session', id] as const,
   sessionSummary: (id: string) => ['session-summary', id] as const,
   runInspections: (id: string) => ['run-inspection', id] as const,

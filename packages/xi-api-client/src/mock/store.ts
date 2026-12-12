@@ -43,6 +43,7 @@ export class MockSessionStore {
       const runs = detail.runs.map((run): StoredRun => ({
         ...run,
         followUps: run.followUps ?? [],
+        model_profile: run.model_profile ?? 'medium',
         status: runInProgress(run) ? 'interrupted' : run.status,
       }))
       const events: StoredEvent[] = []

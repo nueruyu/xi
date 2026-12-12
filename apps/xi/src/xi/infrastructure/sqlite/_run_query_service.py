@@ -28,6 +28,7 @@ from ...application.run import (
 from ...domain.run import (
     Instruction,
     InstructionId,
+    ModelProfile,
     RunId,
     RunStatus,
     RunSummary,
@@ -204,7 +205,14 @@ async def _read_run_views(
             )
     usage_columns = _USAGE_COLUMNS if include_usage else ()
     statement = (
-        select(runs.c.id, *columns, runs.c.status, runs.c.created_at, *usage_columns)
+        select(
+            runs.c.id,
+            *columns,
+            runs.c.status,
+            runs.c.created_at,
+            runs.c.model_profile,
+            *usage_columns,
+        )
         .join_from(
             runs, instructions, instructions.c.id == runs.c.initial_instruction_id
         )
@@ -221,6 +229,7 @@ async def _read_run_views(
                 cast(RunStatus, row["status"]),
                 row["created_at"],
                 tuple(by_run.get(RunId(row["id"]), [])),
+                ModelProfile(row["model_profile"]),
                 InstructionId(row["prompt_ref"]) if row["prompt_ref"] else None,
                 _read_usage(row) if include_usage else None,
                 _read_metrics(row) if include_usage else None,

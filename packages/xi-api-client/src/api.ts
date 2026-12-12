@@ -51,6 +51,7 @@ export interface EnvironmentConfigApi {
 }
 
 export interface RunApi {
+  listModelProfiles(): Promise<ApiSchemas['CodingModelProfileDTO'][]>
   getSessionRun(id: string, runId: string): Promise<ApiSchemas['RunDTO']>
   sendMessage(
     id: string,
