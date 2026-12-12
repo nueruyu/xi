@@ -1,5 +1,4 @@
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
@@ -9,6 +8,4 @@ class AgentRequest:
     prompt: str
     instructions: str = ""
     context: str = ""
-    tool_summary_metadata_fields: Mapping[str, tuple[str, ...]] = field(
-        default_factory=dict[str, tuple[str, ...]]
-    )
+    summarize_tool_executions: bool = False

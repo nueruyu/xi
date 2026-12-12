@@ -1414,6 +1414,11 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             "Done",
         ]
     assert order == ["search", "inspect_fixture"]
+    [launch] = [
+        e.observed
+        for e in workbench.events
+        if isinstance(e.observed, ToolCall) and e.observed.call_id == "lookup"
+    ]
     assert [
         e.observed
         for e in workbench.events
@@ -1424,6 +1429,7 @@ async def test_pending_tool_returns_to_its_original_call_after_independent_work(
             "search",
             "failed" if fails else "completed",
             "search failed" if fails else "search complete",
+            launch.execution_id,
         )
     ]
     assert {
