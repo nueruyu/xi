@@ -9,6 +9,7 @@ import {
   useRunUsage,
   useSessionSummary,
   useWorkspaceChanges,
+  useToolExecutionInspection,
 } from '@/application/history'
 import { InspectionSummary } from '@/presentation/sessions/inspection-summary'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
@@ -161,4 +162,79 @@ it('refreshes changes for runs outside the retained conversation page', async ()
   act(() => handlers.onActivity(event))
   await advance()
   expect(screen.getByText('updated patch')).toBeTruthy()
+})
+
+
+it('reads and refreshes a tool inspection independently of retained run history', async () => {
+  vi.useFakeTimers()
+  const launch = {
+    ...wireEvent(1, 'tool_call'),
+    run_id: 'old',
+    text: 'shell',
+    tool_call_id: 'call',
+    tool_execution_id: 'execution',
+  }
+  const result = {
+    ...wireEvent(2, 'tool_result'),
+    run_id: 'old',
+    text: 'shell',
+    tool_call_id: 'call',
+    detail: 'original diagnostic',
+  }
+  const summarized = {
+    ...wireEvent(3, 'tool_output_summary'),
+    run_id: 'old',
+    text: 'shell',
+    tool_call_id: 'call',
+    detail: JSON.stringify({
+      content: 'finding',
+      original_bytes: 100,
+      summary_bytes: 20,
+      metadata: { exit_code: 0 },
+    }),
+  }
+  let events = [launch, result]
+  const read = vi.fn(() => Response.json({ events }))
+  const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/run-page')) return Response.json(initial)
+    if (url.pathname.endsWith('/tool-executions/execution')) return read()
+    throw new Error('Unexpected request: ' + url)
+  })
+  let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
+  api.history.streamEvents = (_id, _query, callbacks) => {
+    handlers = callbacks
+    callbacks.onOpen?.()
+    return () => {}
+  }
+  const { Wrapper } = queryTest(api)
+  function Details() {
+    const { inspection } = useToolExecutionInspection('s', 'old', 'call', 'execution')
+    return (
+      <>
+        <span>{inspection?.result?.detail}</span>
+        <span>{inspection?.summary?.content ?? 'No summary'}</span>
+      </>
+    )
+  }
+  function Page({ open }: { open: boolean }) {
+    useLiveHistory('s')
+    return open ? <Details /> : null
+  }
+  const { rerender } = render(<Page open={false} />, { wrapper: Wrapper })
+  await advance()
+  expect(read).not.toHaveBeenCalled()
+  rerender(<Page open />)
+  await advance()
+  expect(screen.getByText('original diagnostic')).toBeTruthy()
+  expect(screen.getByText('No summary')).toBeTruthy()
+  act(() => handlers.onActivity({ ...summarized, tool_call_id: 'another' }))
+  await advance()
+  expect(read).toHaveBeenCalledTimes(1)
+  events = [launch, result, summarized]
+  act(() => handlers.onActivity({ ...summarized, id: 4, detail: null }))
+  await advance()
+  expect(screen.getByText('finding')).toBeTruthy()
+  expect(screen.getByText('original diagnostic')).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(2)
 })

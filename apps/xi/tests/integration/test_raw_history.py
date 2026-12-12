@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -303,3 +304,36 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
         for entry in compact
     )
     assert any(entry.kind == "tool_result" for entry in compact)
+
+
+@pytest.mark.parametrize("base64_encoded", [True, False])
+async def test_output_read_pages_fit_the_shell_without_losing_ascii_bytes(
+    history: HistoryFixture, base64_encoded: bool
+) -> None:
+    original = b"line of data\n" * 3000
+    async with history.outputs.capture(_SESSION, _EXECUTION) as capture:
+        await capture.receive("stdout", original)
+    handler = XicRequestHandler(
+        _CURRENT,
+        WebResearchPolicy("disabled"),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        Mock(),
+        read_output=ReadToolOutput(history.outputs, history.runs),
+    )
+    offset = 0
+    while offset < len(original):
+        args = ["output-read", _EXECUTION.value, "--offset", str(offset)]
+        if base64_encoded:
+            args.append("--base64")
+        page = await handler.execute(args, "", None)
+        assert len(json.dumps(page + "\n")) <= 16 * 1024
+        header, body = page.split("\n", 1)
+        data = base64.b64decode(body) if base64_encoded else body.encode()
+        assert data and original[offset : offset + len(data)] == data
+        end = offset + len(data)
+        assert header == f"Bytes {offset}:{end} of {len(original)} saved bytes."
+        offset = end

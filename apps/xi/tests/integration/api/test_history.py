@@ -1149,3 +1149,56 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         assert archived == [
             event for event in active if event["kind"].startswith("tool_")
         ]
+
+
+def test_tool_inspection_is_scoped_and_preserves_original_result(tmp_path: Path) -> None:
+    import sqlite3
+
+    container = make_container(Settings(tmp_path), agent=RecordingAgent())
+    with TestClient(
+        create_app(container, start_worker=False), base_url="http://localhost"
+    ) as client:
+        env = create_environment(client)
+        sid, other = create_session(client, env), create_session(client, env)
+        path = f"/api/sessions/{sid}"
+        rid = client.post(path + "/messages", json={"prompt": "Inspect"}).json()["run"][
+            "id"
+        ]
+        original = json.dumps({"exit_code": 0, "stdout": "details " * 1000})
+        summary = json.dumps(
+            {
+                "execution_id": "execution",
+                "content": "finding",
+                "original_bytes": len(original),
+                "summary_bytes": 80,
+                "metadata": {"exit_code": 0},
+            }
+        )
+        with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
+            db.executemany(
+                "INSERT INTO run_events(run_id, kind, text, detail, tool_call_id, tool_execution_id) "
+                "VALUES (?, ?, 'shell', ?, ?, ?)",
+                [
+                    (rid, "tool_call", "{}", "call", "execution"),
+                    (rid, "tool_result", original, "call", None),
+                    (rid, "tool_call", "{}", "other-call", "other-execution"),
+                    (rid, "tool_output_summary", summary, "call", None),
+                ],
+            )
+        route = "/tool-executions/execution"
+        result = client.get(path + route)
+        assert result.status_code == 200
+        events = result.json()["events"]
+        assert [event["kind"] for event in events] == [
+            "tool_call",
+            "tool_result",
+            "tool_output_summary",
+        ]
+        assert events[0]["tool_execution_id"] == "execution"
+        assert events[1]["detail"] == original
+        assert events[2]["detail"] == summary
+        assert client.get(f"/api/sessions/{other}" + route).status_code == 404
+        assert client.get(path + "/tool-executions/unknown").status_code == 404
+        compact = client.get(path + "/activity").json()["events"]
+        assert compact[-1]["kind"] == "tool_output_summary"
+        assert compact[-1]["detail"] is None
