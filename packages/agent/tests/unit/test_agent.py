@@ -342,7 +342,9 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
             requests.append(json.loads(request.content))
             return httpx2.Response(
                 400,
-                json={"error": {"message": "Captured", "type": "invalid_request_error"}},
+                json={
+                    "error": {"message": "Captured", "type": "invalid_request_error"}
+                },
             )
 
         async with httpx2.AsyncClient(
@@ -382,9 +384,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
                 for call in cast(list[dict[str, object]], item.get("tool_calls") or [])
             }
             replies = {
-                str(item["tool_call_id"])
-                for item in sent
-                if item.get("role") == "tool"
+                str(item["tool_call_id"]) for item in sent if item.get("role") == "tool"
             }
         assert calls == replies and len(calls) == 2
         assert "Diagnostic finding" in str(sent)

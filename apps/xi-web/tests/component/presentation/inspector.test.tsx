@@ -164,7 +164,6 @@ it('refreshes changes for runs outside the retained conversation page', async ()
   expect(screen.getByText('updated patch')).toBeTruthy()
 })
 
-
 it('reads and refreshes a tool inspection independently of retained run history', async () => {
   vi.useFakeTimers()
   const launch = {

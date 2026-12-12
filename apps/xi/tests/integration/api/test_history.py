@@ -1151,7 +1151,9 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         ]
 
 
-def test_tool_inspection_is_scoped_and_preserves_original_result(tmp_path: Path) -> None:
+def test_tool_inspection_is_scoped_and_preserves_original_result(
+    tmp_path: Path,
+) -> None:
     import sqlite3
 
     container = make_container(Settings(tmp_path), agent=RecordingAgent())
