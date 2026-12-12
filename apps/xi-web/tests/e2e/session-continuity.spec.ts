@@ -612,6 +612,6 @@ test('resizes the details pane and restores the split when returning from a narr
   await expect.poll(detailsWidth).toBe(preferred)
   await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Session inspector', exact: true }).click()
+  await expect(pane).toBeVisible()
   await expect.poll(detailsWidth).toBe(preferred)
 })

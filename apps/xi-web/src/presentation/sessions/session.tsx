@@ -1,6 +1,6 @@
 import { sessionWorkState } from '@/domain/session'
 import { PanelRight } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   useConversationBodies,
   useLiveHistory,
@@ -34,11 +34,28 @@ import { useConversationViewport } from './use-conversation-viewport'
 const noRuns: readonly Run[] = []
 const noEvents: readonly HistoryRecord[] = []
 const noToolHistorySummaries: readonly ToolHistorySummary[] = []
+const inspectorOpenStorageKey = 'xi.session-inspector-open'
+
+function readInspectorOpen(): boolean {
+  try {
+    return localStorage.getItem(inspectorOpenStorageKey) === 'true'
+  } catch {
+    return false
+  }
+}
 
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = usePaneLayout()
+  const [inspectorInitiallyOpen] = useState(readInspectorOpen)
+  const pane = usePaneLayout(inspectorInitiallyOpen)
+  useEffect(() => {
+    try {
+      localStorage.setItem(inspectorOpenStorageKey, String(pane.open))
+    } catch {
+      // Storage may be unavailable; the inspector still works for this session.
+    }
+  }, [pane.open])
   const [inspector] = useState(createInspectorStore)
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(

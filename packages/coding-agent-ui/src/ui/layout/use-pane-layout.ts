@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
-export function usePaneLayout() {
-  const [open, setOpen] = useState(false)
+export function usePaneLayout(initiallyOpen = false) {
+  const [open, setOpen] = useState(initiallyOpen)
   const [expanded, setExpanded] = useState(false)
   const [canSplit, setCanSplit] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
