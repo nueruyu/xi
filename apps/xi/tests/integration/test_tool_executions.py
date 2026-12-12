@@ -45,6 +45,7 @@ from xi.infrastructure.sqlite import (
     SqliteRunQueryService,
     SqliteRunRepository,
     SqliteSessionRepository,
+    SqliteToolExecutionRepository,
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
@@ -207,6 +208,13 @@ async def test_restart_settles_only_unfinished_calls(
     run = await SqliteRunRepository(db).get(owner)
     assert run is not None and run.status == "interrupted"
     assert await query.unfinished_tool_calls(owner) == []
+    repository = SqliteToolExecutionRepository(db)
+    completed = await repository.get(owner, "first")
+    assert completed is not None and completed.state == "completed"
+    assert completed.result == "kept output"
+    for call_id in ("second", "third"):
+        execution = await repository.get(owner, call_id)
+        assert execution is not None and execution.state == "interrupted"
     assert [
         row
         for row in await tool_events(db)
@@ -243,6 +251,9 @@ async def test_failed_history_write_leaves_the_call_recoverable(
     [unsettled] = await SqliteRunQueryService(database).unfinished_tool_calls(owner)
     assert unsettled.call_id == "edit"
     assert unsettled.execution_id == ToolExecutionId(edit)
+    execution = await SqliteToolExecutionRepository(database).get(owner, "edit")
+    assert execution is not None and execution.state == "running"
+    assert execution.result is None
     with pytest.raises(AgentCleanupError):
         await executions.close()
     assert calls == 1

@@ -17,9 +17,12 @@
   cancelled without stopping the current run. A run waiting for
   approval does not block work in another session.
 - **Tool execution** is owned by the independent agent package. Each execution
-  has a stable ID and model call reference. xi records its lifecycle events
-  and saves the original command output. Recovery marks launches without an
-  outcome interrupted and releases the workspace.
+  has a stable ID and model call reference. xi persists a ToolExecution entity
+  containing the original arguments, state, result and optional summary. The
+  observation use case updates the entity and appends the corresponding RunEvent
+  in one transaction. Events retain the timeline; execution state is not rebuilt
+  from events during normal reads. Recovery interrupts unfinished executions and
+  releases the workspace.
 - **Instruction** is one piece of user input regardless of whether it starts
   a run or is added during one. Delivery state belongs to its assignment to
   the run. The run is the source of truth for instructions and their delivery,
@@ -174,19 +177,21 @@ optional entries may be reduced or omitted; original records remain
 retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
 bytes divided by three and reserve prompt/tool and output overhead. The rolling session overview is not part of agent context. During a coding Run,
-the model can emit tool-output summary directives alongside normal tool calls or
-its answer. The SDK adapter accepts only delivered terminal results, replaces
-their output fields in working history, and removes the directives before tool
-dispatch. A summary-only response receives one small acknowledgement so the
-Run can continue. The SDK-independent summary manager accepts only a smaller
+the model can emit tool-execution summary directives alongside normal tool calls
+or its answer. The SDK adapter accepts only delivered terminal results and
+replaces the original call arguments and result together in working history,
+preserving the call/return protocol pairing. It removes the directives before
+tool dispatch. A summary-only response receives one small acknowledgement so
+the Run can continue. The SDK-independent summary manager accepts only a smaller
 representation and records at most one summary per execution; on recording
-failure the original stays in context. Execution identity, status and saved
-output metadata remain unchanged. The original tool result and stored streams
-are never replaced. Run summarization selects recorded summaries instead of
-loading the corresponding original details. Context-window enforcement is a
-separate concern.
+failure the original stays in context. xi saves the summary on ToolExecution
+and records a reference in the event log. Execution identity, status and saved
+output metadata remain available. The original arguments, results and stored
+streams are never replaced. Run summarization prefers the execution summary
+rather than the corresponding original details. Context-window enforcement is
+a separate concern.
 
-The tool execution inspector reads the selected execution independently of the
+The tool execution inspector reads the persisted entity independently of the
 conversation page. Terminal and summary events refresh only the inspected tool
 call; reconnect refreshes the open inspection. Summary observations are not
 conversation activities.
