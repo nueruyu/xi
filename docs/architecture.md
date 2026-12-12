@@ -49,10 +49,12 @@ and composition maps Run outcomes to job outcomes. SQLite contention is retried 
 runner with a bounded attempt count. Other transaction errors fail the job;
 queued or reserved durable runs remain recoverable on restart, and later
 runs cannot overtake an earlier queued or reserved run. Outcome persistence
-releases the workspace and registers RunSummarization in the same transaction,
-placing it ahead of later RunExecution jobs. Startup
-recovery registers finished runs without summaries in original run order,
-then queued executions. The worker does not poll Run state.
+releases the workspace and registers SessionSummarization through the completed
+Run in the same transaction, ahead of later RunExecution jobs. A new or
+recovered execution prepares the preceding finished Run if the session
+checkpoint is behind it. Startup recovery registers queued executions only,
+with their required preparation; inactive sessions are not summarized.
+The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
 
 A session summary is a workspace overview, not an input to the coding agent.
@@ -60,18 +62,18 @@ Every Run starts a time-bounded title inference after reservation, using the
 latest saved session summary, the new user instruction and recent Run summaries.
 It runs alongside the agent; a fast Run may finish before the title inference
 settles. A failed title inference leaves the previous title unchanged and does
-not change Run outcome. Session summarization jobs rewrite only the bounded
-content with Run summaries newer than the saved checkpoint, up to the latest
-available Run summary. Both operations use agent-context's DETAIL_FIRST
-strategy with the low model profile's context budget. Older entries can be
-represented by titles or omitted; the newest Run summary must be represented.
-The checkpoint advances to the latest Run in execution order after successful
-inference. Run summaries arriving late before the checkpoint are not replayed.
-Startup resumes from the saved Run ID. Both inference operations retry once.
-A recovered session with historical summaries can have content without a
-generated title until its next Run. Session summarization jobs yield to queued
-Run work between updates. The generated title is a display fallback only. It becomes a saved
-session title when a user chooses to apply it.
+not change Run outcome. A session summarization job selects at most the three
+most recent finished Runs after the saved checkpoint and through its target
+Run, including when the checkpoint is absent. In execution order it reuses or
+generates each Run summary, then updates the session summary from that Run
+summary and the previous session summary. Each successful update advances the
+checkpoint; omitted older Runs are not replayed. A failure stops the job,
+preserves committed progress and permits later Run work to proceed using the
+context fallback. Both summary operations use the low model profile and retry
+inference once. Title inference uses agent-context's DETAIL_FIRST strategy.
+Session summarization completes before the next queued Run starts.
+The generated title is a display fallback only. It becomes a saved session
+title when a user chooses to apply it.
 After an unexpected process exit, active runs become interrupted and their
 reservations are released. They are not replayed. Process-local approvals
 are separate from durable run state. Session deletion is blocked

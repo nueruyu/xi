@@ -28,7 +28,7 @@ from xi.application.session import CreateSessionRequest, RenameSessionRequest
 from xi.composition import AppContainer, Settings
 from xi.domain.run import RunId, RunSummary
 from xi.domain.session import SessionId
-from xi.domain.session_job import RunExecution, RunSummarization, SessionSummarization
+from xi.domain.session_job import RunExecution, SessionSummarization
 from xi.infrastructure.agent_context import AgentContextService, RunHistorySummarizer
 from xi_config import ModelProfile
 
@@ -60,7 +60,7 @@ async def _complete(container: AppContainer, run_id: RunId) -> None:
         await container.history_recorder.record(run_id, "completed", "Done")
 
 
-async def test_recovery_schedules_unsummarized_runs_before_queued_work(
+async def test_recovery_prepares_only_sessions_with_queued_work(
     tmp_path: Path,
 ) -> None:
     settings = Settings(tmp_path)
@@ -74,16 +74,19 @@ async def test_recovery_schedules_unsummarized_runs_before_queued_work(
     cancelled = await _queue(original, session, "Withdrawn")
     await original.cancel_queued_run.execute(session.value, cancelled.value)
     third = await _queue(original, session, "Next task")
+    dormant = await _session(original)
+    dormant_run = await _queue(original, dormant, "Old work")
+    await _complete(original, dormant_run)
 
     restarted = make_container(settings, agent=RecordingAgent())
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
     await restarted.recover_session_jobs.execute()
     assert [job.operation for job in restarted.session_jobs.list(session)] == [
-        RunSummarization(first),
-        RunSummarization(second),
+        SessionSummarization(second),
         RunExecution(third),
     ]
+    assert not restarted.session_jobs.list(dormant)
 
 
 async def test_summary_uses_original_records_and_is_persisted_once(
@@ -144,9 +147,7 @@ async def test_summary_uses_original_records_and_is_persisted_once(
     after = await restarted.run_history_query_service.read(session, run_id, None, 20)
     assert after == before
     await restarted.recover_session_jobs.execute()
-    assert [job.operation for job in restarted.session_jobs.list()] == [
-        SessionSummarization(run_id)
-    ]
+    assert not restarted.session_jobs.list()
 
 
 async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
@@ -187,7 +188,7 @@ async def test_failed_summary_leaves_run_outcome_and_uses_raw_history(
         assert "Keep this constraint" in agent.runs[1].context
         assert "summary unavailable" in agent.runs[1].context
         assert any(
-            job.operation == RunSummarization(first) and job.status == "failed"
+            job.operation == SessionSummarization(first) and job.status == "failed"
             for job in container.session_jobs.list(session)
         )
     finally:
@@ -455,10 +456,22 @@ async def test_legacy_usage_migration_preserves_known_cost(
     assert set(restored.usage.by_purpose) == {EXECUTION_PURPOSE, RUN_SUMMARY_PURPOSE}
 
 
-async def test_session_summary_catches_up_and_resumes_from_last_run(
-    tmp_path: Path,
+@pytest.mark.parametrize("with_checkpoint", [False, True])
+async def test_session_summary_catches_up_at_most_three_runs(
+    tmp_path: Path, with_checkpoint: bool
 ) -> None:
     requests: list[dict[str, object]] = []
+    generated: list[str] = []
+
+    async def generate_run(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[BaseModel],
+        stream_events: bool,
+    ) -> dict[str, str]:
+        generated.append(request.prompt)
+        return {"title": "Run title", "content": "Generated work."}
 
     async def generate(
         request: AgentRequest,
@@ -469,24 +482,21 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
     ) -> dict[str, str]:
         requests.append(json.loads(request.prompt))
         await observer.on_event(RuntimeUsage(1, 100, 20, 0, 0, 0, Decimal("0.02")))
-        return {"content": "Current state."}
+        return {"content": f"State {len(requests)}."}
 
     settings = Settings(tmp_path)
     original = make_container(
         settings,
         agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate_run),
         session_summary_agent=make_summary_agent(generate),
     )
     await original.database.initialize()
     session = await _session(original)
-    late = await _queue(original, session, "Late older summary")
-    older = await _queue(original, session, "Older raw prompt")
-    newest = await _queue(original, session, "Newest raw prompt")
-    subsequent = await _queue(original, session, "Subsequent summary")
-    for run_id in (late, older, newest, subsequent):
+    run_ids = [await _queue(original, session, f"Task {n}") for n in range(6)]
+    for run_id in run_ids:
         await _complete(original, run_id)
 
-    # Summaries become available out of execution order.
     async def store_summary(run_id: RunId) -> None:
         async with original.transaction_scope():
             run = await original.run_repository.get(run_id)
@@ -495,67 +505,117 @@ async def test_session_summary_catches_up_and_resumes_from_last_run(
                 run.with_summary(RunSummary("Run title", "Recorded work."))
             )
 
-    await store_summary(newest)
-    await store_summary(older)
-    await original.summarize_session.execute(session, newest)
-    initial = await original.get_session.execute(session.value)
-    assert initial.session.title is None
-    assert initial.session.summary_title is None
-    assert initial.summary is not None
-    assert initial.summary.content == "Current state."
-    assert await original.get_session_summary.execute(session.value) == initial.summary
-    assert requests[0]["previous_summary"] is None
-    run_context = cast(dict[str, object], requests[0]["run_context"])
-    entries = cast(list[dict[str, object]], run_context["entries"])
-    assert [entry["reference"] for entry in entries] == [
-        older.value,
-        newest.value,
-    ]
-
-    renamed = await original.rename_session.execute(
-        session.value, RenameSessionRequest(title="My workspace")
-    )
-    assert renamed.summary_title is None
-    await store_summary(late)
-    assert await original.session_summaries.pending_run(session) is None
-    await store_summary(subsequent)
+    # A skipped summary must not leak into the new Session summary.
+    await store_summary(run_ids[1])
+    await store_summary(run_ids[4])
+    if with_checkpoint:
+        await store_summary(run_ids[0])
+        async with original.transaction_scope():
+            await original.session_summaries.advance(
+                session, run_ids[0], "Prior state.", after=None
+            )
 
     restarted = make_container(
         settings,
         agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate_run),
         session_summary_agent=make_summary_agent(generate),
     )
     await restarted.database.initialize()
     await restarted.recover_session_jobs.execute()
-    (job,) = restarted.session_jobs.list(session)
-    assert job.operation == SessionSummarization(subsequent)
-    worker = asyncio.create_task(restarted.session_job_worker.run())
-    try:
-        result = await restarted.session_jobs.wait(job.id, timeout=5)
-        assert result.status == "completed"
-    finally:
-        worker.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await worker
+    assert not restarted.session_jobs.list()
+    assert not requests and not generated
 
+    next_run = await _queue(restarted, session, "Continue")
+    assert [job.operation for job in restarted.session_jobs.list(session)] == [
+        SessionSummarization(run_ids[-1]),
+        RunExecution(next_run),
+    ]
+    await restarted.summarize_session.execute(session, run_ids[-1])
+    assert len(requests) == 3
+    assert len(generated) == 2
+    assert requests[0]["previous_summary"] == (
+        {"title": None, "content": "Prior state."} if with_checkpoint else None
+    )
+    for index, request in enumerate(requests):
+        context = cast(dict[str, object], request["run_context"])
+        entries = cast(list[dict[str, object]], context["entries"])
+        assert [entry["reference"] for entry in entries] == [run_ids[index + 3].value]
+        if index:
+            assert request["previous_summary"] == {
+                "title": None,
+                "content": f"State {index}.",
+            }
+    skipped = await restarted.run_repository.get(run_ids[2])
+    assert skipped is not None and skipped.summary is None
     checkpoint = await restarted.session_summaries.checkpoint(session)
-    assert checkpoint is not None and checkpoint.run_id == subsequent
-    assert len(requests) == 2
-    assert requests[1]["previous_summary"] == {
+    assert checkpoint is not None and checkpoint.run_id == run_ids[-1]
+    assert checkpoint.summary.content == "State 3."
+
+    await restarted.summarize_session.execute(session, run_ids[-1])
+    assert len(requests) == 3 and len(generated) == 2
+    await _complete(restarted, next_run)
+    await restarted.summarize_session.execute(session, next_run)
+    assert len(requests) == 4 and len(generated) == 3
+    assert requests[-1]["previous_summary"] == {
         "title": None,
-        "content": initial.summary.content,
+        "content": "State 3.",
     }
-    run_context = cast(dict[str, object], requests[1]["run_context"])
-    entries = cast(list[dict[str, object]], run_context["entries"])
-    assert [entry["reference"] for entry in entries] == [subsequent.value]
-    (item,) = (await restarted.list_sessions.execute()).sessions
-    assert item.title == "My workspace"
-    assert item.summary_title is None
-    run = await restarted.get_session_run.execute(session.value, subsequent.value)
+    checkpoint = await restarted.session_summaries.checkpoint(session)
+    assert checkpoint is not None and checkpoint.run_id == next_run
+    run = await restarted.get_session_run.execute(session.value, next_run.value)
     assert run.usage is not None
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
-    await restarted.recover_session_jobs.execute()
-    assert restarted.session_jobs.list(session) == (result,)
+
+
+async def test_session_summary_retries_from_last_successful_checkpoint(
+    tmp_path: Path,
+) -> None:
+    calls: list[str] = []
+    failing_run: RunId | None = None
+
+    async def generate(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[BaseModel],
+        stream_events: bool,
+    ) -> dict[str, str]:
+        source = json.loads(request.prompt)
+        reference = str(source["run_context"]["entries"][0]["reference"])
+        calls.append(reference)
+        if failing_run is not None and reference == failing_run.value:
+            raise RuntimeError("Provider unavailable")
+        return {"content": "Current state."}
+
+    container = make_container(
+        Settings(tmp_path),
+        agent=RecordingAgent(),
+        session_summary_agent=make_summary_agent(generate),
+    )
+    await container.database.initialize()
+    session = await _session(container)
+    first, second, third = [
+        await _queue(container, session, f"Task {n}") for n in range(3)
+    ]
+    for run_id in (first, second, third):
+        await _complete(container, run_id)
+    failing_run = second
+    with pytest.raises(RuntimeError, match="Provider unavailable"):
+        await container.summarize_session.execute(session, third)
+    checkpoint = await container.session_summaries.checkpoint(session)
+    assert checkpoint is not None and checkpoint.run_id == first
+    saved = await container.run_repository.get(second)
+    assert saved is not None and saved.summary is not None
+    pending = await container.run_repository.get(third)
+    assert pending is not None and pending.summary is None
+
+    failing_run = None
+    calls.clear()
+    await container.summarize_session.execute(session, third)
+    assert calls == [second.value, third.value]
+    checkpoint = await container.session_summaries.checkpoint(session)
+    assert checkpoint is not None and checkpoint.run_id == third
 
 
 async def test_run_worker_updates_titles_at_start_and_content_after_completion(

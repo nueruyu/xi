@@ -10,7 +10,7 @@ from xi.application.session_job import (
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import RunId
 from xi.domain.session import SessionId
-from xi.domain.session_job import RunExecution, RunSummarization, SessionJob
+from xi.domain.session_job import RunExecution, SessionJob, SessionSummarization
 from xi.infrastructure.runtime import InMemorySessionJobRepository
 
 
@@ -127,7 +127,7 @@ def test_enqueue_next_precedes_queued_jobs_but_not_running_job() -> None:
     first = jobs.enqueue(session, _operation("first"))
     second = jobs.enqueue(session, _operation("second"))
     assert [job.id for job in jobs.claim_ready()] == [first]
-    summary = jobs.enqueue_next(session, RunSummarization(RunId("first")))
+    summary = jobs.enqueue_next(session, SessionSummarization(RunId("first")))
     assert jobs.claim_ready() == ()
     jobs.finish(first, "completed")
     assert [job.id for job in jobs.claim_ready()] == [summary]
