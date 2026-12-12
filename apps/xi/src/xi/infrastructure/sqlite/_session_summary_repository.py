@@ -11,6 +11,7 @@ from ...domain.session import (
 )
 from ._database import SqliteDatabase
 
+
 class SqliteSessionSummaryRepository(SessionSummaryRepository):
     def __init__(self, db: SqliteDatabase) -> None:
         self._db = db

@@ -12,7 +12,6 @@ from ._database import SqliteDatabase
 from ._queries import follow_up_rowid, run_details, run_inputs, run_rowid
 from ._rows import input_from_row, run_from_row
 
-
 _FINISHED_STATUSES = ("completed", "failed", "stopped", "interrupted")
 
 
