@@ -43,7 +43,9 @@ export function toolExecutionInspection(
     (record) => record.kind === 'tool_call' && record.toolExecutionId === executionId,
   )
   if (!call) throw new Error('Tool execution not found.')
-  const result = records.findLast((record) => toolOutcome(record) !== undefined)
-  const summary = readSummary(records.findLast((record) => record.kind === 'tool_output_summary'))
+  const result = records.filter((record) => toolOutcome(record) !== undefined).at(-1)
+  const summary = readSummary(
+    records.filter((record) => record.kind === 'tool_output_summary').at(-1),
+  )
   return { call, result, summary }
 }

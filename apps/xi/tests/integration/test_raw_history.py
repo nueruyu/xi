@@ -293,9 +293,7 @@ async def test_tool_summary_keeps_original_history(history: HistoryFixture) -> N
     )
     compact = [
         entry
-        async for entry in records.records(
-            _SESSION, _OLD, prefer_tool_summaries=True
-        )
+        async for entry in records.records(_SESSION, _OLD, prefer_tool_summaries=True)
     ]
     assert not any(
         entry.kind == "tool_result" and entry.field == "detail" for entry in compact

@@ -157,9 +157,10 @@ class PydanticToolOutputSummaries:
                 if result is None:
                     continue
                 execution = executions.get(result[0])
-                if execution is not None and _metadata(
-                    result[2], self._fields[execution.name]
-                ) is not None:
+                if (
+                    execution is not None
+                    and _metadata(result[2], self._fields[execution.name]) is not None
+                ):
                     self._summaries.mark_delivered(execution.id)
 
     async def _apply(self, ctx: RunContext, call: ToolCallPart) -> None:

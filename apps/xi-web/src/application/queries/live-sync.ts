@@ -5,7 +5,11 @@ import { queryKeys } from './keys'
 import { historyQueries } from './history'
 import { readLiveCatchUpPage } from './history-reads'
 import { refreshRunPage } from './run'
-import { invalidateInspection, invalidateSessionChanges, invalidateToolInspection } from './inspection'
+import {
+  invalidateInspection,
+  invalidateSessionChanges,
+  invalidateToolInspection,
+} from './inspection'
 import { releaseHistoryDetails } from './release-history-details'
 
 import {

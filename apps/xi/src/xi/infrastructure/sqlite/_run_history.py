@@ -125,7 +125,11 @@ class SqliteRunHistory:
     ) -> HistoryPage:
         entries: list[HistoryEntry] = []
         async with self._records(
-            session_id, run_id, None, None, cursor,
+            session_id,
+            run_id,
+            None,
+            None,
+            cursor,
             prefer_tool_summaries=prefer_tool_summaries,
         ) as (snapshot, records):
             if snapshot.field >= _TEXT_FIELD_COUNT:

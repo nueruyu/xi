@@ -20,9 +20,7 @@ class ToolOutputSummaries:
         self._delivered.add(execution_id)
 
     def eligible(self, execution_id: str) -> bool:
-        return (
-            execution_id in self._delivered and execution_id not in self._summarized
-        )
+        return execution_id in self._delivered and execution_id not in self._summarized
 
     async def record(self, summary: ToolOutputSummarized) -> bool:
         async with self._lock:

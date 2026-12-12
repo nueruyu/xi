@@ -101,7 +101,8 @@ export function SessionConversation({
                       focusComposer,
                       inspect: () => onInspectRun(run.id, number),
                       inspectTool: onInspectTool
-                        ? (callId, executionId) => onInspectTool(run.id, number, callId, executionId)
+                        ? (callId, executionId) =>
+                            onInspectTool(run.id, number, callId, executionId)
                         : undefined,
                       usage: () => onInspectRun(run.id, number, 'usage'),
                       changes: changes && {
