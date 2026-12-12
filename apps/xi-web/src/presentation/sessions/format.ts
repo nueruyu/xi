@@ -1,6 +1,10 @@
 import type { ModelProfile } from '@/domain/run'
 
-export const profileLabels: Record<ModelProfile, string> = { low: 'Low', medium: 'Medium', high: 'High' }
+export const profileLabels: Record<ModelProfile, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+}
 
 const shortCommitLength = 12
 const failurePreviewLength = 240

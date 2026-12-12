@@ -103,9 +103,8 @@ it('updates the session list and open snapshot on rename without losing another 
   expect(client.getQueryData(queryKeys.sessions)).toEqual(
     expect.arrayContaining([expect.objectContaining({ title: 'Renamed session' })]),
   )
-  expect(createBrowserInstructionComposerStore().getSessionStore('other').getState().draft?.text).toBe(
-    'Unsent work',
-  )
+  const restored = createBrowserInstructionComposerStore().getSessionStore('other').getState()
+  expect(restored.draft?.text).toBe('Unsent work')
 })
 
 it('uses the session name limit in the actual form input', () => {

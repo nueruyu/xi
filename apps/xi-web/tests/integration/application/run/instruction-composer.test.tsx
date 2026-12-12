@@ -20,7 +20,9 @@ function composerTest(api: XiApi) {
   function Providers({ children }: { children: ReactNode }) {
     return (
       <Wrapper>
-        <InstructionComposerStoreProvider value={store}>{children}</InstructionComposerStoreProvider>
+        <InstructionComposerStoreProvider value={store}>
+          {children}
+        </InstructionComposerStoreProvider>
       </Wrapper>
     )
   }
@@ -82,6 +84,26 @@ it('restores the selection independently of the draft and retains it after clear
   expect(restored.result.current.modelProfile).toBe('low')
   expect(second.store.getSessionStore('s').getState().draft).toBeNull()
   restored.unmount()
+
+  const third = composerTest(api)
+  const empty = third.store.getSessionStore('s').getState()
+  expect(empty).toEqual({ modelProfile: 'low', draft: null })
+})
+
+it('restores a previously stored draft without changing its delivery identity', () => {
+  const draft = { text: 'Retry this', submissionId: 'original', attemptedRun: null }
+  window.sessionStorage.setItem(
+    'xi.session-draft.s',
+    JSON.stringify({ ...draft, modelProfile: 'high' }),
+  )
+  const composer = createBrowserInstructionComposerStore()
+  const state = composer.getSessionStore('s').getState()
+  expect(state).toEqual({ modelProfile: 'high', draft })
+  expect(composer.recordDeliveryAttempt('s', 'original', 'another')).toEqual({
+    draft,
+    runId: null,
+    modelProfile: 'high',
+  })
 })
 
 it('keeps the selected profile on an unconfirmed new-run retry after reload', async () => {

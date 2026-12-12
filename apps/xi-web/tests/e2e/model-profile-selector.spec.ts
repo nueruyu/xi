@@ -30,7 +30,6 @@ test('opens model profile details with a keyboard or touch without sending the d
   await selector.tap()
   await page.getByRole('option', { name: 'High', exact: true }).tap()
   await draft.fill('Keep this draft')
-  await page.reload({ waitUntil: 'commit' })
   await expect(selector.getByText('High', { exact: true })).toBeVisible()
   await info.tap()
   await expect(popup.locator('[aria-current="true"]')).toContainText('mock:deep')
