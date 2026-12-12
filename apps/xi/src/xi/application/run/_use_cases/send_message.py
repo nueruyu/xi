@@ -9,11 +9,10 @@ from ....domain.run import (
     RunId,
     RunRepository,
 )
-from ....domain.session import SessionId, SessionRepository
-from ....domain.session_job import RunExecution
+from ....domain.session import SessionId, SessionRepository, SessionSummaryRepository
 from ... import HistoryRecorder, TransactionScope
 from ...exceptions import NotFoundError
-from ...session_job import SessionJobQueue
+from ...session_job import SessionJobQueue, enqueue_run_execution
 from .._dto import SendMessageRequest, SendMessageResponse, run_dto
 from .._history import record_status
 from .._instruction_submission import InstructionSubmissions, SubmittedInstruction
@@ -29,6 +28,7 @@ class SendMessage:
         transaction_scope: TransactionScope,
         queue: SessionJobQueue,
         history: HistoryRecorder,
+        summaries: SessionSummaryRepository,
     ) -> None:
         self._sessions = sessions
         self._runs = runs
@@ -36,6 +36,7 @@ class SendMessage:
         self._submissions = submissions
         self._transaction_scope = transaction_scope
         self._queue = queue
+        self._summaries = summaries
 
     async def execute(
         self, session_id: str, request: SendMessageRequest
@@ -63,9 +64,7 @@ class SendMessage:
                             "This submission was already used for a different instruction."
                         )
                     if prior_run.status == "queued":
-                        await self._queue.enqueue(
-                            session.id, RunExecution(prior_run.id)
-                        )
+                        await self._enqueue(prior_run)
                     return SendMessageResponse(run=run_dto(run_view(prior_run)))
             session.require_open()
             run = Run.queue(
@@ -83,5 +82,8 @@ class SendMessage:
                     request.submission_id,
                     SubmittedInstruction(run.id, instruction.id),
                 )
-            await self._queue.enqueue(session.id, RunExecution(run.id))
+            await self._enqueue(run)
         return SendMessageResponse(run=run_dto(run_view(run)))
+
+    async def _enqueue(self, run: Run) -> None:
+        await enqueue_run_execution(run, self._runs, self._summaries, self._queue)

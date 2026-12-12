@@ -15,12 +15,14 @@ class SummarizeRun:
         self._summarizer = summarizer
         self._transaction_scope = transaction_scope
 
-    async def execute(self, session_id: SessionId, run_id: RunId) -> None:
+    async def execute(self, session_id: SessionId, run_id: RunId) -> bool:
         run = await self._runs.get_in_session(session_id, run_id)
         if run is None or not run.needs_summary:
-            return
+            return False
         summary = await self._summarizer.summarize(session_id, run_id, run.status)
         async with self._transaction_scope():
             current = await self._runs.get_in_session(session_id, run_id)
-            if current is not None and current.needs_summary:
-                await self._runs.save(current.with_summary(summary))
+            if current is None or not current.needs_summary:
+                return False
+            await self._runs.save(current.with_summary(summary))
+        return True

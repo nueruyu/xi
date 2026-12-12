@@ -49,14 +49,14 @@ async def test_session_summary_respects_budget_and_preserves_generated_content()
         autospec=True,
     ) as source:
         source.return_value.list_entries.return_value = (
-            ContextEntry("older", ("summary", "title")),
-            ContextEntry("latest", ("summary", "title"), priority=1, required=True),
+            ContextEntry("latest", ("summary", "title"), required=True),
         )
         source.return_value.load.side_effect = load
         result = await summarizer.summarize(
             SessionId("session"), previous, RunId("latest")
         )
 
+    assert source.call_args.kwargs["current_only"] is True
     assert result == generated_content
     assert len(result) == 600
     request = agent.run.await_args.args[0]
@@ -67,6 +67,5 @@ async def test_session_summary_respects_budget_and_preserves_generated_content()
     context = cast(dict[str, object], payload["run_context"])
     entries = cast(list[dict[str, object]], context["entries"])
     assert [(entry["reference"], entry["level"]) for entry in entries] == [
-        ("older", 1),
-        ("latest", 0),
+        ("latest", 0)
     ]

@@ -35,7 +35,6 @@ from ..domain.session import Session, SessionId
 from ..domain.session_job import (
     JobOutcome,
     RunExecution,
-    RunSummarization,
     SessionJob,
     SessionSummarization,
 )
@@ -423,6 +422,8 @@ class AppContainer:
     def summarize_session(self) -> session.SummarizeSession:
         return session.SummarizeSession(
             self.session_summaries,
+            self.run_repository,
+            self.summarize_run,
             self.session_summarizer,
             self.transaction_scope,
         )
@@ -601,6 +602,7 @@ class AppContainer:
             self.transaction_scope,
             self.session_job_queue,
             self.history_recorder,
+            self.session_summaries,
         )
 
     @cached_property
@@ -638,12 +640,6 @@ class AppContainer:
         return InMemorySessionJobQueue(self.session_jobs, self.database.after_commit)
 
     @cached_property
-    def queue_session_summary(self) -> session_job.QueueSessionSummary:
-        return session_job.QueueSessionSummary(
-            self.session_summaries, self.session_job_queue, self.transaction_scope
-        )
-
-    @cached_property
     def recover_session_jobs(self) -> session_job.RecoverSessionJobs:
         return session_job.RecoverSessionJobs(
             self.run_repository,
@@ -677,25 +673,23 @@ class AppContainer:
                 )
             return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
 
-        async def summarize_run(job: SessionJob) -> session_job.JobResult:
-            assert isinstance(job.operation, RunSummarization)
-            await self.summarize_run.execute(job.session_id, job.operation.run_id)
-            self.event_feed.summary_committed(job.session_id, job.operation.run_id)
-            await self.queue_session_summary.execute(job.session_id)
-            return session_job.JobResult("completed")
-
         async def summarize_session(job: SessionJob) -> session_job.JobResult:
             assert isinstance(job.operation, SessionSummarization)
-            await self.summarize_session.execute(job.session_id, job.operation.run_id)
-            self.event_feed.summary_committed(job.session_id)
-            await self.queue_session_summary.execute(job.session_id)
+
+            def committed(run_id: RunId | None) -> None:
+                self.event_feed.summary_committed(job.session_id, run_id)
+
+            await self.summarize_session.execute(
+                job.session_id,
+                job.operation.through_run_id,
+                on_summary_committed=committed,
+            )
             return session_job.JobResult("completed")
 
         return session_job.SessionJobWorker(
             self.session_jobs,
             {
                 RunExecution: execute_run,
-                RunSummarization: summarize_run,
                 SessionSummarization: summarize_session,
             },
         )

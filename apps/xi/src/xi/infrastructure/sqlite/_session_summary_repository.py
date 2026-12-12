@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, func, literal, literal_column, select
+from sqlalchemy import literal, select
 from sqlalchemy.dialects.sqlite import insert
 from xi_db import runs, session_summaries, sessions
 
@@ -10,35 +10,6 @@ from ...domain.session import (
     SessionSummaryRepository,
 )
 from ._database import SqliteDatabase
-
-_checkpoint = runs.alias("checkpoint")
-_candidate = runs.alias("candidate")
-_latest_pending_row = (
-    select(func.max(literal_column("runs.rowid", Integer)))
-    .where(
-        runs.c.session_id == sessions.c.id,
-        literal_column("runs.rowid", Integer)
-        > func.coalesce(literal_column("checkpoint.rowid", Integer), 0),
-        runs.c.summary_title.is_not(None),
-        runs.c.summary.is_not(None),
-    )
-    .correlate(sessions, _checkpoint)
-    .scalar_subquery()
-)
-_PENDING_RUNS = (
-    select(sessions.c.id.label("session_id"), _candidate.c.id.label("run_id"))
-    .select_from(
-        sessions.outerjoin(
-            session_summaries, session_summaries.c.session_id == sessions.c.id
-        )
-        .outerjoin(_checkpoint, _checkpoint.c.id == session_summaries.c.last_run_id)
-        .join(
-            _candidate,
-            literal_column("candidate.rowid", Integer) == _latest_pending_row,
-        )
-    )
-    .where(sessions.c.deleting == 0)
-)
 
 
 class SqliteSessionSummaryRepository(SessionSummaryRepository):
@@ -76,22 +47,6 @@ class SqliteSessionSummaryRepository(SessionSummaryRepository):
             RunId(row["last_run_id"]) if row["last_run_id"] is not None else None,
             SessionSummary(row["title"], row["content"]),
         )
-
-    async def pending_run(self, session_id: SessionId) -> RunId | None:
-        async with self._db.connection() as connection:
-            result = await connection.execute(
-                _PENDING_RUNS.where(sessions.c.id == session_id.value)
-            )
-            row = result.mappings().one_or_none()
-        return RunId(row["run_id"]) if row is not None else None
-
-    async def pending_sessions(self) -> dict[SessionId, RunId]:
-        async with self._db.connection() as connection:
-            result = await connection.execute(_PENDING_RUNS)
-            return {
-                SessionId(row["session_id"]): RunId(row["run_id"])
-                for row in result.mappings()
-            }
 
     async def advance(
         self,

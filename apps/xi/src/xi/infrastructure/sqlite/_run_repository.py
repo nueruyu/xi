@@ -1,6 +1,6 @@
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import ColumnElement
@@ -11,6 +11,18 @@ from ...domain.session import SessionId
 from ._database import SqliteDatabase
 from ._queries import follow_up_rowid, run_details, run_inputs, run_rowid
 from ._rows import input_from_row, run_from_row
+
+_FINISHED_STATUSES = ("completed", "failed", "stopped", "interrupted")
+
+
+def _run_position(session_id: SessionId, run_id: RunId) -> ColumnElement[int]:
+    return (
+        select(run_rowid)
+        .select_from(runs)
+        .where(runs.c.session_id == session_id.value, runs.c.id == run_id.value)
+        .correlate(None)
+        .scalar_subquery()
+    )
 
 
 class SqliteRunRepository(RunRepository):
@@ -194,26 +206,46 @@ class SqliteRunRepository(RunRepository):
             )
             return [run_from_row(row) for row in rows.mappings()]
 
-    async def unsummarized(self) -> list[Run]:
+    async def previous_finished_run_id(self, run: Run) -> RunId | None:
         async with self._db.connection() as connection:
-            rows = await connection.execute(
-                run_details.join_from(
-                    runs, sessions, sessions.c.id == runs.c.session_id
+            previous = (
+                await connection.execute(
+                    select(runs.c.id, runs.c.status)
+                    .where(
+                        runs.c.session_id == run.session_id.value,
+                        run_rowid < _run_position(run.session_id, run.id),
+                        runs.c.status != "cancelled",
+                    )
+                    .order_by(run_rowid.desc())
+                    .limit(1)
                 )
-                .where(
-                    runs.c.status.in_(
-                        ("completed", "failed", "stopped", "interrupted")
-                    ),
-                    or_(runs.c.summary.is_(None), runs.c.summary_title.is_(None)),
-                    sessions.c.deleting == 0,
-                )
-                .order_by(run_rowid)
+            ).first()
+        if previous is None or previous.status not in _FINISHED_STATUSES:
+            return None
+        return RunId(previous.id)
+
+    async def recent_finished_run_ids(
+        self,
+        session_id: SessionId,
+        through_run_id: RunId,
+        *,
+        after_run_id: RunId | None,
+        limit: int,
+    ) -> list[RunId]:
+        statement = select(runs.c.id).where(
+            runs.c.session_id == session_id.value,
+            runs.c.status.in_(_FINISHED_STATUSES),
+            run_rowid <= _run_position(session_id, through_run_id),
+        )
+        if after_run_id is not None:
+            statement = statement.where(
+                run_rowid > func.coalesce(_run_position(session_id, after_run_id), 0)
             )
-            return [
-                run
-                for row in rows.mappings()
-                if (run := run_from_row(row)).needs_summary
-            ]
+        async with self._db.connection() as connection:
+            ids = await connection.scalars(
+                statement.order_by(run_rowid.desc()).limit(limit)
+            )
+            return [RunId(value) for value in reversed(ids.all())]
 
     async def executing(self) -> list[RunId]:
         async with self._db.connection() as connection:

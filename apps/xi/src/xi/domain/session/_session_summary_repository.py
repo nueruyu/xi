@@ -14,12 +14,6 @@ class SessionSummaryRepository(ABC):
     ) -> SessionSummaryCheckpoint | None: ...
 
     @abstractmethod
-    async def pending_run(self, session_id: SessionId) -> RunId | None: ...
-
-    @abstractmethod
-    async def pending_sessions(self) -> dict[SessionId, RunId]: ...
-
-    @abstractmethod
     async def advance(
         self,
         session_id: SessionId,
