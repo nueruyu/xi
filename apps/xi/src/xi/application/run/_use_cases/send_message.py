@@ -57,6 +57,7 @@ class SendMessage:
                         prior_run is None
                         or prior_run.initial_instruction.id != prior.instruction_id
                         or prior_run.initial_instruction.prompt != instruction.prompt
+                        or prior_run.model_profile != request.model_profile
                     ):
                         raise ConflictError(
                             "This submission was already used for a different instruction."
@@ -67,7 +68,12 @@ class SendMessage:
                         )
                     return SendMessageResponse(run=run_dto(run_view(prior_run)))
             session.require_open()
-            run = Run.queue(RunId(uuid4().hex), session.id, instruction)
+            run = Run.queue(
+                RunId(uuid4().hex),
+                session.id,
+                instruction,
+                model_profile=request.model_profile,
+            )
             await self._runs.add(run)
             await record_status(self._history, run)
             await self._sessions.save(session.record_activity())

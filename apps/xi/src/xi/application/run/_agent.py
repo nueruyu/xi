@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
-from ...domain.run import RunId
+from ...domain.run import ModelProfile, RunId
 from ...domain.session import SessionId
 
 
@@ -13,6 +13,7 @@ class CodingAgentRequest:
     instruction: str
     repositories: tuple[str, ...]
     context: str = ""
+    model_profile: ModelProfile = field(kw_only=True)
 
 
 @dataclass(frozen=True, slots=True)

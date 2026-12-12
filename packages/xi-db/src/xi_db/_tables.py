@@ -69,6 +69,7 @@ runs = Table(
         nullable=False,
     ),
     Column("initial_instruction_id", Text, nullable=False),
+    Column("model_profile", Text, nullable=False, server_default="medium"),
     Column("status", Text, nullable=False),
     Column("created_at", Text, nullable=False),
     Column("outcome_text", Text),

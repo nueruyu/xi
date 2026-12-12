@@ -1,9 +1,12 @@
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 import pytest
-from agent import AgentConfig
+from agent import Agent, AgentConfig
+from xi.application.run import CodingAgentRequest
 from xi.composition import AppContainer, Settings
+from xi.domain.run import ModelProfile, RunId
+from xi.domain.session import SessionId
 
 
 @pytest.mark.parametrize(
@@ -53,7 +56,7 @@ def test_invalid_reasoning_effort_is_rejected(
         Settings.from_environment()
 
 
-def test_configured_profiles_are_used_by_coding_and_summary_agents(
+async def test_configured_profiles_are_used_by_coding_and_summary_agents(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = tmp_path / "xi.toml"
@@ -81,16 +84,36 @@ reasoning_effort = "high"
     monkeypatch.setenv("XI_MODEL", "ignored")
     monkeypatch.setenv("XI_REASONING_EFFORT", "ignored")
     settings = Settings.from_environment()
-    with patch("xi.composition._container.Agent", autospec=True) as agent:
+    expected = {
+        ModelProfile.LOW: AgentConfig("openai:small", "none", 0.1, 512),
+        ModelProfile.MEDIUM: AgentConfig("openai:standard", "medium", 0.4, 2048),
+        ModelProfile.HIGH: AgentConfig("openrouter:provider/large", "high"),
+    }
+    agents = {
+        config: create_autospec(Agent, instance=True) for config in expected.values()
+    }
+    with patch(
+        "xi.composition._container.Agent", autospec=True, side_effect=agents.__getitem__
+    ) as agent:
         container = AppContainer(settings)
-        _ = container.coding_agent
+        coding = container.coding_agent
+        assert agent.call_count == len(expected)
+
+        for profile, config in expected.items():
+            request = CodingAgentRequest(
+                RunId(profile.value),
+                SessionId("session"),
+                f"Select {profile.value}",
+                (),
+                model_profile=profile,
+            )
+            await coding.run(request)
+            runtime = agents[config]
+            runtime.run.assert_awaited_once()
+            assert runtime.run.await_args.args[0].prompt == request.instruction
+
         _ = container.run_summarizer
-        assert agent.call_args_list[0].args[0] == AgentConfig(
-            "openai:standard", "medium", 0.4, 2048
-        )
-        assert agent.call_args_list[1].args[0] == AgentConfig(
-            "openai:small", "none", 0.1, 512
-        )
+        agent.assert_called_with(expected[ModelProfile.LOW])
 
 
 def test_explicit_config_path_is_required(

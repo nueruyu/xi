@@ -4,28 +4,44 @@ import {
   useMutation,
   useMutationState,
   useIsMutating,
+  useQuery,
   useQueryClient,
   type Mutation,
   type QueryClient,
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
+import type { ModelProfile } from '@/domain/run'
 import { UnconfirmedDelivery } from './delivery-error'
 import { queryKeys } from './keys'
+
+export function useModelProfilesQuery() {
+  const { runs } = useXiApi()
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: queryKeys.modelProfiles,
+    queryFn: async () => {
+      const profiles = await runs.listModelProfiles()
+      return profiles.map(({ profile, model, reasoning_effort }) => ({
+        profile,
+        model,
+        reasoningEffort: reasoning_effort,
+      }))
+    },
+  })
+  return { profiles: data, failed: isError, loading: isFetching, retry: () => void refetch() }
+}
 
 async function sendInstruction(
   api: RunApi,
   id: string,
-  runId: string | null,
-  prompt: string,
-  submissionId?: string,
+  { draft, runId, modelProfile }: InstructionAttempt,
 ) {
-  const body = { prompt, submission_id: submissionId }
+  const body = { prompt: draft.text, submission_id: draft.submissionId }
   try {
     if (runId !== null) {
       await api.sendFollowUp(id, runId, body)
       return
     }
-    const data = await api.sendMessage(id, body)
+    const data = await api.sendMessage(id, { ...body, model_profile: modelProfile })
     if (!data?.run?.id) throw new UnconfirmedDelivery()
   } catch (error) {
     if (
@@ -42,13 +58,7 @@ async function sendInstruction(
 export const runQueries = {
   sendInstruction: (api: RunApi, id: string) =>
     mutationOptions({
-      mutationFn: ({
-        draft,
-        runId,
-      }: {
-        draft: { text: string; submissionId: string }
-        runId: string | null
-      }) => sendInstruction(api, id, runId, draft.text, draft.submissionId),
+      mutationFn: (attempt: InstructionAttempt) => sendInstruction(api, id, attempt),
     }),
   stop: (api: RunApi, id: string) =>
     mutationOptions({ mutationFn: (runId: string) => api.stopRun(id, runId) }),
@@ -84,6 +94,7 @@ export function useStopRun(id: string) {
 interface InstructionAttempt {
   draft: { text: string; submissionId: string }
   runId: string | null
+  modelProfile: ModelProfile
 }
 
 interface DeliveryState {

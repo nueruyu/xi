@@ -20,6 +20,7 @@ _SESSION = {
 _RUN: dict[str, object] = {
     "id": "r",
     "status": "running",
+    "model_profile": "medium",
     "created_at": "today",
     "prompt": "Investigate",
     "follow_ups": [],

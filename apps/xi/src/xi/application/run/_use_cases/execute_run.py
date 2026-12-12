@@ -67,7 +67,10 @@ class ExecuteRun:
                 if on_started is not None:
                     on_started()
                 context = await self._context.build(
-                    session_id, run_id, instruction=run.initial_instruction.prompt
+                    session_id,
+                    run_id,
+                    instruction=run.initial_instruction.prompt,
+                    model_profile=run.model_profile,
                 )
                 async with self._open_workspace(run, session):
                     await self._run_agent(run, session, context)
@@ -162,6 +165,7 @@ class ExecuteRun:
                 run.initial_instruction.prompt,
                 tuple(repo.slug for repo in session.environment.repositories),
                 context,
+                model_profile=run.model_profile,
             )
         )
 

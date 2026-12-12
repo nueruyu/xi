@@ -37,6 +37,7 @@ class SqliteRunRepository(RunRepository):
                     id=run.id.value,
                     session_id=run.session_id.value,
                     initial_instruction_id=initial.id.value,
+                    model_profile=run.model_profile.value,
                     status=run.status,
                     created_at=run.created_at,
                     summary_title=run.summary.title

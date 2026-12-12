@@ -50,6 +50,7 @@ from xi.infrastructure.sqlite import (
     record_observation,
 )
 from xi.infrastructure.tool_output import FileToolOutputStore
+from xi_config import ModelProfile
 
 owner = RunId("run")
 
@@ -290,7 +291,7 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
         call_tools=["slow"], custom_output_text="Done"
     )
     agent = XiCodingAgent(
-        runtime,
+        {ModelProfile.MEDIUM: runtime},
         lambda _: (slow,),
         ListPendingInstructions(SqliteRunQueryService(database).pending_instructions),
         AcknowledgeInstructionDelivery(
@@ -313,7 +314,7 @@ async def test_agent_drains_tools_before_workspace_and_releases_reservation(
         AgentContextService(
             database,
             SqliteRunHistory(database, FileToolOutputStore(tmp_path / "outputs")),
-            ContextBudget(32768),
+            {ModelProfile.MEDIUM: ContextBudget(32768)},
         ),
         SqliteHistoryRecorder(database),
     )

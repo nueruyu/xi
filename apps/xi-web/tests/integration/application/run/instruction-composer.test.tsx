@@ -5,22 +5,24 @@ import { expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { XiApi } from '@xi/api-client'
 import {
-  InstructionDraftStoreProvider,
+  InstructionComposerStoreProvider,
   useInstructionComposer,
   useInstructionReuse,
 } from '@/application/run'
 import { instructionLimit } from '@/domain/run'
-import { createBrowserInstructionDraftStore } from '@/infrastructure/instructions'
+import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { queryTest, testApi } from '../../../query-test'
 import { wireRun } from '../../../api-fixtures'
 
 function composerTest(api: XiApi) {
   const { client, Wrapper } = queryTest(api)
-  const store = createBrowserInstructionDraftStore()
+  const store = createBrowserInstructionComposerStore()
   function Providers({ children }: { children: ReactNode }) {
     return (
       <Wrapper>
-        <InstructionDraftStoreProvider value={store}>{children}</InstructionDraftStoreProvider>
+        <InstructionComposerStoreProvider value={store}>
+          {children}
+        </InstructionComposerStoreProvider>
       </Wrapper>
     )
   }
@@ -41,6 +43,7 @@ it('retries a follow-up after reloading even when a different run is active', as
   })
   const first = composerTest(api)
   const original = renderHook(() => first.useComposer('a'), { wrapper: first.Providers })
+  act(() => original.result.current.setModelProfile('high'))
   act(() => original.result.current.setText('Keep the original destination'))
   act(() => original.result.current.submit(true))
   await waitFor(() => expect(original.result.current.retrying).toBe(true))
@@ -61,6 +64,82 @@ it('retries a follow-up after reloading even when a different run is active', as
     path: '/api/sessions/s/runs/a/follow-ups',
     body: { prompt: 'Keep the original destination', submission_id: expect.any(String) },
   })
+})
+
+it('restores the selection independently of the draft and retains it after clearing', () => {
+  const api = testApi(() => {
+    throw new Error('Unexpected request')
+  })
+  const first = composerTest(api)
+  const original = renderHook(() => first.useComposer(), { wrapper: first.Providers })
+  act(() => original.result.current.setModelProfile('low'))
+  act(() => original.result.current.setText('Unsent instruction'))
+  original.unmount()
+
+  const second = composerTest(api)
+  const restored = renderHook(() => second.useComposer(), { wrapper: second.Providers })
+  expect(restored.result.current.modelProfile).toBe('low')
+  expect(restored.result.current.text).toBe('Unsent instruction')
+  act(() => restored.result.current.setText(''))
+  expect(restored.result.current.modelProfile).toBe('low')
+  expect(second.store.getSessionStore('s').getState().draft).toBeNull()
+  restored.unmount()
+
+  const third = composerTest(api)
+  const empty = third.store.getSessionStore('s').getState()
+  expect(empty).toEqual({ modelProfile: 'low', draft: null })
+})
+
+it('restores a previously stored draft without changing its delivery identity', () => {
+  const draft = { text: 'Retry this', submissionId: 'original', attemptedRun: null }
+  window.sessionStorage.setItem(
+    'xi.session-draft.s',
+    JSON.stringify({ ...draft, modelProfile: 'high' }),
+  )
+  const composer = createBrowserInstructionComposerStore()
+  const state = composer.getSessionStore('s').getState()
+  expect(state).toEqual({ modelProfile: 'high', draft })
+  expect(composer.recordDeliveryAttempt('s', 'original', 'another')).toEqual({
+    draft,
+    runId: null,
+    modelProfile: 'high',
+  })
+})
+
+it('keeps the selected profile on an unconfirmed new-run retry after reload', async () => {
+  const sent: unknown[] = []
+  const api = testApi((url, init) => {
+    if (init?.method !== 'POST' || !url.pathname.endsWith('/messages')) {
+      throw new Error('Unexpected request: ' + url)
+    }
+    sent.push(JSON.parse(String(init.body)))
+    return sent.length === 1
+      ? new Response(null, { status: 504 })
+      : Response.json({ run: wireRun('received', 'queued') }, { status: 202 })
+  })
+  const first = composerTest(api)
+  const original = renderHook(() => first.useComposer(), { wrapper: first.Providers })
+  expect(original.result.current.modelProfile).toBe('medium')
+  act(() => original.result.current.setModelProfile('high'))
+  act(() => original.result.current.setText('Start a new run'))
+  act(() => original.result.current.submit(false))
+  await waitFor(() =>
+    expect(original.result.current.error).toContain('Delivery could not be confirmed'),
+  )
+  original.unmount()
+  first.client.clear()
+
+  const second = composerTest(api)
+  const reloaded = renderHook(() => second.useComposer('other'), { wrapper: second.Providers })
+  expect(reloaded.result.current.modelProfile).toBe('high')
+  act(() => reloaded.result.current.setModelProfile('low'))
+  act(() => reloaded.result.current.submit(false))
+  await waitFor(() => expect(reloaded.result.current.text).toBe(''))
+  expect(reloaded.result.current.modelProfile).toBe('high')
+  expect(sent).toEqual([
+    { prompt: 'Start a new run', submission_id: expect.any(String), model_profile: 'high' },
+    sent[0],
+  ])
 })
 
 it('keeps a rejected follow-up editable for a new queued instruction', async () => {

@@ -15,9 +15,12 @@ export function useSessionSummary(sessionId: string, enabled = true) {
 }
 
 export function useRunSummary(sessionId: string, runId: string) {
-  const query = useRunInspectionQuery(sessionId, runId, ({ summary }) => summary)
+  const query = useRunInspectionQuery(sessionId, runId, ({ run, summary }) => ({
+    summary,
+    modelProfile: run.modelProfile,
+  }))
   return {
-    summary: query.data,
+    ...query.data,
     loading: query.isLoading,
     error: query.error?.message,
     reload: () => void query.refetch(),

@@ -22,7 +22,7 @@ function wireEvent(event: ReturnType<typeof activity>): ApiSchemas['SessionTimel
 }
 
 function wireRun({ id, status, prompt, createdAt }: ReturnType<typeof run>): ApiSchemas['RunDTO'] {
-  return { id, status, prompt, created_at: createdAt, follow_ups: [] }
+  return { id, status, prompt, model_profile: 'medium', created_at: createdAt, follow_ups: [] }
 }
 
 const key = queryKeys.sessionSnapshot(session.id)
