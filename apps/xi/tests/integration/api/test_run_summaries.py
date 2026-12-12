@@ -83,10 +83,38 @@ async def test_recovery_prepares_only_sessions_with_queued_work(
     await restarted.recover_session_jobs.execute()
     await restarted.recover_session_jobs.execute()
     assert [job.operation for job in restarted.session_jobs.list(session)] == [
-        SessionSummarization(second),
+        SessionSummarization(second, requires_queued_run=True),
         RunExecution(third),
     ]
     assert not restarted.session_jobs.list(dormant)
+
+
+async def test_cancel_queued_run_cancels_preparation_before_inference(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(tmp_path)
+    original = make_container(settings, agent=RecordingAgent())
+    await original.database.initialize()
+    session = await _session(original)
+    previous = await _queue(original, session, "Old work")
+    await _complete(original, previous)
+
+    restarted = make_container(settings, agent=RecordingAgent())
+    await restarted.database.initialize()
+    await restarted.recover_session_jobs.execute()
+    current = await _queue(restarted, session, "Continue")
+    summary, execution = restarted.session_jobs.list(session)
+    assert summary.operation == SessionSummarization(
+        previous, requires_queued_run=True
+    )
+    assert execution.operation == RunExecution(current)
+
+    await restarted.cancel_queued_run.execute(session.value, current.value)
+    assert restarted.session_jobs.get(summary.id).status == "cancelled"
+    assert restarted.session_jobs.get(execution.id).status == "cancelled"
+    assert restarted.session_jobs.claim_ready() == ()
+    saved = await restarted.run_repository.get(previous)
+    assert saved is not None and saved.summary is None
 
 
 async def test_summary_uses_original_records_and_is_persisted_once(
@@ -528,7 +556,7 @@ async def test_session_summary_catches_up_at_most_three_runs(
 
     next_run = await _queue(restarted, session, "Continue")
     assert [job.operation for job in restarted.session_jobs.list(session)] == [
-        SessionSummarization(run_ids[-1]),
+        SessionSummarization(run_ids[-1], requires_queued_run=True),
         RunExecution(next_run),
     ]
     await restarted.summarize_session.execute(session, run_ids[-1])
@@ -568,11 +596,29 @@ async def test_session_summary_catches_up_at_most_three_runs(
     assert run.usage.by_purpose[SESSION_SUMMARY_PURPOSE].cost_usd == Decimal("0.02")
 
 
+@pytest.mark.parametrize("fail_run_summary", [False, True])
 async def test_session_summary_retries_from_last_successful_checkpoint(
-    tmp_path: Path,
+    tmp_path: Path, fail_run_summary: bool
 ) -> None:
     calls: list[str] = []
+    run_requests: list[str] = []
     failing_run: RunId | None = None
+
+    async def generate_run(
+        request: AgentRequest,
+        *,
+        observer: AgentObserver,
+        output_type: type[BaseModel],
+        stream_events: bool,
+    ) -> dict[str, str]:
+        run_requests.append(request.prompt)
+        if (
+            fail_run_summary
+            and failing_run is not None
+            and f"Run ID: {failing_run.value}" in request.prompt
+        ):
+            raise RuntimeError("Provider unavailable")
+        return {"title": "Run title", "content": "Recorded work."}
 
     async def generate(
         request: AgentRequest,
@@ -584,13 +630,18 @@ async def test_session_summary_retries_from_last_successful_checkpoint(
         source = json.loads(request.prompt)
         reference = str(source["run_context"]["entries"][0]["reference"])
         calls.append(reference)
-        if failing_run is not None and reference == failing_run.value:
+        if (
+            not fail_run_summary
+            and failing_run is not None
+            and reference == failing_run.value
+        ):
             raise RuntimeError("Provider unavailable")
         return {"content": "Current state."}
 
     container = make_container(
         Settings(tmp_path),
         agent=RecordingAgent(),
+        summary_agent=make_summary_agent(generate_run),
         session_summary_agent=make_summary_agent(generate),
     )
     await container.database.initialize()
@@ -606,14 +657,17 @@ async def test_session_summary_retries_from_last_successful_checkpoint(
     checkpoint = await container.session_summaries.checkpoint(session)
     assert checkpoint is not None and checkpoint.run_id == first
     saved = await container.run_repository.get(second)
-    assert saved is not None and saved.summary is not None
-    pending = await container.run_repository.get(third)
-    assert pending is not None and pending.summary is None
+    assert saved is not None
+    assert (saved.summary is None) == fail_run_summary
+    latest = await container.run_repository.get(third)
+    assert latest is not None and latest.summary is not None
 
     failing_run = None
     calls.clear()
+    run_requests.clear()
     await container.summarize_session.execute(session, third)
     assert calls == [second.value, third.value]
+    assert len(run_requests) == (1 if fail_run_summary else 0)
     checkpoint = await container.session_summaries.checkpoint(session)
     assert checkpoint is not None and checkpoint.run_id == third
 

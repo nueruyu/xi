@@ -52,8 +52,11 @@ runs cannot overtake an earlier queued or reserved run. Outcome persistence
 releases the workspace and registers SessionSummarization through the completed
 Run in the same transaction, ahead of later RunExecution jobs. A new or
 recovered execution prepares the preceding finished Run if the session
-checkpoint is behind it. Startup recovery registers queued executions only,
-with their required preparation; inactive sessions are not summarized.
+checkpoint is behind it. Preparation is cancelled if no queued Run remains;
+it shares the same target as any unconditional completion summary, which
+takes precedence and is not cancelled with queued work. Startup recovery
+registers queued executions only, with their required preparation; inactive
+sessions are not summarized.
 The worker does not poll Run state.
 Composition wires and starts the worker; it does not implement scheduling.
 
@@ -64,12 +67,13 @@ It runs alongside the agent; a fast Run may finish before the title inference
 settles. A failed title inference leaves the previous title unchanged and does
 not change Run outcome. A session summarization job selects at most the three
 most recent finished Runs after the saved checkpoint and through its target
-Run, including when the checkpoint is absent. In execution order it reuses or
-generates each Run summary, then updates the session summary from that Run
-summary and the previous session summary. Each successful update advances the
-checkpoint; omitted older Runs are not replayed. A failure stops the job,
-preserves committed progress and permits later Run work to proceed using the
-context fallback. Both summary operations use the low model profile and retry
+Run, including when the checkpoint is absent. It first reuses or generates
+each Run summary independently, then updates the session summary in execution
+order from each Run summary and the previous session summary. Each successful
+update advances the checkpoint; omitted older Runs are not replayed. A failure
+stops checkpoint advancement at the failed Run but does not prevent later
+Run summaries from being generated. Committed progress is preserved and later
+Run work can proceed using the context fallback. Both summary operations use the low model profile and retry
 inference once. Title inference uses agent-context's DETAIL_FIRST strategy.
 Session summarization completes before the next queued Run starts.
 The generated title is a display fallback only. It becomes a saved session

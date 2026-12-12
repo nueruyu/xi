@@ -133,3 +133,52 @@ def test_enqueue_next_precedes_queued_jobs_but_not_running_job() -> None:
     assert [job.id for job in jobs.claim_ready()] == [summary]
     jobs.finish(summary, "completed")
     assert [job.id for job in jobs.claim_ready()] == [second]
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_preparation_is_cancelled_when_last_queued_run_is_cancelled(
+    started: bool,
+) -> None:
+    jobs = _jobs()
+    session = SessionId("a")
+    operation = SessionSummarization(RunId("previous"), requires_queued_run=True)
+    summary = jobs.enqueue_next(session, operation)
+    first = jobs.enqueue(session, _operation("first"))
+    second = jobs.enqueue(session, _operation("second"))
+    if started:
+        assert [job.id for job in jobs.claim_ready()] == [summary]
+
+    jobs.cancel(first)
+    assert jobs.get(summary).status == ("running" if started else "queued")
+    jobs.cancel(second)
+    assert jobs.get(summary).status == ("cancelling" if started else "cancelled")
+
+    # New work must not reuse a preparation job that is being cancelled.
+    replacement = jobs.enqueue_next(session, operation)
+    assert replacement != summary
+    third = jobs.enqueue(session, _operation("third"))
+    if started:
+        assert jobs.claim_ready() == ()
+        jobs.finish(summary, "cancelled")
+    assert [job.id for job in jobs.claim_ready()] == [replacement]
+    jobs.finish(replacement, "completed")
+    assert [job.id for job in jobs.claim_ready()] == [third]
+
+
+@pytest.mark.parametrize("preparation_first", [False, True])
+def test_completion_summary_supersedes_preparation_and_survives_cancellation(
+    preparation_first: bool,
+) -> None:
+    jobs = _jobs()
+    session = SessionId("a")
+    completion = SessionSummarization(RunId("previous"))
+    preparation = SessionSummarization(RunId("previous"), requires_queued_run=True)
+    first, second = (
+        (preparation, completion) if preparation_first else (completion, preparation)
+    )
+    summary = jobs.enqueue_next(session, first)
+    run = jobs.enqueue(session, _operation("next"))
+    assert jobs.enqueue_next(session, second) == summary
+    assert jobs.get(summary).operation == completion
+    jobs.cancel(run)
+    assert [job.id for job in jobs.claim_ready()] == [summary]
