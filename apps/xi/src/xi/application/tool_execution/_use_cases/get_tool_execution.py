@@ -8,9 +8,7 @@ class GetToolExecution:
     def __init__(self, executions: ToolExecutionRepository) -> None:
         self._executions = executions
 
-    async def execute(
-        self, session_id: str, execution_id: str
-    ) -> ToolExecutionResponse:
+    async def execute(self, session_id: str, execution_id: str) -> ToolExecutionResponse:
         execution = await self._executions.get_in_session(
             SessionId(session_id), ToolExecutionId(execution_id)
         )

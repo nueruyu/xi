@@ -291,7 +291,10 @@ async def test_tool_summary_changes_only_subsequent_model_context(
                 )
             else:
                 assert self.calls == 3
-                assert original_arguments not in ModelMessagesTypeAdapter.dump_json(messages).decode()
+                assert (
+                    original_arguments
+                    not in ModelMessagesTypeAdapter.dump_json(messages).decode()
+                )
                 compacted.extend(messages)
                 parameters.append(model_request_parameters)
                 assert all(original not in str(part.content) for part in returns)
@@ -447,7 +450,10 @@ async def test_summary_directives_do_not_retain_their_arguments(
                     ),
                     ToolCallPart(
                         "summarize_tool_execution",
-                        {"execution_id": execution.execution_id, "summary": "unique summarized diagnostic"},
+                        {
+                            "execution_id": execution.execution_id,
+                            "summary": "unique summarized diagnostic",
+                        },
                     ),
                 ]
                 if alongside_final:
@@ -518,7 +524,9 @@ async def test_background_result_is_eligible_only_after_delivery(
             history = ModelMessagesTypeAdapter.dump_json(messages).decode()
             if self.calls == 1:
                 parts: list[ModelResponsePart] = [
-                    ToolCallPart("shell", {"command": "original background command " * 100})
+                    ToolCallPart(
+                        "shell", {"command": "original background command " * 100}
+                    )
                 ]
             else:
                 execution = next(

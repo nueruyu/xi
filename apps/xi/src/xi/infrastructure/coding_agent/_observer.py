@@ -16,9 +16,9 @@ from agent.events import (
     ToolExecutionProgress,
     ToolExecutionQueued,
     ToolExecutionStarted,
-    ToolExecutionSummarized as RuntimeToolExecutionSummarized,
     UserPromptDelivered,
 )
+from agent.events import ToolExecutionSummarized as RuntimeToolExecutionSummarized
 
 from ...application import TransactionScope
 from ...application.run import (

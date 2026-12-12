@@ -134,9 +134,7 @@ def _find_call(messages: list[ModelMessage], call_id: str) -> _CallLocation | No
     return None
 
 
-def _find_results(
-    messages: list[ModelMessage], call_id: str
-) -> list[_ResultLocation]:
+def _find_results(messages: list[ModelMessage], call_id: str) -> list[_ResultLocation]:
     results: list[_ResultLocation] = []
     for message_index, message in enumerate(messages):
         if not isinstance(message, ModelRequest):
@@ -237,9 +235,7 @@ class PydanticToolExecutionSummaries:
             return
         output = terminal[0]
         content = content.strip()
-        metadata = {
-            key: output.data[key] for key in fields if key in output.data
-        }
+        metadata = {key: output.data[key] for key in fields if key in output.data}
         metadata["execution_id"] = execution.id
         metadata["execution_state"] = execution.state
         replacements = [

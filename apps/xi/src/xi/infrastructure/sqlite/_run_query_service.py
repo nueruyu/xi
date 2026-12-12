@@ -285,7 +285,9 @@ class SqliteRunQueryService(RunQueryService):
             if not execution_ids:
                 return []
             conditions.append(
-                executions.id.in_([execution_id.value for execution_id in execution_ids])
+                executions.id.in_(
+                    [execution_id.value for execution_id in execution_ids]
+                )
             )
         if call_id is not None:
             conditions.append(executions.call_id == call_id)

@@ -36,10 +36,7 @@ class ToolExecutionSummary:
     metadata: dict[str, object]
 
     def __post_init__(self) -> None:
-        if (
-            not self.content.strip()
-            or not 0 < self.summary_bytes < self.original_bytes
-        ):
+        if not self.content.strip() or not 0 < self.summary_bytes < self.original_bytes:
             raise ConflictError("A tool execution summary must reduce its context.")
 
 
@@ -70,5 +67,7 @@ class ToolExecution:
 
     def summarize(self, summary: ToolExecutionSummary) -> "ToolExecution":
         if self.pending or self.summary is not None:
-            raise ConflictError("Only an unsummarized, finished execution can be summarized.")
+            raise ConflictError(
+                "Only an unsummarized, finished execution can be summarized."
+            )
         return replace(self, summary=summary)

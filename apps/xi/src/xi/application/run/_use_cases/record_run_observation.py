@@ -1,8 +1,5 @@
 from ....domain.exceptions import ConflictError
-from ....domain.tool_execution import (
-    ToolExecution,
-    ToolExecutionRepository,
-)
+from ....domain.tool_execution import ToolExecution, ToolExecutionRepository
 from .._observations import (
     RecordObservation,
     RunObservation,
