@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
-export function usePaneLayout(visibility?: {
+interface PaneVisibility {
   open: boolean
   onOpenChange: (open: boolean) => void
-}) {
+}
+
+export function usePaneLayout(visibility?: PaneVisibility) {
   const [localOpen, setLocalOpen] = useState(false)
   const open = visibility?.open ?? localOpen
   const setOpen = visibility?.onOpenChange ?? setLocalOpen
