@@ -1,5 +1,3 @@
-import asyncio
-import logging
 import os
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
@@ -30,14 +28,9 @@ from ..application import (
 )
 from ..domain.environment import RepositorySource
 from ..domain.environment_config import WebResearchPolicy
-from ..domain.run import RunId, RunStatus
+from ..domain.run import RunId
 from ..domain.session import Session, SessionId
-from ..domain.session_job import (
-    JobOutcome,
-    RunExecution,
-    SessionJob,
-    SessionSummarization,
-)
+from ..domain.session_job import RunExecution, SessionSummarization
 from ..infrastructure.agent_context import (
     AgentContextService,
     RunHistorySummarizer,
@@ -51,6 +44,9 @@ from ..infrastructure.runtime import (
     InMemoryPublicationConfirmationInbox,
     InMemorySessionJobQueue,
     InMemorySessionJobRepository,
+    RunExecutionJobHandler,
+    SessionJobWorker,
+    SessionSummarizationJobHandler,
 )
 from ..infrastructure.sqlite import (
     SqliteDatabase,
@@ -84,15 +80,6 @@ from ..infrastructure.xic import XicRequestHandler
 from ._session_event_feed import SessionEventFeed
 
 _DEFAULT_CONFIG_FILE = "xi.toml"
-_SESSION_TITLE_TIMEOUT_SECONDS = 15
-_logger = logging.getLogger(__name__)
-_RUN_JOB_OUTCOMES: dict[RunStatus, JobOutcome] = {
-    "completed": "completed",
-    "failed": "failed",
-    "stopped": "cancelled",
-    "cancelled": "cancelled",
-    "interrupted": "interrupted",
-}
 
 
 def _agent_config(profile: ModelProfileSettings) -> AgentConfig:
@@ -649,48 +636,19 @@ class AppContainer:
         )
 
     @cached_property
-    def session_job_worker(self) -> session_job.SessionJobWorker:
-        async def refresh_title(session_id: SessionId, run_id: RunId) -> None:
-            try:
-                async with asyncio.timeout(_SESSION_TITLE_TIMEOUT_SECONDS):
-                    await self.refresh_session_title.execute(session_id, run_id)
-                    self.event_feed.summary_committed(session_id)
-            except Exception:
-                _logger.exception(
-                    "Session title generation failed for %s", session_id.value
-                )
-
-        async def execute_run(job: SessionJob) -> session_job.JobResult:
-            assert isinstance(job.operation, RunExecution)
-            run_id = job.operation.run_id
-            async with asyncio.TaskGroup() as tasks:
-
-                def on_started() -> None:
-                    tasks.create_task(refresh_title(job.session_id, run_id))
-
-                status = await self.execute_run.execute(
-                    job.session_id, run_id, on_started=on_started
-                )
-            return session_job.JobResult(_RUN_JOB_OUTCOMES[status])
-
-        async def summarize_session(job: SessionJob) -> session_job.JobResult:
-            assert isinstance(job.operation, SessionSummarization)
-
-            def committed(run_id: RunId | None) -> None:
-                self.event_feed.summary_committed(job.session_id, run_id)
-
-            await self.summarize_session.execute(
-                job.session_id,
-                job.operation.through_run_id,
-                on_summary_committed=committed,
-            )
-            return session_job.JobResult("completed")
-
-        return session_job.SessionJobWorker(
+    def session_job_worker(self) -> SessionJobWorker:
+        return SessionJobWorker(
             self.session_jobs,
             {
-                RunExecution: execute_run,
-                SessionSummarization: summarize_session,
+                RunExecution: RunExecutionJobHandler(
+                    self.execute_run,
+                    self.refresh_session_title,
+                    self.event_feed.summary_committed,
+                ),
+                SessionSummarization: SessionSummarizationJobHandler(
+                    self.summarize_session,
+                    self.event_feed.summary_committed,
+                ),
             },
         )
 

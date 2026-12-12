@@ -2,16 +2,16 @@ import asyncio
 from datetime import UTC, datetime
 
 import pytest
-from xi.application.session_job import (
-    JobResult,
-    SessionJobService,
-    SessionJobWorker,
-)
+from xi.application.session_job import SessionJobService
 from xi.domain.exceptions import ConflictError
 from xi.domain.run import RunId
 from xi.domain.session import SessionId
 from xi.domain.session_job import RunExecution, SessionJob, SessionSummarization
-from xi.infrastructure.runtime import InMemorySessionJobRepository
+from xi.infrastructure.runtime import (
+    InMemorySessionJobRepository,
+    JobResult,
+    SessionJobWorker,
+)
 
 
 def _operation(value: str) -> RunExecution:
