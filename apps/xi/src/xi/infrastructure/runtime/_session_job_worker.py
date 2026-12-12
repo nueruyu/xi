@@ -3,8 +3,8 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
+from ...application.session_job import SessionJobService
 from ...domain.session_job import JobOperation, JobOutcome, SessionJob, SessionJobId
-from ._session_job_service import SessionJobService
 
 _logger = logging.getLogger(__name__)
 _POLL_INTERVAL = 0.25

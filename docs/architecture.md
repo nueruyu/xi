@@ -34,9 +34,9 @@
   preview the proposed commit against the workspace baseline, independently
   of the worktree snapshot captured at the end of the run.
 
-Session jobs are transient execution records scoped to a session. The application
-worker selects queued jobs in session order, at most one per session, and runs
-different sessions independently. The in-memory repository stores job state;
+Session jobs are transient execution records scoped to a session. The
+application service selects queued jobs in session order, at most one per
+session. The infrastructure worker runs different sessions independently. The in-memory repository stores job state;
 the committed Run remains the durable execution request. Run use cases enqueue
 and cancel jobs through the SessionJobQueue port within their transactions.
 The in-memory adapter publishes those changes after a successful commit and in
@@ -44,9 +44,11 @@ commit order. ExecuteRun expresses workspace reservation, context construction,
 inference, outcome recording, workspace release and summary registration in
 its execution flow. Its private operations protect reservation, workspace
 cleanup and outcome persistence from cancellation. Run use cases are
-independent of job control and job results; the worker owns task cancellation,
-and composition maps Run outcomes to job outcomes. SQLite contention is retried only by the transaction
-runner with a bounded attempt count. Other transaction errors fail the job;
+independent of job control and job results. The runtime worker owns task
+execution and cancellation; job handlers invoke use cases, manage concurrent
+title generation, notify summary updates and map Run outcomes to job outcomes.
+SQLite contention is retried only by the transaction runner with a bounded
+attempt count. Other transaction errors fail the job;
 queued or reserved durable runs remain recoverable on restart, and later
 runs cannot overtake an earlier queued or reserved run. Outcome persistence
 releases the workspace and registers SessionSummarization through the completed
@@ -58,7 +60,7 @@ takes precedence and is not cancelled with queued work. Startup recovery
 registers queued executions only, with their required preparation; inactive
 sessions are not summarized.
 The worker does not poll Run state.
-Composition wires and starts the worker; it does not implement scheduling.
+Composition wires the worker and its handlers; the API lifespan starts and stops it.
 
 A session summary is a workspace overview, not an input to the coding agent.
 Every Run starts a time-bounded title inference after reservation, using the
