@@ -1,7 +1,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import cast
+from typing import Any, cast
 
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import Hooks
@@ -44,7 +44,7 @@ def _result(part: ModelRequestPart) -> tuple[str, _ResultPart, str] | None:
             return None
         return part.tool_call_id, part, part.model_response_str(wrap_if_error=False)
     if isinstance(part, DataCapabilityPart):
-        capability = cast(DataCapabilityPart[object], part)
+        capability = cast(DataCapabilityPart[Any], part)
         if (
             isinstance(capability.source, ToolResultSource)
             and capability.source.tool_call_id is not None
@@ -106,12 +106,15 @@ def _find_output(
             if isinstance(part, ToolReturnPart) and part.tool_call_id != call_id:
                 continue
             if isinstance(part, DataCapabilityPart):
+                capability = cast(DataCapabilityPart[Any], part)
                 if (
-                    not isinstance(part.source, ToolResultSource)
-                    or part.source.tool_call_id != call_id
+                    not isinstance(capability.source, ToolResultSource)
+                    or capability.source.tool_call_id != call_id
                 ):
                     continue
-            result = _result(part)
+                result = _result(capability)
+            else:
+                result = _result(part)
             if result is None or result[0] != call_id:
                 continue
             metadata = _metadata(result[2], fields)
