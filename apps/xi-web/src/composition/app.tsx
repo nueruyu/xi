@@ -9,11 +9,14 @@ import { createConversationSearchWorker } from '@/infrastructure/history'
 import { createBrowserInstructionComposerStore } from '@/infrastructure/instructions'
 import { EnvironmentDraftProvider } from '@/application/environment'
 import { browserEnvironmentDrafts } from '@/infrastructure/environments'
+import { LayoutPreferencesProvider } from '@/application/layout-preferences'
+import { browserLayoutPreferences } from '@/infrastructure/layout-preferences'
 import { router } from './router'
 
 const api = import.meta.env.MODE === 'mock' ? createMockXiApi() : createHttpXiApi()
 const environmentDrafts = browserEnvironmentDrafts()
 const instructionComposerStore = createBrowserInstructionComposerStore()
+const layoutPreferences = browserLayoutPreferences()
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
 export function App() {
@@ -23,7 +26,9 @@ export function App() {
         <EnvironmentDraftProvider value={environmentDrafts}>
           <InstructionComposerStoreProvider value={instructionComposerStore}>
             <ConversationSearcherProvider value={createConversationSearchWorker}>
-              <RouterProvider router={router} />
+              <LayoutPreferencesProvider value={layoutPreferences}>
+                <RouterProvider router={router} />
+              </LayoutPreferencesProvider>
             </ConversationSearcherProvider>
           </InstructionComposerStoreProvider>
         </EnvironmentDraftProvider>

@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
-export function usePaneLayout(initiallyOpen = false) {
-  const [open, setOpen] = useState(initiallyOpen)
+export function usePaneLayout(visibility?: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = visibility?.open ?? localOpen
+  const setOpen = visibility?.onOpenChange ?? setLocalOpen
   const [expanded, setExpanded] = useState(false)
   const [canSplit, setCanSplit] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -20,7 +25,7 @@ export function usePaneLayout(initiallyOpen = false) {
     origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setOpen(true)
     focusClose()
-  }, [focusClose])
+  }, [focusClose, setOpen])
 
   const hide = useCallback((restoreFocus = true) => {
     const source = document.activeElement
@@ -32,7 +37,7 @@ export function usePaneLayout(initiallyOpen = false) {
         const target = origin.current?.isConnected ? origin.current : trigger.current
         target?.focus({ preventScroll: true })
       })
-  }, [])
+  }, [setOpen])
 
   const toggleExpanded = useCallback(() => setExpanded((value) => !value), [])
   return useMemo(
