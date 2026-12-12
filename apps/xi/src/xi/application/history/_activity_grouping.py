@@ -15,6 +15,8 @@ ACTIVITY_BOUNDARY_KINDS = (
     "interrupted",
 )
 ACTIVITY_KINDS = (
+    "inference_started",
+    "inference_finished",
     "reasoning",
     *TOOL_EVENT_STATES,
     "tool_progress",
@@ -40,4 +42,6 @@ def assign_activity_id(
         return call_activity_id
     if latest_activity_id is None:
         return 1
-    return latest_activity_id + 1 if boundary_after_start else latest_activity_id
+    if kind == "inference_started" or boundary_after_start:
+        return latest_activity_id + 1
+    return latest_activity_id

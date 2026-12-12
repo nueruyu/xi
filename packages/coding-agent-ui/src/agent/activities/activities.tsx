@@ -144,11 +144,13 @@ export function ReasoningActivity({ text, ...foldout }: Foldout & { text: string
 export function ActivityGroup({
   label,
   active = false,
+  activeLabel = 'Generating reasoning',
   children,
   ...foldout
 }: Foldout & {
   label: string
   active?: boolean
+  activeLabel?: string
   children: ReactNode
 }) {
   return (
@@ -158,7 +160,7 @@ export function ActivityGroup({
       summary={
         <>
           <span className="activity-group-label">{label}</span>
-          {active && <ActivityIndicator aria-label="Generating reasoning" />}
+          {active && <ActivityIndicator aria-label={activeLabel} />}
         </>
       }
     >

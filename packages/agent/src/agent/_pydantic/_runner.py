@@ -1,3 +1,4 @@
+from asyncio import CancelledError
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
@@ -114,6 +115,7 @@ class PydanticAgentRunner:
                 *([summaries.hooks()] if summaries is not None else []),
                 meter.hooks(),
                 metrics.hooks(),
+                stream.hooks(),
             ],
             defer_model_check=True,
             max_concurrency=1,
@@ -132,6 +134,12 @@ class PydanticAgentRunner:
                 ),
             )
             return result.output
+        except CancelledError:
+            await complete_before_cancellation(stream.finish_request("cancelled"))
+            raise
+        except Exception:
+            await complete_before_cancellation(stream.finish_request("failed"))
+            raise
         finally:
             try:
                 await complete_before_cancellation(meter.publish())

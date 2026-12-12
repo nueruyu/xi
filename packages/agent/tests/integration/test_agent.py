@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
@@ -16,6 +17,7 @@ from agent import (
 )
 from agent.events import (
     AgentEvent,
+    ModelRequestActivity,
     TextGenerated,
     ToolExecutionFinished,
     ToolExecutionQueued,
@@ -86,6 +88,70 @@ async def test_plain_function_schema_and_execution() -> None:
     assert finished.outcome == "completed" and finished.result == "file"
     [answer] = [event for event in observer.events if isinstance(event, TextGenerated)]
     assert answer.output_id is not None
+    assert [
+        event.state if isinstance(event, ModelRequestActivity) else type(event).__name__
+        for event in observer.events
+        if isinstance(event, (ModelRequestActivity, ToolExecutionQueued, TextGenerated))
+    ] == [
+        "started",
+        "completed",
+        "ToolExecutionQueued",
+        "started",
+        "TextGenerated",
+        "completed",
+    ]
+
+
+@pytest.mark.parametrize("outcome", ["failed", "cancelled"])
+async def test_records_model_request_termination_before_first_token(
+    outcome: str,
+) -> None:
+    requested = asyncio.Event()
+
+    class UnavailableModel(AgentTestModel):
+        @asynccontextmanager
+        async def request_stream(
+            self,
+            messages: list[ModelMessage],
+            model_settings: ModelSettings | None,
+            model_request_parameters: ModelRequestParameters,
+            run_context: RunContext[Any] | None = None,
+        ) -> AsyncGenerator[StreamedResponse]:
+            requested.set()
+            if outcome == "failed":
+                raise RuntimeError("provider unavailable")
+            await asyncio.Future[None]()
+            async with super().request_stream(
+                messages, model_settings, model_request_parameters, run_context
+            ) as response:
+                yield response
+
+    agent = Agent(AgentConfig("openai:test"))
+    agent._runner._model = UnavailableModel()
+    observer = Observer()
+    task = asyncio.create_task(
+        agent.run(
+            AgentRequest("run", "conversation", "Answer"), tools=(), observer=observer
+        )
+    )
+    async with asyncio.timeout(5):
+        await requested.wait()
+        assert [
+            e.state for e in observer.events if isinstance(e, ModelRequestActivity)
+        ][0] == "started"
+        if outcome == "cancelled":
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            with pytest.raises(RuntimeError, match="provider unavailable"):
+                await task
+    assert [
+        e.state for e in observer.events if isinstance(e, ModelRequestActivity)
+    ] == [
+        "started",
+        outcome,
+    ]
 
 
 async def test_adjacent_text_parts_share_an_output_identity() -> None:

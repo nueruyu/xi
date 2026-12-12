@@ -1,5 +1,6 @@
 import {
   buildRunTimeline,
+  isInferenceActivity,
   type FollowUpMessage,
   type RunHistory,
   type ToolHistorySummary,
@@ -61,6 +62,7 @@ export function RunHistoryView({
     waitingForResponse &&
     active &&
     !preview &&
+    !records.some(isInferenceActivity) &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)

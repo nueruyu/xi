@@ -38,7 +38,7 @@ async def _activity_id(
         if original_id is not None:
             return assign_activity_id(kind, call_activity_id=int(original_id))
     latest = await connection.execute(
-        select(events.activity_id, events.id)
+        select(events.activity_id, events.id, events.kind)
         .where(events.run_id == run_id.value, events.activity_id.is_not(None))
         .order_by(events.activity_id.desc(), events.id)
         .limit(1)
@@ -46,6 +46,9 @@ async def _activity_id(
     row = latest.mappings().one_or_none()
     if row is None:
         return assign_activity_id(kind)
+    if kind == "inference_started" or row["kind"] == "inference_started":
+        # The request, not intervening text or follow-up delivery, is the boundary.
+        return assign_activity_id(kind, latest_activity_id=int(row["activity_id"]))
     boundary = await connection.execute(
         select(events.id)
         .where(

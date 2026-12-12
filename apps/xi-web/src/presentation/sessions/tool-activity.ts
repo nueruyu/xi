@@ -59,6 +59,7 @@ export function runActivityLabel(
   runStatus: RunStatus,
   archived?: ToolHistoryCounts,
   preview?: GenerationPreview | null,
+  inferenceLabel?: string,
 ) {
   const tools = records.filter(isToolActivity)
   const reasoning = records.filter((event) => event.kind === 'reasoning').length
@@ -82,12 +83,12 @@ export function runActivityLabel(
     else if (state && state in counts) counts[state as keyof typeof counts]++
   }
   return [
-    'Activity',
+    inferenceLabel ?? 'Activity',
     ...(reasoning ? [`${reasoning} reasoning ${reasoning === 1 ? 'step' : 'steps'}`] : []),
     ...(calls ? [`${calls} tool ${calls === 1 ? 'call' : 'calls'}`] : []),
     ...Object.entries(counts).flatMap(([status, count]) => (count ? [`${count} ${status}`] : [])),
     ...(preview?.toolName ? [`Preparing ${preview.toolName}`] : []),
-    ...(preview?.kind === 'reasoning' ? ['Thinking…'] : []),
+    ...(!inferenceLabel && preview?.kind === 'reasoning' ? ['Thinking…'] : []),
   ].join(' · ')
 }
 

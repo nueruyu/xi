@@ -337,6 +337,37 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
   expect(request).not.toHaveBeenCalled()
 })
 
+it('shows separate inference requests with timing even without reasoning', () => {
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const start = toHistoryRecord({
+    ...wireEvent(1, 'inference_started'),
+    activity_id: 1,
+    observed_at: '2026-01-01T12:00:00Z',
+  })
+  const end = toHistoryRecord({
+    ...wireEvent(2, 'inference_finished'),
+    activity_id: 1,
+    observed_at: '2026-01-01T12:00:02.500Z',
+    text: 'completed',
+  })
+  const next = { ...start, id: 3, activityId: 2, observedAt: '2026-01-01T12:00:03Z' }
+  const { rerender } = render(activityView([start], undefined, 'running'), { wrapper: Wrapper })
+  expect(screen.getByText(/Inferring…/)).toBeTruthy()
+  expect(screen.getByLabelText('Inference in progress')).toBeTruthy()
+  rerender(activityView([start, end, next], undefined, 'running'))
+  const first = screen.getByText(/Inference completed.*2\.5s/)
+  toggle(first)
+  expect(screen.getByText(/Started .*Ended .*2\.5s/)).toBeTruthy()
+  expect(screen.getAllByLabelText('Inference in progress')).toHaveLength(1)
+  rerender(activityView([start, end, next], undefined, 'interrupted'))
+  expect(screen.getByText(/Inference interrupted/)).toBeTruthy()
+  expect(screen.queryByLabelText('Inference in progress')).toBeNull()
+})
+
 it('keeps reasoning inside its activity group and preserves its disclosure on commit', () => {
   const { Wrapper } = queryTest(
     testApi(() => {

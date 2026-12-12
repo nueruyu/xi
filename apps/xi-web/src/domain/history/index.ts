@@ -6,6 +6,7 @@ export {
   isAssistantMessage,
   isSearchableHistoryRecord,
   isToolActivity,
+  isInferenceActivity,
   isRunActivity,
   buildRunHistories,
   groupHistoryRecordsForDisplay,

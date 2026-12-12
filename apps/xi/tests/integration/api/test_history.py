@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from xi.application.run import (
+    AgentInference,
     AgentText,
     CodingAgentRequest,
     GenerationPreview,
@@ -1092,7 +1093,11 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
             async with container.transaction_scope():
 
                 async def observe(
-                    event: AgentReasoning | AgentText | ToolCall | ToolFinished,
+                    event: AgentInference
+                    | AgentReasoning
+                    | AgentText
+                    | ToolCall
+                    | ToolFinished,
                 ) -> None:
                     await container.record_observation(RunObservation(run, event))
 
@@ -1112,6 +1117,14 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
                 await observe(AgentText("Progress"))
                 await observe(ToolFinished("b", "shell", "completed", "result"))
                 await observe(ToolCall("shell", "args", "d", ToolExecutionId("d")))
+                await observe(AgentInference("started"))
+                await observe(AgentText("I will run two tools."))
+                await observe(AgentInference("completed"))
+                await observe(ToolCall("shell", "args", "e", ToolExecutionId("e")))
+                await observe(ToolCall("shell", "args", "f", ToolExecutionId("f")))
+                await observe(AgentInference("started"))
+                await observe(ToolFinished("e", "shell", "completed", "result"))
+                await observe(AgentInference("failed"))
 
         asyncio.run(record_activity())
         active = client.get(path + "/run-page").json()["events"]
@@ -1123,9 +1136,21 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         )
         assert [
             event["activity_id"] for event in active if event["kind"] == "tool_call"
-        ] == [1, 1, 2, 3]
+        ] == [1, 1, 2, 3, 4, 4]
         assert by_kind["tool_error"]["activity_id"] == 1
-        assert by_kind["tool_result"]["activity_id"] == 1
+        assert [
+            event["activity_id"] for event in active if event["kind"] == "tool_result"
+        ] == [1, 4]
+        inference = [
+            event for event in active if event["kind"].startswith("inference_")
+        ]
+        assert [(event["text"], event["activity_id"]) for event in inference] == [
+            ("started", 4),
+            ("completed", 4),
+            ("started", 5),
+            ("failed", 5),
+        ]
+        assert all(event["observed_at"] for event in inference)
         assert [
             event["activity_id"] for event in active if event["kind"] == "reasoning"
         ] == [1, 2]
@@ -1135,6 +1160,9 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         with sqlite3.connect(tmp_path / "xi.sqlite3") as db:
             db.execute("UPDATE runs SET status='completed' WHERE id=?", (run_id,))
         snapshot = client.get(path + "/run-page").json()["events"]
+        assert [
+            event for event in snapshot if event["kind"].startswith("inference_")
+        ] == inference
         marker = next(event for event in snapshot if event["kind"] == "tool_history")
         first_ids = {
             activity_id: min(
@@ -1142,12 +1170,17 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
                 for event in active
                 if event.get("activity_id") == activity_id
             )
-            for activity_id in (1, 2, 3)
+            for activity_id in (1, 2, 3, 4)
         }
         assert [
             (group["id"], group["first_event_id"], group["calls"], group["failed"])
             for group in json.loads(marker["detail"])["groups"]
-        ] == [(1, first_ids[1], 2, 1), (2, first_ids[2], 1, 0), (3, first_ids[3], 1, 0)]
+        ] == [
+            (1, first_ids[1], 2, 1),
+            (2, first_ids[2], 1, 0),
+            (3, first_ids[3], 1, 0),
+            (4, first_ids[4], 2, 0),
+        ]
         archived = client.get(
             path + f"/runs/{run_id}/tools", params={"through": marker["id"]}
         ).json()["events"]
