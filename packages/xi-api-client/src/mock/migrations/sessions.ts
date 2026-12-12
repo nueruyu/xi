@@ -55,6 +55,7 @@ const runV0 = z.object({
   promptRef: z.string().optional(),
   usage: usageV0.nullish(),
 })
+const toolStateV0 = z.enum(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted'])
 const eventV0 = z.looseObject({
   id: z.number(),
   runId: z.string(),
@@ -66,9 +67,7 @@ const eventV0 = z.looseObject({
   textDeferred: z.boolean().optional(),
   detailDeferred: z.boolean().optional(),
   toolCallId: z.string().nullish(),
-  toolState: z
-    .enum(['queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted'])
-    .nullish(),
+  toolState: toolStateV0.nullish(),
   observedAt: z.string().nullish(),
 })
 const policyV0 = z.object({
@@ -83,9 +82,7 @@ const snapshotV0 = z.object({
   policy: policyV0.optional(),
   updatedAt: z.string().optional(),
   summary: z.object({ title: z.string().nullable(), content: z.string() }).optional(),
-  sessionUsage: z
-    .object({ recorded: usageV0.optional(), missingRuns: z.number() })
-    .nullish(),
+  sessionUsage: z.object({ recorded: usageV0.optional(), missingRuns: z.number() }).nullish(),
 })
 const runV1 = runV0.extend({
   model_profile: profileV0,
@@ -103,38 +100,37 @@ const snapshotV1 = snapshotV0.extend({
   policy: policyV1,
 })
 
-export const sessionMigrator = createJsonMigrator<readonly StoredSessionSnapshot[]>(
-  z.array(snapshotV1),
-  [
-    defineMigration(z.array(snapshotV0), (snapshots) =>
-      snapshots.map((detail) => {
-        const runs = detail.runs.map((run) => ({
-          ...run,
-          followUps: run.followUps ?? [],
-          model_profile: run.model_profile ?? 'medium',
-        }))
-        const events: z.infer<typeof eventV1>[] = []
-        for (const event of detail.events) {
-          const current = { ...event, activityId: event.activityId ?? undefined }
-          events.push({ ...current, activityId: current.activityId ?? activityId(current, events) })
-        }
-        const environment = detail.policy?.environment ?? ''
-        return {
-          ...detail,
-          runs,
-          events,
-          policy: {
-            environment,
-            session: detail.policy?.session ?? '',
-            inheritedHosts: detail.policy?.inheritedHosts ?? allowedHttpsHosts(environment, []),
-          },
-          updatedAt:
-            detail.updatedAt ??
-            detail.events.at(-1)?.observedAt ??
-            runs.at(-1)?.createdAt ??
-            detail.session.createdAt,
-        }
-      }),
-    ),
-  ],
-)
+function upgradeSession(detail: z.infer<typeof snapshotV0>): z.infer<typeof snapshotV1> {
+  const runs: z.infer<typeof runV1>[] = detail.runs.map((run) => ({
+    ...run,
+    followUps: run.followUps ?? [],
+    model_profile: run.model_profile ?? 'medium',
+  }))
+  const events: z.infer<typeof eventV1>[] = []
+  for (const event of detail.events) {
+    const current = { ...event, activityId: event.activityId ?? undefined }
+    events.push({ ...current, activityId: current.activityId ?? activityId(current, events) })
+  }
+  const environment = detail.policy?.environment ?? ''
+  return {
+    ...detail,
+    runs,
+    events,
+    policy: {
+      environment,
+      session: detail.policy?.session ?? '',
+      inheritedHosts: detail.policy?.inheritedHosts ?? allowedHttpsHosts(environment, []),
+    },
+    updatedAt:
+      detail.updatedAt ??
+      detail.events.at(-1)?.observedAt ??
+      runs.at(-1)?.createdAt ??
+      detail.session.createdAt,
+  }
+}
+
+const sessionsV0 = z.array(snapshotV0)
+const sessionsV1 = z.array(snapshotV1)
+export const sessionMigrator = createJsonMigrator<readonly StoredSessionSnapshot[]>(sessionsV1, [
+  defineMigration(sessionsV0, (snapshots) => snapshots.map(upgradeSession)),
+])

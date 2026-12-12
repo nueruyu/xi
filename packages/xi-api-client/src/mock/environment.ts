@@ -23,14 +23,11 @@ const sample: StoredEnvironment = {
   repositories: ['example/xi', 'example/tools'],
 }
 
-function environmentDto({
-  environmentPolicy,
-  httpsHosts,
-  ...environment
-}: StoredEnvironment): ApiSchemas['EnvironmentPayload'] {
+function environmentDto(environment: StoredEnvironment): ApiSchemas['EnvironmentPayload'] {
+  const { environmentPolicy, httpsHosts, ...fields } = environment
   const { repositories, ...otherSections } = parse(environmentPolicy)
   return {
-    ...environment,
+    ...fields,
     environment_policy: environmentPolicy,
     https_hosts: [...httpsHosts],
     repository_policy: Object.keys(otherSections).length
@@ -75,10 +72,7 @@ export class MockEnvironmentApi implements EnvironmentApi {
     const existing = this.stored()
     const previous = existing.find((environment) => environment.id === id)
     let environmentPolicy =
-      input.environment_policy ??
-      input.repository_policy ??
-      previous?.environmentPolicy ??
-      ''
+      input.environment_policy ?? input.repository_policy ?? previous?.environmentPolicy ?? ''
     if (input.https_hosts != null)
       environmentPolicy = legacyPolicy(environmentPolicy, input.https_hosts)
     parsePolicy(environmentPolicy, repositories)

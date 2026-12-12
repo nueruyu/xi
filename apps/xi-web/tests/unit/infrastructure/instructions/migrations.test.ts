@@ -12,21 +12,18 @@ it('restores original prompt text including JSON-looking text', () => {
   expect(id).toHaveBeenCalledOnce()
 })
 
-it.each([undefined, null, 'running'])(
-  'preserves the delivery identity and target %s',
-  (attemptedRun) => {
-    const id = vi.fn(() => 'unused')
-    const migrator = composerMigrator(id)
-    const draft = { text: 'Retry', submissionId: 'existing', attemptedRun }
-    for (const legacy of [{ ...draft, modelProfile: 'high' }, { modelProfile: 'high', draft }]) {
-      expect(migrator.migrate(decodeComposer(JSON.stringify(legacy)))).toEqual({
-        state: { modelProfile: 'high', draft },
-        migrated: true,
-      })
-    }
-    expect(id).not.toHaveBeenCalled()
-  },
-)
+it.each([undefined, null, 'running'])('preserves delivery target %s', (attemptedRun) => {
+  const id = vi.fn(() => 'unused')
+  const migrator = composerMigrator(id)
+  const draft = { text: 'Retry', submissionId: 'existing', attemptedRun }
+  for (const legacy of [{ ...draft, modelProfile: 'high' }, { modelProfile: 'high', draft }]) {
+    expect(migrator.migrate(decodeComposer(JSON.stringify(legacy)))).toEqual({
+      state: { modelProfile: 'high', draft },
+      migrated: true,
+    })
+  }
+  expect(id).not.toHaveBeenCalled()
+})
 
 it('retains a saved selection without creating an empty draft', () => {
   const migrator = composerMigrator(() => 'unused')

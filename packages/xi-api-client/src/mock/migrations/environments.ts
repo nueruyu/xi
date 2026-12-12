@@ -20,12 +20,12 @@ const environmentV1 = fieldsV0.extend({
 
 export type StoredEnvironment = z.infer<typeof environmentV1>
 
+function upgradeEnvironment(value: z.infer<typeof environmentV0>): StoredEnvironment {
+  const { environmentPolicy, httpsHosts, repositoryPolicy, ...fields } = value
+  const policy = environmentPolicy ?? legacyPolicy(repositoryPolicy ?? '', httpsHosts ?? [])
+  return { ...fields, environmentPolicy: policy, httpsHosts: httpsHosts ?? [] }
+}
+
 export const environmentMigrator = createJsonMigrator(z.array(environmentV1), [
-  defineMigration(z.array(environmentV0), (environments) =>
-    environments.map(({ environmentPolicy, httpsHosts, repositoryPolicy, ...fields }) => ({
-      ...fields,
-      environmentPolicy: environmentPolicy ?? legacyPolicy(repositoryPolicy ?? '', httpsHosts ?? []),
-      httpsHosts: httpsHosts ?? [],
-    })),
-  ),
+  defineMigration(z.array(environmentV0), (environments) => environments.map(upgradeEnvironment)),
 ])

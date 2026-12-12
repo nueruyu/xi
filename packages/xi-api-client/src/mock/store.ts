@@ -16,6 +16,7 @@ export type NewSessionEvent = Pick<StoredEvent, 'runId' | 'kind' | 'text'> &
 
 type Listener = (event: StoredEvent) => void
 type SummaryListener = (runId: string | null) => void
+
 export class MockSessionStore {
   private details = new Map<string, StoredSessionSnapshot>()
 
