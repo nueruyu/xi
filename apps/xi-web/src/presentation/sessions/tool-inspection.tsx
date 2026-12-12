@@ -1,75 +1,69 @@
 import { Grid, MessageMarkdown, Notice, OutputBlock, RetryNotice, Text } from 'coding-agent-ui'
-import { useHistoryRecord } from '@/application/history'
-import type { HistoryRecord, RunHistoryRecord } from '@/domain/history'
-import { formatToolDetail, toolOutputSummary } from './tool-activity'
+import { useToolExecutionInspection } from '@/application/history'
+import { formatToolDetail } from './tool-activity'
 
-export function ToolInspectionSummary({ call }: { call: RunHistoryRecord }) {
-  const summary = toolOutputSummary(call)
-  return (
-    <Grid>
-      <h2>{call.text}</h2>
-      {summary ? (
-        <>
-          <MessageMarkdown text={summary.content} />
-          <Text tone="muted">
-            Model output: {summary.originalBytes.toLocaleString()} B →{' '}
-            {summary.summaryBytes.toLocaleString()} B
-          </Text>
-        </>
-      ) : (
-        <Notice>
-          {call.result ? 'No summary recorded. Original output retained.' : 'No result yet.'}
-        </Notice>
-      )}
-    </Grid>
+export function ToolInspection({
+  sessionId,
+  runId,
+  callId,
+  executionId,
+  tab,
+}: {
+  sessionId: string
+  runId: string
+  callId: string
+  executionId: string
+  tab: 'summary' | 'input' | 'output'
+}) {
+  const { inspection, error, reload } = useToolExecutionInspection(
+    sessionId,
+    runId,
+    callId,
+    executionId,
   )
-}
-
-function InspectionOutput({ record, input }: { record: HistoryRecord; input: boolean }) {
+  if (error) return <RetryNotice message={error} label="Retry tool inspection" retry={reload} />
+  if (!inspection) return <Notice>Loading tool execution…</Notice>
+  const { call, result, summary } = inspection
+  if (tab === 'summary')
+    return (
+      <Grid>
+        <h2>{call.text}</h2>
+        <Text tone="muted">Execution: {executionId}</Text>
+        {summary ? (
+          <>
+            <MessageMarkdown text={summary.content} />
+            <Text tone="muted">
+              Model output: {summary.originalBytes.toLocaleString()} B →{' '}
+              {summary.summaryBytes.toLocaleString()} B
+            </Text>
+            <OutputBlock
+              label="Context representation"
+              text={JSON.stringify({ ...summary.metadata, summary: summary.content }, null, 2)}
+            />
+          </>
+        ) : (
+          <Notice>
+            {result ? 'No summary recorded. Original output retained.' : 'No result yet.'}
+          </Notice>
+        )}
+      </Grid>
+    )
+  const record = tab === 'input' ? call : result
   return (
     <Grid>
-      {!input && (
+      {tab === 'output' && (
         <Notice>
           Original recorded result before summarization. Large shell output may be excerpted.
         </Notice>
       )}
-      {record.detail ? (
-        <OutputBlock label={input ? 'Arguments' : 'Result'} text={formatToolDetail(record.detail)} />
+      {record?.detail ? (
+        <OutputBlock
+          label={tab === 'input' ? 'Arguments' : 'Result'}
+          text={formatToolDetail(record.detail)}
+        />
       ) : (
-        <Notice>No details recorded.</Notice>
+        <Notice>{record ? 'No details recorded.' : 'No result yet.'}</Notice>
       )}
     </Grid>
-  )
-}
-
-function DeferredInspectionOutput({
-  sessionId,
-  eventId,
-  input,
-}: {
-  sessionId: string
-  eventId: number
-  input: boolean
-}) {
-  const { record, error, reload } = useHistoryRecord(sessionId, eventId)
-  if (error) return <RetryNotice message={error} label="Retry details" retry={reload} />
-  if (!record) return <Notice>Loading details…</Notice>
-  return <InspectionOutput record={record} input={input} />
-}
-
-export function ToolInspectionDetail({
-  sessionId,
-  record,
-  input = false,
-}: {
-  sessionId: string
-  record?: HistoryRecord
-  input?: boolean
-}) {
-  if (!record) return <Notice>No result yet.</Notice>
-  return record.detailDeferred ? (
-    <DeferredInspectionOutput sessionId={sessionId} eventId={record.id} input={input} />
-  ) : (
-    <InspectionOutput record={record} input={input} />
   )
 }

@@ -1,6 +1,5 @@
 import { memo } from 'react'
-import { toolExecutionDetails, type HistoryRecord } from '@/domain/history'
-import { ToolInspectionDetail, ToolInspectionSummary } from './tool-inspection'
+import { ToolInspection } from './tool-inspection'
 import { TabbedPane, type usePaneLayout } from 'coding-agent-ui'
 import { inspectorTabs, useInspector, type createInspectorStore } from './use-inspector'
 import { SessionChanges } from './session-changes'
@@ -45,7 +44,6 @@ export const Inspector = memo(function Inspector({
   environment,
   repositories,
   activeRunId,
-  events = [],
 }: {
   pane: ReturnType<typeof usePaneLayout>
   store: ReturnType<typeof createInspectorStore>
@@ -53,19 +51,27 @@ export const Inspector = memo(function Inspector({
   environment: string
   repositories: readonly string[]
   activeRunId?: string
-  events?: readonly HistoryRecord[]
 }) {
   const inspector = useInspector(store)
   const run = inspector.target.kind !== 'session' ? inspector.target : null
-  const tool =
-    inspector.target.kind === 'tool' ? toolExecutionDetails(inspector.target.call, events) : null
+  const tool = inspector.target.kind === 'tool' ? inspector.target : null
   const runId = run?.id ?? null
   const runParent =
     tool && run
       ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
       : undefined
+  const toolContent = (tab: 'summary' | 'input' | 'output') =>
+    tool && (
+      <ToolInspection
+        sessionId={sessionId}
+        runId={tool.id}
+        callId={tool.callId}
+        executionId={tool.executionId}
+        tab={tab}
+      />
+    )
   const summary = tool ? (
-    <ToolInspectionSummary call={tool} />
+    toolContent('summary')
   ) : runId === null ? (
     <SessionSummaryTab sessionId={sessionId} />
   ) : (
@@ -144,13 +150,13 @@ export const Inspector = memo(function Inspector({
           value: 'input',
           label: inspectorTabs.input,
           available: tool !== null,
-          content: tool && <ToolInspectionDetail sessionId={sessionId} record={tool} input />,
+          content: toolContent('input'),
         },
         {
           value: 'output',
           label: inspectorTabs.output,
           available: tool !== null,
-          content: tool && <ToolInspectionDetail sessionId={sessionId} record={tool.result} />,
+          content: toolContent('output'),
         },
       ]}
     />

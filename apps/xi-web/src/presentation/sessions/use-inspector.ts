@@ -1,6 +1,5 @@
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
-import type { RunHistoryRecord } from '@/domain/history'
 
 export const inspectorTabs = {
   summary: 'Summary',
@@ -15,7 +14,7 @@ type InspectorTab = keyof typeof inspectorTabs
 type InspectorTarget =
   | { kind: 'session' }
   | { kind: 'run'; id: string; number: number }
-  | { kind: 'tool'; id: string; number: number; call: RunHistoryRecord }
+  | { kind: 'tool'; id: string; number: number; callId: string; executionId: string }
 
 const availableTabs: Record<InspectorTarget['kind'], readonly InspectorTab[]> = {
   session: ['summary', 'changes', 'usage', 'settings'],
@@ -32,7 +31,7 @@ type InspectorSelection = {
   tab: InspectorTab
   setTab: (tab: InspectorTab) => void
   inspectRun: (id: string, number: number, tab?: InspectorTab) => void
-  inspectTool: (id: string, number: number, call: RunHistoryRecord) => void
+  inspectTool: (id: string, number: number, callId: string, executionId: string) => void
   inspectSession: () => void
 }
 
@@ -46,8 +45,8 @@ export function createInspectorStore() {
         target: { kind: 'run', id, number },
         tab: validTab('run', tab ?? current.tab),
       })),
-    inspectTool: (id, number, call) =>
-      set({ target: { kind: 'tool', id, number, call }, tab: 'summary' }),
+    inspectTool: (id, number, callId, executionId) =>
+      set({ target: { kind: 'tool', id, number, callId, executionId }, tab: 'summary' }),
     inspectSession: () =>
       set((current) => ({ target: { kind: 'session' }, tab: validTab('session', current.tab) })),
   }))

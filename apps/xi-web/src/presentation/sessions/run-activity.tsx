@@ -25,7 +25,7 @@ export function RunActivity({
   counts?: ToolHistoryCounts
   archive?: { loading: boolean; error?: string; reload: () => void }
   preview: GenerationPreview | null
-  onInspectTool?: (call: RunHistory[number]) => void
+  onInspectTool?: (callId: string, executionId: string) => void
 }) {
   const groupId = `${runId}-${activityId}`
   const foldout = useHistoryFoldout(`run-activity-${groupId}`)
@@ -35,21 +35,24 @@ export function RunActivity({
     const id = `${groupId}-reasoning-${reasoningIndex++}`
     return <ReasoningActivityRow key={id} disclosureId={id} text={text} />
   }
-  const rows = records
-    .filter((event) => event.kind !== 'tool_output_summary')
-    .map((event) =>
-      event.kind === 'reasoning' ? (
-        reasoningRow(event.text)
-      ) : (
-        <ToolActivityRow
-          key={event.id}
-          sessionId={sessionId}
-          event={event}
-          status={status}
-          onInspect={onInspectTool ? () => onInspectTool(event) : undefined}
-        />
-      ),
+  const rows = records.map((event) => {
+    if (event.kind === 'reasoning') return reasoningRow(event.text)
+    const callId = event.toolCallId
+    const executionId = event.toolExecutionId
+    return (
+      <ToolActivityRow
+        key={event.id}
+        sessionId={sessionId}
+        event={event}
+        status={status}
+        onInspect={
+          onInspectTool && callId && executionId
+            ? () => onInspectTool(callId, executionId)
+            : undefined
+        }
+      />
     )
+  })
   if (preview?.kind === 'reasoning') rows.push(reasoningRow(preview.text))
   else if (preview) rows.push(<StreamingPreview key={preview.kind} preview={preview} />)
   return (
