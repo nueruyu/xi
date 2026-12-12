@@ -173,8 +173,23 @@ available to maximize each higher-priority entry before the next one. Older
 optional entries may be reduced or omitted; original records remain
 retrievable. Only
 mandatory context exceeding the budget is an error. Estimates use UTF-8
-bytes divided by three and reserve prompt/tool and output overhead. The rolling session overview is not part of agent context; dynamic in-run
-compaction is not implemented.
+bytes divided by three and reserve prompt/tool and output overhead. The rolling session overview is not part of agent context. During a coding Run,
+the model can emit tool-output summary directives alongside normal tool calls or
+its answer. The SDK adapter accepts only delivered terminal results, replaces
+their output fields in working history, and removes the directives before tool
+dispatch. A summary-only response receives one small acknowledgement so the
+Run can continue. The SDK-independent summary manager accepts only a smaller
+representation and records at most one summary per execution; on recording
+failure the original stays in context. Execution identity, status and saved
+output metadata remain unchanged. The original tool result and stored streams
+are never replaced. Run summarization selects recorded summaries instead of
+loading the corresponding original details. Context-window enforcement is a
+separate concern.
+
+The tool execution inspector reads the selected execution independently of the
+conversation page. Terminal and summary events refresh only the inspected tool
+call; reconnect refreshes the open inspection. Summary observations are not
+conversation activities.
 
 The web conversation opens on a page of recent runs and their history records.
 The server fits runs into an estimated 256 KiB page, limited to 50 runs, and

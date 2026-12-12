@@ -47,11 +47,9 @@ export function useSessionUsage(sessionId: string) {
 
 export function useToolExecutionInspection(
   sessionId: string,
-  runId: string,
-  callId: string,
-  executionId: string,
+  target: { runId: string; callId: string; executionId: string } | null,
 ) {
-  const query = useToolExecutionInspectionQuery(sessionId, runId, callId, executionId)
+  const query = useToolExecutionInspectionQuery(sessionId, target)
   return {
     inspection: query.data,
     error: query.error?.message,

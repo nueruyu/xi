@@ -209,7 +209,11 @@ it('reads and refreshes a tool inspection independently of retained run history'
   }
   const { Wrapper } = queryTest(api)
   function Details() {
-    const { inspection } = useToolExecutionInspection('s', 'old', 'call', 'execution')
+    const { inspection } = useToolExecutionInspection('s', {
+      runId: 'old',
+      callId: 'call',
+      executionId: 'execution',
+    })
     return (
       <>
         <span>{inspection?.result?.detail}</span>

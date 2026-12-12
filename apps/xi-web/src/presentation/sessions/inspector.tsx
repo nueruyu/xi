@@ -11,6 +11,7 @@ import {
   useRunUsage,
   useSessionSummary,
   useSessionUsage,
+  useToolExecutionInspection,
 } from '@/application/history'
 
 function SessionSummaryTab({ sessionId }: { sessionId: string }) {
@@ -56,20 +57,18 @@ export const Inspector = memo(function Inspector({
   const run = inspector.target.kind !== 'session' ? inspector.target : null
   const tool = inspector.target.kind === 'tool' ? inspector.target : null
   const runId = run?.id ?? null
+  const toolDetails = useToolExecutionInspection(
+    sessionId,
+    pane.open && tool
+      ? { runId: tool.id, callId: tool.callId, executionId: tool.executionId }
+      : null,
+  )
   const runParent =
     tool && run
       ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
       : undefined
   const toolContent = (tab: 'summary' | 'input' | 'output') =>
-    tool && (
-      <ToolInspection
-        sessionId={sessionId}
-        runId={tool.id}
-        callId={tool.callId}
-        executionId={tool.executionId}
-        tab={tab}
-      />
-    )
+    tool && <ToolInspection executionId={tool.executionId} tab={tab} {...toolDetails} />
   const summary = tool ? (
     toolContent('summary')
   ) : runId === null ? (

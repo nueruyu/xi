@@ -379,7 +379,7 @@ async def test_tool_summary_changes_only_subsequent_model_context() -> None:
             calls = {
                 str(call["id"])
                 for item in sent
-                for call in cast(list[dict[str, object]], item.get("tool_calls", []))
+                for call in cast(list[dict[str, object]], item.get("tool_calls") or [])
             }
             replies = {
                 str(item["tool_call_id"])

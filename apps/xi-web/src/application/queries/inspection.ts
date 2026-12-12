@@ -1,4 +1,10 @@
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import {
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { toolExecutionInspection } from '@/application/read-models'
@@ -37,17 +43,19 @@ export function useRunInspectionQuery<T>(
 
 export function useToolExecutionInspectionQuery(
   id: string,
-  runId: string,
-  callId: string,
-  executionId: string,
+  target: { runId: string; callId: string; executionId: string } | null,
 ) {
   const api = useXiApi().history
   return useQuery({
-    queryKey: queryKeys.toolInspection(id, runId, callId, executionId),
-    queryFn: async () => {
-      const response = await api.getToolExecution(id, executionId)
-      return toolExecutionInspection(response.events.map(toHistoryRecord), executionId)
-    },
+    queryKey: target
+      ? queryKeys.toolInspection(id, target.runId, target.callId, target.executionId)
+      : [...queryKeys.toolInspections(id), 'none'],
+    queryFn: target
+      ? async () => {
+          const response = await api.getToolExecution(id, target.executionId)
+          return toolExecutionInspection(response.events.map(toHistoryRecord), target.executionId)
+        }
+      : skipToken,
     staleTime: Infinity,
     gcTime: 0,
   })

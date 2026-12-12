@@ -1,26 +1,17 @@
 import { Grid, MessageMarkdown, Notice, OutputBlock, RetryNotice, Text } from 'coding-agent-ui'
-import { useToolExecutionInspection } from '@/application/history'
+import type { useToolExecutionInspection } from '@/application/history'
 import { formatToolDetail } from './tool-activity'
 
 export function ToolInspection({
-  sessionId,
-  runId,
-  callId,
   executionId,
   tab,
-}: {
-  sessionId: string
-  runId: string
-  callId: string
+  inspection,
+  error,
+  reload,
+}: ReturnType<typeof useToolExecutionInspection> & {
   executionId: string
   tab: 'summary' | 'input' | 'output'
 }) {
-  const { inspection, error, reload } = useToolExecutionInspection(
-    sessionId,
-    runId,
-    callId,
-    executionId,
-  )
   if (error) return <RetryNotice message={error} label="Retry tool inspection" retry={reload} />
   if (!inspection) return <Notice>Loading tool execution…</Notice>
   const { call, result, summary } = inspection
