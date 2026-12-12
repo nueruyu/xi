@@ -8,7 +8,10 @@ export function isAssistantMessage(event: HistoryRecord) {
 }
 
 export function isToolActivity(event: HistoryRecord) {
-  return event.kind.startsWith('tool_') || event.toolState !== undefined
+  return (
+    (event.kind.startsWith('tool_') && event.kind !== 'tool_output_summary') ||
+    event.toolState !== undefined
+  )
 }
 
 export function isRunActivity(event: HistoryRecord) {
@@ -28,7 +31,6 @@ export interface RunHistoryRecord extends HistoryRecord {
   started?: HistoryRecord
   progress?: HistoryRecord
   result?: HistoryRecord
-  summary?: HistoryRecord
 }
 
 export type RunHistory = readonly RunHistoryRecord[]
@@ -52,33 +54,12 @@ export function groupHistoryRecordsForDisplay(
 ): ReadonlyMap<string, readonly HistoryRecord[]> {
   const groups = new Map<string, HistoryRecord[]>()
   for (const event of history) {
-    if (event.kind === 'usage_updated' || event.kind === 'workspace') continue
+    if (['usage_updated', 'workspace', 'tool_output_summary'].includes(event.kind)) continue
     const group = groups.get(event.runId)
     if (group) group.push(event)
     else groups.set(event.runId, [event])
   }
   return groups
-}
-
-export function toolExecutionDetails(
-  call: RunHistoryRecord,
-  events: SessionHistory,
-): RunHistoryRecord {
-  const result = { ...call }
-  for (const event of events) {
-    if (
-      event.runId !== call.runId ||
-      event.toolCallId !== call.toolCallId ||
-      event.text !== call.text
-    )
-      continue
-    const field = toolUpdateField(event)
-    if (field) {
-      const previous = result[field]
-      if (!previous || previous.id < event.id) result[field] = event
-    }
-  }
-  return result
 }
 
 export function buildRunHistories(history: SessionHistory): ReadonlyMap<string, RunHistory> {

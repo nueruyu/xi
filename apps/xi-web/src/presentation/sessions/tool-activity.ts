@@ -24,21 +24,6 @@ function fields(detail: string | null): Record<string, unknown> | null {
   }
 }
 
-export function toolOutputSummary(call: RunHistoryRecord) {
-  const data = fields(call.summary?.detail ?? null)
-  if (
-    typeof data?.content !== 'string' ||
-    typeof data.original_bytes !== 'number' ||
-    typeof data.summary_bytes !== 'number'
-  )
-    return null
-  return {
-    content: data.content,
-    originalBytes: data.original_bytes,
-    summaryBytes: data.summary_bytes,
-  }
-}
-
 export function formatToolDetail(detail: string): string {
   const data = fields(detail)
   return data ? JSON.stringify(data, null, 2) : detail

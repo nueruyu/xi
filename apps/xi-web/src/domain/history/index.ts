@@ -8,7 +8,6 @@ export {
   isToolActivity,
   isRunActivity,
   buildRunHistories,
-  toolExecutionDetails,
   groupHistoryRecordsForDisplay,
   type RunHistory,
   type RunHistoryRecord,

@@ -4,7 +4,6 @@ import {
   appendHistoryRecord,
   collectChanges,
   buildRunHistories,
-  toolExecutionDetails,
 } from '@/domain/history'
 
 function activity(id: number, text: string, repository = 'example/xi'): HistoryRecord {
@@ -89,18 +88,3 @@ it.each(['tool_result', 'tool_error', 'tool_cancelled', 'tool_interrupted'])(
     expect(appendHistoryRecord(entries, event(4, 'tool_progress'))).toBe(entries)
   },
 )
-
-
-it('attaches a later summary to its original execution without replacing the result', () => {
-  const call: HistoryRecord = {
-    ...activity(1, 'shell'),
-    kind: 'tool_call',
-    toolCallId: 'call',
-  }
-  const result = { ...call, id: 2, kind: 'tool_result', detail: 'original' }
-  const summary = { ...call, id: 3, kind: 'tool_output_summary', detail: 'summary' }
-  const [record] = buildRunHistories([call, result, summary]).get('run')!
-  expect(record.result).toEqual(result)
-  expect(record.summary).toEqual(summary)
-  expect(toolExecutionDetails(call, [result, summary])).toEqual(record)
-})

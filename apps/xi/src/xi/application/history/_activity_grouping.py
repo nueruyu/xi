@@ -18,13 +18,11 @@ ACTIVITY_KINDS = (
     "reasoning",
     *TOOL_EVENT_STATES,
     "tool_progress",
-    "tool_output_summary",
     "tool_reply",
     "tool_rejected",
 )
 ACTIVITY_UPDATE_KINDS = (
     "tool_progress",
-    "tool_output_summary",
     *(kind for kind in TOOL_EVENT_STATES if kind != "tool_call"),
 )
 
