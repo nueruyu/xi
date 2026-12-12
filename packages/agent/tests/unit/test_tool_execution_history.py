@@ -41,6 +41,9 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
     prompt = ModelRequest(parts=[UserPromptPart("Inspect")])
     response = ModelResponse(parts=[answer, call, unrelated_call])
     messages: list[ModelMessage] = [prompt, response]
+    expected_updates: dict[int, ModelMessage] = {
+        1: replace(response, parts=[answer, replace(call, args={}), unrelated_call])
+    }
     if background:
         receipt = ToolReturnPart(
             "shell",
@@ -52,7 +55,11 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
             receipt, content={"execution_id": execution.id, "status": "running"}
         )
         summary_bytes += len(compact_receipt.model_response_str().encode())
-        messages.append(ModelRequest(parts=[receipt, unrelated_result]))
+        receipt_message = ModelRequest(parts=[receipt, unrelated_result])
+        messages.append(receipt_message)
+        expected_updates[2] = replace(
+            receipt_message, parts=[compact_receipt, unrelated_result]
+        )
         result = BackgroundToolResultPart(
             content=original_output,
             source=ToolResultSource(tool_name="shell", tool_call_id="call"),
@@ -60,20 +67,24 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
             tool_call_id="call",
         )
         original_bytes += len(original_output.encode())
-        compact_result = replace(
-            result,
-            content=json.dumps(
-                expected_result, ensure_ascii=False, separators=(",", ":")
-            ),
+        compact_text = json.dumps(
+            expected_result, ensure_ascii=False, separators=(",", ":")
         )
-        summary_bytes += len(compact_result.content.encode())
-        messages.append(ModelRequest(parts=[result]))
+        compact_result = replace(result, content=compact_text)
+        summary_bytes += len(compact_text.encode())
+        result_message = ModelRequest(parts=[result])
+        messages.append(result_message)
+        expected_updates[3] = replace(result_message, parts=[compact_result])
     else:
         result = ToolReturnPart("shell", original_output, "call")
         original_bytes += len(result.model_response_str().encode())
         compact_result = replace(result, content=expected_result)
         summary_bytes += len(compact_result.model_response_str().encode())
-        messages.append(ModelRequest(parts=[result, unrelated_result]))
+        result_message = ModelRequest(parts=[result, unrelated_result])
+        messages.append(result_message)
+        expected_updates[2] = replace(
+            result_message, parts=[compact_result, unrelated_result]
+        )
 
     prepared = compact_execution_history(messages, execution, content)
     assert prepared is not None
@@ -84,19 +95,7 @@ def test_compaction_replaces_only_the_selected_execution(background: bool) -> No
     assert summary.original_bytes == original_bytes
     assert summary.summary_bytes == summary_bytes
     assert summary_bytes < original_bytes
-    assert 0 not in updates
-    assert updates[1] == replace(
-        response, parts=[answer, replace(call, args={}), unrelated_call]
-    )
-    if background:
-        assert updates[2] == replace(
-            messages[2], parts=[compact_receipt, unrelated_result]
-        )
-        assert updates[3] == replace(messages[3], parts=[compact_result])
-    else:
-        assert updates[2] == replace(
-            messages[2], parts=[compact_result, unrelated_result]
-        )
+    assert updates == expected_updates
     # Preparing a summary must not mutate the recorded arguments or result.
     assert response.parts[1] == call
     assert call.args == {"command": original_command}

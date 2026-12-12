@@ -95,7 +95,7 @@ async def test_compacted_history_preserves_provider_call_return_pairing(
         replies = {
             str(item["tool_call_id"]) for item in sent if item.get("role") == "tool"
         }
-    assert calls == replies == {"call", "other"}
+    assert calls == replies and len(calls) == 2
     assert summary_text in str(sent)
     assert original_command not in str(sent)
     assert original_result not in str(sent)

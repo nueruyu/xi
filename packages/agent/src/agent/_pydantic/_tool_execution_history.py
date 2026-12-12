@@ -43,9 +43,12 @@ def _result(
 
 
 def _receipt_status(part: _ResultPart, execution: ToolExecution) -> str | None:
-    if not isinstance(part, ToolReturnPart) or not isinstance(part.content, dict):
+    if not isinstance(part, ToolReturnPart):
         return None
-    data = cast(dict[str, object], part.content)
+    content: object = part.content
+    if not isinstance(content, dict):
+        return None
+    data = cast(dict[str, object], content)
     status = data.get("status")
     if (
         data.get("execution_id") == execution.id
@@ -135,6 +138,7 @@ def compact_execution_history(
                     continue
                 output = result[1]
                 receipt = _receipt_status(output, execution)
+                data: dict[str, object]
                 if receipt is None:
                     if found_result:
                         return None
