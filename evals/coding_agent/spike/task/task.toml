@@ -1,0 +1,22 @@
+schema_version = "1.4"
+
+[task]
+name = "xi/workspace-probe"
+description = "Infrastructure probe, not a Terminal-Bench result."
+
+[agent]
+timeout_sec = 180
+user = "root"
+
+[verifier]
+timeout_sec = 120
+user = "root"
+
+[environment]
+# Same published image as Terminal-Bench 2 cancel-async-tasks, not its task.
+docker_image = "alexgshaw/cancel-async-tasks:20251031"
+workdir = "/app"
+cpus = 1
+memory_mb = 2048
+build_timeout_sec = 300
+network_mode = "no-network"
