@@ -15,7 +15,8 @@ depends_on = None
 
 
 def _migrate_policy(value: str) -> str:
-    document = tomlkit.parse(value)
+    # Work on plain data: dotted TOML keys can be backed by disjoint tables.
+    document = tomlkit.parse(value).unwrap()
     repositories = cast(MutableMapping[str, object], document).get("repositories")
     if not isinstance(repositories, MutableMapping):
         return value
@@ -35,7 +36,7 @@ def _migrate_policy(value: str) -> str:
                 decision = "ask"
             rules.setdefault(new, decision)
             changed = True
-    return document.as_string() if changed else value
+    return tomlkit.dumps(document) if changed else value
 
 
 def _migrate_column(connection: Connection, name: str, policy: str) -> None:

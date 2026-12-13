@@ -153,6 +153,14 @@ def test_session_preserves_runs_and_owns_workspace_and_history(tmp_path: Path) -
         assert client.get(f"/api/sessions/{session}/publication-approvals").json() == {
             "pending": [],
             "grants": [],
+            "managed_targets": [
+                {
+                    "repository": repository,
+                    "branch": f"xi/session-{session}",
+                    "number": None,
+                }
+                for repository in ("example/one", "example/two")
+            ],
         }
         assert agent.runs[1].repositories == ("example/one", "example/two")
 
@@ -286,6 +294,13 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
         assert client.get(f"{path}/publication-approvals").json() == {
             "pending": [],
             "grants": [],
+            "managed_targets": [
+                {
+                    "repository": "example/one",
+                    "branch": "xi/session-session",
+                    "number": None,
+                }
+            ],
         }
         assert (
             client.post(f"{path}/messages", json={"prompt": "New request"}).status_code
@@ -390,7 +405,7 @@ def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> No
         )
         return TestClient(app, base_url="http://localhost")
 
-    inherited = '# keep this comment\n[repositories."example/one"]\npush.session_branch="allow"\n'
+    inherited = '# keep this comment\n[repositories."example/one"]\npush.managed="allow"\n'
     override = '[repositories."example/one"]\ncreate_pull_request="deny"\n'
     config = {
         "name": "Development",
