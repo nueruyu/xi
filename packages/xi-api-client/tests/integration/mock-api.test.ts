@@ -102,7 +102,7 @@ it('accepts later instructions while a run is active and applies them in order',
 it.each([
   { decision: 'once', nextAction: 'pull_request' },
   { decision: 'deny', nextAction: 'push' },
-] as const)('restores the remote head after a $decision decision', async ({ decision, nextAction }) => {
+] as const)('restores remote state after $decision', async ({ decision, nextAction }) => {
   const api = createMockXiApi()
   const { session } = await api.sessions.createSession({ environment_id: 'preview' })
   await api.runs.sendMessage(session.id, { prompt: 'Push changes' })

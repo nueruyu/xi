@@ -300,7 +300,8 @@ class AppContainer:
     def get_publication_diff(self) -> publication.GetPublicationDiff:
         return publication.GetPublicationDiff(
             self.publication_authorization,
-            self._publication_diff_reader or WorkspacePublicationDiffReader(self.workspaces),
+            self._publication_diff_reader
+            or WorkspacePublicationDiffReader(self.workspaces),
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:

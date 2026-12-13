@@ -29,7 +29,9 @@ class GetPublicationDiff:
         if not confirmation.proposal.commit:
             raise ConflictError("Reading a repository has no proposed commit.")
         try:
-            diff = await self._diff_reader.read(confirmation.run_id, confirmation.proposal)
+            diff = await self._diff_reader.read(
+                confirmation.run_id, confirmation.proposal
+            )
         except (RuntimeError, ValueError) as error:
             raise ConflictError(
                 "The commit diff is unavailable. The request may have ended or the diff may be too large."
