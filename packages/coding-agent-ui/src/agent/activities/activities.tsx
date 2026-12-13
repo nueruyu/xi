@@ -148,7 +148,7 @@ export function ActivityGroup({
   onInspect,
   children,
 }: {
-  label: string
+  label?: string
   active?: boolean
   activeLabel?: string
   onInspect?: () => void
@@ -157,8 +157,9 @@ export function ActivityGroup({
   return (
     <div data-slot="run-activity">
       <div data-slot="run-activity-heading">
-        <span className="activity-group-label">{label}</span>
+        {label && <span className="activity-group-label">{label}</span>}
         {active && <ActivityIndicator aria-label={activeLabel} />}
+        <span data-slot="activity-group-separator" aria-hidden="true" />
         {onInspect && (
           <Button variant="ghost" size="icon-sm" aria-label="Inspect inference" onClick={onInspect}>
             <PanelRight />

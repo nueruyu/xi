@@ -8,9 +8,9 @@ import {
   type ToolHistoryCounts,
 } from '@/domain/history'
 
-const inferenceLabels: Record<InferenceActivity['state'], string> = {
+const inferenceLabels: Record<InferenceActivity['state'], string | undefined> = {
   running: 'Inferring…',
-  completed: 'Inference',
+  completed: undefined,
   failed: 'Inference failed',
   cancelled: 'Inference cancelled',
   interrupted: 'Inference interrupted',

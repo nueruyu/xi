@@ -111,13 +111,14 @@ it('always shows activity rows and mounts tool details only when expanded', () =
   )
   const inspect = vi.fn()
   const group = (toolOpen: boolean) => (
-    <ActivityGroup label="Inference" onInspect={inspect}>
+    <ActivityGroup onInspect={inspect}>
       {tool(toolOpen)}
     </ActivityGroup>
   )
   const { container, rerender } = render(group(false))
   expect(screen.getByText('Shell')).toBeTruthy()
   expect(container.querySelector('[data-slot="run-activity"]')?.tagName).toBe('DIV')
+  expect(container.querySelector('[data-slot="activity-group-separator"]')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Inspect inference' }))
   expect(inspect).toHaveBeenCalledTimes(1)
 

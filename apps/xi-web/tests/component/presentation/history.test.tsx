@@ -333,7 +333,7 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
   expect(request).not.toHaveBeenCalled()
 })
 
-it('shows separate inference requests without timing or group disclosure', () => {
+it('shows completed inference groups without a label or disclosure', () => {
   const { Wrapper } = queryTest(
     testApi(() => {
       throw new Error('Unexpected request')
@@ -358,9 +358,13 @@ it('shows separate inference requests without timing or group disclosure', () =>
   expect(screen.getByText(/Inferring…/)).toBeTruthy()
   expect(screen.getByLabelText('Inference in progress')).toBeTruthy()
   rerender(activityView([start, end, next], undefined, 'running', null, inspect))
-  const first = screen.getByText('Inference', { exact: true })
-  expect(first.closest('details')).toBeNull()
+  expect(screen.queryByText('Inference', { exact: true })).toBeNull()
   const buttons = screen.getAllByRole('button', { name: 'Inspect inference' })
+  const firstHeading = buttons[0].closest('[data-slot="run-activity-heading"]')
+  expect(firstHeading?.textContent).toBe('')
+  expect(buttons[0].closest('details')).toBeNull()
+  fireEvent.click(buttons[0])
+  expect(inspect).toHaveBeenCalledWith(1)
   fireEvent.click(buttons[1])
   expect(inspect).toHaveBeenCalledWith(2)
   expect(screen.queryByText(/Started .*Ended/)).toBeNull()
