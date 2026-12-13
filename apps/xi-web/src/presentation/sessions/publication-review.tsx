@@ -18,7 +18,7 @@ import { usePublicationReview } from '@/application/publication'
 import type { PublicationProposal } from '@/domain/publication'
 
 const permissionNotice =
-  'Session permission applies to this action, repository and branch until revoked or the server restarts.'
+  'Session permission applies to this action, repository and target until revoked or the server restarts.'
 
 export function PublicationReview({
   sessionId,
@@ -54,6 +54,9 @@ export function PublicationReview({
         <DescriptionList variant="metadata">
           {Object.entries({
             Branch: proposal.branch,
+            'Issue / PR': proposal.number == null ? undefined : '#' + proposal.number,
+            'Comment ID': proposal.comment_id,
+            Operation: proposal.operation,
             'PR base': proposal.baseBranch,
             Commit: proposal.commit,
             'PR title': proposal.title,
@@ -66,6 +69,11 @@ export function PublicationReview({
               ),
           )}
         </DescriptionList>
+        {proposal.changes && (
+          <Disclosure summary="Proposed changes">
+            <p>{proposal.changes}</p>
+          </Disclosure>
+        )}
         {proposal.body && (
           <Disclosure summary="Proposed PR description">
             <p>{proposal.body}</p>

@@ -1,9 +1,24 @@
 import { parse } from 'smol-toml'
 import { webResearchPolicy } from '@xi/shared/network-policy'
 
-const pushScopes = new Set(['session_branch', 'other_branches'])
+import type { ApiSchemas } from '../api.js'
 
+type Rule = ApiSchemas['RepositoryRuleResolutionDTO']['operation']
 type Decision = 'allow' | 'ask' | 'deny'
+
+export const repositoryDefaults: Record<Rule, Decision | null> = {
+  read: 'allow',
+  'push.managed': null,
+  'push.create': 'ask',
+  'push.other': 'deny',
+  create_pull_request: null,
+  'pull_request.write.managed': null,
+  'pull_request.write.other': 'deny',
+  'pull_request.merge': 'deny',
+  'issue.write': null,
+  'comment.write': null,
+}
+const operations = new Set<string>(Object.keys(repositoryDefaults))
 
 function table(value: unknown, key: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Date)
@@ -23,17 +38,16 @@ export function parsePolicy(text: string, repositories: readonly string[]) {
         throw new Error(slug + '.' + key + ': expected allow, ask or deny.')
       rules.set(key, v)
     }
-    for (const [key, item] of Object.entries(table(value, slug))) {
-      if (key === 'read' || key === 'create_pull_request') {
-        add(key, item)
-        continue
-      }
-      if (key !== 'push') throw new Error('Unknown operation: ' + key)
-      for (const [scope, decision] of Object.entries(table(item, 'push'))) {
-        if (!pushScopes.has(scope)) throw new Error('Unknown push scope: ' + scope)
-        add('push.' + scope, decision)
+    function walk(entries: Record<string, unknown>, prefix = '') {
+      for (const [key, item] of Object.entries(entries)) {
+        const path = prefix ? prefix + '.' + key : key
+        if (operations.has(path)) add(path, item)
+        else if ([...operations].some((operation) => operation.startsWith(path + '.')))
+          walk(table(item, path), path)
+        else throw new Error('Unknown operation: ' + path)
       }
     }
+    walk(table(value, slug))
     result.set(slug, rules)
   }
   return result

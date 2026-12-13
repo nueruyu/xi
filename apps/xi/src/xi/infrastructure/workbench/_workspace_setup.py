@@ -14,6 +14,8 @@ from xi_git import create_seed_bundle
 from xi_github import (
     GIT_SERVICE,
     GITHUB_API_SERVICE,
+    CreatedBranch,
+    CreatedTarget,
     GitHubProxy,
     InstallationToken,
     RepositoryOperation,
@@ -23,16 +25,19 @@ from xi_github import (
 from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Handler
 
-from ...application.publication import PublicationAuthorizationService
+from ...application.publication import (
+    ManagedTargetService,
+    PublicationAuthorizationService,
+)
 from ...domain.environment import RepositorySource
 from ...domain.environment_config import WebResearchPolicy
 from ...domain.publication import (
     PublicationProposal,
-    PublicationTarget,
     ReadProposal,
+    RepositoryTarget,
 )
 from ...domain.run import RunId
-from ...domain.session import Session
+from ...domain.session import ManagedBranch, ManagedPullRequest, Session
 from ..xic import XIC_SERVICE
 from ._github_bridge import GitHubBridge, prepare_github_cli, publication_proposal
 from ._guest_tools import open_guest_tools
@@ -49,12 +54,14 @@ class WorkbenchSetup:
         author_name: str,
         author_email: str,
         authorization: PublicationAuthorizationService | None = None,
+        managed_targets: ManagedTargetService | None = None,
         xic: Callable[[RunId, WebResearchPolicy], Handler] | None = None,
         github_token: InstallationToken = missing_app,
     ) -> None:
         self._xic = xic
         self._github_token = github_token
         self._authorization = authorization
+        self._managed_targets = managed_targets
         self._author_name = author_name
         self._author_email = author_email
 
@@ -81,9 +88,26 @@ class WorkbenchSetup:
                 async def authorize_operation(operation: RepositoryOperation) -> bool:
                     return await approve(publication_proposal(operation))
 
+                async def record_created(target: CreatedTarget) -> None:
+                    if self._managed_targets is not None:
+                        managed = (
+                            ManagedBranch(target.repository, target.branch)
+                            if isinstance(target, CreatedBranch)
+                            else ManagedPullRequest(target.repository, target.number)
+                        )
+                        await self._managed_targets.set(
+                            session.id, managed, managed=True
+                        )
+
                 github = GitHubBridge(
                     GitHubProxy(
-                        sources, authorize_operation, client, self._github_token
+                        sources,
+                        authorize_operation,
+                        client,
+                        self._github_token,
+                        on_created=record_created
+                        if self._managed_targets is not None
+                        else None,
                     )
                 )
                 handlers.update(
@@ -133,7 +157,7 @@ class WorkbenchSetup:
         if authorize is not None and (
             not ready.exists() or not (directory / "origin.git").exists()
         ):
-            if not await authorize(ReadProposal(PublicationTarget(source.slug, ""))):
+            if not await authorize(ReadProposal(RepositoryTarget(source.slug))):
                 return None
         repo = await prepare_origin(source, directory, session_id, self._github_token)
         if ready.exists():

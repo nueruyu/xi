@@ -9,6 +9,7 @@ from xi_github import (
     GIT_SERVICE,
     BranchPush,
     GitHubProxy,
+    MetadataWrite,
     ProxyRequest,
     PullRequestCreation,
     RepositoryOperation,
@@ -18,11 +19,17 @@ from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...domain.publication import (
+    BranchTarget,
+    CommentTarget,
+    IssueTarget,
+    MergePreview,
+    MetadataProposal,
     PublicationProposal,
-    PublicationTarget,
     PullRequestProposal,
+    PullRequestTarget,
     PushProposal,
     ReadProposal,
+    RepositoryTarget,
 )
 from ._guest_tools import BRIDGE_ROUTE_PREFIX
 from ._paths import GUEST_BIN_DIRECTORY, GUEST_EXECUTABLE_MODE
@@ -36,15 +43,44 @@ _GIT_REMOTE_HELPER = (
 ).encode()
 
 
-def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
-    match operation:
+def publication_proposal(proposal: RepositoryOperation) -> PublicationProposal:
+    match proposal:
         case RepositoryRead(repository):
-            return ReadProposal(PublicationTarget(repository, ""))
-        case BranchPush(repository, branch, commit):
-            return PushProposal(PublicationTarget(repository, branch), commit)
+            return ReadProposal(RepositoryTarget(repository))
+        case BranchPush(repository, branch, commit, creating):
+            return PushProposal(BranchTarget(repository, branch), commit, creating)
+        case MetadataWrite():
+            target: RepositoryTarget | PullRequestTarget | IssueTarget | CommentTarget
+            if proposal.action in ("pull_request_update", "pull_request_merge"):
+                assert proposal.number is not None
+                target = PullRequestTarget(proposal.repository, proposal.number)
+            elif proposal.action == "comment_write":
+                assert proposal.number is not None
+                target = CommentTarget(
+                    proposal.repository, proposal.number, proposal.comment_id
+                )
+            elif proposal.number is not None:
+                target = IssueTarget(proposal.repository, proposal.number)
+            else:
+                target = RepositoryTarget(proposal.repository)
+            review = proposal.merge_review
+            return MetadataProposal(
+                target,
+                proposal.action,
+                proposal.operation,
+                proposal.changes,
+                MergePreview(
+                    review.base_branch,
+                    review.base_commit,
+                    review.head_commit,
+                    review.patch,
+                )
+                if review is not None
+                else None,
+            )
         case PullRequestCreation(repository, head, commit, base, title, body):
             return PullRequestProposal(
-                PublicationTarget(repository, head), commit, base, title, body
+                BranchTarget(repository, head), commit, base, title, body
             )
 
 

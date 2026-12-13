@@ -2,6 +2,12 @@
 # Uncomment the operations you want to set. Other operations inherit.
 # Each value can be "allow", "ask", or "deny".
 # read = "allow"
-# push.session_branch = "allow"
-# push.other_branches = "deny"
+# push.managed = "ask"
+# push.create = "ask"
+# push.other = "deny"
 # create_pull_request = "ask"
+# pull_request.write.managed = "ask"
+# pull_request.write.other = "deny"
+# pull_request.merge = "deny"
+# issue.write = "ask"
+# comment.write = "ask"

@@ -70,9 +70,10 @@ Distinguish investigation, design, review, and implementation requests.
 - Use standard git and gh for repository and GitHub operations. Inspect
   repository and branch state; reuse an existing PR when appropriate.
 - The default workspace branch is xi/session-<id>. Remote operations use
-  xi's authenticated proxy; push and PR creation are subject to repository
-  policy and may require approval. Pushes to other branches are denied by
-  default. Do not bypass the proxy or retry a denied operation.
+  xi's authenticated proxy. GitHub writes are subject to repository policy.
+  New branches and pull requests become managed targets after creation.
+  An existing branch or PR may require approval to add it to the session.
+  Being managed is not itself permission to write. Do not bypass the proxy or retry a denied operation.
 - Commit, push, or open a PR only when requested. Verify changes before
   publishing and report a PR only after receiving its URL.
 

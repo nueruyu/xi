@@ -105,6 +105,7 @@ export interface PublicationApi {
     body: ApiSchemas['DecidePublicationRequest'],
   ): Promise<void>
   revokePublication(id: string, body: ApiSchemas['PublicationScopeDTO']): Promise<void>
+  setManagedTarget(id: string, body: ApiSchemas['SetManagedTargetRequest']): Promise<void>
 }
 
 export interface XiApi {

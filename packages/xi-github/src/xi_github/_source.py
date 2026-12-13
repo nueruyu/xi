@@ -1,6 +1,9 @@
 import re
 from urllib.parse import urlsplit
 
+GITHUB_URL = "https://github.com"
+GITHUB_API_URL = "https://api.github.com"
+
 
 def parse_repository(value: str) -> str:
     value = value.strip()
@@ -30,4 +33,4 @@ def validate_repository(slug: str) -> str:
 
 
 def remote_url(slug: str) -> str:
-    return f"https://github.com/{validate_repository(slug)}.git"
+    return f"{GITHUB_URL}/{validate_repository(slug)}.git"

@@ -174,8 +174,15 @@ def test_reviews_and_decides_only_the_selected_publication(
         "base_branch": "main",
         "title": "Parser fix",
         "body": "Tested with pytest.",
+        "number": None,
+        "comment_id": None,
+        "operation": None,
+        "changes": None,
     }
-    scope = {key: proposal[key] for key in ("action", "repository", "branch")}
+    scope = {
+        key: proposal[key]
+        for key in ("action", "repository", "branch", "number", "comment_id")
+    }
     posts: list[tuple[str, object]] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -192,12 +199,22 @@ def test_reviews_and_decides_only_the_selected_publication(
                 },
             )
         assert request.url.path == "/api/sessions/s/publication-approvals"
-        return httpx.Response(200, json={"pending": [proposal], "grants": [scope]})
+        return httpx.Response(
+            200,
+            json={
+                "pending": [proposal],
+                "grants": [scope],
+                "managed_targets": [
+                    {"repository": "owner/repo", "branch": "xi/work", "number": None}
+                ],
+            },
+        )
 
     serve(monkeypatch, handle)
     assert main(["approvals", "list", "s"]) == 0
     listed = capsys.readouterr().out
     assert "Pending approval" in listed and "Session grant: pull_request" in listed
+    assert "Managed target: owner/repo xi/work" in listed
     assert main(["--json", "approvals", "review", "s", "approval"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert (

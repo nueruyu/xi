@@ -1,14 +1,22 @@
 import asyncio
+from contextlib import nullcontext
 from typing import Literal
+from unittest.mock import create_autospec
 
-from xi.application.publication import PublicationAuthorizationService
+import pytest
+from xi.application import TransactionScope
+from xi.application.publication import (
+    ManagedTargetService,
+    PublicationAuthorizationService,
+)
+from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi.domain.publication import (
-    PublicationTarget,
+    BranchTarget,
     PullRequestProposal,
     PushProposal,
 )
 from xi.domain.run import RunId
-from xi.domain.session import SessionId
+from xi.domain.session import Session, SessionId, SessionRepository
 from xi.infrastructure.runtime import InMemoryPublicationConfirmationInbox
 
 
@@ -17,7 +25,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
     session = SessionId("one")
     other_session = SessionId("other")
     run = RunId("run")
-    target = PublicationTarget("example/one", "xi/session-one")
+    target = BranchTarget("example/one", "xi/session-one")
     proposal = PullRequestProposal(target, "a" * 40, "main", "Review", "")
     scope = proposal.scope
 
@@ -50,7 +58,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
         (
             session,
             PullRequestProposal(
-                PublicationTarget("example/two", target.branch),
+                BranchTarget("example/two", target.branch),
                 "c" * 40,
                 "main",
                 "Review",
@@ -60,7 +68,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
         (
             session,
             PullRequestProposal(
-                PublicationTarget(target.repository, "different"),
+                BranchTarget(target.repository, "different"),
                 "c" * 40,
                 "main",
                 "Review",
@@ -86,3 +94,57 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
     )
     approvals.forget_session_grants(session)
     assert approvals.state(session).grants == ()
+
+
+@pytest.mark.parametrize("explicit_deny", [False, True])
+async def test_existing_branch_promotion_requires_approval_and_respects_policy(
+    explicit_deny: bool,
+) -> None:
+    repository = "example/one"
+    session = Session(
+        SessionId("s"),
+        EnvironmentId("e"),
+        EnvironmentSpec("Test", "local", (RepositorySource(repository),)),
+        None,
+        "",
+        policy='[repositories."example/one"]\npush.other="deny"'
+        if explicit_deny
+        else "",
+    )
+    sessions = create_autospec(SessionRepository, instance=True)
+    sessions.get.return_value = session
+
+    async def save(updated: Session) -> None:
+        sessions.get.return_value = updated
+
+    sessions.save.side_effect = save
+    transaction = create_autospec(TransactionScope, instance=True)
+    transaction.return_value = nullcontext()
+    observed: list[str] = []
+    inbox = InMemoryPublicationConfirmationInbox()
+    approvals = PublicationAuthorizationService(
+        inbox, sessions, ManagedTargetService(sessions, transaction)
+    )
+
+    async def respond() -> None:
+        waiting = inbox.pending(session.id)
+        assert len(waiting) == 1
+        pending = waiting[0]
+        observed.append(pending.proposal.scope.action)
+        assert approvals.decide(session.id, pending.id, "once")
+
+    target = BranchTarget(repository, "existing")
+    proposal = PushProposal(target, "a" * 40)
+    task = asyncio.create_task(approvals.authorize(session.id, RunId("r"), proposal))
+    await asyncio.sleep(0)
+    if explicit_deny:
+        assert not await task
+        sessions.save.assert_not_awaited()
+        assert observed == []
+        return
+    await respond()
+    await asyncio.sleep(0)
+    assert sessions.get.return_value.manages(target)
+    await respond()
+    assert await task
+    assert observed == ["manage_branch", "push"]

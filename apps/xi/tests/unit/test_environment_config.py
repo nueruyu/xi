@@ -19,9 +19,9 @@ def test_resolves_default_config() -> None:
     assert effective.web_research.source == "default"
     rules = {rule.operation: rule for rule in effective.repositories}
     assert rules["read"].effective == "allow"
-    assert rules["push.other_branches"].effective == "deny"
-    assert rules["push.session_branch"].effective == "ask"
-    assert rules["push.session_branch"].can_grant
+    assert rules["push.other"].effective == "deny"
+    assert rules["push.managed"].effective == "ask"
+    assert rules["push.managed"].can_grant
     assert rules["create_pull_request"].can_grant
 
 
@@ -33,7 +33,7 @@ def test_resolves_sources_and_preserves_session_snapshot() -> None:
         '[network.allowed_https_hosts]\nadd=["docs.example.org"]\n'
         'remove=["old.example.org"]\n'
         '[web_research]\nmode="disabled"\n'
-        '[repositories."owner/project"]\npush.session_branch="allow"\n',
+        '[repositories."owner/project"]\npush.managed="allow"\n',
         default_https_hosts=("old.example.org", "keep.example.org"),
     )
     session = Session(
@@ -61,8 +61,8 @@ def test_resolves_sources_and_preserves_session_snapshot() -> None:
     assert effective.web_research.effective == session.web_research
     assert effective.web_research.source == "session"
     rules = {rule.operation: rule for rule in effective.repositories}
-    assert rules["push.session_branch"].source == "environment"
-    assert rules["push.session_branch"].effective == "allow"
+    assert rules["push.managed"].source == "environment"
+    assert rules["push.managed"].effective == "allow"
     assert rules["create_pull_request"].source == "session"
     assert rules["create_pull_request"].effective == "ask"
     assert not rules["create_pull_request"].can_grant

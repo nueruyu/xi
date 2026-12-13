@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 MAX_TRANSFER = 64 * 1024 * 1024
 GITHUB_API_SERVICE = "api"
 GIT_SERVICE = "git"
+GRAPHQL_PATH = "/graphql"
 
 _MAX_PROXY_PATH_CHARS = 8192
 _MAX_ACCEPT_HEADER_CHARS = 512

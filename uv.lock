@@ -3571,6 +3571,7 @@ dependencies = [
     { name = "alembic" },
     { name = "pydantic" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tomlkit" },
 ]
 
 [package.metadata]
@@ -3579,6 +3580,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.18,<2" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<2.1" },
+    { name = "tomlkit", specifier = "==0.13.3" },
 ]
 
 [[package]]

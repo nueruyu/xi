@@ -1,7 +1,12 @@
 import type { ApiSchemas } from '../api.js'
 import { HttpError } from '../http.js'
-import type { StoredPolicy, StoredPublication, StoredSession } from './models.js'
-import { parsePolicy } from './repository-policy.js'
+import {
+  managedTargets,
+  type StoredPolicy,
+  type StoredPublication,
+  type StoredSession,
+} from './models.js'
+import { parsePolicy, repositoryDefaults } from './repository-policy.js'
 
 type PublicationScope = ApiSchemas['PublicationScopeDTO']
 type ApprovalDecision = ApiSchemas['DecidePublicationRequest']['decision']
@@ -15,24 +20,49 @@ function matches(left: PublicationScope, right: PublicationScope) {
   return (
     left.action === right.action &&
     left.repository === right.repository &&
-    left.branch === right.branch
+    left.branch === right.branch &&
+    (left.number ?? null) === (right.number ?? null) &&
+    (left.comment_id ?? null) === (right.comment_id ?? null)
   )
 }
 
-const operationKeys = { read: 'read', pull_request: 'create_pull_request' } as const
-
-function policyOperation(sessionId: string, scope: PublicationScope) {
-  if (scope.action !== 'push') return operationKeys[scope.action]
-  return scope.branch === 'xi/session-' + sessionId ? 'push.session_branch' : 'push.other_branches'
+function policyOperation(
+  session: StoredSession,
+  scope: PublicationScope,
+): keyof typeof repositoryDefaults {
+  const managed = managedTargets(session).some(
+    (target) =>
+      target.repository === scope.repository &&
+      (scope.action === 'push' ? target.branch === scope.branch : target.number === scope.number),
+  )
+  switch (scope.action) {
+    case 'read':
+      return 'read'
+    case 'push':
+      return managed ? 'push.managed' : 'push.other'
+    case 'pull_request':
+      return 'create_pull_request'
+    case 'pull_request_update':
+      return managed ? 'pull_request.write.managed' : 'pull_request.write.other'
+    case 'pull_request_merge':
+      return 'pull_request.merge'
+    case 'issue_write':
+      return 'issue.write'
+    case 'comment_write':
+      return 'comment.write'
+    default:
+      throw new Error('Manage requests require a separate approval.')
+  }
 }
 
 function policyDecision({ session, policy }: MockRepositoryContext, proposal: StoredPublication) {
-  const key = policyOperation(session.id, proposal)
+  if (!session.repositories.includes(proposal.repository)) return 'deny'
+  const key = policyOperation(session, proposal)
   for (const text of [policy.session, policy.environment]) {
     const value = parsePolicy(text, session.repositories).get(proposal.repository)?.get(key)
     if (value) return value
   }
-  return undefined
+  return repositoryDefaults[key] ?? undefined
 }
 
 export class MockRepositoryAccess {
@@ -81,11 +111,26 @@ export class MockRepositoryAccess {
     if (decision === 'session' && proposal.canGrant === false)
       throw new HttpError(409, 'This policy requires a decision for each operation.')
     this.cancelPending(id)
-    if (decision === 'session') {
-      const { action, repository, branch } = proposal
-      this.grants.set(id, [...(this.grants.get(id) ?? []), { action, repository, branch }])
+    const mode = policyDecision(detail, proposal)
+    if (decision === 'session' && !mode) {
+      const { action, repository, branch, number, comment_id } = proposal
+      this.grants.set(id, [
+        ...(this.grants.get(id) ?? []),
+        { action, repository, branch, number, comment_id },
+      ])
     }
-    return { proposal, allowed: decision !== 'deny' && policyDecision(detail, proposal) !== 'deny' }
+    return { proposal, allowed: decision !== 'deny' && mode !== 'deny' }
+  }
+
+  revokeTarget(id: string, target: ApiSchemas['ManagedTargetDTO']) {
+    this.grants.set(
+      id,
+      (this.grants.get(id) ?? []).filter(
+        (scope) =>
+          scope.repository !== target.repository ||
+          (target.branch != null ? scope.branch !== target.branch : scope.number !== target.number),
+      ),
+    )
   }
 
   revoke(id: string, scope: PublicationScope) {

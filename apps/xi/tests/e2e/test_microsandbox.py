@@ -649,7 +649,7 @@ async def test_offline_guest_uses_native_git_and_gh_with_host_permissions(
     save = SaveSessionConfig(sessions, transaction)
 
     async def policy(read_line: str, pr: str = "deny") -> None:
-        text = f'[repositories."{slug}"]\n{read_line}\npush.session_branch="allow"\ncreate_pull_request="{pr}"'
+        text = f'[repositories."{slug}"]\n{read_line}\npush.managed="allow"\ncreate_pull_request="{pr}"'
         await save.execute(session.id.value, SaveSessionPolicyRequest(session=text))
 
     await policy('read="deny"')

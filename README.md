@@ -166,8 +166,9 @@ repository names, keys and decisions on save.
 ```toml
 [repositories."example/project"]
 read = "allow"
-push.session_branch = "allow"
-push.other_branches = "deny"
+push.managed = "ask"
+push.create = "ask"
+push.other = "deny"
 create_pull_request = "ask"
 ```
 

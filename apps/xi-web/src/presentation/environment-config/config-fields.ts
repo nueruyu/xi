@@ -31,9 +31,15 @@ export interface ConfigValue {
 
 export const operationLabels = {
   read: 'Read',
-  'push.session_branch': 'Push to session branch',
-  'push.other_branches': 'Push to other branches',
+  'push.managed': 'Push to managed branches',
+  'push.create': 'Create remote branches',
+  'push.other': 'Push to unmanaged branches',
   create_pull_request: 'Create pull request',
+  'pull_request.write.managed': 'Update managed pull requests',
+  'pull_request.write.other': 'Update unmanaged pull requests',
+  'pull_request.merge': 'Merge pull requests',
+  'issue.write': 'Write issues',
+  'comment.write': 'Write comments',
 } as const
 
 export function setConfig(path: string[], value: NonNullable<ConfigEdit['value']>): ConfigEdit {

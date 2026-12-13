@@ -15,7 +15,13 @@ from ...domain.run import (
     RunStatus,
     RunSummary,
 )
-from ...domain.session import Session, SessionId
+from ...domain.session import (
+    ManagedBranch,
+    ManagedPullRequest,
+    ManagedTarget,
+    Session,
+    SessionId,
+)
 
 
 def environment_spec(row: Row) -> EnvironmentSpec:
@@ -39,6 +45,19 @@ def repository_slugs(spec: EnvironmentSpec) -> str:
     return json.dumps([repo.slug for repo in spec.repositories])
 
 
+def _managed_targets(row: Row) -> tuple[ManagedTarget, ...] | None:
+    raw = json.loads(row["managed_targets"])
+    if raw is None:
+        return None
+    targets: list[ManagedTarget] = []
+    for target in raw:
+        if "branch" in target:
+            targets.append(ManagedBranch(target["repository"], target["branch"]))
+        else:
+            targets.append(ManagedPullRequest(target["repository"], target["number"]))
+    return tuple(targets)
+
+
 def session_from_row(row: Row) -> Session:
     active_run_id: str | None = row["active_run_id"]
     return Session(
@@ -51,6 +70,7 @@ def session_from_row(row: Row) -> Session:
         RunId(active_run_id) if active_run_id is not None else None,
         row["session_policy"],
         row["updated_at"] or row["created_at"],
+        _managed_targets(row),
     )
 
 

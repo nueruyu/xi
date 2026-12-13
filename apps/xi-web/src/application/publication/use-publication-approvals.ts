@@ -33,3 +33,14 @@ export function usePublicationApprovals(
     revoke: revoke.mutate,
   }
 }
+
+export function useManagedTargets(id: string) {
+  const { query, manage } = usePublicationApprovalQueries(id, false)
+  return {
+    targets: query.data?.managedTargets ?? [],
+    loading: query.isLoading,
+    busy: manage.isPending,
+    error: manage.error?.message ?? query.error?.message,
+    setManaged: manage.mutateAsync,
+  }
+}

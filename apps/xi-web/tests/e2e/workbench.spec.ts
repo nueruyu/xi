@@ -82,7 +82,7 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   const template = await environmentEditor.innerText()
   expect(template).toContain('[repositories."example/web"]')
   expect(template).toContain('[repositories."example/api"]')
-  expect(template).toContain('# push.other_branches = "deny"')
+  expect(template).toContain('# push.other = "deny"')
   const envPolicy = '[repositories."example/web"]\nread = "allow"  # inherited'
   await environmentEditor.fill(envPolicy)
   await page.getByRole('button', { name: 'Create environment' }).click()
@@ -214,12 +214,12 @@ test('sets up an environment and keeps session activity after reload', async ({ 
   await expect(effective.getByText('docs.example.org', { exact: true })).toBeVisible()
   await configTabs.getByRole('tab', { name: 'Session', exact: true }).click()
   await overrides.fill(
-    '[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]\n[repositories."example/web"]\npush.other_branches = "deny"',
+    '[web_research]\nmode = "allowlist"\nallowed_hosts = ["docs.example.org"]\n[repositories."example/web"]\npush.other = "deny"',
   )
   await detailsTabs.getByRole('tab', { name: 'Usage', exact: true }).click()
   await expect(page.getByText('No model usage recorded.')).toBeVisible()
   await detailsTabs.getByRole('tab', { name: 'Settings', exact: true }).click()
-  await expect(overrides).toContainText('push.other_branches = "deny"')
+  await expect(overrides).toContainText('push.other = "deny"')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Settings saved.')).toBeVisible()
   await configTabs.getByRole('tab', { name: 'Effective', exact: true }).click()

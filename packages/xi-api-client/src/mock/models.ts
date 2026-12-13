@@ -9,6 +9,7 @@ export type StoredSession = Omit<
   environmentId: string
   environmentName: string
   createdAt: string
+  managedTargets?: ApiSchemas['ManagedTargetDTO'][]
 }
 
 export type StoredPolicy = Omit<ApiSchemas['SessionPolicyDTO'], 'inherited_https_hosts'> & {
@@ -81,6 +82,16 @@ export type StoredSessionSnapshot = StoredSnapshot & {
 
 export type MockStorage = Pick<Storage, 'getItem' | 'setItem'>
 
+export function managedTargets(session: StoredSession): ApiSchemas['ManagedTargetDTO'][] {
+  return (
+    session.managedTargets ??
+    session.repositories.map((repository) => ({
+      repository,
+      branch: 'xi/session-' + session.id,
+    }))
+  )
+}
+
 export function runInProgress(run: StoredRun) {
   return run.status === 'running' || run.status === 'stopping'
 }
@@ -90,7 +101,13 @@ export function runIsActive(run: StoredRun) {
 }
 
 export function sessionDto(
-  { environmentId, environmentName, createdAt, ...session }: StoredSession,
+  {
+    environmentId,
+    environmentName,
+    createdAt,
+    managedTargets: _managedTargets,
+    ...session
+  }: StoredSession,
   summary?: StoredSnapshot['summary'],
 ): ApiSchemas['SessionDTO'] {
   return {
