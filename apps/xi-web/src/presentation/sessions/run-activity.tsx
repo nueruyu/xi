@@ -8,7 +8,11 @@ import {
 import type { GenerationPreview, RunStatus } from '@/domain/run'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
 import { StreamingPreview } from './streaming-preview'
-import { archivedActivityCounts, inferenceActivityLabel, runActivityLabel } from './run-activity-label'
+import {
+  archivedActivityCounts,
+  inferenceActivityLabel,
+  runActivityLabel,
+} from './run-activity-label'
 import { useHistoryFoldout } from './history-foldouts'
 
 interface ActivityActions {
