@@ -1,5 +1,5 @@
+from ..repository_targets import BranchTarget, PullRequestTarget
 from ._proposal import (
-    BranchTarget,
     CommentTarget,
     IssueTarget,
     ManageTargetProposal,
@@ -10,7 +10,6 @@ from ._proposal import (
     PublicationScope,
     PublicationTarget,
     PullRequestProposal,
-    PullRequestTarget,
     PushProposal,
     ReadProposal,
     RepositoryTarget,

@@ -16,7 +16,7 @@ depends_on = None
 
 def _migrate_policy(value: str) -> str:
     document = tomlkit.parse(value)
-    repositories = document.get("repositories")
+    repositories = cast(MutableMapping[str, object], document).get("repositories")
     if not isinstance(repositories, MutableMapping):
         return value
     changed = False
