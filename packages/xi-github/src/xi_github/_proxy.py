@@ -297,7 +297,9 @@ class GitHubProxy:
         )
 
         if receipt_key is not None and mutation is not None:
-            result = await self._record_graph_creation(result, targets[0], mutation, receipt_key)
+            result = await self._record_graph_creation(
+                result, targets[0], mutation, receipt_key
+            )
         return result
 
     async def _resolve_graphql_repository(
@@ -407,7 +409,10 @@ class GitHubProxy:
             except PermissionError:
                 continue
             response = await self._send(
-                (slug,), "read", "POST", _API + "/graphql",
+                (slug,),
+                "read",
+                "POST",
+                _API + "/graphql",
                 {"Content-Type": "application/json"},
                 json.dumps({"query": query, "variables": {"id": node_id}}).encode(),
             )
@@ -422,7 +427,11 @@ class GitHubProxy:
                 continue
             kind = node.get("__typename")
             repo = node.get("repository")
-            if not isinstance(kind, str) or kind not in types or not isinstance(repo, dict):
+            if (
+                not isinstance(kind, str)
+                or kind not in types
+                or not isinstance(repo, dict)
+            ):
                 continue
             name = repo.get("nameWithOwner")
             if not isinstance(name, str) or name.lower() != slug:
@@ -464,8 +473,12 @@ class GitHubProxy:
             validate_branch_name(args["baseRefName"])
         await self._approve(
             MetadataWrite(
-                slug, spec.action, mutation.name, json.dumps(args, ensure_ascii=False, indent=2),
-                number, comment_id,
+                slug,
+                spec.action,
+                mutation.name,
+                json.dumps(args, ensure_ascii=False, indent=2),
+                number,
+                comment_id,
             )
         )
         return slug, self._write_access(spec.action, kind)
@@ -559,13 +572,21 @@ class GitHubProxy:
             raise ValueError("This GitHub operation is not enabled.")
         await self._approve(
             MetadataWrite(
-                slug, action, operation, json.dumps(args, ensure_ascii=False, indent=2),
-                number, comment_id,
+                slug,
+                action,
+                operation,
+                json.dumps(args, ensure_ascii=False, indent=2),
+                number,
+                comment_id,
             )
         )
         result = await self._send(
-            (slug,), self._write_access(action, kind), req.method, _API + req.path,
-            {"Content-Type": "application/json"}, data,
+            (slug,),
+            self._write_access(action, kind),
+            req.method,
+            _API + req.path,
+            {"Content-Type": "application/json"},
+            data,
         )
         return _without_clone_tokens(result)
 

@@ -274,3 +274,47 @@ async def test_rest_pr_write_is_not_authorized_as_an_issue_write() -> None:
         assert len(writes) == 1
         assert writes[0].action == "pull_request_update"
         assert writes[0].number == 12
+
+
+async def test_graphql_update_resolves_repository_and_pr_before_approval() -> None:
+    slug = "xi/project"
+    writes: list[MetadataWrite] = []
+    target_repository = slug
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        if isinstance(proposal, MetadataWrite):
+            writes.append(proposal)
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
+
+    def github(req: httpx.Request) -> httpx.Response:
+        query = json.loads(req.content)["query"]
+        if "query XiTarget" in query:
+            assert req.headers["authorization"] == "Bearer read"
+            return httpx.Response(
+                200,
+                json={"data": {"node": {
+                    "__typename": "PullRequest",
+                    "number": 19,
+                    "repository": {"nameWithOwner": target_repository},
+                }}},
+            )
+        assert req.headers["authorization"] == "Bearer pull_request"
+        return httpx.Response(200, json={"data": {"updatePullRequest": {}}})
+
+    body = json.dumps({
+        "query": "mutation ($input: UpdatePullRequestInput!) { updatePullRequest(input:$input){ clientMutationId } }",
+        "variables": {"input": {"pullRequestId": "PR", "title": "Updated"}},
+    }).encode()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token)
+        assert (await proxy.handle(request("POST", "/graphql"), body)).status == 200
+        assert len(writes) == 1
+        assert writes[0].number == 19
+        target_repository = "xi/other"
+        with pytest.raises(ValueError, match="not in a registered repository"):
+            await proxy.handle(request("POST", "/graphql"), body)
+        assert len(writes) == 1

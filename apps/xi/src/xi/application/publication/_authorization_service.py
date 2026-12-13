@@ -8,7 +8,7 @@ from ...domain.publication import (
     PublicationTarget,
     PushProposal,
 )
-from ...domain.repository_access import Decision
+from ...domain.repository_access import Decision, RepositoryRule
 from ...domain.run import RunId
 from ...domain.session import (
     ManagedBranch,
@@ -94,6 +94,18 @@ class PublicationAuthorizationService:
             or target.repository not in {repo.slug for repo in session.environment.repositories}
         ):
             return False
+        # Explicit deny is not an invitation to promote the target.
+        rule: RepositoryRule = (
+            "push.other_branches"
+            if isinstance(target, ManagedBranch)
+            else "pull_request.write.other"
+        )
+        for policy in (session.config.repositories, session.environment.config.repositories):
+            configured = policy.decision(target.repository, rule)
+            if configured == "deny":
+                return False
+            if configured is not None:
+                break
         promoted = session.with_managed_target(target, managed=True)
         if self._policy_decision(promoted, proposal) == "deny":
             return False

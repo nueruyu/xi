@@ -71,7 +71,7 @@ export function PublicationReview({
         </DescriptionList>
         {proposal.changes && (
           <Disclosure summary="Proposed changes">
-            <pre>{proposal.changes}</pre>
+            <p>{proposal.changes}</p>
           </Disclosure>
         )}
         {proposal.body && (

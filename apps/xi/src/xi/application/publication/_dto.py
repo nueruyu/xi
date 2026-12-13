@@ -45,7 +45,7 @@ class ManagedTargetDTO(BaseModel):
 
     repository: str
     branch: str | None = Field(default=None, min_length=1)
-    number: int | None = Field(default=None, gt=0)
+    number: int | None = Field(default=None, gt=0, strict=True)
 
     @model_validator(mode="after")
     def validate_target(self) -> "ManagedTargetDTO":
