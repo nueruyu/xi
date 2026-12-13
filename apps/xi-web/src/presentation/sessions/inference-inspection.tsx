@@ -14,7 +14,11 @@ export function InferenceInspection({
   runId: string
   modelRequestId: number
 }) {
-  const { inference, loading, error, reload } = useInferenceInspection(sessionId, runId, modelRequestId)
+  const { inference, loading, error, reload } = useInferenceInspection(
+    sessionId,
+    runId,
+    modelRequestId,
+  )
   if (error) {
     return <RetryNotice message={error} label="Retry inference inspection" retry={reload} />
   }

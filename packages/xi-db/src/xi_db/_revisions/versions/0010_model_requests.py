@@ -54,7 +54,7 @@ _events = table(
 def _restore_run(connection: Connection, run_id: str) -> None:
     # Development versions used a new Activity for each inference. Restore
     # message boundaries and keep the original event IDs as request identity.
-    rows = connection.execute(
+    result = connection.execute(
         select(
             _events.c.id,
             _events.c.kind,
@@ -66,7 +66,8 @@ def _restore_run(connection: Connection, run_id: str) -> None:
         )
         .where(_events.c.run_id == run_id)
         .order_by(_events.c.id)
-    ).mappings().all()
+    )
+    rows = result.mappings().all()
     latest_activity = 0
     boundary = False
     request_id: int | None = None
@@ -108,9 +109,7 @@ def upgrade() -> None:
     op.add_column("run_events", Column("model_request_id", Integer))
     connection = op.get_bind()
     run_ids = connection.scalars(
-        select(_events.c.run_id)
-        .where(_events.c.kind == "inference_started")
-        .distinct()
+        select(_events.c.run_id).where(_events.c.kind == "inference_started").distinct()
     ).all()
     for run_id in run_ids:
         _restore_run(connection, run_id)

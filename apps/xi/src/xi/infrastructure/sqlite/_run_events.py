@@ -23,35 +23,33 @@ async def _event_membership(
         return None, None
     events = run_events.c
     if kind in ACTIVITY_UPDATE_KINDS and call_id is not None:
-        original = (
-            await connection.execute(
-                select(events.activity_id, events.model_request_id)
-                .where(
-                    events.run_id == run_id.value,
-                    events.kind == "tool_call",
-                    events.tool_call_id == call_id,
-                    events.text == text,
-                )
-                .order_by(events.id.desc())
-                .limit(1)
+        result = await connection.execute(
+            select(events.activity_id, events.model_request_id)
+            .where(
+                events.run_id == run_id.value,
+                events.kind == "tool_call",
+                events.tool_call_id == call_id,
+                events.text == text,
             )
-        ).mappings().first()
+            .order_by(events.id.desc())
+            .limit(1)
+        )
+        original = result.mappings().first()
         if original is not None:
             return original["activity_id"], original["model_request_id"]
 
     request = None
     if kind != "inference_started":
-        request = (
-            await connection.execute(
-                select(events.id, events.activity_id)
-                .where(
-                    events.run_id == run_id.value,
-                    events.kind == "inference_started",
-                )
-                .order_by(events.id.desc())
-                .limit(1)
+        result = await connection.execute(
+            select(events.id, events.activity_id)
+            .where(
+                events.run_id == run_id.value,
+                events.kind == "inference_started",
             )
-        ).mappings().first()
+            .order_by(events.id.desc())
+            .limit(1)
+        )
+        request = result.mappings().first()
     request_id = int(request["id"]) if request is not None else None
     if kind == "text":
         return None, request_id
@@ -64,14 +62,13 @@ async def _event_membership(
             request_id,
         )
 
-    latest = (
-        await connection.execute(
-            select(events.activity_id, events.id)
-            .where(events.run_id == run_id.value, events.activity_id.is_not(None))
-            .order_by(events.activity_id.desc(), events.id)
-            .limit(1)
-        )
-    ).mappings().first()
+    result = await connection.execute(
+        select(events.activity_id, events.id)
+        .where(events.run_id == run_id.value, events.activity_id.is_not(None))
+        .order_by(events.activity_id.desc(), events.id)
+        .limit(1)
+    )
+    latest = result.mappings().first()
     if latest is None:
         return assign_activity_id(kind), request_id
     boundary = await connection.execute(

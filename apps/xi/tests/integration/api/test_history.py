@@ -1166,9 +1166,12 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         assert calls["e"]["model_request_id"] == first_request
         assert calls["f"]["model_request_id"] == first_request
         assert by_kind["tool_result"]["model_request_id"] == first_request
-        assert client.get(
-            path + "/activity", params={"model_request_id": first_request}
-        ).json()["events"] == inference[:2]
+        assert (
+            client.get(
+                path + "/activity", params={"model_request_id": first_request}
+            ).json()["events"]
+            == inference[:2]
+        )
         assert [
             event["activity_id"] for event in active if event["kind"] == "reasoning"
         ] == [1, 2]

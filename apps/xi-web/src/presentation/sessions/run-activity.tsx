@@ -1,9 +1,5 @@
 import { ActivityGroup, InferenceGroup, Notice, RetryNotice } from 'coding-agent-ui'
-import {
-  isInferenceActivity,
-  type RunActivityItem,
-  type RunActivityGroup,
-} from '@/domain/history'
+import { isInferenceActivity, type RunActivityItem, type RunActivityGroup } from '@/domain/history'
 import type { RunStatus } from '@/domain/run'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
 import { StreamingPreview } from './streaming-preview'

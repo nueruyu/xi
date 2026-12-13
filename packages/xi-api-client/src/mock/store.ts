@@ -35,15 +35,15 @@ export class MockSessionStore {
       })
       const legacyRuns = new Set(
         detail.events
-          .filter((event) => event.kind === 'inference_started' && event.modelRequestId === undefined)
+          .filter(
+            (event) => event.kind === 'inference_started' && event.modelRequestId === undefined,
+          )
           .map((event) => event.runId),
       )
       const events: StoredEvent[] = []
       for (const event of detail.events) {
         events.push(
-          legacyRuns.has(event.runId)
-            ? { ...event, ...eventMembership(event, events) }
-            : event,
+          legacyRuns.has(event.runId) ? { ...event, ...eventMembership(event, events) } : event,
         )
       }
       recovered ||= legacyRuns.size > 0
