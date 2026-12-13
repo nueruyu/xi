@@ -29,15 +29,11 @@ it('limits a grant to its session, operation, repository and branch until revoke
   expect(access.propose(session.id, proposal, context)).toBeUndefined()
   access.decide(session.id, proposal.id, 'session', context)
   expect(access.propose(session.id, { ...proposal, id: 'again' }, context)).toBe(true)
-  for (const change of [
-    { action: 'push' as const },
-    { branch: 'next' },
-   ]) {
+  for (const change of [{ action: 'push' as const }, { branch: 'next' }]) {
     expect(access.propose(session.id, { ...proposal, ...change }, context)).toBeUndefined()
   }
-  expect(
-    access.propose(session.id, { ...proposal, repository: 'example/tools' }, context),
-  ).toBe(false)
+  const unregistered = { ...proposal, repository: 'example/tools' }
+  expect(access.propose(session.id, unregistered, context)).toBe(false)
   expect(access.propose('another', proposal, context)).toBeUndefined()
   access.revoke(session.id, proposal)
   expect(access.propose(session.id, proposal, context)).toBeUndefined()
@@ -47,14 +43,17 @@ it('defaults unmanaged branch and PR writes and merges to deny', () => {
   const access = new MockRepositoryAccess()
   const context = { session, policy: { environment: '', session: '', inheritedHosts: [] } }
   const scope = {
-    id: 'p', runId: 'r', repository: 'example/xi', commit: '', title: null,
-    body: null, baseBranch: null,
+    id: 'p',
+    runId: 'r',
+    repository: 'example/xi',
+    commit: '',
+    title: null,
+    body: null,
+    baseBranch: null,
   }
   expect(access.propose(session.id, { ...scope, action: 'push', branch: 'main' }, context)).toBe(false)
-  expect(
-    access.propose(session.id, { ...scope, action: 'pull_request_update', branch: '', number: 7 }, context),
-  ).toBe(false)
-  expect(
-    access.propose(session.id, { ...scope, action: 'pull_request_merge', branch: '', number: 7 }, context),
-  ).toBe(false)
+  for (const action of ['pull_request_update', 'pull_request_merge'] as const) {
+    const proposal = { ...scope, action, branch: '', number: 7 }
+    expect(access.propose(session.id, proposal, context)).toBe(false)
+  }
 })

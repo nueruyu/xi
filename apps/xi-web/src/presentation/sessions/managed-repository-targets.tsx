@@ -1,7 +1,15 @@
 import { useState } from 'react'
 import { useManagedTargets } from '@/application/publication'
 import type { ManagedTarget } from '@/domain/publication'
-import { Button, Input, Notice, SettingRow, SettingsGroup, SettingsSection, Disclosure } from 'coding-agent-ui'
+import {
+  Button,
+  Input,
+  Notice,
+  SettingRow,
+  SettingsGroup,
+  SettingsSection,
+  Disclosure,
+} from 'coding-agent-ui'
 
 function AddTarget({
   repository,
@@ -21,7 +29,10 @@ function AddTarget({
   function add() {
     if (!valid || busy) return
     const target = kind === 'branch' ? { repository, branch: text } : { repository, number }
-    void onAdd(target).then(() => setValue(''), () => {})
+    void onAdd(target).then(
+      () => setValue(''),
+      () => {},
+    )
   }
   return (
     <SettingRow
@@ -58,24 +69,31 @@ export function ManagedRepositoryTargets({
   const { targets, loading, busy, error, setManaged } = useManagedTargets(sessionId)
   return (
     <SettingsSection title="Managed repository targets">
-      <Notice tone="muted">Management changes apply immediately. Operation permissions still apply.</Notice>
+      <Notice tone="muted">
+        Management changes apply immediately. Operation permissions still apply.
+      </Notice>
       {loading && <Notice>Loading managed targets…</Notice>}
       {repositories.map((repository) => (
         <Disclosure key={repository} variant="settings" summary={repository} open>
           <SettingsGroup>
-            {targets.filter((target) => target.repository === repository).map((target) => (
-              <SettingRow key={JSON.stringify(target)} label={target.branch ?? 'PR #' + target.number}>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void setManaged({ ...target, managed: false }).catch(() => {})}
+            {targets
+              .filter((target) => target.repository === repository)
+              .map((target) => (
+                <SettingRow
+                  key={JSON.stringify(target)}
+                  label={target.branch ?? 'PR #' + target.number}
                 >
-                  Remove
-                </Button>
-              </SettingRow>
-            ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void setManaged({ ...target, managed: false }).catch(() => {})}
+                  >
+                    Remove
+                  </Button>
+                </SettingRow>
+              ))}
             {(['branch', 'pull request'] as const).map((kind) => (
               <AddTarget
                 key={kind}

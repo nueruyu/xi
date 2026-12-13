@@ -1,8 +1,4 @@
-import type {
-  ApprovalDecision,
-  PublicationProposal,
-  PublicationScope,
-} from '@/domain/publication'
+import type { ApprovalDecision, PublicationProposal, PublicationScope } from '@/domain/publication'
 import {
   Button,
   Notice,

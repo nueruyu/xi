@@ -3,7 +3,13 @@ import { HttpError } from '../http.js'
 import { publicationScript } from './publication-script.js'
 import type { MockSessionStore, NewSessionEvent } from './store.js'
 import type { MockRepositoryAccess } from './repository-access.js'
-import { managedTargets, runDto, runInProgress, type StoredPublication, type StoredRun } from './models.js'
+import {
+  managedTargets,
+  runDto,
+  runInProgress,
+  type StoredPublication,
+  type StoredRun,
+} from './models.js'
 
 function instructionText(text: string) {
   const prompt = text.trim()

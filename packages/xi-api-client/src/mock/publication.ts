@@ -14,11 +14,8 @@ export class MockPublicationApi implements PublicationApi {
   async publicationApprovals(id: string) {
     const { session } = this.store.get(id)
     const { pending, grants } = this.access.approvals(id)
-    return {
-      pending: pending.map(publicationDto),
-      grants,
-      managed_targets: managedTargets(session),
-    }
+    const targets = managedTargets(session)
+    return { pending: pending.map(publicationDto), grants, managed_targets: targets }
   }
 
   async publicationDiff(id: string, approvalId: string) {

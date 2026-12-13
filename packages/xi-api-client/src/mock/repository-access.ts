@@ -26,7 +26,10 @@ function matches(left: PublicationScope, right: PublicationScope) {
   )
 }
 
-function policyOperation(session: StoredSession, scope: PublicationScope): keyof typeof repositoryDefaults {
+function policyOperation(
+  session: StoredSession,
+  scope: PublicationScope,
+): keyof typeof repositoryDefaults {
   const managed = managedTargets(session).some(
     (target) =>
       target.repository === scope.repository &&
@@ -108,14 +111,15 @@ export class MockRepositoryAccess {
     if (decision === 'session' && proposal.canGrant === false)
       throw new HttpError(409, 'This policy requires a decision for each operation.')
     this.cancelPending(id)
-    if (decision === 'session') {
+    const mode = policyDecision(detail, proposal)
+    if (decision === 'session' && !mode) {
       const { action, repository, branch, number, comment_id } = proposal
       this.grants.set(id, [
         ...(this.grants.get(id) ?? []),
         { action, repository, branch, number, comment_id },
       ])
     }
-    return { proposal, allowed: decision !== 'deny' && policyDecision(detail, proposal) !== 'deny' }
+    return { proposal, allowed: decision !== 'deny' && mode !== 'deny' }
   }
 
   revokeTarget(id: string, target: ApiSchemas['ManagedTargetDTO']) {

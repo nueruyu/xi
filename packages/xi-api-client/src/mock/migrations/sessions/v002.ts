@@ -6,11 +6,15 @@ import { schema as previousSchema } from './v001.js'
 const previous = previousSchema.element
 const snapshot = previous.extend({
   session: previous.shape.session.extend({
-    managedTargets: z.array(z.object({
-      repository: z.string(),
-      branch: z.string().nullish(),
-      number: z.number().int().positive().nullish(),
-    })).optional(),
+    managedTargets: z
+      .array(
+        z.object({
+          repository: z.string(),
+          branch: z.string().nullish(),
+          number: z.number().int().positive().nullish(),
+        }),
+      )
+      .optional(),
   }),
 })
 export const schema = z.array(snapshot)
