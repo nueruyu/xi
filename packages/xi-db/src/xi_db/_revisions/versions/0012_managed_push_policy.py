@@ -36,7 +36,7 @@ def _migrate_policy(value: str) -> str:
                 decision = "ask"
             rules.setdefault(new, decision)
             changed = True
-    return tomlkit.dumps(document) if changed else value
+    return tomlkit.item(document).as_string() if changed else value
 
 
 def _migrate_column(connection: Connection, name: str, policy: str) -> None:

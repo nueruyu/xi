@@ -41,7 +41,7 @@ _GIT_RPC_ACCESS: dict[str, Access] = {
     "git-receive-pack": "push",
 }
 # GitHub may require Contents:write to advertise receive-pack.
-_GIT_DISCOVERY_ACCESS = {
+_GIT_DISCOVERY_ACCESS: dict[str, Access] = {
     f"service={endpoint}": access for endpoint, access in _GIT_RPC_ACCESS.items()
 }
 
