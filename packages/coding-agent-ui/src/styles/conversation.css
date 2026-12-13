@@ -52,12 +52,22 @@
 [data-slot="model-usage"] p { margin: .3rem 0 0; }
 .review-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 [data-slot="review-run"] { max-width: 100%; justify-self: start; color: var(--primary); }
-[data-slot="run-activity"] { min-width: 0; font-size: .84rem; }
-[data-slot="run-activity-heading"] { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--muted-foreground); }
+[data-slot="run-activity"] { --activity-row-inset: 8px; min-width: 0; font-size: .84rem; }
+[data-slot="run-activity-heading"] { display: flex; align-items: center; gap: 6px; min-height: 24px; padding-inline: var(--activity-row-inset); color: var(--muted-foreground); }
+[data-slot="activity-group-icon"] { flex: none; opacity: .75; }
 .activity-group-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 [data-slot="run-activity-heading"] > [data-slot="activity-indicator"] { flex: none; }
 [data-slot="activity-group-separator"] { flex: 1; min-width: 0; border-block-start: 1px solid var(--border); opacity: .55; }
-[data-slot="run-activity-heading"] > button { flex: none; color: var(--muted-foreground); }
+[data-slot="activity-inspect"] { flex: none; color: var(--muted-foreground); }
+[data-slot="run-activity-heading"]:hover > [data-slot="activity-group-separator"],
+[data-slot="run-activity-heading"]:focus-within > [data-slot="activity-group-separator"] { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="activity-inspect"] { opacity: 0; }
+  [data-slot="run-activity-heading"]:hover > [data-slot="activity-inspect"],
+  [data-slot="run-activity-heading"]:focus-within > [data-slot="activity-inspect"],
+  [data-slot="tool-step"] > summary:hover > [data-slot="activity-inspect"],
+  [data-slot="tool-step"] > summary:focus-within > [data-slot="activity-inspect"] { opacity: 1; }
+}
 [data-slot="run-activity-entries"] { min-width: 0; }
 .generation-preview > div, .assistant-text { font-size: 1.06rem; }
 .run-footer [data-slot="review-run"] { font-size: .82rem; }

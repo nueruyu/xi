@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import { Brain, ChevronRight, PanelRight, Terminal } from 'lucide-react'
+import { Bot, Brain, ChevronRight, PanelRight, Terminal } from 'lucide-react'
 import { Button } from '../../ui/controls/index.js'
 import { ActivityIndicator, Disclosure, DisclosureBody } from '../../ui/content/index.js'
 import { Stack } from '../../ui/layout/index.js'
@@ -85,6 +85,7 @@ export function ToolActivity({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                data-slot="activity-inspect"
                 aria-label="Inspect tool execution"
                 onClick={(event) => {
                   event.preventDefault()
@@ -157,11 +158,18 @@ export function ActivityGroup({
   return (
     <div data-slot="run-activity">
       <div data-slot="run-activity-heading">
+        <Bot size={14} data-slot="activity-group-icon" aria-hidden="true" />
         {label && <span className="activity-group-label">{label}</span>}
         {active && <ActivityIndicator aria-label={activeLabel} />}
         <span data-slot="activity-group-separator" aria-hidden="true" />
         {onInspect && (
-          <Button variant="ghost" size="icon-sm" aria-label="Inspect inference" onClick={onInspect}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-slot="activity-inspect"
+            aria-label="Inspect inference"
+            onClick={onInspect}
+          >
             <PanelRight />
           </Button>
         )}
