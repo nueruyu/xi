@@ -103,7 +103,11 @@ class Session:
         creating_branch: bool = False,
     ) -> Decision | None:
         return self.repository_permission(
-            repository, action, branch, number=number, creating_branch=creating_branch
+            repository,
+            action,
+            branch,
+            number=number,
+            creating_branch=creating_branch,
         ).decision
 
     def repository_permission(
@@ -118,14 +122,13 @@ class Session:
         managed = False
         if action == "push" and branch:
             managed = self.manages(ManagedBranch(repository, branch))
-            if creating_branch and not managed:
-                action = "create_branch"
         elif action == "pull_request_update" and number is not None:
             managed = self.manages(ManagedPullRequest(repository, number))
         return RepositoryPolicy.resolve_permission(
             repository,
             action,
             managed=managed,
+            creating_branch=creating_branch,
             repositories=[repo.slug for repo in self.environment.repositories],
             policies=(
                 self.config.repositories,

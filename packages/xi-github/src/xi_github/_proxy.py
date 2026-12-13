@@ -22,17 +22,18 @@ from ._operations import (
 )
 from ._proxy_protocol import (
     GIT_SERVICE,
-    GITHUBAPI_URL_SERVICE,
+    GITHUB_API_SERVICE,
     MAX_TRANSFER,
     ProxyReply,
     ProxyRequest,
 )
-from ._repository_access import JSONJSON_OBJECT, GitHubRepositoryAccess, is_json_object
+from ._repository_access import JSON_OBJECT, GitHubRepositoryAccess, is_json_object
 from ._transport import API_URL, GitHubTransport
 from ._write_requests import GitHubWriteRequests
 
 _MAX_GRAPHQL_REQUEST_BYTES = 256 * 1024
 _SLUG = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+
 
 def _without_clone_tokens(reply: ProxyReply) -> ProxyReply:
     # A PR embeds repository objects for both its base and head.
@@ -90,7 +91,7 @@ class GitHubProxy:
                 raise ValueError("Invalid compressed Git request.")
         if req.service == GIT_SERVICE:
             return await self._handle_git(req, url, data)
-        if req.service != GITHUBAPI_URL_SERVICE:
+        if req.service != GITHUB_API_SERVICE:
             raise ValueError("Unknown proxy service.")
         if req.method == "GET" and req.path == "/" and not data:
             slug = self._repositories.selected(repository)
@@ -269,8 +270,12 @@ class GitHubProxy:
             write = await self._writes.rest(req.method, slug, path, data)
             access = await self._authorize_write(write)
             result = await self._transport.send(
-                (slug,), access, req.method, API_URL + req.path,
-                {"Content-Type": "application/json"}, json.dumps(write.changes).encode(),
+                (slug,),
+                access,
+                req.method,
+                API_URL + req.path,
+                {"Content-Type": "application/json"},
+                json.dumps(write.changes).encode() if data else b"",
             )
             return _without_clone_tokens(result)
         if req.method != "GET" or data:
@@ -310,7 +315,6 @@ class GitHubProxy:
             if type(number) is int and number > 0:
                 await self._on_created(CreatedPullRequest(slug, number))
         return ProxyReply(result.status, result.content_type, json.dumps(body).encode())
-
 
     async def _authorize_write(self, write: MetadataWrite) -> Access:
         if write.action == "pull_request_merge":

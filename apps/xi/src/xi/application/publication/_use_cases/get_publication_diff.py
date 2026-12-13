@@ -2,7 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ....domain.exceptions import ConflictError
-from ....domain.publication import PublicationProposal
+from ....domain.publication import MetadataProposal, PublicationProposal
 from ....domain.run import RunId
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
@@ -39,6 +39,14 @@ class GetPublicationDiff:
         )
         if confirmation is None:
             raise NotFoundError("This publication request is no longer pending.")
+        proposal = confirmation.proposal
+        if isinstance(proposal, MetadataProposal) and proposal.merge_preview:
+            preview = proposal.merge_preview
+            return PublicationDiffDTO(
+                base_commit=preview.base_commit,
+                commit=preview.head_commit,
+                patch=preview.patch,
+            )
         if not confirmation.proposal.commit:
             raise ConflictError("Reading a repository has no proposed commit.")
         try:

@@ -8,7 +8,12 @@ from urllib.parse import quote
 from pydantic import TypeAdapter
 from xi_git import validate_branch_name
 
-from ._operations import MergeReview, PullRequestCreation, RepositoryOperation, RepositoryRead
+from ._operations import (
+    MergeReview,
+    PullRequestCreation,
+    RepositoryOperation,
+    RepositoryRead,
+)
 from ._source import validate_repository
 from ._transport import API_URL, GitHubTransport
 
@@ -55,9 +60,7 @@ class GitHubRepositoryAccess:
     async def read(self, slug: str) -> None:
         await self.approve(RepositoryRead(self.registered(slug)))
 
-    async def resolve_repository(
-        self, node_id: str, repository: str | None
-    ) -> str:
+    async def resolve_repository(self, node_id: str, repository: str | None) -> str:
         # Resolve the opaque node ID only within the registered repositories.
         for slug in sorted(self._repos, key=lambda item: (item != repository, item)):
             try:
@@ -180,7 +183,6 @@ class GitHubRepositoryAccess:
             raise ValueError("The remote branch changed during approval.")
         return head
 
-
     async def merge_revision(self, slug: str, number: int) -> tuple[str, str, str]:
         metadata = await self.metadata(slug, f"/repos/{slug}/pulls/{number}")
         if metadata.get("number") != number:
@@ -219,4 +221,6 @@ class GitHubRepositoryAccess:
             raise ValueError("A complete merge preview could not be loaded.")
         if (branch, base, head) != await self.merge_revision(slug, number):
             raise ValueError("The pull request changed while preparing the merge review.")
-        return MergeReview(branch, base, head, reply.data.decode("utf-8", errors="replace"))
+        return MergeReview(
+            branch, base, head, reply.data.decode("utf-8", errors="replace")
+        )

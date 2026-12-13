@@ -8,7 +8,6 @@ from xi_config import Policy, PolicySchema, resolve
 RepositoryOperation = Literal[
     "read",
     "push",
-    "create_branch",
     "pull_request",
     "pull_request_update",
     "pull_request_merge",
@@ -42,7 +41,6 @@ _DEFAULT_DECISIONS: dict[RepositoryRule, Decision | None] = {
 REPOSITORY_RULES = tuple(_DEFAULT_DECISIONS)
 _DIRECT_RULES: dict[RepositoryOperation, RepositoryRule] = {
     "read": "read",
-    "create_branch": "push.create",
     "pull_request": "create_pull_request",
     "pull_request_merge": "pull_request.merge",
     "issue_write": "issue.write",
@@ -114,12 +112,19 @@ class RepositoryPolicy:
         managed: bool,
         repositories: Collection[str],
         policies: tuple[Policy, ...],
+        creating_branch: bool = False,
     ) -> RepositoryPermission:
         if repository not in repositories:
             return RepositoryPermission("deny", True)
         operation: RepositoryRule
         if action == "push":
-            operation = "push.managed" if managed else "push.other"
+            operation = (
+                "push.create"
+                if creating_branch and not managed
+                else "push.managed"
+                if managed
+                else "push.other"
+            )
         elif action == "pull_request_update":
             operation = (
                 "pull_request.write.managed" if managed else "pull_request.write.other"

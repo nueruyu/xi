@@ -26,7 +26,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     )
     from xi.domain.publication import (
         PublicationProposal,
-        PublicationTarget,
+        BranchTarget,
         PullRequestProposal,
     )
 
@@ -37,7 +37,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             if request.instruction == "inspect":
                 return
             proposal = PullRequestProposal(
-                PublicationTarget(
+                BranchTarget(
                     "example/one", f"xi/session-{request.session_id.value}"
                 ),
                 "a" * 40,

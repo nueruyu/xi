@@ -25,29 +25,48 @@ _ISSUE_FIELDS = frozenset(("title", "body", "labels", "assignees", "milestone"))
 _NUMBER = r"([1-9][0-9]*)"
 _REST_WRITES = (
     RestWrite(
-        "PATCH", f"/pulls/{_NUMBER}", "pull_request_update", "Update pull request",
+        "PATCH",
+        f"/pulls/{_NUMBER}",
+        "pull_request_update",
+        "Update pull request",
         _PR_FIELDS,
     ),
     RestWrite(
-        "PUT", f"/pulls/{_NUMBER}/merge", "pull_request_merge", "Merge pull request",
+        "PUT",
+        f"/pulls/{_NUMBER}/merge",
+        "pull_request_merge",
+        "Merge pull request",
         frozenset(("sha", "merge_method", "commit_title", "commit_message")),
     ),
     RestWrite("POST", "/issues", "issue_write", "Create issue", _ISSUE_FIELDS),
     RestWrite(
-        "PATCH", f"/issues/{_NUMBER}", "issue_write", "Update issue",
+        "PATCH",
+        f"/issues/{_NUMBER}",
+        "issue_write",
+        "Update issue",
         _ISSUE_FIELDS | {"state", "state_reason"},
     ),
     RestWrite(
-        "POST", f"/issues/{_NUMBER}/comments", "comment_write", "Create comment",
+        "POST",
+        f"/issues/{_NUMBER}/comments",
+        "comment_write",
+        "Create comment",
         frozenset(("body",)),
     ),
     RestWrite(
-        "PATCH", f"/issues/comments/{_NUMBER}", "comment_write", "Update comment",
+        "PATCH",
+        f"/issues/comments/{_NUMBER}",
+        "comment_write",
+        "Update comment",
         frozenset(("body",)),
     ),
     RestWrite(
-        "DELETE", f"/issues/comments/{_NUMBER}", "comment_write", "Delete comment",
-        frozenset(), False,
+        "DELETE",
+        f"/issues/comments/{_NUMBER}",
+        "comment_write",
+        "Delete comment",
+        frozenset(),
+        False,
     ),
 )
 
@@ -88,7 +107,12 @@ class GitHubWriteRequests:
         if "baseRefName" in args:
             validate_branch_name(args["baseRefName"])
         return MetadataWrite(
-            slug, spec.action, mutation.name, args, number, comment_id,
+            slug,
+            spec.action,
+            mutation.name,
+            args,
+            number,
+            comment_id,
             kind == "PullRequest",
         )
 
@@ -125,14 +149,21 @@ class GitHubWriteRequests:
                     raise ValueError("GitHub could not resolve the pull request.")
         elif spec.action == "issue_write" and number is not None:
             if await self._subject_kind(slug, number) == "PullRequest":
-                raise ValueError("Use the pull request endpoint to edit a pull request.")
+                raise ValueError(
+                    "Use the pull request endpoint to edit a pull request."
+                )
         elif spec.action == "comment_write":
             assert number is not None
             if spec.method != "POST":
                 number, comment_id = await self._comment_subject(slug, number)
             kind = await self._subject_kind(slug, number)
         return MetadataWrite(
-            slug, spec.action, spec.operation, args, number, comment_id,
+            slug,
+            spec.action,
+            spec.operation,
+            args,
+            number,
+            comment_id,
             kind == "PullRequest",
         )
 

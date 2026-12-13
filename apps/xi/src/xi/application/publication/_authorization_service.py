@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from ...domain.publication import (
+    BranchTarget,
     ManageTargetProposal,
     PublicationProposal,
     PublicationScope,
-    PublicationTarget,
+    PullRequestTarget,
     PushProposal,
 )
 from ...domain.repository_access import RepositoryPermission
@@ -54,8 +55,10 @@ class PublicationAuthorizationService:
         return session.repository_permission(
             proposal.target.repository,
             action,
-            proposal.target.branch,
-            number=proposal.target.number,
+            proposal.target.branch if isinstance(proposal.target, BranchTarget) else "",
+            number=proposal.target.number
+            if isinstance(proposal.target, PullRequestTarget)
+            else None,
             creating_branch=isinstance(proposal, PushProposal) and proposal.creating,
         )
 
@@ -74,7 +77,9 @@ class PublicationAuthorizationService:
         target = proposal.target
         if isinstance(proposal, PushProposal) and not proposal.creating:
             return ManagedBranch(target.repository, target.branch)
-        if proposal.scope.action == "pull_request_update" and target.number is not None:
+        if proposal.scope.action == "pull_request_update" and isinstance(
+            target, PullRequestTarget
+        ):
             return ManagedPullRequest(target.repository, target.number)
         return None
 
@@ -100,11 +105,16 @@ class PublicationAuthorizationService:
         promoted = session.with_managed_target(target, managed=True)
         if self._policy_decision(promoted, proposal).decision == "deny":
             return False
+        publication_target = (
+            BranchTarget(target.repository, target.branch)
+            if isinstance(target, ManagedBranch)
+            else PullRequestTarget(target.repository, target.number)
+        )
         request = PublicationConfirmation(
             uuid4().hex,
             session_id,
             run_id,
-            ManageTargetProposal(proposal.target),
+            ManageTargetProposal(publication_target),
             False,
         )
         if await self._confirmations.wait_for_decision(request) != "once":
@@ -144,9 +154,9 @@ class PublicationAuthorizationService:
 
     def revoke_target(self, session_id: SessionId, target: ManagedTarget) -> None:
         publication_target = (
-            PublicationTarget(target.repository, target.branch)
+            BranchTarget(target.repository, target.branch)
             if isinstance(target, ManagedBranch)
-            else PublicationTarget(target.repository, number=target.number)
+            else PullRequestTarget(target.repository, target.number)
         )
         for scope in tuple(self._grants.get(session_id, ())):
             if scope.target == publication_target:
@@ -161,10 +171,8 @@ class PublicationAuthorizationService:
                 self._grants.get(session_id, ()),
                 key=lambda scope: (
                     scope.target.repository,
-                    scope.target.branch,
-                    scope.target.number or 0,
-                    scope.target.comment_id or "",
                     scope.action,
+                    repr(scope.target),
                 ),
             )
         )

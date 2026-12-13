@@ -1,4 +1,3 @@
-import json
 import platform
 import shutil
 from http import HTTPStatus
@@ -20,9 +19,14 @@ from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...domain.publication import (
+    BranchTarget,
+    CommentTarget,
+    IssueTarget,
+    MergePreview,
     MetadataProposal,
     PublicationProposal,
-    PublicationTarget,
+    PullRequestTarget,
+    RepositoryTarget,
     PullRequestProposal,
     PushProposal,
     ReadProposal,
@@ -42,19 +46,40 @@ _GIT_REMOTE_HELPER = (
 def publication_proposal(proposal: RepositoryOperation) -> PublicationProposal:
     match proposal:
         case RepositoryRead(repository):
-            return ReadProposal(PublicationTarget(repository, ""))
+            return ReadProposal(RepositoryTarget(repository))
         case BranchPush(repository, branch, commit, creating):
-            return PushProposal(PublicationTarget(repository, branch), commit, creating)
-        case MetadataWrite(repository, action, operation, changes, number, comment_id):
+            return PushProposal(BranchTarget(repository, branch), commit, creating)
+        case MetadataWrite():
+            if proposal.action in ("pull_request_update", "pull_request_merge"):
+                assert proposal.number is not None
+                target = PullRequestTarget(proposal.repository, proposal.number)
+            elif proposal.action == "comment_write":
+                assert proposal.number is not None
+                target = CommentTarget(
+                    proposal.repository, proposal.number, proposal.comment_id
+                )
+            elif proposal.number is not None:
+                target = IssueTarget(proposal.repository, proposal.number)
+            else:
+                target = RepositoryTarget(proposal.repository)
+            review = proposal.merge_review
             return MetadataProposal(
-                PublicationTarget(repository, number=number, comment_id=comment_id),
-                action,
-                operation,
-                json.dumps(changes, ensure_ascii=False, indent=2),
+                target,
+                proposal.action,
+                proposal.operation,
+                proposal.changes,
+                MergePreview(
+                    review.base_branch,
+                    review.base_commit,
+                    review.head_commit,
+                    review.patch,
+                )
+                if review is not None
+                else None,
             )
         case PullRequestCreation(repository, head, commit, base, title, body):
             return PullRequestProposal(
-                PublicationTarget(repository, head), commit, base, title, body
+                BranchTarget(repository, head), commit, base, title, body
             )
 
 

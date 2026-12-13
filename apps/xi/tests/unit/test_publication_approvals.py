@@ -3,7 +3,7 @@ from typing import Literal
 
 from xi.application.publication import PublicationAuthorizationService
 from xi.domain.publication import (
-    PublicationTarget,
+    BranchTarget,
     PullRequestProposal,
     PushProposal,
 )
@@ -17,7 +17,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
     session = SessionId("one")
     other_session = SessionId("other")
     run = RunId("run")
-    target = PublicationTarget("example/one", "xi/session-one")
+    target = BranchTarget("example/one", "xi/session-one")
     proposal = PullRequestProposal(target, "a" * 40, "main", "Review", "")
     scope = proposal.scope
 
@@ -50,7 +50,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
         (
             session,
             PullRequestProposal(
-                PublicationTarget("example/two", target.branch),
+                BranchTarget("example/two", target.branch),
                 "c" * 40,
                 "main",
                 "Review",
@@ -60,7 +60,7 @@ async def test_publication_approval_is_bound_to_proposal_or_session_scope() -> N
         (
             session,
             PullRequestProposal(
-                PublicationTarget(target.repository, "different"),
+                BranchTarget(target.repository, "different"),
                 "c" * 40,
                 "main",
                 "Review",

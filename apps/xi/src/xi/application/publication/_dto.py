@@ -1,11 +1,18 @@
+import json
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...domain.publication import (
+    BranchTarget,
+    CommentTarget,
+    IssueTarget,
     MetadataProposal,
     PublicationAction,
     PublicationScope,
     PublicationTarget,
     PullRequestProposal,
+    PullRequestTarget,
+    RepositoryTarget,
 )
 from ...domain.session import ManagedBranch, ManagedPullRequest, ManagedTarget
 from ._authorization_service import PublicationApprovalState
@@ -22,11 +29,42 @@ class PublicationScopeDTO(BaseModel):
     comment_id: str | None = None
 
     def scope(self) -> PublicationScope:
-        return PublicationScope(
-            self.action,
-            PublicationTarget(
-                self.repository, self.branch, self.number, self.comment_id
-            ),
+        target: PublicationTarget
+        if self.action in ("push", "pull_request", "manage_branch"):
+            if self.number is not None or self.comment_id is not None:
+                raise ValueError("Branch operations require a branch target.")
+            target = BranchTarget(self.repository, self.branch)
+        elif self.action in (
+            "pull_request_update", "pull_request_merge", "manage_pull_request"
+        ):
+            if self.branch or self.number is None or self.comment_id is not None:
+                raise ValueError("Pull request operations require a PR number.")
+            target = PullRequestTarget(self.repository, self.number)
+        elif self.action == "comment_write":
+            if self.branch or self.number is None:
+                raise ValueError("Comment operations require an issue or PR number.")
+            target = CommentTarget(self.repository, self.number, self.comment_id)
+        elif self.action == "issue_write" and self.number is not None:
+            if self.branch or self.comment_id is not None:
+                raise ValueError("Issue operations require an issue number.")
+            target = IssueTarget(self.repository, self.number)
+        else:
+            if self.branch or self.number is not None or self.comment_id is not None:
+                raise ValueError("Repository operations require a repository target.")
+            target = RepositoryTarget(self.repository)
+        return PublicationScope(self.action, target)
+
+    @classmethod
+    def from_scope(cls, scope: PublicationScope) -> "PublicationScopeDTO":
+        target = scope.target
+        return cls(
+            action=scope.action,
+            repository=target.repository,
+            branch=target.branch if isinstance(target, BranchTarget) else "",
+            number=target.number
+            if isinstance(target, (PullRequestTarget, IssueTarget, CommentTarget))
+            else None,
+            comment_id=target.comment_id if isinstance(target, CommentTarget) else None,
         )
 
 
@@ -93,15 +131,11 @@ def approvals_dto(
                 id=item.id,
                 can_grant=item.can_grant,
                 run_id=item.run_id.value,
-                action=item.proposal.scope.action,
-                repository=item.proposal.target.repository,
-                branch=item.proposal.target.branch,
-                number=item.proposal.target.number,
-                comment_id=item.proposal.target.comment_id,
+                **PublicationScopeDTO.from_scope(item.proposal.scope).model_dump(),
                 operation=item.proposal.operation
                 if isinstance(item.proposal, MetadataProposal)
                 else None,
-                changes=item.proposal.changes
+                changes=json.dumps(item.proposal.changes, ensure_ascii=False, indent=2)
                 if isinstance(item.proposal, MetadataProposal)
                 else None,
                 commit=item.proposal.commit,
@@ -113,19 +147,15 @@ def approvals_dto(
                 else None,
                 base_branch=item.proposal.base_branch
                 if isinstance(item.proposal, PullRequestProposal)
+                else item.proposal.merge_preview.base_branch
+                if isinstance(item.proposal, MetadataProposal)
+                and item.proposal.merge_preview is not None
                 else None,
             )
             for item in state.pending
         ],
         grants=[
-            PublicationScopeDTO(
-                action=scope.action,
-                repository=scope.target.repository,
-                branch=scope.target.branch,
-                number=scope.target.number,
-                comment_id=scope.target.comment_id,
-            )
-            for scope in state.grants
+            PublicationScopeDTO.from_scope(scope) for scope in state.grants
         ],
         managed_targets=[
             ManagedTargetDTO(repository=target.repository, branch=target.branch)

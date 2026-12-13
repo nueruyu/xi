@@ -12,11 +12,56 @@ MetadataAction = Literal[
 
 
 @dataclass(frozen=True, slots=True)
-class PublicationTarget:
+class RepositoryTarget:
     repository: str
-    branch: str = ""
-    number: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BranchTarget:
+    repository: str
+    branch: str
+
+    def __post_init__(self) -> None:
+        if not self.branch:
+            raise ValueError("A branch name is required.")
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestTarget:
+    repository: str
+    number: int
+
+    def __post_init__(self) -> None:
+        if self.number <= 0:
+            raise ValueError("A positive pull request number is required.")
+
+
+@dataclass(frozen=True, slots=True)
+class IssueTarget:
+    repository: str
+    number: int
+
+    def __post_init__(self) -> None:
+        if self.number <= 0:
+            raise ValueError("A positive issue number is required.")
+
+
+@dataclass(frozen=True, slots=True)
+class CommentTarget:
+    repository: str
+    number: int
     comment_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.number <= 0:
+            raise ValueError("A positive issue or pull request number is required.")
+        if self.comment_id == "":
+            raise ValueError("A comment ID cannot be empty.")
+
+
+PublicationTarget = (
+    RepositoryTarget | BranchTarget | PullRequestTarget | IssueTarget | CommentTarget
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +72,7 @@ class PublicationScope:
 
 @dataclass(frozen=True, slots=True)
 class PushProposal:
-    target: PublicationTarget
+    target: BranchTarget
     commit: str
     creating: bool = False
 
@@ -38,7 +83,7 @@ class PushProposal:
 
 @dataclass(frozen=True, slots=True)
 class PullRequestProposal:
-    target: PublicationTarget
+    target: BranchTarget
     commit: str
     base_branch: str
     title: str
@@ -51,7 +96,7 @@ class PullRequestProposal:
 
 @dataclass(frozen=True, slots=True)
 class ReadProposal:
-    target: PublicationTarget
+    target: RepositoryTarget
     commit: str = ""
 
     @property
@@ -60,12 +105,24 @@ class ReadProposal:
 
 
 @dataclass(frozen=True, slots=True)
+class MergePreview:
+    base_branch: str
+    base_commit: str
+    head_commit: str
+    patch: str
+
+
+@dataclass(frozen=True, slots=True)
 class MetadataProposal:
-    target: PublicationTarget
+    target: RepositoryTarget | PullRequestTarget | IssueTarget | CommentTarget
     action: MetadataAction
     operation: str
-    changes: str
-    commit: str = ""
+    changes: dict[str, object]
+    merge_preview: MergePreview | None = None
+
+    @property
+    def commit(self) -> str:
+        return self.merge_preview.head_commit if self.merge_preview else ""
 
     @property
     def scope(self) -> PublicationScope:
@@ -74,13 +131,15 @@ class MetadataProposal:
 
 @dataclass(frozen=True, slots=True)
 class ManageTargetProposal:
-    target: PublicationTarget
+    target: BranchTarget | PullRequestTarget
     commit: str = ""
 
     @property
     def scope(self) -> PublicationScope:
         return PublicationScope(
-            "manage_branch" if self.target.number is None else "manage_pull_request",
+            "manage_branch"
+            if isinstance(self.target, BranchTarget)
+            else "manage_pull_request",
             self.target,
         )
 

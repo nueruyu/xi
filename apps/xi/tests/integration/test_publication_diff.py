@@ -16,7 +16,7 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     from collections.abc import Sequence
     from unittest.mock import AsyncMock
 
-    from xi.domain.publication import PublicationTarget, PushProposal
+    from xi.domain.publication import BranchTarget, PushProposal
     from xi.domain.run import RunId
     from xi.infrastructure.workbench import GitWorkspace, WorkspacePublicationDiffReader
     from xi_sandbox import CommandResult, Sandbox
@@ -42,7 +42,7 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     reviewed = commit("Proposed contents")
     commit("Later contents")
     (repo / "tracked.txt").write_text("Uncommitted contents\n")
-    target = PublicationTarget(source.slug, "xi/session-one")
+    target = BranchTarget(source.slug, "xi/session-one")
     prepared = PreparedRepository(
         source, tmp_path / "bare", base, "main", target.branch, str(repo)
     )

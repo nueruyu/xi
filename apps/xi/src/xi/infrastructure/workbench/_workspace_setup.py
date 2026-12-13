@@ -33,8 +33,8 @@ from ...domain.environment import RepositorySource
 from ...domain.environment_config import WebResearchPolicy
 from ...domain.publication import (
     PublicationProposal,
-    PublicationTarget,
     ReadProposal,
+    RepositoryTarget,
 )
 from ...domain.run import RunId
 from ...domain.session import ManagedBranch, ManagedPullRequest, Session
@@ -157,7 +157,7 @@ class WorkbenchSetup:
         if authorize is not None and (
             not ready.exists() or not (directory / "origin.git").exists()
         ):
-            if not await authorize(ReadProposal(PublicationTarget(source.slug, ""))):
+            if not await authorize(ReadProposal(RepositoryTarget(source.slug))):
                 return None
         repo = await prepare_origin(source, directory, session_id, self._github_token)
         if ready.exists():
