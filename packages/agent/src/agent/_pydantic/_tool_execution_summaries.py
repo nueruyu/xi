@@ -75,7 +75,7 @@ class PydanticToolExecutionSummaries:
     ) -> None:
         self._run_id = run_id
         self._executions = executions
-        self._summaries = ToolExecutionSummaries(observer)
+        self._summaries = ToolExecutionSummaries(observer, run_id=run_id)
         self._delivered_this_request: set[str] = set()
 
     def hooks(self) -> Hooks:
@@ -102,13 +102,18 @@ class PydanticToolExecutionSummaries:
         execution_id, content = args.get("execution_id"), args.get("summary")
         if not isinstance(execution_id, str) or not isinstance(content, str):
             _log.debug(
-                "tool_summary.rejected run_id=%s reason=invalid_arguments", self._run_id
+                "tool_summary.rejected run_id=%s execution_id=%s reason=invalid_arguments",
+                self._run_id,
+                execution_id if isinstance(execution_id, str) else None,
             )
             return False
         reason = self._summaries.ineligibility_reason(execution_id)
         if reason is not None:
             _log.debug(
-                "tool_summary.rejected run_id=%s reason=%s", self._run_id, reason
+                "tool_summary.rejected run_id=%s execution_id=%s reason=%s",
+                self._run_id,
+                execution_id,
+                reason,
             )
             return False
         prepared = compact_execution_history(

@@ -23,6 +23,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     from xi.application.publication import (
         PublicationAuthorizationService,
         PublicationDiff,
+        PublicationDiffReader,
     )
     from xi.domain.publication import (
         BranchTarget,
@@ -52,13 +53,14 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
     def publishing_container(path: Path) -> AppContainer:
         agent = PublishingAgent()
 
-        async def read_diff(
-            run_id: RunId, proposal: PublicationProposal
-        ) -> PublicationDiff:
-            assert run_id.value
-            assert proposal.target.repository == "example/one"
-            assert proposal.commit == "a" * 40
-            return PublicationDiff("b" * 40, "+Review this committed change.")
+        class TestPublicationDiffReader(PublicationDiffReader):
+            async def read(
+                self, run_id: RunId, proposal: PublicationProposal
+            ) -> PublicationDiff:
+                assert run_id.value
+                assert proposal.target.repository == "example/one"
+                assert proposal.commit == "a" * 40
+                return PublicationDiff("b" * 40, "+Review this committed change.")
 
         container = AppContainer(
             Settings(path),
@@ -66,7 +68,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             summary_agent=make_summary_agent(),
             session_summary_agent=make_summary_agent(),
             open_workspace=lambda _run, create_session: nullcontext(),
-            read_publication_diff=read_diff,
+            publication_diff_reader=TestPublicationDiffReader(),
         )
         agent.authorization = container.publication_authorization
         return container

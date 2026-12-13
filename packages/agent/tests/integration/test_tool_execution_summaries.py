@@ -173,7 +173,16 @@ async def test_background_summary_waits_for_actual_result(
     assert [
         e.content for e in observer.events if isinstance(e, ToolExecutionSummarized)
     ] == ["background finding"]
-    assert any("reason=not_delivered" in r.getMessage() for r in caplog.records)
+    [execution] = [
+        e
+        for e in observer.events
+        if isinstance(e, ToolExecutionQueued) and e.name == "shell"
+    ]
+    assert any(
+        f"run_id=run execution_id={execution.execution_id} reason=not_delivered"
+        in r.getMessage()
+        for r in caplog.records
+    )
     assert any(
         "directives=1 accepted=0 rejected=1" in r.getMessage() for r in caplog.records
     )

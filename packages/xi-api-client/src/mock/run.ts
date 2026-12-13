@@ -292,8 +292,11 @@ export class MockRunApi implements RunApi {
   }
 
   private publish(id: string, proposal: StoredPublication) {
-    const { runId, repository, action, title } = proposal
-    if (action === 'pull_request') {
+    const { runId, repository, action, title, commit } = proposal
+    if (action === 'push') {
+      const state = this.store.get(id)
+      this.store.put({ ...state, remoteHeads: { ...state.remoteHeads, [repository]: commit } })
+    } else if (action === 'pull_request') {
       const detail = this.store.get(id)
       const targets = managedTargets(detail.session)
       if (!targets.some((target) => target.repository === repository && target.number === 1))

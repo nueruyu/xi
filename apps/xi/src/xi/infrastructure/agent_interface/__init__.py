@@ -17,7 +17,6 @@ from ._session_summary import (
     SessionSummaryOutput,
     SessionTitleOutput,
     render_session_summary_input,
-    session_summary_input_prefix,
 )
 
 __all__ = [
@@ -35,5 +34,4 @@ __all__ = [
     "render_session_summary_input",
     "run_summary_request",
     "run_summary_source_header",
-    "session_summary_input_prefix",
 ]

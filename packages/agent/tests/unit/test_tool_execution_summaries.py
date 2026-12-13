@@ -24,7 +24,7 @@ async def test_summary_is_optional_atomic_and_recorded_only_once(
 ) -> None:
     caplog.set_level(logging.DEBUG, logger="agent._tool_execution_summaries")
     observer = Observer()
-    summaries = ToolExecutionSummaries(observer)
+    summaries = ToolExecutionSummaries(observer, run_id="run")
     summary = ToolExecutionSummarized(
         "execution", "call", "shell", "finding", 100, 20, {"exit_code": 0}
     )
@@ -52,5 +52,14 @@ async def test_summary_is_optional_atomic_and_recorded_only_once(
         "recording_failed",
         "already_summarized",
     ):
-        assert any(f"reason={reason}" in message for message in messages)
-    assert sum("tool_summary.accepted" in message for message in messages) == 1
+        assert any(
+            f"run_id=run execution_id=execution reason={reason}" in message
+            for message in messages
+        )
+    assert (
+        sum(
+            "tool_summary.accepted run_id=run execution_id=execution" in message
+            for message in messages
+        )
+        == 1
+    )

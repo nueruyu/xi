@@ -133,7 +133,7 @@ class AppContainer:
         agent: run.CodingAgent | None = None,
         summary_agent: Agent | None = None,
         session_summary_agent: Agent | None = None,
-        read_publication_diff: publication.ReadPublicationDiff | None = None,
+        publication_diff_reader: publication.PublicationDiffReader | None = None,
         open_workspace: Callable[[RunId, Session], AbstractAsyncContextManager[None]]
         | None = None,
     ) -> None:
@@ -143,7 +143,7 @@ class AppContainer:
         self._summary_agent = summary_agent
         self._session_summary_agent = session_summary_agent
         self._open_workspace = open_workspace
-        self._read_publication_diff = read_publication_diff
+        self._publication_diff_reader = publication_diff_reader
 
     @cached_property
     def event_feed(self) -> SessionEventFeed:
@@ -315,8 +315,8 @@ class AppContainer:
     def get_publication_diff(self) -> publication.GetPublicationDiff:
         return publication.GetPublicationDiff(
             self.publication_authorization,
-            self._read_publication_diff
-            or WorkspacePublicationDiffReader(self.workspaces.attached).read,
+            self._publication_diff_reader
+            or WorkspacePublicationDiffReader(self.workspaces),
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:

@@ -1,5 +1,10 @@
 from agent import Agent
-from agent_context import ContextBudget, ContextBuilder, ContextSelectionStrategy
+from agent_context import (
+    Context,
+    ContextBudget,
+    ContextBuilder,
+    ContextSelectionStrategy,
+)
 
 from ...application.run import (
     SESSION_SUMMARY_PURPOSE,
@@ -14,7 +19,6 @@ from ..agent_interface import (
     SessionSummaryOutput,
     SessionTitleOutput,
     render_session_summary_input,
-    session_summary_input_prefix,
 )
 from ..sqlite import SqliteDatabase, SqliteRunHistory
 from ._context_source import SqliteContextSource
@@ -54,8 +58,9 @@ class SessionHistorySummarizer(SessionSummarizer):
         )
         content = await self._build_context(
             source,
-            session_summary_input_prefix(previous, prompt=prompt),
+            previous,
             SESSION_TITLE_INSTRUCTIONS,
+            prompt=prompt,
         )
         result = await run_summary_inference(
             self._agent,
@@ -85,9 +90,7 @@ class SessionHistorySummarizer(SessionSummarizer):
         )
         content = await self._build_context(
             source,
-            session_summary_input_prefix(
-                previous.summary if previous is not None else None
-            ),
+            previous.summary if previous is not None else None,
             SESSION_SUMMARY_INSTRUCTIONS,
         )
         result = await run_summary_inference(
@@ -104,12 +107,17 @@ class SessionHistorySummarizer(SessionSummarizer):
     async def _build_context(
         self,
         source: SqliteContextSource,
-        prefix: str,
+        previous: SessionSummary | None,
         instructions: str,
+        *,
+        prompt: str | None = None,
     ) -> str:
+        # Reserve the complete envelope with an empty context. The builder
+        # then accounts for selected context entries within the remaining budget.
+        reserved = render_session_summary_input(previous, Context(), prompt=prompt)
         context = await self._builder.build(
-            source, self._budget, instruction=prefix + "}" + instructions
+            source, self._budget, instruction=reserved + instructions
         )
-        content = render_session_summary_input(prefix, context.text)
+        content = render_session_summary_input(previous, context, prompt=prompt)
         self._budget.require(content + instructions)
         return content

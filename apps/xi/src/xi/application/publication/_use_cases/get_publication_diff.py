@@ -1,32 +1,20 @@
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-
 from ....domain.exceptions import ConflictError
-from ....domain.publication import MetadataProposal, PublicationProposal
-from ....domain.run import RunId
+from ....domain.publication import MetadataProposal
 from ....domain.session import SessionId
 from ...exceptions import NotFoundError
 from .._authorization_service import PublicationAuthorizationService
 from .._dto import PublicationDiffDTO
-
-
-@dataclass(frozen=True, slots=True)
-class PublicationDiff:
-    base_commit: str
-    patch: str
-
-
-ReadPublicationDiff = Callable[[RunId, PublicationProposal], Awaitable[PublicationDiff]]
+from .._publication_diff_reader import PublicationDiffReader
 
 
 class GetPublicationDiff:
     def __init__(
         self,
         authorization: PublicationAuthorizationService,
-        read_diff: ReadPublicationDiff,
+        diff_reader: PublicationDiffReader,
     ) -> None:
         self._authorization = authorization
-        self._read_diff = read_diff
+        self._diff_reader = diff_reader
 
     async def execute(self, session_id: str, approval_id: str) -> PublicationDiffDTO:
         confirmation = next(
@@ -50,7 +38,9 @@ class GetPublicationDiff:
         if not confirmation.proposal.commit:
             raise ConflictError("Reading a repository has no proposed commit.")
         try:
-            diff = await self._read_diff(confirmation.run_id, confirmation.proposal)
+            diff = await self._diff_reader.read(
+                confirmation.run_id, confirmation.proposal
+            )
         except (RuntimeError, ValueError) as error:
             raise ConflictError(
                 "The commit diff is unavailable. The request may have ended or the diff may be too large."

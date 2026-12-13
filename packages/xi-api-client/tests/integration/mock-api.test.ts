@@ -98,6 +98,25 @@ it('accepts later instructions while a run is active and applies them in order',
   ).toBe(detail.runs[1].id)
 })
 
+it.each([
+  { decision: 'once', nextAction: 'pull_request' },
+  { decision: 'deny', nextAction: 'push' },
+] as const)('restores remote state after $decision', async ({ decision, nextAction }) => {
+  const api = createMockXiApi()
+  const { session } = await api.sessions.createSession({ environment_id: 'preview' })
+  await api.runs.sendMessage(session.id, { prompt: 'Push changes' })
+  await vi.advanceTimersToNextTimerAsync()
+  const [push] = (await api.publications.publicationApprovals(session.id)).pending
+  expect(push.action).toBe('push')
+  await api.publications.decidePublication(session.id, push.id, { decision })
+
+  const restarted = createMockXiApi()
+  await restarted.runs.sendMessage(session.id, { prompt: 'Open a pull request' })
+  await vi.advanceTimersToNextTimerAsync()
+  const [pending] = (await restarted.publications.publicationApprovals(session.id)).pending
+  expect(pending.action).toBe(nextAction)
+})
+
 it('replays normalized queued instructions and follow-ups only once', async () => {
   const api = createMockXiApi()
   const {

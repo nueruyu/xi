@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from ..repository_targets import BranchTarget, PullRequestTarget
 from ..repository_access import RepositoryOperation
+from ..repository_targets import BranchTarget, PullRequestTarget
 
 PublicationAction = (
     RepositoryOperation | Literal["manage_branch", "manage_pull_request"]
