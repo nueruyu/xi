@@ -103,7 +103,7 @@ export function RunActivity({
     <ActivityGroup
       label={label}
       active={running || activityPreview?.kind === 'reasoning'}
-      activeLabel={running ? 'Inference in progress' : undefined}
+      activeLabel={running ? 'Activity in progress' : undefined}
       {...foldout}
     >
       {archive?.loading && <Notice>Loading tool activity…</Notice>}

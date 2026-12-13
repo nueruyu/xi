@@ -262,6 +262,7 @@ test('selects conversation content and file paths independently of workbench con
   expect(await dragText(page.locator('.agent-message .message-markdown p'))).toBe(
     'Updated the parser.',
   )
+  await page.locator('[data-slot="run-activity"] > summary').click()
   await page.getByText('Tool result · shell').click()
   expect(await dragText(page.getByText('all tests passed'))).toBe('all tests passed')
 
@@ -653,7 +654,8 @@ test('aligns and reveals only the hovered activity inspector action', async ({ p
     },
   )
   await page.goto('/sessions/long')
-  const group = page.locator('[data-slot="run-activity-heading"]')
+  await page.locator('[data-slot="run-activity"] > summary').click()
+  const group = page.locator('[data-slot="inference-group-heading"]')
   const tool = page.locator('[data-slot="tool-step"] > summary')
   const inferenceAction = group.getByRole('button', { name: 'Inspect inference' })
   const toolAction = tool.getByRole('button', { name: 'Inspect tool execution' })

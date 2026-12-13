@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ActivityGroup,
+  InferenceGroup,
   ApprovalCard,
   ApprovalList,
   AssistantMessage,
@@ -93,7 +94,7 @@ it('reports queued runs and disables duplicate stop requests while stopping', ()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Stop run' }).disabled).toBe(true)
 })
 
-it('always shows activity rows and mounts tool details only when expanded', () => {
+it('mounts activity details only when expanded and shows a collapsed failure summary', () => {
   const tool = (open: boolean) => (
     <ToolActivity
       title="Shell"
@@ -109,27 +110,21 @@ it('always shows activity rows and mounts tool details only when expanded', () =
       <p>Full tool output</p>
     </ToolActivity>
   )
-  const inspect = vi.fn()
-  const group = (toolOpen: boolean) => (
-    <ActivityGroup onInspect={inspect}>
+  const group = (open: boolean, toolOpen = false) => (
+    <ActivityGroup label="Activity" open={open}>
       {tool(toolOpen)}
     </ActivityGroup>
   )
-  const { container, rerender } = render(group(false))
-  expect(screen.getByText('Shell')).toBeTruthy()
-  expect(container.querySelector('[data-slot="run-activity"]')?.tagName).toBe('DIV')
-  const separator = container.querySelector('[data-slot="activity-group-separator"]')
-  expect(separator).toBeTruthy()
-  expect(container.querySelector('[data-slot="activity-group-icon"]')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Inspect inference' }))
-  expect(inspect).toHaveBeenCalledTimes(1)
+  const { rerender } = render(group(false))
+  expect(screen.queryByText('Shell')).toBeNull()
 
+  rerender(group(true))
   expect(screen.getByText('Failed')).toBeTruthy()
   expect(screen.getByText('1m 5s')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('Command failed')
   expect(screen.queryByText('Full tool output')).toBeNull()
 
-  rerender(group(true))
+  rerender(group(true, true))
   expect(screen.getByText('Full tool output')).toBeTruthy()
   expect(screen.getByText('example/repo')).toBeTruthy()
   expect(screen.queryByText('Command failed')).toBeNull()
@@ -212,4 +207,25 @@ it('presents review content, caller-owned actions and errors in the approval dia
   expect(reject).toHaveBeenCalledTimes(1)
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
   expect(close.mock.calls[0]?.[0]).toBe(false)
+})
+
+it('keeps inference grouping independent of the enclosing activity disclosure', () => {
+  const inspect = vi.fn()
+  const view = (open: boolean) => (
+    <ActivityGroup label="Activity" open={open}>
+      <InferenceGroup onInspect={inspect}>Reasoning</InferenceGroup>
+      <InferenceGroup>Tool call</InferenceGroup>
+    </ActivityGroup>
+  )
+  const { container, rerender } = render(view(false))
+  expect(screen.queryByText('Reasoning')).toBeNull()
+  rerender(view(true))
+  expect(screen.getByText('Reasoning')).toBeTruthy()
+  expect(screen.getByText('Tool call')).toBeTruthy()
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('details[data-slot="inference-group"]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect inference' }))
+  expect(inspect).toHaveBeenCalledTimes(1)
+  rerender(view(false))
+  expect(screen.queryByText('Reasoning')).toBeNull()
 })

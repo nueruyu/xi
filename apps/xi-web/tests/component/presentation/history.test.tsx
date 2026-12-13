@@ -108,7 +108,8 @@ it('loads deferred tool inputs and outputs only on expansion and retains their s
   })
   const records = buildRunHistories([call, result, patch].map(toHistoryRecord)).get('r')!
   const { Wrapper } = queryTest(api)
-  render(activityView(records), { wrapper: Wrapper })
+  const { container } = render(activityView(records), { wrapper: Wrapper })
+  toggle(container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!)
   const shell = screen.getByText('shell', { exact: true }).closest('summary')!
   const apply = screen.getByText('apply_patch', { exact: true }).closest('summary')!
   expect(shell.textContent).toContain('Exit 9')
@@ -128,7 +129,7 @@ it('loads deferred tool inputs and outputs only on expansion and retains their s
   expect(input).toHaveBeenCalledTimes(1)
 })
 
-it('loads interrupted tool history on mount and retains its rows after retry', async () => {
+it('opens interrupted tool history on demand and retains its disclosure after retry', async () => {
   const call = {
     ...wireEvent(1, 'tool_call'),
     text: 'shell',
@@ -165,17 +166,22 @@ it('loads interrupted tool history on mount and retains its rows after retry', a
   }
   const { Wrapper } = queryTest(api)
   const { container } = render(activityView(records, summary, 'interrupted'), { wrapper: Wrapper })
-  const group = container.querySelector<HTMLElement>('[data-slot="run-activity-heading"]')!
+  const group = container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!
   const label = 'Activity · 1 reasoning step · 2 tool calls · 1 interrupted'
   expect(group.textContent).toBe(label)
+  expect(cursors).toEqual([])
+  toggle(group)
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(cursors).toEqual(['0'])
   fireEvent.click(screen.getByRole('button', { name: 'Retry tool activity' }))
   await waitFor(() => expect(container.querySelectorAll('[data-activity-kind]')).toHaveLength(3))
   expect(group.textContent).toBe(label)
   expect(screen.getByText('first command')).toBeTruthy()
   expect(screen.getByText('Inspect the workspace.')).toBeTruthy()
   expect(screen.getByText('second command')).toBeTruthy()
+  toggle(group)
+  expect(container.querySelectorAll('[data-activity-kind]')).toHaveLength(0)
+  toggle(group)
+  expect(container.querySelectorAll('[data-activity-kind]')).toHaveLength(3)
   expect(cursors).toEqual(['0', '0'])
 })
 
@@ -190,7 +196,7 @@ it('renders a report and exposes standalone tool arguments only when requested',
       throw new Error('Unexpected request')
     }),
   )
-  render(
+  const { container } = render(
     <CopyProvider>
       <HistoryFoldouts>
         <RunHistoryView
@@ -216,6 +222,7 @@ it('renders a report and exposes standalone tool arguments only when requested',
   )
   expect(screen.getByRole('heading', { name: 'Result' })).toBeTruthy()
   expect(screen.queryByText('git status')).toBeNull()
+  toggle(container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!)
   toggle(screen.getByText('Tool call · shell').closest('summary')!)
   expect(screen.getByText('git status')).toBeTruthy()
 })
@@ -242,6 +249,7 @@ it('keeps shell command, status and both output streams in the same disclosure',
   const { container } = render(activityView(records, undefined, 'interrupted'), {
     wrapper: Wrapper,
   })
+  toggle(container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!)
   const shell = container.querySelector<HTMLElement>('[data-activity-kind="tool"]')!
   expect(shell.querySelector('summary')?.textContent).toContain('python -m pytest')
   expect(within(shell).getByText('Exit 1').hasAttribute('data-failed')).toBe(false)
@@ -274,7 +282,8 @@ it('restores an expanded tool disclosure when its run is unmounted and rendered 
       </CopyProvider>
     )
   }
-  const { rerender } = render(<History visible />, { wrapper: Wrapper })
+  const { container, rerender } = render(<History visible />, { wrapper: Wrapper })
+  toggle(container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!)
   toggle(screen.getByText('Tool call · shell').closest('summary')!)
   expect(screen.getByText('Saved output')).toBeTruthy()
   rerender(<History visible={false} />)
@@ -333,48 +342,6 @@ it('offers draft reuse only for undelivered instructions in an inactive run', ()
   expect(request).not.toHaveBeenCalled()
 })
 
-it('shows completed inference groups without a label or disclosure', () => {
-  const { Wrapper } = queryTest(
-    testApi(() => {
-      throw new Error('Unexpected request')
-    }),
-  )
-  const start = toHistoryRecord({
-    ...wireEvent(1, 'inference_started'),
-    activity_id: 1,
-    observed_at: '2026-01-01T12:00:00Z',
-  })
-  const end = toHistoryRecord({
-    ...wireEvent(2, 'inference_finished'),
-    activity_id: 1,
-    observed_at: '2026-01-01T12:00:02.500Z',
-    text: 'completed',
-  })
-  const next = { ...start, id: 3, activityId: 2, observedAt: '2026-01-01T12:00:03Z' }
-  const inspect = vi.fn()
-  const { rerender } = render(activityView([start], undefined, 'running', null, inspect), {
-    wrapper: Wrapper,
-  })
-  expect(screen.getByText(/Inferring…/)).toBeTruthy()
-  expect(screen.getByLabelText('Inference in progress')).toBeTruthy()
-  rerender(activityView([start, end, next], undefined, 'running', null, inspect))
-  expect(screen.queryByText('Inference', { exact: true })).toBeNull()
-  const buttons = screen.getAllByRole('button', { name: 'Inspect inference' })
-  const firstHeading = buttons[0].closest('[data-slot="run-activity-heading"]')
-  expect(firstHeading?.textContent).toBe('')
-  expect(buttons[0].closest('details')).toBeNull()
-  fireEvent.click(buttons[0])
-  expect(inspect).toHaveBeenCalledWith(1)
-  fireEvent.click(buttons[1])
-  expect(inspect).toHaveBeenCalledWith(2)
-  expect(screen.queryByText(/Started .*Ended/)).toBeNull()
-  expect(screen.queryByText(/2\.5s/)).toBeNull()
-  expect(screen.getAllByLabelText('Inference in progress')).toHaveLength(1)
-  rerender(activityView([start, end, next], undefined, 'interrupted'))
-  expect(screen.getByText(/Inference interrupted/)).toBeTruthy()
-  expect(screen.queryByLabelText('Inference in progress')).toBeNull()
-})
-
 it('keeps reasoning inside its activity group and preserves its disclosure on commit', () => {
   const { Wrapper } = queryTest(
     testApi(() => {
@@ -391,8 +358,10 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
     return activityView(records, undefined, 'running', streaming ? preview : null)
   }
   const { container, rerender } = render(view([], true), { wrapper: Wrapper })
-  expect(screen.getByText(preview.text)).toBeTruthy()
+  const group = container.querySelector<HTMLElement>('[data-slot="run-activity"] > summary')!
+  expect(screen.queryByText(preview.text)).toBeNull()
   expect(screen.getByLabelText('Generating reasoning')).toBeTruthy()
+  toggle(group)
   const step = container.querySelector<HTMLElement>('[data-slot="reasoning-step"] > summary')!
   toggle(step)
   const committed = toHistoryRecord({ ...wireEvent(7, 'reasoning'), text: preview.text })
@@ -400,10 +369,9 @@ it('keeps reasoning inside its activity group and preserves its disclosure on co
   expect(container.querySelector('[data-slot="reasoning-step"] > summary')).toBe(step)
   expect(step.closest('details')?.open).toBe(true)
   expect(screen.queryByLabelText('Generating reasoning')).toBeNull()
-  toggle(step)
-  expect(step.closest('details')?.open).toBe(false)
+  toggle(group)
   rerender(view([committed], true))
-  expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(2)
+  expect(container.querySelectorAll('[data-slot="reasoning-step"]')).toHaveLength(0)
 })
 
 it('keeps the same assistant row from streaming through commit and completion', () => {
@@ -490,7 +458,7 @@ it('renders the follow-up at delivery without splitting activity on acceptance',
     </CopyProvider>,
     { wrapper: Wrapper },
   )
-  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity-heading"]')
+  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
   expect([...groups].map((group) => group.textContent)).toEqual([
     'Activity · 1 reasoning step · 1 tool call',
     'Activity · 1 reasoning step',
@@ -506,10 +474,11 @@ it('renders the follow-up at delivery without splitting activity on acceptance',
   expect(screen.getAllByText('Also test it')).toHaveLength(1)
   expect(screen.queryByText('Follow-up delivered')).toBeNull()
   expect(instruction.closest('#event-2')).toBeTruthy()
+  toggle(groups[0])
   expect(screen.getByText('Done', { exact: true, selector: 'span' })).toBeTruthy()
 })
 
-it('keeps deferred groups in order and loads tools on mount', async () => {
+it('keeps deferred groups in order and loads tools on expansion', async () => {
   const first = {
     ...wireEvent(1, 'tool_call'),
     text: 'shell',
@@ -538,10 +507,70 @@ it('keeps deferred groups in order and loads tools on mount', async () => {
   const read = vi.fn(() => Response.json({ events: [first, second, result] }))
   const { Wrapper } = queryTest(testApi(read))
   const { container } = render(activityView([toHistoryRecord(note)], summary), { wrapper: Wrapper })
-  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity-heading"]')
+  const groups = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
   const labels = ['Activity · 1 tool call · 1 failed', 'Activity · 1 tool call']
   expect([...groups].map((group) => group.textContent)).toEqual(labels)
+  expect(read).not.toHaveBeenCalled()
+  toggle(groups[0])
   expect(await screen.findByText('First failed')).toBeTruthy()
   expect([...groups].map((group) => group.textContent)).toEqual(labels)
+  toggle(groups[1])
   expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('collapses consecutive inference groups as one activity without an extra disclosure', () => {
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const start = toHistoryRecord({
+    ...wireEvent(1, 'inference_started'),
+    activity_id: 1,
+    observed_at: '2026-01-01T12:00:00Z',
+  })
+  const end = toHistoryRecord({
+    ...wireEvent(2, 'inference_finished'),
+    activity_id: 1,
+    observed_at: '2026-01-01T12:00:02.500Z',
+    text: 'completed',
+  })
+  const reasoning = toHistoryRecord({
+    ...wireEvent(3, 'reasoning'),
+    activity_id: 1,
+    text: 'Inspect the workspace.',
+  })
+  const next = { ...start, id: 4, activityId: 2 }
+  const records = [start, end, reasoning, next]
+  const inspect = vi.fn()
+  const view = (status: RunStatus) => activityView(records, undefined, status, null, inspect)
+  const { container, rerender } = render(view('running'), { wrapper: Wrapper })
+  const activities = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
+  expect(activities).toHaveLength(1)
+  const activity = activities[0]
+  expect(screen.queryByText('Inspect the workspace.')).toBeNull()
+  expect(screen.getByLabelText('Activity in progress')).toBeTruthy()
+  toggle(activity)
+  expect(screen.getByText('Inspect the workspace.')).toBeTruthy()
+  expect(screen.getByText('Inferring…')).toBeTruthy()
+  expect(screen.queryByText('Inference', { exact: true })).toBeNull()
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('details[data-slot="inference-group"]')).toBeNull()
+  const buttons = screen.getAllByRole('button', { name: 'Inspect inference' })
+  fireEvent.click(buttons[0])
+  expect(inspect).toHaveBeenCalledWith(1)
+  fireEvent.click(buttons[1])
+  expect(inspect).toHaveBeenCalledWith(2)
+
+  const step = container.querySelector<HTMLElement>('[data-slot="reasoning-step"] > summary')!
+  toggle(step)
+  expect(step.closest('details')?.open).toBe(true)
+  toggle(activity)
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(0)
+  toggle(activity)
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('[data-slot="reasoning-step"]')?.hasAttribute('open')).toBe(true)
+  rerender(view('interrupted'))
+  expect(screen.getByText('Inference interrupted')).toBeTruthy()
+  expect(screen.queryByLabelText('Activity in progress')).toBeNull()
 })
