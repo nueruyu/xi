@@ -4,6 +4,7 @@ import {
   isToolActivity,
   toolOutcome,
   type InferenceActivity,
+  type RunActivitySegment,
   type RunHistoryRecord,
   type ToolHistoryCounts,
 } from '@/domain/history'
@@ -18,6 +19,18 @@ const inferenceLabels: Record<InferenceActivity['state'], string | undefined> = 
 
 export function inferenceActivityLabel(state: InferenceActivity['state']) {
   return inferenceLabels[state]
+}
+
+export function archivedActivityCounts(segments: readonly RunActivitySegment[]): ToolHistoryCounts {
+  const total = { calls: 0, failed: 0, cancelled: 0, interrupted: 0 }
+  for (const { counts } of segments) {
+    if (!counts) continue
+    total.calls += counts.calls
+    total.failed += counts.failed
+    total.cancelled += counts.cancelled
+    total.interrupted += counts.interrupted
+  }
+  return total
 }
 
 export function runActivityLabel(

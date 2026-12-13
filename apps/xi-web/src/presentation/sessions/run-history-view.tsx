@@ -23,6 +23,7 @@ import { ReuseInstruction } from './reuse-instruction'
 import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
 import { RunStatusIndicator } from './run-status'
+import { useOpenRunActivity } from './history-foldouts'
 
 export function RunHistoryView({
   sessionId,
@@ -64,7 +65,8 @@ export function RunHistoryView({
     !preview &&
     !records.some(isInferenceActivity) &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
-  const activity = useRunActivity(sessionId, run.id, records, toolSummary)
+  const activityOpen = useOpenRunActivity(run.id)
+  const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
   const timeline = useMemo(
     () => buildRunTimeline(run, activity.entries, activity.summary, preview),
     [run, activity.entries, activity.summary, preview],
@@ -145,15 +147,11 @@ export function RunHistoryView({
               sessionId={sessionId}
               runId={run.id}
               status={run.status}
-              activityId={item.id}
-              records={item.records}
-              counts={item.counts}
-              onInspectTool={actions.inspectTool}
-              onInspectInference={
-                actions.inspectInference ? () => actions.inspectInference?.(item.id) : undefined
-              }
-              archive={item.archived ? activity : undefined}
-              preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
+              activity={item}
+              actions={actions}
+              archive={item.segments.some((segment) => segment.archived) ? activity : undefined}
+              previewActivityId={timeline.previewActivityId}
+              preview={timeline.activityPreview}
             />
           )
         if (item.kind === 'follow-up') return followUp(item, true)

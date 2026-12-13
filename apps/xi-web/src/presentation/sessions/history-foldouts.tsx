@@ -39,3 +39,9 @@ export function useHistoryFoldout(key: HistoryFoldoutKey, initiallyOpen = false)
     },
   }
 }
+
+export function useOpenRunActivity(runId: string) {
+  const foldouts = useContext(context)
+  const prefix = `run-activity-${runId}-`
+  return foldouts ? [...foldouts.open].some((key) => key.startsWith(prefix)) : false
+}

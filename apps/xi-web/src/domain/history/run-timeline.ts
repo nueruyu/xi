@@ -28,8 +28,8 @@ export interface FollowUpMessage {
   eventId?: number
 }
 
-type ActivityItem = {
-  kind: 'activity'
+export type RunActivitySegment = {
+  kind: 'activity-segment'
   id: number
   firstEventId?: number
   records: RunHistoryRecord[]
@@ -46,14 +46,40 @@ type AssistantItem = {
   deferredId?: number
 }
 
-export type RunTimelineItem =
+type MessageItem =
   | AssistantItem
-  | ActivityItem
   | { kind: 'event'; event: RunHistoryRecord }
   | (FollowUpMessage & { kind: 'follow-up'; deliveryEventId: number })
 
-function itemPosition(item: RunTimelineItem) {
-  if (item.kind === 'activity') return item.firstEventId
+export interface RunActivityItem {
+  kind: 'activity'
+  id: number
+  segments: RunActivitySegment[]
+}
+
+export type RunTimelineItem = MessageItem | RunActivityItem
+
+type TimelineEntry = MessageItem | RunActivitySegment
+
+function groupActivitySegments(entries: readonly TimelineEntry[]): RunTimelineItem[] {
+  const items: RunTimelineItem[] = []
+  for (const entry of entries) {
+    if (entry.kind !== 'activity-segment') {
+      items.push(entry)
+      continue
+    }
+    const previous = items.at(-1)
+    if (previous?.kind === 'activity') {
+      previous.segments.push(entry)
+    } else {
+      items.push({ kind: 'activity', id: entry.id, segments: [entry] })
+    }
+  }
+  return items
+}
+
+function itemPosition(item: TimelineEntry) {
+  if (item.kind === 'activity-segment') return item.firstEventId
   if (item.kind === 'follow-up') return item.deliveryEventId
   if (item.kind === 'assistant') return item.eventId
   return item.event.id
@@ -65,7 +91,7 @@ export function buildRunTimeline(
   summary: ToolHistorySummary | undefined,
   preview: GenerationPreview | null,
 ) {
-  const activities = new Map<number, ActivityItem>()
+  const activities = new Map<number, RunActivitySegment>()
   let nextActivityId = firstActivityId
   function group(id: number, firstEventId?: number) {
     const existing = activities.get(id)
@@ -76,7 +102,13 @@ export function buildRunTimeline(
       return existing
     }
     nextActivityId = Math.max(nextActivityId, id + 1)
-    const item: ActivityItem = { kind: 'activity', id, firstEventId, records: [], archived: false }
+    const item: RunActivitySegment = {
+      kind: 'activity-segment',
+      id,
+      firstEventId,
+      records: [],
+      archived: false,
+    }
     activities.set(id, item)
     return item
   }
@@ -90,7 +122,7 @@ export function buildRunTimeline(
     }
   }
 
-  const items: RunTimelineItem[] = []
+  const items: TimelineEntry[] = []
   const inputs = new Map(run.followUps.map((input) => [input.id, input]))
   const accepted = new Map<string, number>()
   const delivered = new Set<string>()
@@ -146,7 +178,7 @@ export function buildRunTimeline(
   let previewActivityId: number | null = null
   if (activityPreview) {
     const last = items.at(-1)
-    if (last?.kind === 'activity') {
+    if (last?.kind === 'activity-segment') {
       previewActivityId = last.id
     } else {
       previewActivityId = nextActivityId
@@ -169,5 +201,10 @@ export function buildRunTimeline(
     .filter((input) => !delivered.has(input.id))
     .map((input) => ({ input, eventId: accepted.get(input.id) }))
 
-  return { items, pendingFollowUps, previewActivityId, activityPreview }
+  return {
+    items: groupActivitySegments(items),
+    pendingFollowUps,
+    previewActivityId,
+    activityPreview,
+  }
 }

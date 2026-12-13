@@ -146,21 +146,51 @@ export function ActivityGroup({
   label,
   active = false,
   activeLabel = 'Generating reasoning',
+  children,
+  ...foldout
+}: Foldout & {
+  label: string
+  active?: boolean
+  activeLabel?: string
+  children: ReactNode
+}) {
+  return (
+    <Disclosure
+      data-slot="run-activity"
+      {...foldout}
+      summary={
+        <>
+          <span className="activity-group-label">{label}</span>
+          {active && <ActivityIndicator aria-label={activeLabel} />}
+        </>
+      }
+    >
+      {foldout.open && (
+        <Stack gap="sm" data-slot="run-activity-entries">
+          {children}
+        </Stack>
+      )}
+    </Disclosure>
+  )
+}
+
+export function InferenceGroup({
+  label,
+  active = false,
   onInspect,
   children,
 }: {
   label?: string
   active?: boolean
-  activeLabel?: string
   onInspect?: () => void
   children: ReactNode
 }) {
   return (
-    <div data-slot="run-activity">
-      <div data-slot="run-activity-heading">
+    <div data-slot="inference-group">
+      <div data-slot="inference-group-heading">
         <Bot size={14} data-slot="activity-group-icon" aria-hidden="true" />
         {label && <span className="activity-group-label">{label}</span>}
-        {active && <ActivityIndicator aria-label={activeLabel} />}
+        {active && <ActivityIndicator aria-label="Inference in progress" />}
         <span data-slot="activity-group-separator" aria-hidden="true" />
         {onInspect && (
           <Button
@@ -174,7 +204,7 @@ export function ActivityGroup({
           </Button>
         )}
       </div>
-      <Stack gap="sm" data-slot="run-activity-entries">
+      <Stack gap="sm" data-slot="inference-group-entries">
         {children}
       </Stack>
     </div>
