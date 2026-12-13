@@ -1,4 +1,5 @@
 from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Literal
 
 from xi_config import Decision as Decision
@@ -7,6 +8,7 @@ from xi_config import Policy, PolicySchema, resolve
 RepositoryOperation = Literal[
     "read",
     "push",
+    "create_branch",
     "pull_request",
     "pull_request_update",
     "pull_request_merge",
@@ -15,8 +17,9 @@ RepositoryOperation = Literal[
 ]
 RepositoryRule = Literal[
     "read",
-    "push.session_branch",
-    "push.other_branches",
+    "push.managed",
+    "push.create",
+    "push.other",
     "create_pull_request",
     "pull_request.write.managed",
     "pull_request.write.other",
@@ -24,11 +27,11 @@ RepositoryRule = Literal[
     "issue.write",
     "comment.write",
 ]
-# Existing TOML keys retain compatibility but refer to managed branch scopes.
 _DEFAULT_DECISIONS: dict[RepositoryRule, Decision | None] = {
     "read": "allow",
-    "push.session_branch": None,
-    "push.other_branches": "deny",
+    "push.managed": None,
+    "push.create": "ask",
+    "push.other": "deny",
     "create_pull_request": None,
     "pull_request.write.managed": None,
     "pull_request.write.other": "deny",
@@ -39,6 +42,7 @@ _DEFAULT_DECISIONS: dict[RepositoryRule, Decision | None] = {
 REPOSITORY_RULES = tuple(_DEFAULT_DECISIONS)
 _DIRECT_RULES: dict[RepositoryOperation, RepositoryRule] = {
     "read": "read",
+    "create_branch": "push.create",
     "pull_request": "create_pull_request",
     "pull_request_merge": "pull_request.merge",
     "issue_write": "issue.write",
@@ -46,6 +50,16 @@ _DIRECT_RULES: dict[RepositoryOperation, RepositoryRule] = {
 }
 
 repository_schema = PolicySchema("repositories", REPOSITORY_RULES)
+
+
+@dataclass(frozen=True, slots=True)
+class RepositoryPermission:
+    decision: Decision | None
+    configured: bool
+
+    @property
+    def may_promote(self) -> bool:
+        return self.decision == "deny" and not self.configured
 
 
 class RepositoryPolicy:
@@ -62,10 +76,16 @@ class RepositoryPolicy:
     def resolve_rule(
         cls, repository: str, operation: RepositoryRule, policies: tuple[Policy, ...]
     ) -> Decision | None:
+        return cls.resolve_rule_permission(repository, operation, policies).decision
+
+    @classmethod
+    def resolve_rule_permission(
+        cls, repository: str, operation: RepositoryRule, policies: tuple[Policy, ...]
+    ) -> RepositoryPermission:
         configured = resolve(policies, repository, operation)
         if configured is not None:
-            return configured
-        return cls.default_decision(operation)
+            return RepositoryPermission(configured, True)
+        return RepositoryPermission(cls.default_decision(operation), False)
 
     @classmethod
     def resolve(
@@ -77,15 +97,33 @@ class RepositoryPolicy:
         repositories: Collection[str],
         policies: tuple[Policy, ...],
     ) -> Decision | None:
+        return cls.resolve_permission(
+            repository,
+            action,
+            managed=managed,
+            repositories=repositories,
+            policies=policies,
+        ).decision
+
+    @classmethod
+    def resolve_permission(
+        cls,
+        repository: str,
+        action: RepositoryOperation,
+        *,
+        managed: bool,
+        repositories: Collection[str],
+        policies: tuple[Policy, ...],
+    ) -> RepositoryPermission:
         if repository not in repositories:
-            return "deny"
+            return RepositoryPermission("deny", True)
         operation: RepositoryRule
         if action == "push":
-            operation = "push.session_branch" if managed else "push.other_branches"
+            operation = "push.managed" if managed else "push.other"
         elif action == "pull_request_update":
             operation = (
                 "pull_request.write.managed" if managed else "pull_request.write.other"
             )
         else:
             operation = _DIRECT_RULES[action]
-        return cls.resolve_rule(repository, operation, policies)
+        return cls.resolve_rule_permission(repository, operation, policies)

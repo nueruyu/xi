@@ -9,7 +9,12 @@ from ..environment_config import (
     resolve_web_research,
 )
 from ..exceptions import ConflictError
-from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
+from ..repository_access import (
+    Decision,
+    RepositoryOperation,
+    RepositoryPermission,
+    RepositoryPolicy,
+)
 from ._managed_targets import ManagedBranch, ManagedPullRequest, ManagedTarget
 
 SESSION_TITLE_LIMIT = 200
@@ -97,12 +102,27 @@ class Session:
         number: int | None = None,
         creating_branch: bool = False,
     ) -> Decision | None:
+        return self.repository_permission(
+            repository, action, branch, number=number, creating_branch=creating_branch
+        ).decision
+
+    def repository_permission(
+        self,
+        repository: str,
+        action: RepositoryOperation,
+        branch: str,
+        *,
+        number: int | None = None,
+        creating_branch: bool = False,
+    ) -> RepositoryPermission:
         managed = False
         if action == "push" and branch:
-            managed = creating_branch or self.manages(ManagedBranch(repository, branch))
+            managed = self.manages(ManagedBranch(repository, branch))
+            if creating_branch and not managed:
+                action = "create_branch"
         elif action == "pull_request_update" and number is not None:
             managed = self.manages(ManagedPullRequest(repository, number))
-        return RepositoryPolicy.resolve(
+        return RepositoryPolicy.resolve_permission(
             repository,
             action,
             managed=managed,

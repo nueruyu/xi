@@ -10,11 +10,11 @@ def test_session_policy_matches_only_the_owned_push_branch() -> None:
         "Test",
         "python:3.11",
         (repo,),
-        policy='[repositories."xi/project"]\npush.other_branches="ask"',
+        policy='[repositories."xi/project"]\npush.other="ask"',
     )
     session = Session(
         SessionId("abc"), EnvironmentId("env"), env, "Test", ""
-    ).with_policy('[repositories."xi/project"]\npush.session_branch="allow"')
+    ).with_policy('[repositories."xi/project"]\npush.managed="allow"')
     assert session.repository_decision(repo.slug, "push", "xi/session-abc") == "allow"
     assert (
         session.repository_decision(repo.slug, "push", "xi/session-abc-extra") == "ask"
@@ -27,7 +27,7 @@ def test_session_policy_matches_only_the_owned_push_branch() -> None:
         "[",
         '[repositories."other/repo"]',
         "unknown=1",
-        '[repositories."example/one"]\npush.other_branches="maybe"',
+        '[repositories."example/one"]\npush.other="maybe"',
     ],
 )
 def test_rejects_invalid_repository_policy(text: str) -> None:
@@ -155,3 +155,19 @@ def test_managed_pull_request_write_is_separate_from_merge() -> None:
         == "deny"
     )
     assert session.repository_decision(repo.slug, "issue_write", "", number=12) is None
+
+
+def test_new_remote_branch_requires_separate_permission() -> None:
+    repo = RepositorySource("xi/project")
+    session = Session(
+        SessionId("s"),
+        EnvironmentId("e"),
+        EnvironmentSpec("Test", "local", (repo,)),
+        None,
+        "",
+    ).with_policy('[repositories."xi/project"]\npush.managed="allow"')
+    assert session.repository_decision(repo.slug, "push", "topic", creating_branch=True) == "ask"
+    assert session.repository_permission(repo.slug, "push", "topic").may_promote
+    assert not session.with_policy(
+        '[repositories."xi/project"]\npush.other="deny"'
+    ).repository_permission(repo.slug, "push", "topic").may_promote

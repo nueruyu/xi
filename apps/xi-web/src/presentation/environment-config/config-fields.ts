@@ -31,8 +31,9 @@ export interface ConfigValue {
 
 export const operationLabels = {
   read: 'Read',
-  'push.session_branch': 'Push to managed branches',
-  'push.other_branches': 'Push to unmanaged branches',
+  'push.managed': 'Push to managed branches',
+  'push.create': 'Create remote branches',
+  'push.other': 'Push to unmanaged branches',
   create_pull_request: 'Create pull request',
   'pull_request.write.managed': 'Update managed pull requests',
   'pull_request.write.other': 'Update unmanaged pull requests',

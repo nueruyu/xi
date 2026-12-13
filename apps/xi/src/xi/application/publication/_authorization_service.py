@@ -8,7 +8,7 @@ from ...domain.publication import (
     PublicationTarget,
     PushProposal,
 )
-from ...domain.repository_access import Decision, RepositoryRule
+from ...domain.repository_access import RepositoryPermission
 from ...domain.run import RunId
 from ...domain.session import (
     ManagedBranch,
@@ -47,11 +47,11 @@ class PublicationAuthorizationService:
     @staticmethod
     def _policy_decision(
         session: Session, proposal: PublicationProposal
-    ) -> Decision | None:
+    ) -> RepositoryPermission:
         action = proposal.scope.action
         if action in ("manage_branch", "manage_pull_request"):
-            return "deny"
-        return session.repository_decision(
+            return RepositoryPermission("deny", True)
+        return session.repository_permission(
             proposal.target.repository,
             action,
             proposal.target.branch,
@@ -61,12 +61,12 @@ class PublicationAuthorizationService:
 
     async def _decision(
         self, session_id: SessionId, proposal: PublicationProposal
-    ) -> Decision | None:
+    ) -> RepositoryPermission:
         if self._sessions is None:
-            return None
+            return RepositoryPermission(None, False)
         session = await self._sessions.get(session_id)
         if session is None or session.deleting:
-            return "deny"
+            return RepositoryPermission("deny", True)
         return self._policy_decision(session, proposal)
 
     @staticmethod
@@ -95,23 +95,10 @@ class PublicationAuthorizationService:
             not in {repo.slug for repo in session.environment.repositories}
         ):
             return False
-        # Explicit deny is not an invitation to promote the target.
-        rule: RepositoryRule = (
-            "push.other_branches"
-            if isinstance(target, ManagedBranch)
-            else "pull_request.write.other"
-        )
-        for policy in (
-            session.config.repositories,
-            session.environment.config.repositories,
-        ):
-            configured = policy.decision(target.repository, rule)
-            if configured == "deny":
-                return False
-            if configured is not None:
-                break
+        if not self._policy_decision(session, proposal).may_promote:
+            return False
         promoted = session.with_managed_target(target, managed=True)
-        if self._policy_decision(promoted, proposal) == "deny":
+        if self._policy_decision(promoted, proposal).decision == "deny":
             return False
         request = PublicationConfirmation(
             uuid4().hex,
@@ -122,15 +109,28 @@ class PublicationAuthorizationService:
         )
         if await self._confirmations.wait_for_decision(request) != "once":
             return False
+        # Recheck policy changes while the user was reviewing the request.
+        session = await self._sessions.get(session_id)
+        if session is None or session.deleting:
+            return False
+        if session.manages(target):
+            return True
+        if not self._policy_decision(session, proposal).may_promote:
+            return False
+        if self._policy_decision(
+            session.with_managed_target(target, managed=True), proposal
+        ).decision == "deny":
+            return False
         await self._managed_targets.set(session_id, target, managed=True)
         return True
 
     async def authorize(
         self, session_id: SessionId, run_id: RunId, proposal: PublicationProposal
     ) -> bool:
-        decision = await self._decision(session_id, proposal)
-        if decision == "deny" and await self._promote(session_id, run_id, proposal):
-            decision = await self._decision(session_id, proposal)
+        permission = await self._decision(session_id, proposal)
+        if permission.may_promote and await self._promote(session_id, run_id, proposal):
+            permission = await self._decision(session_id, proposal)
+        decision = permission.decision
         if decision in ("allow", "deny"):
             return decision == "allow"
         if decision is None and proposal.scope in self._grants.get(session_id, ()):
@@ -139,7 +139,8 @@ class PublicationAuthorizationService:
             uuid4().hex, session_id, run_id, proposal, decision is None
         )
         reply = await self._confirmations.wait_for_decision(request)
-        return reply != "deny" and await self._decision(session_id, proposal) != "deny"
+        current = await self._decision(session_id, proposal)
+        return reply != "deny" and current.decision != "deny"
 
     def revoke_target(self, session_id: SessionId, target: ManagedTarget) -> None:
         publication_target = (

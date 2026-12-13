@@ -9,13 +9,13 @@ _REPOS = ["example/one", "example/two"]
 _ENVIRONMENT = """
 [repositories."example/one"]
 read = "deny"
-push.session_branch = "allow"
-push.other_branches = "ask"
+push.managed = "allow"
+push.other = "ask"
 """
 _OVERRIDE = """
 [repositories."example/one"]
 read = "allow"
-push.session_branch = "ask"
+push.managed = "ask"
 """
 
 
