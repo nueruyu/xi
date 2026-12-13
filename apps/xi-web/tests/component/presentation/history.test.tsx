@@ -527,20 +527,23 @@ it('collapses consecutive inference groups as one activity without an extra disc
   const start = toHistoryRecord({
     ...wireEvent(1, 'inference_started'),
     activity_id: 1,
+    model_request_id: 1,
     observed_at: '2026-01-01T12:00:00Z',
   })
   const end = toHistoryRecord({
     ...wireEvent(2, 'inference_finished'),
     activity_id: 1,
+    model_request_id: 1,
     observed_at: '2026-01-01T12:00:02.500Z',
     text: 'completed',
   })
   const reasoning = toHistoryRecord({
     ...wireEvent(3, 'reasoning'),
     activity_id: 1,
+    model_request_id: 1,
     text: 'Inspect the workspace.',
   })
-  const next = { ...start, id: 4, activityId: 2 }
+  const next = { ...start, id: 4, modelRequestId: 4 }
   const records = [start, end, reasoning, next]
   const inspect = vi.fn()
   const view = (status: RunStatus) => activityView(records, undefined, status, null, inspect)
@@ -560,7 +563,7 @@ it('collapses consecutive inference groups as one activity without an extra disc
   fireEvent.click(buttons[0])
   expect(inspect).toHaveBeenCalledWith(1)
   fireEvent.click(buttons[1])
-  expect(inspect).toHaveBeenCalledWith(2)
+  expect(inspect).toHaveBeenCalledWith(4)
 
   const step = container.querySelector<HTMLElement>('[data-slot="reasoning-step"] > summary')!
   toggle(step)
@@ -573,4 +576,7 @@ it('collapses consecutive inference groups as one activity without an extra disc
   rerender(view('interrupted'))
   expect(screen.getByText('Inference interrupted')).toBeTruthy()
   expect(screen.queryByLabelText('Activity in progress')).toBeNull()
+  toggle(activity)
+  expect(activity.textContent).toContain('1 inference interrupted')
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(0)
 })

@@ -160,6 +160,8 @@ export class MockRunApi implements RunApi {
       ...item,
       status: 'running',
     }))
+    this.store.record(id, { runId: run.id, kind: 'inference_started', text: 'started' })
+    this.store.record(id, { runId: run.id, kind: 'inference_finished', text: 'completed' })
     const shellCallId = crypto.randomUUID()
     this.store.record(id, {
       runId: run.id,
@@ -239,6 +241,8 @@ export class MockRunApi implements RunApi {
   }
 
   private complete(id: string, runId: string) {
+    this.store.record(id, { runId, kind: 'inference_started', text: 'started' })
+    this.store.record(id, { runId, kind: 'inference_finished', text: 'completed' })
     this.recordRunChange(
       id,
       {

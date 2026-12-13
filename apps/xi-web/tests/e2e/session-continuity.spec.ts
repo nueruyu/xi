@@ -620,7 +620,7 @@ test('aligns and reveals only the hovered activity inspector action', async ({ p
   await page.setViewportSize({ width: 1440, height: 900 })
   const seed = history().at(-1)!
   const run = seed.runs[0]
-  const event = { ...seed.events[0], activityId: 1, observedAt: timestamp }
+  const event = { ...seed.events[0], activityId: 1, modelRequestId: 1, observedAt: timestamp }
   await page.addInitScript(
     (item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
     {

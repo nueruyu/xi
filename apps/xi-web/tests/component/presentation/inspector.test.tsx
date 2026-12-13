@@ -247,24 +247,27 @@ it('reads an inference outside the retained page and refreshes it when finished'
     ...wireEvent(1, 'inference_started'),
     run_id: 'old',
     activity_id: 1,
+    model_request_id: 1,
     observed_at: '2026-01-01T00:00:00Z',
   }
   const finish = {
     ...wireEvent(2, 'inference_finished'),
     run_id: 'old',
     activity_id: 1,
+    model_request_id: 1,
     observed_at: '2026-01-01T00:00:02.500Z',
     text: 'completed',
   }
   let events = [start]
-  const read = vi.fn(() =>
-    Response.json(wireRunPage(wireSession, [wireRun('old', 'running')], events)),
-  )
+  const read = vi.fn(() => Response.json({ events }))
   const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
   const api = testApi((url) => {
-    if (url.pathname.endsWith('/run-page')) {
-      return url.searchParams.get('run_anchor') === 'old' ? read() : Response.json(initial)
+    if (url.pathname.endsWith('/run-page')) return Response.json(initial)
+    if (url.pathname.endsWith('/activity')) {
+      expect(url.searchParams.get('model_request_id')).toBe('1')
+      return read()
     }
+    if (url.pathname.endsWith('/runs/old')) return Response.json(wireRun('old', 'running'))
     throw new Error('Unexpected request: ' + url)
   })
   let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
@@ -276,7 +279,7 @@ it('reads an inference outside the retained page and refreshes it when finished'
   const { Wrapper } = queryTest(api)
   function Page({ open }: { open: boolean }) {
     useLiveHistory('s')
-    return open ? <InferenceInspection sessionId="s" runId="old" activityId={1} /> : null
+    return open ? <InferenceInspection sessionId="s" runId="old" modelRequestId={1} /> : null
   }
   const { rerender } = render(<Page open={false} />, { wrapper: Wrapper })
   await advance()
@@ -284,6 +287,9 @@ it('reads an inference outside the retained page and refreshes it when finished'
   rerender(<Page open />)
   await advance()
   expect(screen.getByText('Running', { exact: true })).toBeTruthy()
+  act(() => handlers.onActivity({ ...finish, id: 9, model_request_id: 7 }))
+  await advance()
+  expect(read).toHaveBeenCalledTimes(1)
   events = [start, finish]
   act(() => handlers.onActivity(finish))
   await advance()

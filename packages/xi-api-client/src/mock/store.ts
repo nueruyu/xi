@@ -6,7 +6,7 @@ import {
   type StoredSessionSnapshot,
   type MockStorage,
 } from './models.js'
-import { activityId } from './activity-grouping.js'
+import { eventMembership } from './activity-grouping.js'
 import { loadMockStorage, saveMockStorage } from './json-storage.js'
 import { sessionMigrator } from './migrations/sessions/index.js'
 
@@ -33,7 +33,21 @@ export class MockSessionStore {
         recovered = true
         return { ...run, status: 'interrupted' }
       })
-      this.details.set(detail.session.id, { ...detail, runs })
+      const legacyRuns = new Set(
+        detail.events
+          .filter((event) => event.kind === 'inference_started' && event.modelRequestId === undefined)
+          .map((event) => event.runId),
+      )
+      const events: StoredEvent[] = []
+      for (const event of detail.events) {
+        events.push(
+          legacyRuns.has(event.runId)
+            ? { ...event, ...eventMembership(event, events) }
+            : event,
+        )
+      }
+      recovered ||= legacyRuns.size > 0
+      this.details.set(detail.session.id, { ...detail, runs, events })
     }
     if (recovered) this.save()
   }
@@ -82,7 +96,7 @@ export class MockSessionStore {
       id: (state.events.at(-1)?.id ?? 0) + 1,
       observedAt: new Date().toISOString(),
     }
-    event.activityId = activityId(event, state.events)
+    Object.assign(event, eventMembership(event, state.events))
     this.put({ ...state, runs: runs ?? state.runs, events: [...state.events, event] })
     for (const listener of this.listeners.get(id) ?? []) listener(event)
   }
