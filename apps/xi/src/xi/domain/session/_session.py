@@ -10,7 +10,7 @@ from ..environment_config import (
 )
 from ..exceptions import ConflictError
 from ..repository_access import Decision, RepositoryOperation, RepositoryPolicy
-from ._managed_targets import ManagedBranch, ManagedTarget
+from ._managed_targets import ManagedBranch, ManagedPullRequest, ManagedTarget
 
 SESSION_TITLE_LIMIT = 200
 
@@ -87,12 +87,23 @@ class Session:
         return replace(self, managed_targets=updated).record_activity()
 
     def repository_decision(
-        self, repository: str, action: RepositoryOperation, branch: str
+        self,
+        repository: str,
+        action: RepositoryOperation,
+        branch: str,
+        *,
+        number: int | None = None,
+        creating_branch: bool = False,
     ) -> Decision | None:
+        managed = False
+        if action == "push" and branch:
+            managed = creating_branch or self.manages(ManagedBranch(repository, branch))
+        elif action == "pull_request_update" and number is not None:
+            managed = self.manages(ManagedPullRequest(repository, number))
         return RepositoryPolicy.resolve(
             repository,
             action,
-            managed=bool(branch) and self.manages(ManagedBranch(repository, branch)),
+            managed=managed,
             repositories=[repo.slug for repo in self.environment.repositories],
             policies=(
                 self.config.repositories,

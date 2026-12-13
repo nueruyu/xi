@@ -1,5 +1,7 @@
-from ..repository_access import RepositoryOperation as PublicationAction
 from ._proposal import (
+    ManageTargetProposal,
+    MetadataProposal,
+    PublicationAction,
     PublicationProposal,
     PublicationScope,
     PublicationTarget,
@@ -9,6 +11,8 @@ from ._proposal import (
 )
 
 __all__ = [
+    "ManageTargetProposal",
+    "MetadataProposal",
     "PublicationAction",
     "PublicationProposal",
     "PublicationScope",

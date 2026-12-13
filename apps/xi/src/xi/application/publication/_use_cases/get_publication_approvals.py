@@ -13,6 +13,7 @@ class GetPublicationApprovals:
 
     async def execute(self, session_id: str) -> PublicationApprovalsDTO:
         identifier = SessionId(session_id)
-        if await self._sessions.get(identifier) is None:
+        session = await self._sessions.get(identifier)
+        if session is None:
             raise NotFoundError("Session not found.")
-        return approvals_dto(self._approvals.state(identifier))
+        return approvals_dto(self._approvals.state(identifier), session.managed_targets or ())

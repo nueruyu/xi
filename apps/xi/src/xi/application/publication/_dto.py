@@ -1,11 +1,13 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ...domain.publication import (
+    MetadataProposal,
     PublicationAction,
     PublicationScope,
     PublicationTarget,
     PullRequestProposal,
 )
+from ...domain.session import ManagedBranch, ManagedPullRequest, ManagedTarget
 from ._authorization_service import PublicationApprovalState
 from ._confirmation import ApprovalDecision
 
@@ -16,10 +18,13 @@ class PublicationScopeDTO(BaseModel):
     action: PublicationAction
     repository: str
     branch: str
+    number: int | None = None
+    comment_id: str | None = None
 
     def scope(self) -> PublicationScope:
         return PublicationScope(
-            self.action, PublicationTarget(self.repository, self.branch)
+            self.action,
+            PublicationTarget(self.repository, self.branch, self.number, self.comment_id),
         )
 
 
@@ -31,11 +36,38 @@ class PublicationProposalDTO(PublicationScopeDTO):
     title: str | None
     body: str | None
     base_branch: str | None
+    operation: str | None = None
+    changes: str | None = None
+
+
+class ManagedTargetDTO(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repository: str
+    branch: str | None = Field(default=None, min_length=1)
+    number: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_target(self) -> "ManagedTargetDTO":
+        if (self.branch is None) == (self.number is None):
+            raise ValueError("Select exactly one branch or pull request.")
+        return self
+
+    def target(self) -> ManagedTarget:
+        if self.branch is not None:
+            return ManagedBranch(self.repository, self.branch)
+        assert self.number is not None
+        return ManagedPullRequest(self.repository, self.number)
+
+
+class SetManagedTargetRequest(ManagedTargetDTO):
+    managed: bool
 
 
 class PublicationApprovalsDTO(BaseModel):
     pending: list[PublicationProposalDTO]
     grants: list[PublicationScopeDTO]
+    managed_targets: list[ManagedTargetDTO]
 
 
 class PublicationDiffDTO(BaseModel):
@@ -50,7 +82,9 @@ class DecidePublicationRequest(BaseModel):
     decision: ApprovalDecision
 
 
-def approvals_dto(state: PublicationApprovalState) -> PublicationApprovalsDTO:
+def approvals_dto(
+    state: PublicationApprovalState, targets: tuple[ManagedTarget, ...]
+) -> PublicationApprovalsDTO:
     return PublicationApprovalsDTO(
         pending=[
             PublicationProposalDTO(
@@ -60,6 +94,14 @@ def approvals_dto(state: PublicationApprovalState) -> PublicationApprovalsDTO:
                 action=item.proposal.scope.action,
                 repository=item.proposal.target.repository,
                 branch=item.proposal.target.branch,
+                number=item.proposal.target.number,
+                comment_id=item.proposal.target.comment_id,
+                operation=item.proposal.operation
+                if isinstance(item.proposal, MetadataProposal)
+                else None,
+                changes=item.proposal.changes
+                if isinstance(item.proposal, MetadataProposal)
+                else None,
                 commit=item.proposal.commit,
                 title=item.proposal.title
                 if isinstance(item.proposal, PullRequestProposal)
@@ -78,7 +120,15 @@ def approvals_dto(state: PublicationApprovalState) -> PublicationApprovalsDTO:
                 action=scope.action,
                 repository=scope.target.repository,
                 branch=scope.target.branch,
+                number=scope.target.number,
+                comment_id=scope.target.comment_id,
             )
             for scope in state.grants
+        ],
+        managed_targets=[
+            ManagedTargetDTO(repository=target.repository, branch=target.branch)
+            if isinstance(target, ManagedBranch)
+            else ManagedTargetDTO(repository=target.repository, number=target.number)
+            for target in targets
         ],
     )

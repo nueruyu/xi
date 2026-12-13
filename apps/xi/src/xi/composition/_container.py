@@ -226,12 +226,22 @@ class AppContainer:
         )
 
     @cached_property
+    def managed_targets(self) -> publication.ManagedTargetService:
+        return publication.ManagedTargetService(self.session_repository, self.transaction_scope)
+
+    @cached_property
+    def set_managed_target(self) -> publication.SetManagedTarget:
+        return publication.SetManagedTarget(self.managed_targets, self.publication_authorization)
+
+    @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
         async def on_pending(run_id: RunId) -> None:
             await self.run_observations.record(run_id, run.ApprovalRequested())
 
         return publication.PublicationAuthorizationService(
-            InMemoryPublicationConfirmationInbox(on_pending), self.session_repository
+            InMemoryPublicationConfirmationInbox(on_pending),
+            self.session_repository,
+            self.managed_targets,
         )
 
     @cached_property

@@ -27,6 +27,13 @@ def publication_routes(container: AppContainer) -> APIRouter:
         await container.revoke_publication.execute(session_id, request)
         return Response(status_code=204)
 
+    @router.post("/{session_id}/managed-targets", status_code=204)
+    async def set_managed_target(
+        session_id: str, request: publication.SetManagedTargetRequest
+    ) -> Response:
+        await container.set_managed_target.execute(session_id, request)
+        return Response(status_code=204)
+
     @router.post("/{session_id}/publication-approvals/{approval_id}", status_code=204)
     async def decide_publication(
         session_id: str, approval_id: str, request: publication.DecidePublicationRequest
