@@ -65,12 +65,11 @@ GRAPH_WRITES: dict[str, GraphWrite | None] = {
     ),
     "updateIssue": _graph(
         "issue_write",
-        "issueId",
+        "id",
         _ISSUE,
         "title",
         "body",
         "state",
-        "stateReason",
         "labelIds",
         "assigneeIds",
         "milestoneId",

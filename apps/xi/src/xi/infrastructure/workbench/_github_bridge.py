@@ -1,3 +1,4 @@
+import json
 import platform
 import shutil
 from http import HTTPStatus
@@ -49,7 +50,7 @@ def publication_proposal(proposal: RepositoryOperation) -> PublicationProposal:
                 PublicationTarget(repository, number=number, comment_id=comment_id),
                 action,
                 operation,
-                changes,
+                json.dumps(changes, ensure_ascii=False, indent=2),
             )
         case PullRequestCreation(repository, head, commit, base, title, body):
             return PullRequestProposal(

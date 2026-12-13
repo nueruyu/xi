@@ -31,13 +31,23 @@ MetadataAction = Literal[
 
 
 @dataclass(frozen=True, slots=True)
+class MergeReview:
+    base_branch: str
+    base_commit: str
+    head_commit: str
+    patch: str
+
+
+@dataclass(frozen=True, slots=True)
 class MetadataWrite:
     repository: str
     action: MetadataAction
     operation: str
-    changes: str
+    changes: dict[str, object]
     number: int | None = None
     comment_id: str | None = None
+    subject_is_pull_request: bool = False
+    merge_review: MergeReview | None = None
 
 
 @dataclass(frozen=True, slots=True)
