@@ -34,20 +34,46 @@ def approvals_parser(parser: argparse.ArgumentParser) -> None:
         "revoke", help="revoke one grant for a repository and branch"
     )
     revoke.add_argument("session")
-    revoke.add_argument("action", choices=("read", "push", "pull_request"))
+    revoke.add_argument(
+        "action",
+        choices=(
+            "read", "push", "pull_request", "pull_request_update",
+            "pull_request_merge", "issue_write", "comment_write",
+        ),
+    )
     revoke.add_argument("repository")
     revoke.add_argument("branch", nargs="?", default="")
+    revoke.add_argument("--number", type=int)
+    revoke.add_argument("--comment-id")
+    for action in ("manage", "unmanage"):
+        manage = actions.add_parser(action, help="add or remove a managed target")
+        manage.add_argument("session")
+        manage.add_argument("repository")
+        target = manage.add_mutually_exclusive_group(required=True)
+        target.add_argument("--branch")
+        target.add_argument("--pull-request", type=int)
 
 
 def approvals(
     client: httpx.Client, path: str, args: argparse.Namespace
 ) -> tuple[object, list[str]]:
     endpoint = f"{path}/publication-approvals"
+    if args.approval_action in ("manage", "unmanage"):
+        target = {
+            "repository": args.repository,
+            "branch": args.branch,
+            "number": args.pull_request,
+            "managed": args.approval_action == "manage",
+        }
+        client.post(f"{path}/managed-targets", json=target).raise_for_status()
+        return target, ["Managed target updated."]
     if args.approval_action == "revoke":
         scope = {
             "action": args.action,
             "repository": args.repository,
             "branch": args.branch,
+            "number": args.number,
+            "comment_id": args.comment_id,
         }
         client.post(f"{endpoint}/revoke", json=scope).raise_for_status()
         return scope, [
@@ -67,6 +93,11 @@ def approvals(
             f"Session grant: {scope.action} on {scope.repository} ({scope.branch})"
             for scope in state.grants
         )
+        lines.extend(
+            f"Managed target: {target.repository} "
+            + (target.branch or f"PR #{target.number}")
+            for target in state.managed_targets
+        )
         return state.model_dump(), lines or ["No pending requests or session grants."]
 
     proposal = next((item for item in state.pending if item.id == args.request), None)
@@ -80,6 +111,14 @@ def approvals(
         f"{proposal.action} on {proposal.repository} ({proposal.branch})",
         *([f"Commit: {proposal.commit}"] if proposal.commit else []),
     ]
+    if proposal.number is not None:
+        summary.append(f"Issue / PR: #{proposal.number}")
+    if proposal.comment_id:
+        summary.append(f"Comment: {proposal.comment_id}")
+    if proposal.operation:
+        summary.append(f"Operation: {proposal.operation}")
+    if proposal.changes:
+        summary.append("Proposed changes:\n" + indent(proposal.changes, "  "))
     if proposal.base_branch is not None:
         summary.append(f"PR base: {proposal.base_branch}")
     if proposal.title is not None:
@@ -116,7 +155,7 @@ def approvals(
                 file=sys.stderr,
             )
         print(
-            "Type once to allow this request, session to allow this action on this branch for the session, or deny. Enter leaves it pending: "
+            "Type once to allow this request, session to allow this action on this target for the session, or deny. Enter leaves it pending: "
             if proposal.can_grant
             else "Type once or deny. Enter leaves it pending: ",
             end="",

@@ -131,3 +131,18 @@ def test_managed_targets_are_explicit_and_repository_scoped() -> None:
         session.with_managed_target(
             ManagedBranch("xi/unregistered", "topic"), managed=True
         )
+
+
+def test_managed_pull_request_write_is_separate_from_merge() -> None:
+    repo = RepositorySource("xi/project")
+    session = Session(
+        SessionId("s"),
+        EnvironmentId("e"),
+        EnvironmentSpec("Test", "local", (repo,)),
+        None,
+        "",
+    ).with_managed_target(ManagedPullRequest(repo.slug, 12), managed=True)
+    assert session.repository_decision(repo.slug, "pull_request_update", "", number=12) is None
+    assert session.repository_decision(repo.slug, "pull_request_update", "", number=13) == "deny"
+    assert session.repository_decision(repo.slug, "pull_request_merge", "", number=12) == "deny"
+    assert session.repository_decision(repo.slug, "issue_write", "", number=12) is None

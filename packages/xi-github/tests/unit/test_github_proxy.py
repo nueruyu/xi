@@ -5,6 +5,7 @@ import pytest
 from xi_github import (
     BranchPush,
     GitHubProxy,
+    MetadataWrite,
     ProxyRequest,
     PullRequestCreation,
     RepositoryOperation,
@@ -149,7 +150,7 @@ async def test_query_uses_only_the_authorized_repositories_and_selected_operatio
             "query": 'query Inspect($owner:String! = "xi") { ...R } fragment R on Query { repository(owner:$owner,name:"allowed"){ id } } mutation Update { somethingElse }',
         }
         assert (await proxy.handle(graph, json.dumps(named).encode())).status == 200
-        with pytest.raises(ValueError, match="pull request creation"):
+        with pytest.raises(ValueError, match="mutation is not enabled"):
             await proxy.handle(
                 graph, json.dumps({**named, "operationName": "Update"}).encode()
             )
@@ -236,3 +237,40 @@ async def test_a_creation_cannot_return_repository_data_without_read_permission(
                 request("POST", "/repos/xi/one/pulls"),
                 b'{"head":"topic","base":"main","title":"Change"}',
             )
+
+
+async def test_rest_pr_write_is_not_authorized_as_an_issue_write() -> None:
+    slug = "xi/project"
+    writes: list[MetadataWrite] = []
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        if isinstance(proposal, MetadataWrite):
+            writes.append(proposal)
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
+
+    def github(req: httpx.Request) -> httpx.Response:
+        if req.method == "GET":
+            assert req.headers["authorization"] == "Bearer read"
+            return httpx.Response(200, json={"number": 12, "pull_request": {}})
+        assert req.method == "PATCH"
+        assert req.url.path == f"/repos/{slug}/pulls/12"
+        assert req.headers["authorization"] == "Bearer pull_request"
+        return httpx.Response(200, json={"number": 12})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token)
+        with pytest.raises(ValueError, match="pull request endpoint"):
+            await proxy.handle(
+                request("PATCH", f"/repos/{slug}/issues/12"), b'{"state":"closed"}'
+            )
+        assert writes == []
+        assert (await proxy.handle(
+            request("PATCH", f"/repos/{slug}/pulls/12"), b'{"title":"Updated"}'
+        )).status == 200
+        assert len(writes) == 1
+        assert writes[0].action == "pull_request_update"
+        assert writes[0].number == 12

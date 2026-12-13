@@ -504,6 +504,9 @@ class GitHubProxy:
             )
             if "base" in args:
                 validate_branch_name(args["base"])
+            metadata = await self._metadata(slug, f"/repos/{slug}/pulls/{number}")
+            if metadata.get("number") != number:
+                raise ValueError("GitHub could not resolve the pull request.")
         elif pr and req.method == "PUT" and pr[2]:
             number = int(pr[1])
             kind = "PullRequest"

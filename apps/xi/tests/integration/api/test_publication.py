@@ -168,6 +168,8 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
                 "action": "pull_request",
                 "repository": "example/one",
                 "branch": f"xi/session-{session}",
+                "number": None,
+                "comment_id": None,
             }
         ]
         assert (
@@ -218,9 +220,33 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         wait_for(client, path, "completed")
         assert client.get(approval_path).json()["grants"] == grants
 
+        assert client.post(
+            f"{path}/managed-targets",
+            json={"repository": "example/one", "number": 17, "managed": True},
+        ).status_code == 204
+        assert not any(
+            target["number"] == 17
+            for target in client.get(f"{other_path}/publication-approvals").json()[
+                "managed_targets"
+            ]
+        )
+
     restarted = publishing_container(tmp_path)
     with TestClient(create_app(restarted), base_url="http://localhost") as client:
-        assert client.get(approval_path).json() == {"pending": [], "grants": []}
+        state = client.get(approval_path).json()
+        assert state["pending"] == []
+        assert state["grants"] == []
+        assert {"repository": "example/one", "branch": None, "number": 17} in state[
+            "managed_targets"
+        ]
+        assert client.post(
+            f"{path}/managed-targets",
+            json={"repository": "example/one", "number": 17, "managed": False},
+        ).status_code == 204
+        assert not any(
+            target["number"] == 17
+            for target in client.get(approval_path).json()["managed_targets"]
+        )
         assert (
             client.post(
                 f"{path}/messages", json={"prompt": "deny publication"}
