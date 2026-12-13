@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
-import { Brain, ChevronRight, PanelRight, Terminal } from 'lucide-react'
+import { Bot, Brain, ChevronRight, PanelRight, Terminal } from 'lucide-react'
 import { Button } from '../../ui/controls/index.js'
 import { ActivityIndicator, Disclosure, DisclosureBody } from '../../ui/content/index.js'
 import { Stack } from '../../ui/layout/index.js'
@@ -85,6 +85,7 @@ export function ToolActivity({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                data-slot="activity-inspect"
                 aria-label="Inspect tool execution"
                 onClick={(event) => {
                   event.preventDefault()
@@ -144,11 +145,13 @@ export function ReasoningActivity({ text, ...foldout }: Foldout & { text: string
 export function ActivityGroup({
   label,
   active = false,
+  activeLabel = 'Generating reasoning',
   children,
   ...foldout
 }: Foldout & {
   label: string
   active?: boolean
+  activeLabel?: string
   children: ReactNode
 }) {
   return (
@@ -158,7 +161,7 @@ export function ActivityGroup({
       summary={
         <>
           <span className="activity-group-label">{label}</span>
-          {active && <ActivityIndicator aria-label="Generating reasoning" />}
+          {active && <ActivityIndicator aria-label={activeLabel} />}
         </>
       }
     >
@@ -168,6 +171,43 @@ export function ActivityGroup({
         </Stack>
       )}
     </Disclosure>
+  )
+}
+
+export function InferenceGroup({
+  label,
+  active = false,
+  onInspect,
+  children,
+}: {
+  label?: string
+  active?: boolean
+  onInspect?: () => void
+  children: ReactNode
+}) {
+  return (
+    <div data-slot="inference-group">
+      <div data-slot="inference-group-heading">
+        <Bot size={14} data-slot="activity-group-icon" aria-hidden="true" />
+        {label && <span className="activity-group-label">{label}</span>}
+        {active && <ActivityIndicator aria-label="Inference in progress" />}
+        <span data-slot="activity-group-separator" aria-hidden="true" />
+        {onInspect && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-slot="activity-inspect"
+            aria-label="Inspect inference"
+            onClick={onInspect}
+          >
+            <PanelRight />
+          </Button>
+        )}
+      </div>
+      <Stack gap="sm" data-slot="inference-group-entries">
+        {children}
+      </Stack>
+    </div>
   )
 }
 

@@ -77,3 +77,65 @@ it('uses server group IDs and places the follow-up only at delivery', () => {
     records: [{ id: 9 }],
   })
 })
+
+it('keeps a model request linked across text and follow-up boundaries', () => {
+  const records = [
+    { ...event(1, 'inference_started', 1), modelRequestId: 1 },
+    event(2, 'text'),
+    event(3, 'follow_up_delivered', undefined, undefined, 'f'),
+    { ...event(4, 'reasoning', 2), modelRequestId: 1 },
+    { ...event(5, 'inference_finished', 1), modelRequestId: 1, text: 'completed' },
+    { ...event(6, 'tool_call', 2, 'a'), modelRequestId: 1 },
+  ]
+  const pending = buildRunTimeline(run, records.slice(0, 3), undefined, preview)
+  expect(pending.previewActivityId).toBe(2)
+  expect(pending.items.at(-1)).toMatchObject({
+    groups: [{ modelRequestId: 1, preview }],
+  })
+  const timeline = buildRunTimeline(run, records, undefined, null)
+  expect(timeline.items).toMatchObject([
+    {
+      kind: 'activity',
+      id: 1,
+      groups: [{ modelRequestId: 1, inference: { state: 'completed' } }],
+    },
+    { kind: 'assistant', eventId: 2 },
+    { kind: 'follow-up', deliveryEventId: 3 },
+    {
+      kind: 'activity',
+      id: 2,
+      groups: [
+        {
+          modelRequestId: 1,
+          inference: { state: 'completed' },
+          records: [{ id: 4 }, { id: 6 }],
+        },
+      ],
+    },
+  ])
+})
+
+it('keeps separate requests in a single server-assigned Activity', () => {
+  const records = [
+    { ...event(1, 'inference_started', 1), modelRequestId: 1 },
+    { ...event(2, 'inference_finished', 1), modelRequestId: 1, text: 'failed' },
+    { ...event(3, 'inference_started', 1), modelRequestId: 3 },
+    { ...event(4, 'inference_finished', 1), modelRequestId: 3, text: 'completed' },
+    { ...event(5, 'tool_call', 1, 'a'), modelRequestId: 3 },
+    event(6, 'text'),
+    { ...event(7, 'inference_started', 2), modelRequestId: 7 },
+  ]
+  const timeline = buildRunTimeline(run, records, undefined, null)
+  expect(timeline.items).toMatchObject([
+    {
+      kind: 'activity',
+      id: 1,
+      groups: [
+        { modelRequestId: 1, inference: { state: 'failed' } },
+        { modelRequestId: 3, inference: { state: 'completed' } },
+      ],
+    },
+    { kind: 'assistant', eventId: 6 },
+    { kind: 'activity', id: 2, groups: [{ modelRequestId: 7 }] },
+  ])
+})

@@ -1,5 +1,6 @@
 import type { FollowUp, GenerationPreview, Run } from '@/domain/run'
 import type { ToolHistoryCounts, ToolHistorySummary } from './models'
+import { modelRequests, type InferenceActivity } from './inference-activity'
 import {
   isAssistantMessage,
   isRunActivity,
@@ -28,13 +29,21 @@ export interface FollowUpMessage {
   eventId?: number
 }
 
-type ActivityItem = {
+export interface RunActivityGroup {
+  modelRequestId?: number
+  inference?: InferenceActivity
+  records: RunHistoryRecord[]
+  preview: GenerationPreview | null
+}
+
+export interface RunActivityItem {
   kind: 'activity'
   id: number
   firstEventId?: number
   records: RunHistoryRecord[]
   counts?: ToolHistoryCounts
   archived: boolean
+  groups: RunActivityGroup[]
 }
 
 type AssistantItem = {
@@ -46,11 +55,37 @@ type AssistantItem = {
   deferredId?: number
 }
 
-export type RunTimelineItem =
+type MessageItem =
   | AssistantItem
-  | ActivityItem
   | { kind: 'event'; event: RunHistoryRecord }
   | (FollowUpMessage & { kind: 'follow-up'; deliveryEventId: number })
+
+export type RunTimelineItem = MessageItem | RunActivityItem
+
+function groupRequests(
+  records: RunHistory,
+  requests: ReadonlyMap<number, InferenceActivity>,
+  preview: GenerationPreview | null,
+  previewRequestId: number | undefined,
+): RunActivityGroup[] {
+  const groups = new Map<number | undefined, RunActivityGroup>()
+  function group(id: number | undefined) {
+    const existing = groups.get(id)
+    if (existing) return existing
+    const next: RunActivityGroup = {
+      modelRequestId: id,
+      inference: id === undefined ? undefined : requests.get(id),
+      records: [],
+      preview: null,
+    }
+    groups.set(id, next)
+    return next
+  }
+
+  for (const record of records) group(record.modelRequestId).records.push(record)
+  if (preview) group(previewRequestId).preview = preview
+  return [...groups.values()]
+}
 
 function itemPosition(item: RunTimelineItem) {
   if (item.kind === 'activity') return item.firstEventId
@@ -65,7 +100,7 @@ export function buildRunTimeline(
   summary: ToolHistorySummary | undefined,
   preview: GenerationPreview | null,
 ) {
-  const activities = new Map<number, ActivityItem>()
+  const activities = new Map<number, RunActivityItem>()
   let nextActivityId = firstActivityId
   function group(id: number, firstEventId?: number) {
     const existing = activities.get(id)
@@ -76,7 +111,14 @@ export function buildRunTimeline(
       return existing
     }
     nextActivityId = Math.max(nextActivityId, id + 1)
-    const item: ActivityItem = { kind: 'activity', id, firstEventId, records: [], archived: false }
+    const item: RunActivityItem = {
+      kind: 'activity',
+      id,
+      firstEventId,
+      records: [],
+      archived: false,
+      groups: [],
+    }
     activities.set(id, item)
     return item
   }
@@ -169,5 +211,23 @@ export function buildRunTimeline(
     .filter((input) => !delivered.has(input.id))
     .map((input) => ({ input, eventId: accepted.get(input.id) }))
 
-  return { items, pendingFollowUps, previewActivityId, activityPreview }
+  const requests = modelRequests(records, run.status)
+  let previewRequestId: number | undefined
+  for (const record of records) {
+    if (record.kind === 'inference_started') previewRequestId = record.modelRequestId
+  }
+  for (const item of activities.values()) {
+    item.groups = groupRequests(
+      item.records,
+      requests,
+      item.id === previewActivityId ? activityPreview : null,
+      previewRequestId,
+    )
+  }
+  return {
+    items,
+    pendingFollowUps,
+    previewActivityId,
+    activityPreview,
+  }
 }

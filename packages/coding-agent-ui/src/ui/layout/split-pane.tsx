@@ -5,21 +5,11 @@ import { ResizeHandle } from './resize-handle.js'
 const minimumSplitWidth = 800
 const minimumPrimaryWidth = 420
 const minimumPaneWidth = 320
-const defaultPaneFraction = 0.46
-
-function readPaneFraction(widthKey: string) {
-  try {
-    const value = Number(localStorage.getItem(widthKey))
-    if (value > 0 && value < 1) return value
-  } catch {
-    // The current tab can still remember the size.
-  }
-  return defaultPaneFraction
-}
 
 export function SplitPane({
   mode,
-  widthKey,
+  widthFraction,
+  onWidthFractionChange,
   onCanSplitChange,
   resizeLabel,
   resizeControls,
@@ -27,7 +17,8 @@ export function SplitPane({
   children,
 }: {
   mode: 'closed' | 'split' | 'full'
-  widthKey: string
+  widthFraction: number
+  onWidthFractionChange: (fraction: number) => void
   onCanSplitChange: (canSplit: boolean) => void
   resizeLabel: string
   resizeControls: string
@@ -35,11 +26,10 @@ export function SplitPane({
   children: ReactNode
 }) {
   const [bodyWidth, setBodyWidth] = useState(0)
-  const [preferred, setPreferred] = useState(() => readPaneFraction(widthKey))
   const [dragWidth, setDragWidth] = useState<number | null>(null)
   const maxWidth = Math.max(minimumPaneWidth, bodyWidth - minimumPrimaryWidth)
   const clamp = (value: number) => Math.min(maxWidth, Math.max(minimumPaneWidth, Math.round(value)))
-  const width = clamp(dragWidth ?? bodyWidth * preferred)
+  const width = clamp(dragWidth ?? bodyWidth * widthFraction)
 
   const measure = useCallback(
     (node: HTMLDivElement | null) => {
@@ -57,14 +47,8 @@ export function SplitPane({
   )
 
   function commit(value: number) {
-    const fraction = clamp(value) / bodyWidth
-    setPreferred(fraction)
     setDragWidth(null)
-    try {
-      localStorage.setItem(widthKey, String(fraction))
-    } catch {
-      // The current tab can still remember the size.
-    }
+    if (bodyWidth >= minimumSplitWidth) onWidthFractionChange(clamp(value) / bodyWidth)
   }
 
   return (

@@ -93,10 +93,9 @@ it('accepts later instructions while a run is active and applies them in order',
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
   expect(detail.events.some((event) => event.kind === 'pull_request')).toBe(false)
   expect(detail.events.some((event) => event.kind === 'pushed')).toBe(false)
-  const prEvent = detail.events.find(
-    (event) => event.kind === 'text' && event.text.includes('/pull/1'),
-  )
-  expect(prEvent?.run_id).toBe(detail.runs[1].id)
+  expect(
+    detail.events.find((event) => event.kind === 'text' && event.text.includes('/pull/1'))?.run_id,
+  ).toBe(detail.runs[1].id)
 })
 
 it('replays normalized queued instructions and follow-ups only once', async () => {
@@ -174,4 +173,27 @@ it('previews inherited session configuration without changing the saved draft', 
     allowed: true,
   })
   expect((await api.environmentConfig.getSessionConfig(session.id)).session).toBe('')
+})
+
+it('records model requests separately from Activity IDs and reads one request', async () => {
+  const api = createMockXiApi()
+  const { session } = await api.sessions.createSession({ environment_id: 'preview' })
+  await api.runs.sendMessage(session.id, { prompt: 'Inspect' })
+  await vi.advanceTimersToNextTimerAsync()
+  const { events } = await api.history.getSession(session.id)
+  const requests = events.filter(({ kind }) => kind === 'inference_started')
+  expect(requests).toHaveLength(2)
+  expect(requests.map(({ activity_id }) => activity_id)).toEqual([1, 1])
+  expect(requests.map(({ model_request_id }) => model_request_id)).toEqual(
+    requests.map(({ id }) => id),
+  )
+  const selected = await api.history.listActivity(session.id, {
+    model_request_id: requests[0].id,
+  })
+  expect(selected.events.map(({ kind }) => kind)).toEqual([
+    'inference_started',
+    'inference_finished',
+  ])
+  const call = events.find(({ kind }) => kind === 'tool_call')
+  expect(call?.model_request_id).toBe(requests[0].id)
 })

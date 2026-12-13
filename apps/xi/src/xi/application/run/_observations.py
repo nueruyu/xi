@@ -25,6 +25,11 @@ class AgentReasoning:
 
 
 @dataclass(frozen=True, slots=True)
+class AgentInference:
+    state: Literal["started", "completed", "failed", "cancelled"]
+
+
+@dataclass(frozen=True, slots=True)
 class ToolCall:
     name: str
     arguments: str
@@ -112,6 +117,7 @@ ExecutionObservation = (
     WorkspaceObservation
     | AgentText
     | AgentReasoning
+    | AgentInference
     | ToolCall
     | ToolStarted
     | ToolFinished

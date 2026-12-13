@@ -12,19 +12,19 @@ from ...application.history import (
 from ...domain.run import OutputId, RunId
 
 
-async def _activity_id(
+async def _event_membership(
     connection: AsyncConnection,
     run_id: RunId,
     kind: str,
     text: str,
     call_id: str | None,
-) -> int | None:
-    if kind not in ACTIVITY_KINDS:
-        return None
+) -> tuple[int | None, int | None]:
+    if kind not in ACTIVITY_KINDS and kind != "text":
+        return None, None
     events = run_events.c
     if kind in ACTIVITY_UPDATE_KINDS and call_id is not None:
-        original = await connection.execute(
-            select(events.activity_id)
+        result = await connection.execute(
+            select(events.activity_id, events.model_request_id)
             .where(
                 events.run_id == run_id.value,
                 events.kind == "tool_call",
@@ -34,18 +34,43 @@ async def _activity_id(
             .order_by(events.id.desc())
             .limit(1)
         )
-        original_id = original.scalar_one_or_none()
-        if original_id is not None:
-            return assign_activity_id(kind, call_activity_id=int(original_id))
-    latest = await connection.execute(
+        original = result.mappings().first()
+        if original is not None:
+            return original["activity_id"], original["model_request_id"]
+
+    request = None
+    if kind != "inference_started":
+        result = await connection.execute(
+            select(events.id, events.activity_id)
+            .where(
+                events.run_id == run_id.value,
+                events.kind == "inference_started",
+            )
+            .order_by(events.id.desc())
+            .limit(1)
+        )
+        request = result.mappings().first()
+    request_id = int(request["id"]) if request is not None else None
+    if kind == "text":
+        return None, request_id
+    if kind == "inference_finished":
+        return (
+            assign_activity_id(
+                kind,
+                inference_activity_id=request["activity_id"] if request else None,
+            ),
+            request_id,
+        )
+
+    result = await connection.execute(
         select(events.activity_id, events.id)
         .where(events.run_id == run_id.value, events.activity_id.is_not(None))
         .order_by(events.activity_id.desc(), events.id)
         .limit(1)
     )
-    row = latest.mappings().one_or_none()
-    if row is None:
-        return assign_activity_id(kind)
+    latest = result.mappings().first()
+    if latest is None:
+        return assign_activity_id(kind), request_id
     boundary = await connection.execute(
         select(events.id)
         .where(
@@ -56,14 +81,17 @@ async def _activity_id(
                     for kind in ACTIVITY_BOUNDARY_KINDS
                 ]
             ),
-            events.id > row["id"],
+            events.id > latest["id"],
         )
         .limit(1)
     )
-    return assign_activity_id(
-        kind,
-        latest_activity_id=int(row["activity_id"]),
-        boundary_after_start=boundary.scalar_one_or_none() is not None,
+    return (
+        assign_activity_id(
+            kind,
+            latest_activity_id=int(latest["activity_id"]),
+            boundary_after_start=boundary.scalar_one_or_none() is not None,
+        ),
+        request_id,
     )
 
 
@@ -82,7 +110,9 @@ async def append_run_event(
     ignore_conflict: bool = False,
     output_id: OutputId | None = None,
 ) -> bool:
-    activity_id = await _activity_id(connection, run_id, kind, text, tool_call_id)
+    activity_id, request_id = await _event_membership(
+        connection, run_id, kind, text, tool_call_id
+    )
     statement = insert(run_events).values(
         run_id=run_id.value,
         kind=kind,
@@ -94,8 +124,18 @@ async def append_run_event(
         patch_lines=patch_lines,
         observed_at=observed_at,
         activity_id=activity_id,
+        model_request_id=request_id,
         output_id=output_id.value if output_id is not None else None,
     )
+    if kind == "inference_started":
+        # A request's identity is its durable start event, not its Activity.
+        event_id = await connection.scalar(statement.returning(run_events.c.id))
+        await connection.execute(
+            run_events.update()
+            .where(run_events.c.id == event_id)
+            .values(model_request_id=event_id)
+        )
+        return True
     if ignore_conflict:
         statement = statement.on_conflict_do_nothing()
     result = await connection.execute(statement)

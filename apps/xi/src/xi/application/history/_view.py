@@ -19,6 +19,7 @@ class SessionTimelineEntry:
     activity_id: int | None = None
     output_id: str | None = None
     tool_execution_id: str | None = None
+    model_request_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

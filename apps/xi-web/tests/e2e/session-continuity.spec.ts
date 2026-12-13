@@ -612,6 +612,72 @@ test('resizes the details pane and restores the split when returning from a narr
   await expect.poll(detailsWidth).toBe(preferred)
   await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Session inspector', exact: true }).click()
+  await expect(pane).toBeVisible()
   await expect.poll(detailsWidth).toBe(preferred)
+})
+
+test('aligns and reveals only the hovered activity inspector action', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const seed = history().at(-1)!
+  const run = seed.runs[0]
+  const event = { ...seed.events[0], activityId: 1, modelRequestId: 1, observedAt: timestamp }
+  await page.addInitScript(
+    (item) => localStorage.setItem('xi.mock.sessions', JSON.stringify([item])),
+    {
+      ...seed,
+      runs: [run],
+      events: [
+        { ...event, kind: 'inference_started', text: 'started' },
+        {
+          ...event,
+          id: 2,
+          kind: 'inference_finished',
+          text: 'completed',
+        },
+        {
+          ...event,
+          id: 3,
+          kind: 'tool_call',
+          text: 'shell',
+          toolCallId: 'call',
+          detail: '{"command":"git status"}',
+        },
+        {
+          ...event,
+          id: 4,
+          kind: 'tool_result',
+          text: 'shell',
+          toolCallId: 'call',
+          detail: '{"exit_code":0,"stdout":"Clean","stderr":""}',
+        },
+      ],
+    },
+  )
+  await page.goto('/sessions/long')
+  await page.locator('[data-slot="run-activity"] > summary').click()
+  const group = page.locator('[data-slot="inference-group-heading"]')
+  const tool = page.locator('[data-slot="tool-step"] > summary')
+  const inferenceAction = group.getByRole('button', { name: 'Inspect inference' })
+  const toolAction = tool.getByRole('button', { name: 'Inspect tool execution' })
+  await page.getByRole('textbox', { name: 'Instruction' }).hover()
+  await expect(inferenceAction).toHaveCSS('opacity', '0')
+  await expect(toolAction).toHaveCSS('opacity', '0')
+
+  const inferenceBounds = (await inferenceAction.boundingBox())!
+  const toolBounds = (await toolAction.boundingBox())!
+  expect(inferenceBounds.x).toBeCloseTo(toolBounds.x, 0)
+  await group.locator('[data-slot="activity-group-separator"]').hover()
+  await expect(inferenceAction).toHaveCSS('opacity', '1')
+  await expect(toolAction).toHaveCSS('opacity', '0')
+  await tool.hover()
+  await expect(inferenceAction).toHaveCSS('opacity', '0')
+  await expect(toolAction).toHaveCSS('opacity', '1')
+
+  await page.getByRole('textbox', { name: 'Instruction' }).hover()
+  await inferenceAction.focus()
+  await expect(inferenceAction).toHaveCSS('opacity', '1')
+  await expect(toolAction).toHaveCSS('opacity', '0')
+  await inferenceAction.press('Enter')
+  const inspector = page.getByRole('complementary', { name: 'Session inspector' })
+  await expect(inspector.getByText('Inference', { exact: true })).toBeVisible()
 })
