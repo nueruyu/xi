@@ -11,6 +11,9 @@ import { toolExecutionInspection } from '@/application/read-models'
 import { queryKeys } from './keys'
 import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
 import { historyQueries } from './history'
+import { readRunPage } from './history-reads'
+import { inferenceActivity } from '@/domain/history'
+import type { RunPage } from '@/application/read-models'
 import type { Run, SessionUsage } from '@/domain/run'
 import type { ApiSchemas } from '@xi/api-client'
 
@@ -38,6 +41,41 @@ export function useRunInspectionQuery<T>(
       return { run: toRun(dto), summary: dto.summary ?? null }
     },
     select,
+  })
+}
+
+function findInference(
+  page: Pick<RunPage, 'runs' | 'events'> | undefined,
+  runId: string,
+  activityId: number,
+) {
+  const run = page?.runs.find((run) => run.id === runId)
+  if (!page || !run) return null
+  return inferenceActivity(
+    page.events.filter((event) => event.runId === runId && event.activityId === activityId),
+    run.status,
+  )
+}
+
+export function useInferenceInspectionQuery(id: string, runId: string, activityId: number) {
+  const api = useXiApi().history
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: queryKeys.inferenceInspection(id, runId, activityId),
+    queryFn: async () =>
+      findInference(await readRunPage(api, id, { direction: 'at', anchor: runId }), runId, activityId),
+    initialData: () => {
+      const recorded = findInference(
+        client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
+        runId,
+        activityId,
+      )
+      return recorded?.finishedAt !== null && recorded?.finishedAt !== undefined
+        ? recorded
+        : undefined
+    },
+    staleTime: Infinity,
+    gcTime: 0,
   })
 }
 
@@ -86,6 +124,10 @@ export function invalidateSessionChanges(client: QueryClient, id: string) {
   return invalidateRead(client, queryKeys.sessionChanges(id))
 }
 
+export function invalidateInferenceInspection(client: QueryClient, id: string, runId?: string) {
+  return invalidateRead(client, queryKeys.inferenceInspections(id, runId))
+}
+
 export function invalidateToolInspection(
   client: QueryClient,
   id: string,
@@ -103,6 +145,7 @@ export async function invalidateInspection(client: QueryClient, id: string, runI
           queryKeys.runInspections(id),
           queryKeys.sessionChanges(id),
           queryKeys.toolInspections(id),
+          queryKeys.inferenceInspections(id),
         ]
       : [runId === null ? queryKeys.sessionSummary(id) : queryKeys.runInspection(id, runId)]
   await Promise.all(keys.map((queryKey) => invalidateRead(client, queryKey)))

@@ -12,6 +12,7 @@ import {
   useToolExecutionInspection,
 } from '@/application/history'
 import { InspectionSummary } from '@/presentation/sessions/inspection-summary'
+import { InferenceInspection } from '@/presentation/sessions/inference-inspection'
 import { wireEvent, wireRun, wireRunPage, wireSession } from '../../api-fixtures'
 import { queryTest, testApi } from '../../query-test'
 
@@ -237,5 +238,56 @@ it('reads and refreshes a tool inspection independently of retained run history'
   await advance()
   expect(screen.getByText('finding')).toBeTruthy()
   expect(screen.getByText('original diagnostic')).toBeTruthy()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('reads an inference outside the retained page and refreshes it when finished', async () => {
+  vi.useFakeTimers()
+  const start = {
+    ...wireEvent(1, 'inference_started'),
+    run_id: 'old',
+    activity_id: 1,
+    observed_at: '2026-01-01T00:00:00Z',
+  }
+  const finish = {
+    ...wireEvent(2, 'inference_finished'),
+    run_id: 'old',
+    activity_id: 1,
+    observed_at: '2026-01-01T00:00:02.500Z',
+    text: 'completed',
+  }
+  let events = [start]
+  const read = vi.fn(() =>
+    Response.json(wireRunPage(wireSession, [wireRun('old', 'running')], events)),
+  )
+  const initial = wireRunPage(wireSession, [wireRun('r', 'completed')], [])
+  const api = testApi((url) => {
+    if (url.pathname.endsWith('/run-page')) {
+      return url.searchParams.get('run_anchor') === 'old' ? read() : Response.json(initial)
+    }
+    throw new Error('Unexpected request: ' + url)
+  })
+  let handlers!: Parameters<SessionHistoryApi['streamEvents']>[2]
+  api.history.streamEvents = (_id, _query, callbacks) => {
+    handlers = callbacks
+    callbacks.onOpen?.()
+    return () => {}
+  }
+  const { Wrapper } = queryTest(api)
+  function Page({ open }: { open: boolean }) {
+    useLiveHistory('s')
+    return open ? <InferenceInspection sessionId="s" runId="old" activityId={1} /> : null
+  }
+  const { rerender } = render(<Page open={false} />, { wrapper: Wrapper })
+  await advance()
+  expect(read).not.toHaveBeenCalled()
+  rerender(<Page open />)
+  await advance()
+  expect(screen.getByText('Running', { exact: true })).toBeTruthy()
+  events = [start, finish]
+  act(() => handlers.onActivity(finish))
+  await advance()
+  expect(screen.getByText('Completed', { exact: true })).toBeTruthy()
+  expect(screen.getByText('2.5s')).toBeTruthy()
   expect(read).toHaveBeenCalledTimes(2)
 })

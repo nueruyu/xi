@@ -46,4 +46,5 @@ export {
   useRunInspectionQuery,
   useSessionUsageQuery,
   useToolExecutionInspectionQuery,
+  useInferenceInspectionQuery,
 } from './inspection'

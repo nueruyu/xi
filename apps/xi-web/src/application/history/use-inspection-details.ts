@@ -1,5 +1,6 @@
 import {
   useRunInspectionQuery,
+  useInferenceInspectionQuery,
   useSessionSummaryQuery,
   useSessionUsageQuery,
   useToolExecutionInspectionQuery,
@@ -43,6 +44,16 @@ export function useRunUsage(sessionId: string, runId: string) {
 
 export function useSessionUsage(sessionId: string) {
   return useSessionUsageQuery(sessionId).data
+}
+
+export function useInferenceInspection(sessionId: string, runId: string, activityId: number) {
+  const query = useInferenceInspectionQuery(sessionId, runId, activityId)
+  return {
+    inference: query.data,
+    loading: query.isLoading,
+    error: query.error?.message,
+    reload: () => void query.refetch(),
+  }
 }
 
 export function useToolExecutionInspection(

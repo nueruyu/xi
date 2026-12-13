@@ -11,6 +11,10 @@ export const queryKeys = {
   runInspections: (id: string) => ['run-inspection', id] as const,
   runInspection: (id: string, runId: string | null) => ['run-inspection', id, runId] as const,
   runPage: (id: string, request: RunPageRequest) => ['run-page', id, request] as const,
+  inferenceInspections: (id: string, runId?: string) =>
+    runId === undefined ? ['inference-inspection', id] : ['inference-inspection', id, runId],
+  inferenceInspection: (id: string, runId: string, activityId: number) =>
+    ['inference-inspection', id, runId, activityId] as const,
   toolInspections: (id: string, runId?: string, callId?: string) => {
     const key = ['tool-inspection', id]
     if (runId !== undefined) key.push(runId)
