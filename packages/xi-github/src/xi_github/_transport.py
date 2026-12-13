@@ -45,7 +45,10 @@ class GitHubTransport:
         token = await self._token((repository,), access)
         auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
         return await self._send(
-            method, GITHUB_URL + path, {**headers, "Authorization": "Basic " + auth}, data
+            method,
+            GITHUB_URL + path,
+            {**headers, "Authorization": "Basic " + auth},
+            data,
         )
 
     async def _send(

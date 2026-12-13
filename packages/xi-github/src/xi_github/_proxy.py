@@ -219,7 +219,9 @@ class GitHubProxy:
                 raise ValueError("This GitHub operation is not enabled.")
             await self._repositories.read(slug)
             accept = (
-                req.accept if re.fullmatch(r"[A-Za-z0-9+.,;= */_-]*", req.accept) else ""
+                req.accept
+                if re.fullmatch(r"[A-Za-z0-9+.,;= */_-]*", req.accept)
+                else ""
             )
             result = await self._transport.send_api(
                 (slug,),

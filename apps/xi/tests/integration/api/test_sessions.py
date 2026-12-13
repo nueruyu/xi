@@ -405,7 +405,9 @@ def test_repository_policy_snapshot_validation_and_restart(tmp_path: Path) -> No
         )
         return TestClient(app, base_url="http://localhost")
 
-    inherited = '# keep this comment\n[repositories."example/one"]\npush.managed="allow"\n'
+    inherited = (
+        '# keep this comment\n[repositories."example/one"]\npush.managed="allow"\n'
+    )
     override = '[repositories."example/one"]\ncreate_pull_request="deny"\n'
     config = {
         "name": "Development",
