@@ -28,10 +28,9 @@
   the run. The run is the source of truth for instructions and their delivery,
   including instructions never delivered before the run stopped. An optional
   client submission ID keeps retries from creating duplicate instructions.
-- **Publication** distinguishes a proposal, permission to carry it out, and
-  the fact that a commit was pushed or a PR is available. A proposal identifies
-  the repository, branch, commit, and any PR inputs. Instruction text grants no
-  authority. One-time approval applies to that proposal alone. A session grant
+- **Publication** authorizes remote Git and GitHub operations. A proposal
+  identifies the repository, branch, commit, and any PR inputs. Instruction text
+  grants no authority. One-time approval applies to that proposal alone. A session grant
   covers later proposals for the same action, repository and branch until
   revoked, the session is deleted, or the server restarts. A prerequisite push and PR creation each use their own permission. Pending approval can
   preview the proposed commit against the workspace baseline, independently
@@ -268,14 +267,14 @@ to the original model calls and exposes shell, wait, list and status as model to
 model argument. It reads or acknowledges follow-up instructions and records
 stream observations through the run observation service. Repository operations
 accept the trusted Run ID and resolve the attached workspace only in workbench
-adapters. `CommandExecutor`, `RepositoryCommitter`, and `RepositoryFiles`
+adapters. `CommandExecutor` and `RepositoryFiles`
 are ABC ports with explicit workbench implementations. Output and observation
 callbacks remain callable values; the ports do not expose a workspace instance. The workbench change observer brackets attachment with snapshots and
 compares revisions; it reports run and cumulative changes to the application’s
-run observation service, which owns the recording transaction. The publication use case owns the
-approval check, external write, and recording of successful effects. The
-authorization service decides whether a grant covers the proposed operation.
-Its confirmation inbox only exchanges requests and responses.
+run observation service, which owns the recording transaction. The GitHub
+proxy requests authorization before forwarding remote writes. The authorization
+service decides whether a grant covers the proposed operation; its confirmation
+inbox only exchanges requests and responses.
 The session feature owns creation, effective settings, workspace reservations
 and deletion. Run lookup and listing belong to the run feature. The history
 feature reads the session timeline, archived message bodies and captured patches.
@@ -356,7 +355,7 @@ Microsandbox on vsock port 5000. The workbench configures loopback routes for Gi
 and xic and a Unix socket for gh. One bridge dispatches all three clients.
 Closing a client cancels its pending request. Closing a shell revokes its key
 and cancels its outstanding handlers. The xic handler binds workspace,
-publication, and Web research commands to the trusted Run.
+and Web research commands to the trusted Run.
 
 The agent builds a Pydantic AI toolset with the handlers and instructions for
 each run.
@@ -374,15 +373,9 @@ Guest Git uses a loopback HTTP listener. GitHub CLI uses a Unix socket. Both lis
 
 The host signs an App JWT to look up the installation and request a token for
 the selected repositories and operation. It caches tokens under that exact
-scope until shortly before expiry. Checkout, publication tools and the proxy
-all authenticate as the same App. The guest receives repository data and
+scope until shortly before expiry. Checkout and the proxy authenticate as
+the same App. The guest receives repository data and
 command results. The private key and installation tokens stay on the host.
-
-The workbench publication command identifies the failed stage when reading
-the remote branch, validating or importing a bundle, or pushing to GitHub.
-The host logs and the command result include the exit code and any recognized
-Git rejection reason, such as a non-fast-forward update. Raw Git output,
-arguments and credentials are not included in these diagnostics.
 
 Dulwich decodes Git request packets and validates ref names. xi approves the
 actual branch and new commit before forwarding a single-branch push. For
@@ -411,8 +404,10 @@ the live session for each operation and manages approval and session grants. Rea
 govern remote access, including the initial seed. A repository skipped at startup
 can be checked out on first use after read access changes in the same run.
 The API relay uses the registered repositories even before checkout. Previously downloaded files
-remain part of the workspace. The publication tools use the same authorization
-service for the session branch and record completed publication effects.
+remain part of the workspace. Standard git and gh commands are the only
+publication path. Their command and result history uses ordinary tool
+executions; old dedicated publication records remain readable but are no longer
+written. The approval request and its commit diff remain available.
 
 ## Sandbox ownership
 

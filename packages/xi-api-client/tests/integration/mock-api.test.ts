@@ -92,9 +92,13 @@ it('accepts later instructions while a run is active and applies them in order',
   expect((await restarted.publications.publicationApprovals(id)).grants).toEqual([])
   const detail = await api.history.getSession(id)
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
-  expect(detail.events.find((event) => event.kind === 'pull_request')?.run_id).toBe(
-    detail.runs[1].id,
-  )
+  expect(detail.events.some((event) => event.kind === 'pull_request')).toBe(false)
+  expect(detail.events.some((event) => event.kind === 'pushed')).toBe(false)
+  expect(
+    detail.events.find(
+      (event) => event.kind === 'text' && event.text.includes('/pull/1'),
+    )?.run_id,
+  ).toBe(detail.runs[1].id)
 })
 
 it('replays normalized queued instructions and follow-ups only once', async () => {

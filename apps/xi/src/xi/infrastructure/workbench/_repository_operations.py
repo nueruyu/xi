@@ -1,15 +1,11 @@
 from collections.abc import Callable
 
-from ...application.workspace import (
-    RepositoryCommitter,
-    RepositoryFiles,
-    WorkspaceCommit,
-)
+from ...application.workspace import RepositoryFiles
 from ...domain.run import RunId
 from ._workspace import GitWorkspace
 
 
-class WorkspaceRepositoryOperations(RepositoryFiles, RepositoryCommitter):
+class WorkspaceRepositoryOperations(RepositoryFiles):
     def __init__(self, workspace: Callable[[RunId], GitWorkspace]) -> None:
         self._workspace = workspace
 
@@ -52,8 +48,3 @@ class WorkspaceRepositoryOperations(RepositoryFiles, RepositoryCommitter):
 
     async def apply_patch(self, run_id: RunId, repository: str, patch: str) -> str:
         return await self._workspace(run_id).apply_patch(repository, patch)
-
-    async def commit_changes(
-        self, run_id: RunId, repository: str, message: str
-    ) -> WorkspaceCommit:
-        return await self._workspace(run_id).commit_changes(repository, message)

@@ -30,7 +30,6 @@ async def call_research(
         MagicMock(),
         MagicMock(),
         MagicMock(),
-        MagicMock(),
     )
     args = [
         name.replace("_", "-"),

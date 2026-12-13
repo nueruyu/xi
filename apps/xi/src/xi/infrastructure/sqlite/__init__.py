@@ -4,7 +4,6 @@ from ._history_query_service import SqliteHistoryQueryService
 from ._history_recorder import SqliteHistoryRecorder
 from ._instruction_submissions import SqliteInstructionSubmissions
 from ._observations import record_observation
-from ._published_effects import record_publication
 from ._run_history import SqliteRunHistory
 from ._run_history_query_service import SqliteRunHistoryQueryService
 from ._run_query_service import SqliteRunQueryService
@@ -24,7 +23,6 @@ __all__ = [
     "SqliteEnvironmentRepository",
     "SqliteInstructionSubmissions",
     "record_observation",
-    "record_publication",
     "SqliteRunRepository",
     "SqliteSessionQueryService",
     "SqliteSessionRepository",

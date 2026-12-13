@@ -251,7 +251,6 @@ async def test_xic_history_commands_are_repository_independent_and_bounded(
         Mock(),
         Mock(),
         Mock(),
-        Mock(),
         read_history=history.read,
         search_history=history.search,
     )
@@ -331,7 +330,6 @@ async def test_output_read_pages_fit_the_shell_without_losing_ascii_bytes(
     handler = XicRequestHandler(
         _CURRENT,
         WebResearchPolicy("disabled"),
-        Mock(),
         Mock(),
         Mock(),
         Mock(),

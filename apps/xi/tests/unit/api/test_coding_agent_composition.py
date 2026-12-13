@@ -116,6 +116,11 @@ reasoning_effort = "high"
             assert "# Completion and verification" in agent_request.instructions
             assert "make the actual changes" in agent_request.instructions
             assert "Session repositories: owner/repo." in agent_request.instructions
+            assert "xic list" in agent_request.instructions
+            assert "xic web-search" in agent_request.instructions
+            assert "xic web-fetch" in agent_request.instructions
+            assert "standard git and gh" in agent_request.instructions
+            assert "may require approval" in agent_request.instructions
             assert agent_request.summarize_tool_executions
 
         _ = container.run_summarizer

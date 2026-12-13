@@ -197,6 +197,7 @@ tool_executions = Table(
 )
 Index("tool_executions_by_run_state", tool_executions.c.run_id, tool_executions.c.state)
 
+# Retain legacy publication records; new operations use ordinary tool history.
 run_publications = Table(
     "run_publications",
     metadata,

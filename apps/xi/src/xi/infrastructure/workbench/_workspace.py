@@ -1,36 +1,21 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import (
-    AbstractAsyncContextManager,
-    nullcontext,
-    suppress,
-)
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Literal
-from uuid import uuid4
 
 from xi_git import DiffStat, GitRepository, compare_trees, snapshot_worktree
 from xi_sandbox import Sandbox, Shell, ShellResult
 
-from ...application.workspace import (
-    ReceiveCommandOutput,
-    ReportCommandOutput,
-    WorkspaceCommit,
-)
+from ...application.workspace import ReceiveCommandOutput, ReportCommandOutput
 from . import _repository_files
 from ._command_preview import command_preview
 from ._git_execution import SandboxGitExecution
 from ._paths import WORKSPACE_ROOT
-from ._repositories import (
-    PreparedRepository,
-    push_bundle,
-)
+from ._repositories import PreparedRepository
 
 _WORKSPACE_COMMAND_TIMEOUT_SECONDS = 300
 _SHELL_TIMEOUT_SECONDS = 600
-_MAX_PUBLICATION_BUNDLE_BYTES = 64 * 1024 * 1024
 _RUN_START_REF = "refs/xi/run-start"
 
 PrepareCommand = Callable[[str | None, str], AbstractAsyncContextManager[str]]
@@ -178,77 +163,6 @@ class GitWorkspace:
         root = (await self.repository(repository)).guest_path
         async with self._writes:
             return await _repository_files.apply_patch(self.sandbox, root, patch)
-
-    async def commit_changes(self, repository: str, message: str) -> WorkspaceCommit:
-        repo = await self.repository(repository)
-        async with self._writes:
-            return WorkspaceCommit(repo.source.slug, await self._commit(repo, message))
-
-    async def _commit(self, repo: PreparedRepository, message: str) -> str:
-        if not message.strip():
-            raise ValueError("Enter a commit message.")
-        current = await run_guest_command(
-            self.sandbox,
-            ("git", "symbolic-ref", "--short", "HEAD"),
-            cwd=repo.guest_path,
-        )
-        if current != repo.branch:
-            raise ValueError(f"Switch to the session branch {repo.branch} first.")
-        await run_guest_command(self.sandbox, ("git", "add", "-A"), cwd=repo.guest_path)
-        if await run_guest_command(
-            self.sandbox,
-            ("git", "diff", "--cached", "--name-only"),
-            cwd=repo.guest_path,
-        ):
-            await run_guest_command(
-                self.sandbox,
-                (
-                    "git",
-                    "-c",
-                    "core.hooksPath=/dev/null",
-                    "-c",
-                    "commit.gpgSign=false",
-                    "commit",
-                    "-m",
-                    message,
-                ),
-                cwd=repo.guest_path,
-            )
-        return await run_guest_command(
-            self.sandbox, ("git", "rev-parse", "HEAD"), cwd=repo.guest_path
-        )
-
-    async def publishable_commit(self, repo: PreparedRepository) -> str:
-        ref = f"refs/heads/{repo.branch}"
-        head = await run_guest_command(
-            self.sandbox,
-            ("git", "rev-parse", f"{ref}^{{commit}}"),
-            cwd=repo.guest_path,
-        )
-        if head == repo.base:
-            raise ValueError("Commit changes before pushing.")
-        return head
-
-    async def push(self, repo: PreparedRepository, *, expected_commit: str) -> str:
-        ref = f"refs/heads/{repo.branch}"
-        guest_bundle = f"/tmp/xi-publish-{uuid4().hex}.bundle"
-        if await self.publishable_commit(repo) != expected_commit:
-            raise ValueError("The branch changed after publication was requested.")
-        await run_guest_command(
-            self.sandbox,
-            ("git", "bundle", "create", guest_bundle, f"{repo.base}..{ref}"),
-            cwd=repo.guest_path,
-        )
-        try:
-            with TemporaryDirectory(prefix="xi-publish-") as directory:
-                bundle = Path(directory) / "changes.bundle"
-                await self.sandbox.download(
-                    guest_bundle, bundle, max_bytes=_MAX_PUBLICATION_BUNDLE_BYTES
-                )
-                return await push_bundle(repo, bundle, expected_head=expected_commit)
-        finally:
-            with suppress(Exception):
-                await run_guest_command(self.sandbox, ("rm", "-f", "--", guest_bundle))
 
     @property
     def baselines(self) -> dict[str, str]:

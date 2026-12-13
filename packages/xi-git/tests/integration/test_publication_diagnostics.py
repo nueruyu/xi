@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from xi_git import import_bundle_commit, run_host_git
+from xi_git import run_host_git
 from xi_git.exceptions import GitCommandError
 
 
@@ -20,28 +20,6 @@ async def _commit(repo: Path, message: str) -> str:
         cwd=repo,
     )
     return await run_host_git("rev-parse", "HEAD", cwd=repo)
-
-
-async def test_bundle_verification_reports_missing_prerequisites(
-    repo: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    base = await run_host_git("rev-parse", "HEAD", cwd=repo)
-    head = await _commit(repo, "Guest change")
-    ref = await run_host_git("symbolic-ref", "HEAD", cwd=repo)
-    bundle = tmp_path / "guest.bundle"
-    await run_host_git("bundle", "create", str(bundle), f"{base}..{ref}", cwd=repo)
-    origin = tmp_path / "origin.git"
-    await run_host_git("init", "--bare", str(origin))
-
-    with pytest.raises(GitCommandError) as caught:
-        await import_bundle_commit(
-            origin, bundle, ref=ref, base=base, expected_head=head
-        )
-
-    assert caught.value.operation == "Verify Git bundle"
-    assert caught.value.reason == "Bundle prerequisites are missing."
-    assert "Bundle prerequisites are missing." in caplog.text
-    assert str(bundle) not in caplog.text
 
 
 async def test_push_reports_non_fast_forward_separately_from_authentication(

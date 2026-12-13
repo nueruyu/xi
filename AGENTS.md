@@ -64,7 +64,7 @@ and [.xi/repository.toml](.xi/repository.toml) for enforced rules.
   the model. Apply the resolved HTTPS allowlist; standalone VMs default to offline.
 - Host GitHub writes require an explicit publication grant, the session repository
   and branch, and server Git authentication. Never mount or edit the host checkout;
-  use Git bundles at the VM boundary.
+  seed guest repositories with Git bundles and use the authenticated proxy for remote operations.
 
 ## Testing and delivery
 

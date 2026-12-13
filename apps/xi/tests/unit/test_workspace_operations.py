@@ -1,16 +1,12 @@
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
-from xi.application.run import LocalCommit
 from xi.application.workspace import (
     ApplyWorkspacePatch,
-    CommitChanges,
     ListWorkspaceFiles,
     ReadProjectInstructions,
     ReadWorkspaceFile,
-    RepositoryCommitter,
     SearchWorkspaceFiles,
-    WorkspaceCommit,
 )
 from xi.domain.run import RunId
 from xi.infrastructure.workbench import GitWorkspace, WorkspaceRepositoryOperations
@@ -72,31 +68,3 @@ async def test_missing_workspace_fails_before_file_access() -> None:
             RunId("missing"), "owner/repo", "file", 1, 1
         )
     resolve.assert_called_once_with(RunId("missing"))
-
-
-async def test_commit_records_result_not_workspace_state() -> None:
-    run_id = RunId("run")
-    workspace = Mock(spec=GitWorkspace)
-    workspace.commit_changes.return_value = WorkspaceCommit("owner/repo", "a" * 40)
-    resolve = Mock(return_value=workspace)
-    files = WorkspaceRepositoryOperations(resolve)
-    record = AsyncMock()
-    assert (
-        await CommitChanges(files, record).execute(run_id, "Owner/Repo", "message")
-        == "a" * 40
-    )
-    resolve.assert_called_once_with(run_id)
-    workspace.commit_changes.assert_awaited_once_with("Owner/Repo", "message")
-    record.assert_awaited_once_with(
-        run_id, LocalCommit("owner/repo", "a" * 40, "message")
-    )
-
-    workspace.commit_changes.side_effect = RuntimeError("commit failed")
-    record.reset_mock()
-    with pytest.raises(RuntimeError, match="commit failed"):
-        await CommitChanges(files, record).execute(run_id, "owner/repo", "message")
-    record.assert_not_awaited()
-
-
-def test_repository_adapter_implements_the_commit_port() -> None:
-    assert issubclass(WorkspaceRepositoryOperations, RepositoryCommitter)

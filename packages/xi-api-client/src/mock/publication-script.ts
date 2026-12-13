@@ -15,7 +15,7 @@ const requests = [
 ]
 
 export function publicationScript(
-  { session, events }: StoredSnapshot,
+  { session }: StoredSnapshot,
   run: StoredRun,
 ): ScriptedProposal[] {
   const repository = session.repositories[0]
@@ -29,9 +29,5 @@ export function publicationScript(
   }
   const requested = { ...scope, ...operation }
   if (operation.action === 'push') return [requested]
-  const alreadyPushed = events.some(
-    (event) =>
-      event.kind === 'pushed' && event.repository === repository && event.text === sampleCommit,
-  )
-  return alreadyPushed ? [requested] : [{ ...scope, ...push }, requested]
+  return [{ ...scope, ...push }, requested]
 }

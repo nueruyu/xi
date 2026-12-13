@@ -443,7 +443,6 @@ async def test_guest_repository_file_tools(repo: Path) -> None:
             ApplyWorkspacePatch(files),
             Mock(),
             Mock(),
-            Mock(),
         )
         bridge = await stack.enter_async_context(
             open_guest_tools(env, {"xic": xic.handle})

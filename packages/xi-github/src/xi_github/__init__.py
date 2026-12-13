@@ -7,8 +7,7 @@ from ._operations import (
 )
 from ._proxy import GitHubProxy
 from ._proxy_protocol import GIT_SERVICE, GITHUB_API_SERVICE, ProxyReply, ProxyRequest
-from ._pull_requests import GitHubPullRequest, GitHubPullRequests
-from ._remote import clone_bare, push_commit, remote_head
+from ._remote import clone_bare
 from ._source import parse_repository, remote_url
 
 __all__ = [
@@ -17,8 +16,6 @@ __all__ = [
     "BranchPush",
     "GitHubApp",
     "GitHubProxy",
-    "GitHubPullRequest",
-    "GitHubPullRequests",
     "InstallationToken",
     "ProxyReply",
     "ProxyRequest",
@@ -28,7 +25,5 @@ __all__ = [
     "clone_bare",
     "missing_app",
     "parse_repository",
-    "push_commit",
-    "remote_head",
     "remote_url",
 ]

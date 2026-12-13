@@ -12,7 +12,7 @@ from xi_config import (
     ModelProfiles,
     ModelProfileSettings,
 )
-from xi_github import GitHubApp, GitHubPullRequests, parse_repository
+from xi_github import GitHubApp, parse_repository
 from xi_sandbox.guest_bridge import Handler
 
 from ..application import (
@@ -65,16 +65,15 @@ from ..infrastructure.sqlite import (
     SqliteTransactionRunner,
     SqliteTransactionScope,
     record_observation,
-    record_publication,
 )
 from ..infrastructure.tool_output import FileToolOutputStore
 from ..infrastructure.workbench import (
-    GitHubPublicationGateway,
     GitWorkspace,
     MicrosandboxWorkspaces,
     WorkbenchSetup,
     WorkspaceChangeObserver,
     WorkspaceCommandExecutor,
+    WorkspacePublicationDiffReader,
     WorkspaceRepositoryOperations,
 )
 from ..infrastructure.xic import XicRequestHandler
@@ -227,10 +226,6 @@ class AppContainer:
         )
 
     @cached_property
-    def record_publication(self) -> publication.RecordPublication:
-        return partial(record_publication, self.database)
-
-    @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:
         async def on_pending(run_id: RunId) -> None:
             await self.run_observations.record(run_id, run.ApprovalRequested())
@@ -302,32 +297,11 @@ class AppContainer:
         return WorkspaceRepositoryOperations(self.workspaces.attached)
 
     @cached_property
-    def commit_changes(self) -> workspace.CommitChanges:
-        return workspace.CommitChanges(
-            self.repository_operations, self.run_observations.record
-        )
-
-    @cached_property
-    def publication_gateway(self) -> GitHubPublicationGateway:
-        return GitHubPublicationGateway(self.workspaces.attached, GitHubPullRequests())
-
-    @cached_property
     def get_publication_diff(self) -> publication.GetPublicationDiff:
         return publication.GetPublicationDiff(
             self.publication_authorization,
-            self._read_publication_diff or self.publication_gateway.review_diff,
-        )
-
-    @cached_property
-    def publish_changes(self) -> publication.PublishChanges:
-        return publication.PublishChanges(
-            self.run_repository,
-            self.publication_gateway,
-            self.publication_authorization,
-            self.record_publication,
-            self.transaction_scope,
-            self.session_repository,
-            self.history_recorder,
+            self._read_publication_diff
+            or WorkspacePublicationDiffReader(self.workspaces.attached).read,
         )
 
     def _xic(self, run_id: RunId, research: WebResearchPolicy) -> Handler:
@@ -340,8 +314,6 @@ class AppContainer:
             workspace.ApplyWorkspacePatch(files),
             workspace.ListWorkspaceFiles(files),
             workspace.ReadProjectInstructions(files),
-            self.commit_changes,
-            self.publish_changes,
             read_output=tool_execution.ReadToolOutput(
                 self.tool_output, self.run_repository
             ),
