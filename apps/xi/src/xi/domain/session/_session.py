@@ -109,9 +109,12 @@ class Session:
         if not permission.may_promote:
             return None
         promoted = self.with_managed_target(target, managed=True)
-        if promoted.repository_decision(
-            target.repository, action, branch, number=number
-        ) == "deny":
+        if (
+            promoted.repository_decision(
+                target.repository, action, branch, number=number
+            )
+            == "deny"
+        ):
             return None
         return promoted
 

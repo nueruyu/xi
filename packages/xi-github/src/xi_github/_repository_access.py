@@ -205,7 +205,9 @@ class GitHubRepositoryAccess:
     ) -> MergeReview:
         branch, base, head = await self.merge_revision(slug, number)
         if expected_head != head:
-            raise ValueError("The pull request head no longer matches the merge request.")
+            raise ValueError(
+                "The pull request head no longer matches the merge request."
+            )
         reply = await self._transport.send(
             (slug,),
             "read",
@@ -220,7 +222,9 @@ class GitHubRepositoryAccess:
         ):
             raise ValueError("A complete merge preview could not be loaded.")
         if (branch, base, head) != await self.merge_revision(slug, number):
-            raise ValueError("The pull request changed while preparing the merge review.")
+            raise ValueError(
+                "The pull request changed while preparing the merge review."
+            )
         return MergeReview(
             branch, base, head, reply.data.decode("utf-8", errors="replace")
         )

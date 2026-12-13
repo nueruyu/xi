@@ -166,8 +166,13 @@ def test_new_remote_branch_requires_separate_permission() -> None:
         None,
         "",
     ).with_policy('[repositories."xi/project"]\npush.managed="allow"')
-    assert session.repository_decision(repo.slug, "push", "topic", creating_branch=True) == "ask"
+    assert (
+        session.repository_decision(repo.slug, "push", "topic", creating_branch=True)
+        == "ask"
+    )
     assert session.repository_permission(repo.slug, "push", "topic").may_promote
-    assert not session.with_policy(
-        '[repositories."xi/project"]\npush.other="deny"'
-    ).repository_permission(repo.slug, "push", "topic").may_promote
+    assert (
+        not session.with_policy('[repositories."xi/project"]\npush.other="deny"')
+        .repository_permission(repo.slug, "push", "topic")
+        .may_promote
+    )

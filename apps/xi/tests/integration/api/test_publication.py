@@ -37,9 +37,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             if request.instruction == "inspect":
                 return
             proposal = PullRequestProposal(
-                BranchTarget(
-                    "example/one", f"xi/session-{request.session_id.value}"
-                ),
+                BranchTarget("example/one", f"xi/session-{request.session_id.value}"),
                 "a" * 40,
                 "main",
                 "Review changes",

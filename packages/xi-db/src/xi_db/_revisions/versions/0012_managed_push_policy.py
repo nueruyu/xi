@@ -45,7 +45,9 @@ def _migrate_column(connection: Connection, name: str, policy: str) -> None:
         migrated = _migrate_policy(value)
         if migrated != value:
             connection.execute(
-                stores.update().where(stores.c.id == identifier).values({policy: migrated})
+                stores.update()
+                .where(stores.c.id == identifier)
+                .values({policy: migrated})
             )
 
 

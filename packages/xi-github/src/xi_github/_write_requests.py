@@ -168,7 +168,9 @@ class GitHubWriteRequests:
         )
 
     async def _subject_kind(self, slug: str, number: int) -> str:
-        issue = await self._repositories.metadata(slug, f"/repos/{slug}/issues/{number}")
+        issue = await self._repositories.metadata(
+            slug, f"/repos/{slug}/issues/{number}"
+        )
         return "PullRequest" if "pull_request" in issue else "Issue"
 
     async def _comment_subject(self, slug: str, comment: int) -> tuple[int, str]:

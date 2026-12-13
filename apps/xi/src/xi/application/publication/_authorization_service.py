@@ -53,9 +53,7 @@ class PublicationAuthorizationService:
         return session.repository_permission(
             proposal.target.repository,
             action,
-            proposal.target.branch
-            if isinstance(proposal.target, BranchTarget)
-            else "",
+            proposal.target.branch if isinstance(proposal.target, BranchTarget) else "",
             number=proposal.target.number
             if isinstance(proposal.target, PullRequestTarget)
             else None,

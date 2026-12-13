@@ -356,7 +356,9 @@ async def test_registers_branch_only_after_successful_remote_push(
 
     def github(req: httpx.Request) -> httpx.Response:
         assert req.url.path.endswith("/git-receive-pack")
-        status = f"ok refs/heads/{branch}" if accepted else f"ng refs/heads/{branch} denied"
+        status = (
+            f"ok refs/heads/{branch}" if accepted else f"ng refs/heads/{branch} denied"
+        )
         body = _packet(b"unpack ok\n") + _packet(status.encode() + b"\n") + b"0000"
         return httpx.Response(200, content=body)
 
@@ -405,9 +407,14 @@ async def test_registers_pr_only_after_successful_creation(
         assert receipt is not None
         return httpx.Response(
             200,
-            json={"data": {"createPullRequest": {
-                "pullRequest": {"id": "PR"}, receipt[1]: {"number": 19}
-            }}},
+            json={
+                "data": {
+                    "createPullRequest": {
+                        "pullRequest": {"id": "PR"},
+                        receipt[1]: {"number": 19},
+                    }
+                }
+            },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
@@ -418,9 +425,11 @@ async def test_registers_pr_only_after_successful_creation(
                 b'{"head":"topic","base":"main","title":"Stack"}',
             )
         else:
-            body = json.dumps({
-                "query": "mutation { createPullRequest(input:{repositoryId:\"Repo\",headRefName:\"topic\",baseRefName:\"main\",title:\"Stack\"}) { pullRequest { id } } }"
-            }).encode()
+            body = json.dumps(
+                {
+                    "query": 'mutation { createPullRequest(input:{repositoryId:"Repo",headRefName:"topic",baseRefName:"main",title:"Stack"}) { pullRequest { id } } }'
+                }
+            ).encode()
             result = await proxy.handle(request("POST", "/graphql"), body)
             assert b"xiReceipt" not in result.data
     assert created == ([CreatedPullRequest(slug, 19)] if accepted else [])
@@ -441,18 +450,28 @@ async def test_graphql_issue_edit_uses_issue_id_field_and_permission() -> None:
 
     def github(req: httpx.Request) -> httpx.Response:
         if "query XiTarget" in json.loads(req.content)["query"]:
-            return httpx.Response(200, json={"data": {"node": {
-                "__typename": "Issue", "number": 9,
-                "repository": {"nameWithOwner": slug},
-            }}})
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "node": {
+                            "__typename": "Issue",
+                            "number": 9,
+                            "repository": {"nameWithOwner": slug},
+                        }
+                    }
+                },
+            )
         assert req.headers["authorization"] == "Bearer issue"
         return httpx.Response(200, json={"data": {"updateIssue": {}}})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
         proxy = GitHubProxy([slug], approve, client, token)
-        data = json.dumps({
-            "query": "mutation { updateIssue(input:{id:\"Issue\",title:\"Edit\"}) { clientMutationId } }"
-        }).encode()
+        data = json.dumps(
+            {
+                "query": 'mutation { updateIssue(input:{id:"Issue",title:"Edit"}) { clientMutationId } }'
+            }
+        ).encode()
         assert (await proxy.handle(request("POST", "/graphql"), data)).status == 200
     assert len(writes) == 1 and writes[0].action == "issue_write"
     assert writes[0].number == 9
@@ -472,7 +491,9 @@ async def test_merge_approval_contains_pinned_diff_and_rechecks_base(
             preview = proposal.merge_review
             assert preview is not None
             assert (preview.base_branch, preview.base_commit, preview.head_commit) == (
-                "main", base, head,
+                "main",
+                base,
+                head,
             )
             assert preview.patch == "diff --git a/example b/example\n"
             approved = True
@@ -490,13 +511,21 @@ async def test_merge_approval_contains_pinned_diff_and_rechecks_base(
         if "/compare/" in req.url.path:
             assert req.url.path.endswith(base + "..." + head)
             return httpx.Response(
-                200, text="diff --git a/example b/example\n",
+                200,
+                text="diff --git a/example b/example\n",
                 headers={"Content-Type": "application/vnd.github.diff"},
             )
-        return httpx.Response(200, json={
-            "number": 7, "base": {"ref": "main", "sha": "c" * 40 if approved and base_moves else base},
-            "head": {"sha": head},
-        })
+        return httpx.Response(
+            200,
+            json={
+                "number": 7,
+                "base": {
+                    "ref": "main",
+                    "sha": "c" * 40 if approved and base_moves else base,
+                },
+                "head": {"sha": head},
+            },
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
         proxy = GitHubProxy([slug], approve, client, token)
