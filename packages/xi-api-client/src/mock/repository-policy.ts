@@ -1,7 +1,11 @@
 import { parse } from 'smol-toml'
 import { webResearchPolicy } from '@xi/shared/network-policy'
 
-const pushScopes = new Set(['session_branch', 'other_branches'])
+const operations = new Set([
+  'read', 'push.session_branch', 'push.other_branches', 'create_pull_request',
+  'pull_request.write.managed', 'pull_request.write.other', 'pull_request.merge',
+  'issue.write', 'comment.write',
+])
 
 type Decision = 'allow' | 'ask' | 'deny'
 
@@ -23,17 +27,16 @@ export function parsePolicy(text: string, repositories: readonly string[]) {
         throw new Error(slug + '.' + key + ': expected allow, ask or deny.')
       rules.set(key, v)
     }
-    for (const [key, item] of Object.entries(table(value, slug))) {
-      if (key === 'read' || key === 'create_pull_request') {
-        add(key, item)
-        continue
-      }
-      if (key !== 'push') throw new Error('Unknown operation: ' + key)
-      for (const [scope, decision] of Object.entries(table(item, 'push'))) {
-        if (!pushScopes.has(scope)) throw new Error('Unknown push scope: ' + scope)
-        add('push.' + scope, decision)
+    function walk(entries: Record<string, unknown>, prefix = '') {
+      for (const [key, item] of Object.entries(entries)) {
+        const path = prefix ? prefix + '.' + key : key
+        if (operations.has(path)) add(path, item)
+        else if ([...operations].some((operation) => operation.startsWith(path + '.')))
+          walk(table(item, path), path)
+        else throw new Error('Unknown operation: ' + path)
       }
     }
+    walk(table(value, slug))
     result.set(slug, rules)
   }
   return result

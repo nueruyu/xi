@@ -540,6 +540,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{session_id}/managed-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Managed Target */
+        post: operations["set_managed_target_api_sessions__session_id__managed_targets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/publication-approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -750,6 +767,15 @@ export interface components {
          * ModelUsage
          * @description Cumulative measured model consumption.
          */
+        ManagedTargetDTO: {
+            /** Repository */
+            repository: string;
+            /** Branch */
+            branch?: string | null;
+            /** Number */
+            number?: number | null;
+        };
+        /** ModelUsage */
         ModelUsage: {
             /** Requests */
             requests: number;
@@ -825,6 +851,8 @@ export interface components {
             pending: components["schemas"]["PublicationProposalDTO"][];
             /** Grants */
             grants: components["schemas"]["PublicationScopeDTO"][];
+            /** Managed Targets */
+            managed_targets: components["schemas"]["ManagedTargetDTO"][];
         };
         /** PublicationDiffDTO */
         PublicationDiffDTO: {
@@ -841,11 +869,15 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "read" | "push" | "pull_request";
+            action: "read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write" | "manage_branch" | "manage_pull_request";
             /** Repository */
             repository: string;
             /** Branch */
             branch: string;
+            /** Number */
+            number?: number | null;
+            /** Comment Id */
+            comment_id?: string | null;
             /**
              * Can Grant
              * @default true
@@ -863,6 +895,10 @@ export interface components {
             body: string | null;
             /** Base Branch */
             base_branch: string | null;
+            /** Operation */
+            operation?: string | null;
+            /** Changes */
+            changes?: string | null;
         };
         /** PublicationScopeDTO */
         PublicationScopeDTO: {
@@ -870,11 +906,15 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "read" | "push" | "pull_request";
+            action: "read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write" | "manage_branch" | "manage_pull_request";
             /** Repository */
             repository: string;
             /** Branch */
             branch: string;
+            /** Number */
+            number?: number | null;
+            /** Comment Id */
+            comment_id?: string | null;
         };
         /** RenameSessionRequest */
         RenameSessionRequest: {
@@ -889,7 +929,7 @@ export interface components {
              * Operation
              * @enum {string}
              */
-            operation: "read" | "push.session_branch" | "push.other_branches" | "create_pull_request";
+            operation: "read" | "push.session_branch" | "push.other_branches" | "create_pull_request" | "pull_request.write.managed" | "pull_request.write.other" | "pull_request.merge" | "issue.write" | "comment.write";
             /**
              * Default
              * @enum {string}
@@ -1115,6 +1155,17 @@ export interface components {
             /** Missing Runs */
             missing_runs: number;
             metrics?: components["schemas"]["AgentMetrics"] | null;
+        };
+        /** SetManagedTargetRequest */
+        SetManagedTargetRequest: {
+            /** Repository */
+            repository: string;
+            /** Branch */
+            branch?: string | null;
+            /** Number */
+            number?: number | null;
+            /** Managed */
+            managed: boolean;
         };
         /** TomlEditDTO */
         TomlEditDTO: {
@@ -2368,6 +2419,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PublicationScopeDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_managed_target_api_sessions__session_id__managed_targets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetManagedTargetRequest"];
             };
         };
         responses: {

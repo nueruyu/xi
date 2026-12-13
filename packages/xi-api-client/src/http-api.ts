@@ -308,6 +308,13 @@ class HttpXiApi
     })
   }
 
+  async setManagedTarget(sessionId: string, body: ApiSchemas['SetManagedTargetRequest']) {
+    await this.request('post', '/api/sessions/{session_id}/managed-targets', {
+      path: { session_id: sessionId },
+      body,
+    })
+  }
+
   async revokePublication(sessionId: string, body: ApiSchemas['PublicationScopeDTO']) {
     await this.request('post', '/api/sessions/{session_id}/publication-approvals/revoke', {
       path: { session_id: sessionId },

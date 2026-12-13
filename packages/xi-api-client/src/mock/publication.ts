@@ -1,6 +1,6 @@
 import type { ApiSchemas, PublicationApi } from '../api.js'
 import { HttpError } from '../http.js'
-import { publicationDto, type StoredPublication } from './models.js'
+import { managedTargets, publicationDto, type StoredPublication } from './models.js'
 import type { MockSessionStore } from './store.js'
 import type { MockRepositoryAccess } from './repository-access.js'
 
@@ -12,9 +12,9 @@ export class MockPublicationApi implements PublicationApi {
   ) {}
 
   async publicationApprovals(id: string) {
-    this.store.get(id)
+    const { session } = this.store.get(id)
     const { pending, grants } = this.access.approvals(id)
-    return { pending: pending.map(publicationDto), grants }
+    return { pending: pending.map(publicationDto), grants, managed_targets: managedTargets(session) }
   }
 
   async publicationDiff(id: string, approvalId: string) {
@@ -36,6 +36,23 @@ export class MockPublicationApi implements PublicationApi {
   ) {
     const { proposal, allowed } = this.access.decide(id, approvalId, decision, this.store.get(id))
     this.finishProposal(id, proposal, allowed)
+  }
+
+  async setManagedTarget(id: string, { managed, ...target }: ApiSchemas['SetManagedTargetRequest']) {
+    const detail = this.store.get(id)
+    if (!detail.session.repositories.includes(target.repository))
+      throw new HttpError(422, 'Repository is not registered.')
+    if (Boolean(target.branch) === (target.number != null) ||
+        (target.number != null && (!Number.isInteger(target.number) || target.number <= 0)))
+      throw new HttpError(422, 'Specify exactly one branch or pull request number.')
+    const targets = managedTargets(detail.session).filter(
+      (item) => item.repository !== target.repository ||
+        (item.branch ?? null) !== (target.branch ?? null) ||
+        (item.number ?? null) !== (target.number ?? null),
+    )
+    if (managed) targets.push(target)
+    else this.access.revokeTarget(id, target)
+    this.store.put({ ...detail, session: { ...detail.session, managedTargets: targets } })
   }
 
   async revokePublication(id: string, scope: ApiSchemas['PublicationScopeDTO']) {

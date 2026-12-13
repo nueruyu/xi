@@ -1,6 +1,6 @@
 import type { ApiSchemas } from '../api.js'
 import { HttpError } from '../http.js'
-import type { StoredPolicy, StoredPublication, StoredSession } from './models.js'
+import { managedTargets, type StoredPolicy, type StoredPublication, type StoredSession } from './models.js'
 import { parsePolicy } from './repository-policy.js'
 
 type PublicationScope = ApiSchemas['PublicationScopeDTO']
@@ -15,19 +15,31 @@ function matches(left: PublicationScope, right: PublicationScope) {
   return (
     left.action === right.action &&
     left.repository === right.repository &&
-    left.branch === right.branch
+    left.branch === right.branch &&
+    (left.number ?? null) === (right.number ?? null) &&
+    (left.comment_id ?? null) === (right.comment_id ?? null)
   )
 }
 
-const operationKeys = { read: 'read', pull_request: 'create_pull_request' } as const
-
-function policyOperation(sessionId: string, scope: PublicationScope) {
-  if (scope.action !== 'push') return operationKeys[scope.action]
-  return scope.branch === 'xi/session-' + sessionId ? 'push.session_branch' : 'push.other_branches'
+function policyOperation(session: StoredSession, scope: PublicationScope): string {
+  const managed = managedTargets(session).some(
+    (target) => target.repository === scope.repository &&
+      (scope.action === 'push' ? target.branch === scope.branch : target.number === scope.number),
+  )
+  switch (scope.action) {
+    case 'read': return 'read'
+    case 'push': return managed ? 'push.session_branch' : 'push.other_branches'
+    case 'pull_request': return 'create_pull_request'
+    case 'pull_request_update': return managed ? 'pull_request.write.managed' : 'pull_request.write.other'
+    case 'pull_request_merge': return 'pull_request.merge'
+    case 'issue_write': return 'issue.write'
+    case 'comment_write': return 'comment.write'
+    default: return scope.action
+  }
 }
 
 function policyDecision({ session, policy }: MockRepositoryContext, proposal: StoredPublication) {
-  const key = policyOperation(session.id, proposal)
+  const key = policyOperation(session, proposal)
   for (const text of [policy.session, policy.environment]) {
     const value = parsePolicy(text, session.repositories).get(proposal.repository)?.get(key)
     if (value) return value
@@ -82,10 +94,17 @@ export class MockRepositoryAccess {
       throw new HttpError(409, 'This policy requires a decision for each operation.')
     this.cancelPending(id)
     if (decision === 'session') {
-      const { action, repository, branch } = proposal
-      this.grants.set(id, [...(this.grants.get(id) ?? []), { action, repository, branch }])
+      const { action, repository, branch, number, comment_id } = proposal
+      this.grants.set(id, [...(this.grants.get(id) ?? []), { action, repository, branch, number, comment_id }])
     }
     return { proposal, allowed: decision !== 'deny' && policyDecision(detail, proposal) !== 'deny' }
+  }
+
+  revokeTarget(id: string, target: ApiSchemas['ManagedTargetDTO']) {
+    this.grants.set(id, (this.grants.get(id) ?? []).filter((scope) =>
+      scope.repository !== target.repository ||
+      (target.branch != null ? scope.branch !== target.branch : scope.number !== target.number),
+    ))
   }
 
   revoke(id: string, scope: PublicationScope) {

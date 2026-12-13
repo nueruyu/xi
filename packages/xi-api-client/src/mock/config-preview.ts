@@ -23,6 +23,11 @@ const repositoryDefaults: Record<Rule['operation'], Rule['default'] | null> = {
   'push.session_branch': null,
   'push.other_branches': 'deny',
   create_pull_request: null,
+  'pull_request.write.managed': null,
+  'pull_request.write.other': 'deny',
+  'pull_request.merge': 'deny',
+  'issue.write': null,
+  'comment.write': null,
 }
 const defaultResearch: Research = { mode: 'public', allowed_hosts: [] }
 
