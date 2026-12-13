@@ -1,5 +1,5 @@
 import type { RunStatus } from '@/domain/run'
-import type { RunHistory } from './run-history'
+import { isInferenceActivity, type RunHistory, type RunHistoryRecord } from './run-history'
 
 export type InferenceState = 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 
@@ -38,4 +38,20 @@ export function inferenceActivity(
     finishedAt,
     durationMs,
   }
+}
+
+export function modelRequests(records: RunHistory, status: RunStatus) {
+  const lifecycles = new Map<number, RunHistoryRecord[]>()
+  for (const record of records) {
+    if (!isInferenceActivity(record) || record.modelRequestId === undefined) continue
+    const group = lifecycles.get(record.modelRequestId)
+    if (group) group.push(record)
+    else lifecycles.set(record.modelRequestId, [record])
+  }
+  const requests = new Map<number, InferenceActivity>()
+  for (const [id, events] of lifecycles) {
+    const inference = inferenceActivity(events, status)
+    if (inference) requests.set(id, inference)
+  }
+  return requests
 }

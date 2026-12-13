@@ -1,45 +1,39 @@
 import { ActivityGroup, InferenceGroup, Notice, RetryNotice } from 'coding-agent-ui'
 import {
-  inferenceActivity,
   isInferenceActivity,
   type RunActivityItem,
-  type RunActivitySegment,
+  type RunActivityGroup,
 } from '@/domain/history'
-import type { GenerationPreview, RunStatus } from '@/domain/run'
+import type { RunStatus } from '@/domain/run'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
 import { StreamingPreview } from './streaming-preview'
-import {
-  archivedActivityCounts,
-  inferenceActivityLabel,
-  runActivityLabel,
-} from './run-activity-label'
+import { inferenceActivityLabel, runActivityLabel } from './run-activity-label'
 import { useHistoryFoldout } from './history-foldouts'
 
 interface ActivityActions {
   inspectTool?: (callId: string, executionId: string) => void
-  inspectInference?: (activityId: number) => void
+  inspectInference?: (modelRequestId: number) => void
 }
 
-function ActivitySegment({
+function ActivityEntries({
   sessionId,
   runId,
   status,
-  segment,
-  preview,
+  group,
+  activityId,
   actions,
 }: {
   sessionId: string
   runId: string
   status: RunStatus
-  segment: RunActivitySegment
-  preview: GenerationPreview | null
+  group: RunActivityGroup
+  activityId: number
   actions: ActivityActions
 }) {
-  const { id, records } = segment
-  const inference = inferenceActivity(records, status)
+  const { records, inference, modelRequestId, preview } = group
   let reasoningIndex = 0
   function reasoningRow(text: string) {
-    const key = `${runId}-${id}-reasoning-${reasoningIndex++}`
+    const key = `${runId}-${activityId}-${modelRequestId ?? 'legacy'}-reasoning-${reasoningIndex++}`
     return <ReasoningActivityRow key={key} disclosureId={key} text={text} />
   }
   const rows = records
@@ -68,7 +62,11 @@ function ActivitySegment({
     <InferenceGroup
       label={inferenceActivityLabel(inference.state)}
       active={inference.state === 'running'}
-      onInspect={actions.inspectInference ? () => actions.inspectInference?.(id) : undefined}
+      onInspect={
+        actions.inspectInference && modelRequestId !== undefined
+          ? () => actions.inspectInference?.(modelRequestId)
+          : undefined
+      }
     >
       {rows}
     </InferenceGroup>
@@ -81,8 +79,6 @@ export function RunActivity({
   status,
   activity,
   archive,
-  preview,
-  previewActivityId,
   actions,
 }: {
   sessionId: string
@@ -90,19 +86,14 @@ export function RunActivity({
   status: RunStatus
   activity: RunActivityItem
   archive?: { loading: boolean; error?: string; reload: () => void }
-  preview: GenerationPreview | null
-  previewActivityId: number | null
   actions: ActivityActions
 }) {
-  const { id, segments } = activity
+  const { id, groups, records, counts } = activity
   const foldout = useHistoryFoldout(`run-activity-${runId}-${id}`)
-  const records = segments.flatMap((segment) => segment.records)
-  const hasPreview = segments.some((segment) => segment.id === previewActivityId)
-  const activityPreview = hasPreview ? preview : null
-  const running = segments.some(
-    (segment) => inferenceActivity(segment.records, status)?.state === 'running',
-  )
-  const label = runActivityLabel(records, status, archivedActivityCounts(segments), activityPreview)
+  const activityPreview = groups.find((group) => group.preview)?.preview
+  const inferences = groups.flatMap(({ inference }) => (inference ? [inference] : []))
+  const running = inferences.some(({ state }) => state === 'running')
+  const label = runActivityLabel(records, status, counts, activityPreview, inferences)
   return (
     <ActivityGroup
       label={label}
@@ -119,14 +110,14 @@ export function RunActivity({
           retry={archive.reload}
         />
       )}
-      {segments.map((segment) => (
-        <ActivitySegment
-          key={segment.id}
+      {groups.map((group) => (
+        <ActivityEntries
+          key={group.modelRequestId ?? 'legacy'}
           sessionId={sessionId}
           runId={runId}
           status={status}
-          segment={segment}
-          preview={segment.id === previewActivityId ? preview : null}
+          group={group}
+          activityId={id}
           actions={actions}
         />
       ))}

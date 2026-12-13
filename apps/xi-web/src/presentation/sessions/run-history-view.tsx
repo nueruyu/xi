@@ -49,7 +49,7 @@ export function RunHistoryView({
   actions: {
     inspect: () => void
     inspectTool?: (callId: string, executionId: string) => void
-    inspectInference?: (activityId: number) => void
+    inspectInference?: (modelRequestId: number) => void
     usage: () => void
     changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
@@ -149,9 +149,7 @@ export function RunHistoryView({
               status={run.status}
               activity={item}
               actions={actions}
-              archive={item.segments.some((segment) => segment.archived) ? activity : undefined}
-              previewActivityId={timeline.previewActivityId}
-              preview={timeline.activityPreview}
+              archive={item.archived ? activity : undefined}
             />
           )
         if (item.kind === 'follow-up') return followUp(item, true)

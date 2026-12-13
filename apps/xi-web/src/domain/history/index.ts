@@ -1,11 +1,11 @@
 export { appendHistoryRecord, toolOutcome, isWorkspaceChange, isRunChange } from './history-record'
 export { collectChanges } from './changes'
-export { inferenceActivity, type InferenceActivity } from './inference-activity'
+export { inferenceActivity, modelRequests, type InferenceActivity } from './inference-activity'
 export {
   buildRunTimeline,
   type RunTimelineItem,
   type RunActivityItem,
-  type RunActivitySegment,
+  type RunActivityGroup,
   type FollowUpMessage,
 } from './run-timeline'
 export {

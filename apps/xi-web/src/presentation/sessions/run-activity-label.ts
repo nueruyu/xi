@@ -4,7 +4,6 @@ import {
   isToolActivity,
   toolOutcome,
   type InferenceActivity,
-  type RunActivitySegment,
   type RunHistoryRecord,
   type ToolHistoryCounts,
 } from '@/domain/history'
@@ -21,23 +20,12 @@ export function inferenceActivityLabel(state: InferenceActivity['state']) {
   return inferenceLabels[state]
 }
 
-export function archivedActivityCounts(segments: readonly RunActivitySegment[]): ToolHistoryCounts {
-  const total = { calls: 0, failed: 0, cancelled: 0, interrupted: 0 }
-  for (const { counts } of segments) {
-    if (!counts) continue
-    total.calls += counts.calls
-    total.failed += counts.failed
-    total.cancelled += counts.cancelled
-    total.interrupted += counts.interrupted
-  }
-  return total
-}
-
 export function runActivityLabel(
   records: readonly RunHistoryRecord[],
   runStatus: RunStatus,
   archived?: ToolHistoryCounts,
   preview?: GenerationPreview | null,
+  inferences: readonly InferenceActivity[] = [],
 ) {
   const tools = records.filter(isToolActivity)
   const reasoning = records.filter((event) => event.kind === 'reasoning').length
@@ -60,8 +48,17 @@ export function runActivityLabel(
     if (state === 'stopping') counts.running++
     else if (state && state in counts) counts[state as keyof typeof counts]++
   }
+  const failures = inferences.filter(({ state }) => state === 'failed').length
+  const cancelled = inferences.filter(({ state }) => state === 'cancelled').length
+  const interrupted = inferences.filter(({ state }) => state === 'interrupted').length
+  const inferenceOutcomes = [
+    [failures, 'inference failed'],
+    [cancelled, 'inference cancelled'],
+    [interrupted, 'inference interrupted'],
+  ] as const
   return [
     'Activity',
+    ...inferenceOutcomes.flatMap(([count, state]) => (count ? [`${count} ${state}`] : [])),
     ...(reasoning ? [`${reasoning} reasoning ${reasoning === 1 ? 'step' : 'steps'}`] : []),
     ...(calls ? [`${calls} tool ${calls === 1 ? 'call' : 'calls'}`] : []),
     ...Object.entries(counts).flatMap(([status, count]) => (count ? [`${count} ${status}`] : [])),
