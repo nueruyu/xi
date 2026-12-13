@@ -106,7 +106,9 @@ class GitHubWriteRequests:
             validate_branch_name(args["base"])
         if spec.action == "pull_request_merge":
             _require_merge_sha(args.get("sha"))
-        number, comment_id, is_pull_request = await self._rest_target(spec, slug, number)
+        number, comment_id, is_pull_request = await self._rest_target(
+            spec, slug, number
+        )
         return MetadataWrite(
             slug,
             spec.action,
@@ -142,7 +144,9 @@ class GitHubWriteRequests:
         return "PullRequest" if "pull_request" in issue else "Issue"
 
     async def _comment_subject(self, slug: str, comment: int) -> tuple[int, str]:
-        metadata = await self._repositories.metadata(slug, f"/issues/comments/{comment}")
+        metadata = await self._repositories.metadata(
+            slug, f"/issues/comments/{comment}"
+        )
         issue_url = metadata.get("issue_url")
         node_id = metadata.get("node_id")
         target = re.fullmatch(
