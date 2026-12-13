@@ -93,6 +93,28 @@ class Session:
         )
         return replace(self, managed_targets=updated).record_activity()
 
+    def promote_managed_target(self, target: ManagedTarget) -> "Session | None":
+        if self.deleting:
+            return None
+        if self.manages(target):
+            return self
+        branch = target.branch if isinstance(target, ManagedBranch) else ""
+        number = target.number if isinstance(target, ManagedPullRequest) else None
+        action: RepositoryOperation = (
+            "push" if isinstance(target, ManagedBranch) else "pull_request_update"
+        )
+        permission = self.repository_permission(
+            target.repository, action, branch, number=number
+        )
+        if not permission.may_promote:
+            return None
+        promoted = self.with_managed_target(target, managed=True)
+        if promoted.repository_decision(
+            target.repository, action, branch, number=number
+        ) == "deny":
+            return None
+        return promoted
+
     def repository_decision(
         self,
         repository: str,

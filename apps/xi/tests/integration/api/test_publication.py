@@ -25,8 +25,8 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         PublicationDiff,
     )
     from xi.domain.publication import (
-        PublicationProposal,
         BranchTarget,
+        PublicationProposal,
         PullRequestProposal,
     )
 

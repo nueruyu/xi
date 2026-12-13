@@ -20,3 +20,15 @@ class ManagedTargetService:
             updated = session.with_managed_target(target, managed=managed)
             if updated != session:
                 await self._sessions.save(updated)
+
+    async def promote(self, session_id: SessionId, target: ManagedTarget) -> bool:
+        async with self._transaction_scope():
+            session = await self._sessions.get(session_id)
+            if session is None:
+                return False
+            updated = session.promote_managed_target(target)
+            if updated is None:
+                return False
+            if updated != session:
+                await self._sessions.save(updated)
+            return True

@@ -25,11 +25,11 @@ from ...domain.publication import (
     MergePreview,
     MetadataProposal,
     PublicationProposal,
-    PullRequestTarget,
-    RepositoryTarget,
     PullRequestProposal,
+    PullRequestTarget,
     PushProposal,
     ReadProposal,
+    RepositoryTarget,
 )
 from ._guest_tools import BRIDGE_ROUTE_PREFIX
 from ._paths import GUEST_BIN_DIRECTORY, GUEST_EXECUTABLE_MODE
@@ -50,6 +50,7 @@ def publication_proposal(proposal: RepositoryOperation) -> PublicationProposal:
         case BranchPush(repository, branch, commit, creating):
             return PushProposal(BranchTarget(repository, branch), commit, creating)
         case MetadataWrite():
+            target: RepositoryTarget | PullRequestTarget | IssueTarget | CommentTarget
             if proposal.action in ("pull_request_update", "pull_request_merge"):
                 assert proposal.number is not None
                 target = PullRequestTarget(proposal.repository, proposal.number)

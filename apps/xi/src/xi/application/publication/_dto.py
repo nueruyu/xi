@@ -35,7 +35,9 @@ class PublicationScopeDTO(BaseModel):
                 raise ValueError("Branch operations require a branch target.")
             target = BranchTarget(self.repository, self.branch)
         elif self.action in (
-            "pull_request_update", "pull_request_merge", "manage_pull_request"
+            "pull_request_update",
+            "pull_request_merge",
+            "manage_pull_request",
         ):
             if self.branch or self.number is None or self.comment_id is not None:
                 raise ValueError("Pull request operations require a PR number.")
@@ -154,9 +156,7 @@ def approvals_dto(
             )
             for item in state.pending
         ],
-        grants=[
-            PublicationScopeDTO.from_scope(scope) for scope in state.grants
-        ],
+        grants=[PublicationScopeDTO.from_scope(scope) for scope in state.grants],
         managed_targets=[
             ManagedTargetDTO(repository=target.repository, branch=target.branch)
             if isinstance(target, ManagedBranch)

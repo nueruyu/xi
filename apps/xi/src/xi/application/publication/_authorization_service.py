@@ -12,8 +12,6 @@ from ...domain.publication import (
 from ...domain.repository_access import RepositoryPermission
 from ...domain.run import RunId
 from ...domain.session import (
-    ManagedBranch,
-    ManagedPullRequest,
     ManagedTarget,
     Session,
     SessionId,
@@ -55,7 +53,9 @@ class PublicationAuthorizationService:
         return session.repository_permission(
             proposal.target.repository,
             action,
-            proposal.target.branch if isinstance(proposal.target, BranchTarget) else "",
+            proposal.target.branch
+            if isinstance(proposal.target, BranchTarget)
+            else "",
             number=proposal.target.number
             if isinstance(proposal.target, PullRequestTarget)
             else None,
@@ -76,11 +76,11 @@ class PublicationAuthorizationService:
     def _promotion_target(proposal: PublicationProposal) -> ManagedTarget | None:
         target = proposal.target
         if isinstance(proposal, PushProposal) and not proposal.creating:
-            return ManagedBranch(target.repository, target.branch)
+            return proposal.target
         if proposal.scope.action == "pull_request_update" and isinstance(
             target, PullRequestTarget
         ):
-            return ManagedPullRequest(target.repository, target.number)
+            return target
         return None
 
     async def _promote(
@@ -94,45 +94,20 @@ class PublicationAuthorizationService:
         session = await self._sessions.get(session_id)
         if (
             session is None
-            or session.deleting
             or session.manages(target)
-            or target.repository
-            not in {repo.slug for repo in session.environment.repositories}
+            or session.promote_managed_target(target) is None
         ):
             return False
-        if not self._policy_decision(session, proposal).may_promote:
-            return False
-        promoted = session.with_managed_target(target, managed=True)
-        if self._policy_decision(promoted, proposal).decision == "deny":
-            return False
-        publication_target = (
-            BranchTarget(target.repository, target.branch)
-            if isinstance(target, ManagedBranch)
-            else PullRequestTarget(target.repository, target.number)
-        )
         request = PublicationConfirmation(
             uuid4().hex,
             session_id,
             run_id,
-            ManageTargetProposal(publication_target),
+            ManageTargetProposal(target),
             False,
         )
         if await self._confirmations.wait_for_decision(request) != "once":
             return False
-        # Recheck policy changes while the user was reviewing the request.
-        session = await self._sessions.get(session_id)
-        if session is None or session.deleting:
-            return False
-        if session.manages(target):
-            return True
-        if not self._policy_decision(session, proposal).may_promote:
-            return False
-        if self._policy_decision(
-            session.with_managed_target(target, managed=True), proposal
-        ).decision == "deny":
-            return False
-        await self._managed_targets.set(session_id, target, managed=True)
-        return True
+        return await self._managed_targets.promote(session_id, target)
 
     async def authorize(
         self, session_id: SessionId, run_id: RunId, proposal: PublicationProposal
@@ -149,17 +124,18 @@ class PublicationAuthorizationService:
             uuid4().hex, session_id, run_id, proposal, decision is None
         )
         reply = await self._confirmations.wait_for_decision(request)
+        if reply == "deny":
+            return False
         current = await self._decision(session_id, proposal)
-        return reply != "deny" and current.decision != "deny"
+        if current.decision == "deny":
+            return False
+        if reply == "session" and current.decision is None:
+            self._grants.setdefault(session_id, set()).add(proposal.scope)
+        return True
 
     def revoke_target(self, session_id: SessionId, target: ManagedTarget) -> None:
-        publication_target = (
-            BranchTarget(target.repository, target.branch)
-            if isinstance(target, ManagedBranch)
-            else PullRequestTarget(target.repository, target.number)
-        )
         for scope in tuple(self._grants.get(session_id, ())):
-            if scope.target == publication_target:
+            if scope.target == target:
                 self.revoke(session_id, scope)
 
     def has_pending(self, session_id: SessionId) -> bool:
@@ -184,8 +160,6 @@ class PublicationAuthorizationService:
         request = self._confirmations.respond(session_id, approval_id, decision)
         if request is None:
             return False
-        if decision == "session" and request.can_grant:
-            self._grants.setdefault(session_id, set()).add(request.proposal.scope)
         return True
 
     def revoke(self, session_id: SessionId, scope: PublicationScope) -> None:

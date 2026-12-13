@@ -338,3 +338,38 @@ async def test_unversioned_workbench_preserves_runs_events_and_usage(
             )
         ).scalar_one() == 1
         assert not (await db.exec_driver_sql("PRAGMA foreign_key_check")).all()
+
+
+async def test_managed_push_migration_preserves_policy_without_broadening_allow(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "managed-policy.sqlite3"
+    legacy = '[repositories."example/one"]\npush.session_branch = "allow"\npush.other_branches = "deny"\n'
+    async with aiosqlite.connect(path, isolation_level=None) as connection:
+        await connection.executescript(_BASELINE_SQL)
+        await connection.execute(
+            "INSERT INTO environments(id,name,image,repositories,environment_policy) "
+            "VALUES ('env','Env','python','[]',?)",
+            (legacy,),
+        )
+        await connection.execute(
+            "INSERT INTO sessions(id,environment_id,name,image,repositories,title,"
+            "created_at,environment_policy,session_policy) "
+            "VALUES ('s','env','Env','python','[]','Test','2026-01-01',?,?)",
+            (legacy, legacy),
+        )
+    engine = create_sqlite_engine(path)
+    await upgrade_database(engine)
+    async with engine.connect() as connection:
+        environment = await connection.exec_driver_sql(
+            "SELECT environment_policy FROM environments"
+        )
+        policies = await connection.exec_driver_sql(
+            "SELECT environment_policy, session_policy FROM sessions"
+        )
+        for value in (environment.scalar_one(), *policies.one()):
+            assert tomllib.loads(value) == {
+                "repositories": {
+                    "example/one": {"push": {"managed": "ask", "other": "deny"}}
+                }
+            }

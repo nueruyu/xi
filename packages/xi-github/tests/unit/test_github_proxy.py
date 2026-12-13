@@ -1,9 +1,13 @@
 import json
+import re
 
 import httpx
 import pytest
 from xi_github import (
     BranchPush,
+    CreatedBranch,
+    CreatedPullRequest,
+    CreatedTarget,
     GitHubProxy,
     MetadataWrite,
     ProxyRequest,
@@ -326,3 +330,181 @@ async def test_graphql_update_resolves_repository_and_pr_before_approval() -> No
         with pytest.raises(ValueError, match="not in a registered repository"):
             await proxy.handle(request("POST", "/graphql"), body)
         assert len(writes) == 1
+
+
+def _packet(payload: bytes) -> bytes:
+    return f"{len(payload) + 4:04x}".encode() + payload
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+async def test_registers_branch_only_after_successful_remote_push(
+    accepted: bool,
+) -> None:
+    slug, branch, sha = "xi/project", "topic", "a" * 40
+    created: list[CreatedTarget] = []
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        assert proposal == BranchPush(slug, branch, sha, True)
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,) and access == "push"
+        return access
+
+    async def record(target: CreatedTarget) -> None:
+        created.append(target)
+
+    def github(req: httpx.Request) -> httpx.Response:
+        assert req.url.path.endswith("/git-receive-pack")
+        status = f"ok refs/heads/{branch}" if accepted else f"ng refs/heads/{branch} denied"
+        body = _packet(b"unpack ok\n") + _packet(status.encode() + b"\n") + b"0000"
+        return httpx.Response(200, content=body)
+
+    command = f"{'0' * 40} {sha} refs/heads/{branch}\0report-status\n".encode()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token, on_created=record)
+        await proxy.handle(
+            request("POST", f"/{slug}.git/git-receive-pack", "git"),
+            _packet(command) + b"0000",
+        )
+    assert created == ([CreatedBranch(slug, branch)] if accepted else [])
+
+
+@pytest.mark.parametrize("protocol", ["rest", "graphql"])
+@pytest.mark.parametrize("accepted", [False, True])
+async def test_registers_pr_only_after_successful_creation(
+    protocol: str, accepted: bool
+) -> None:
+    slug, sha = "xi/project", "a" * 40
+    created: list[CreatedTarget] = []
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
+
+    async def record(target: CreatedTarget) -> None:
+        created.append(target)
+
+    def github(req: httpx.Request) -> httpx.Response:
+        if req.method == "GET":
+            if "/git/ref/" in req.url.path:
+                return httpx.Response(200, json={"object": {"sha": sha}})
+            return httpx.Response(200, json={"node_id": "Repo"})
+        if protocol == "rest":
+            return httpx.Response(
+                201 if accepted else 422,
+                json={"number": 19} if accepted else {"message": "Rejected"},
+            )
+        if not accepted:
+            return httpx.Response(200, json={"errors": [{"message": "Rejected"}]})
+        query = json.loads(req.content)["query"]
+        receipt = re.search(r"(xiReceipt[0-9a-f]+):", query)
+        assert receipt is not None
+        return httpx.Response(
+            200,
+            json={"data": {"createPullRequest": {
+                "pullRequest": {"id": "PR"}, receipt[1]: {"number": 19}
+            }}},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token, on_created=record)
+        if protocol == "rest":
+            await proxy.handle(
+                request("POST", f"/repos/{slug}/pulls"),
+                b'{"head":"topic","base":"main","title":"Stack"}',
+            )
+        else:
+            body = json.dumps({
+                "query": "mutation { createPullRequest(input:{repositoryId:\"Repo\",headRefName:\"topic\",baseRefName:\"main\",title:\"Stack\"}) { pullRequest { id } } }"
+            }).encode()
+            result = await proxy.handle(request("POST", "/graphql"), body)
+            assert b"xiReceipt" not in result.data
+    assert created == ([CreatedPullRequest(slug, 19)] if accepted else [])
+
+
+async def test_graphql_issue_edit_uses_issue_id_field_and_permission() -> None:
+    slug = "xi/project"
+    writes: list[MetadataWrite] = []
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        if isinstance(proposal, MetadataWrite):
+            writes.append(proposal)
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        assert repositories == (slug,)
+        return access
+
+    def github(req: httpx.Request) -> httpx.Response:
+        if "query XiTarget" in json.loads(req.content)["query"]:
+            return httpx.Response(200, json={"data": {"node": {
+                "__typename": "Issue", "number": 9,
+                "repository": {"nameWithOwner": slug},
+            }}})
+        assert req.headers["authorization"] == "Bearer issue"
+        return httpx.Response(200, json={"data": {"updateIssue": {}}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token)
+        data = json.dumps({
+            "query": "mutation { updateIssue(input:{id:\"Issue\",title:\"Edit\"}) { clientMutationId } }"
+        }).encode()
+        assert (await proxy.handle(request("POST", "/graphql"), data)).status == 200
+    assert len(writes) == 1 and writes[0].action == "issue_write"
+    assert writes[0].number == 9
+
+
+@pytest.mark.parametrize("base_moves", [False, True])
+async def test_merge_approval_contains_pinned_diff_and_rechecks_base(
+    base_moves: bool,
+) -> None:
+    slug, head, base = "xi/project", "a" * 40, "b" * 40
+    approved = False
+    merged = False
+
+    async def approve(proposal: RepositoryOperation) -> bool:
+        nonlocal approved
+        if isinstance(proposal, MetadataWrite):
+            preview = proposal.merge_review
+            assert preview is not None
+            assert (preview.base_branch, preview.base_commit, preview.head_commit) == (
+                "main", base, head,
+            )
+            assert preview.patch == "diff --git a/example b/example\n"
+            approved = True
+        return True
+
+    async def token(repositories: tuple[str, ...], access: str) -> str:
+        return access
+
+    def github(req: httpx.Request) -> httpx.Response:
+        nonlocal merged
+        if req.method == "PUT":
+            assert approved and req.headers["authorization"] == "Bearer merge"
+            merged = True
+            return httpx.Response(200, json={"merged": True})
+        if "/compare/" in req.url.path:
+            assert req.url.path.endswith(base + "..." + head)
+            return httpx.Response(
+                200, text="diff --git a/example b/example\n",
+                headers={"Content-Type": "application/vnd.github.diff"},
+            )
+        return httpx.Response(200, json={
+            "number": 7, "base": {"ref": "main", "sha": "c" * 40 if approved and base_moves else base},
+            "head": {"sha": head},
+        })
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
+        proxy = GitHubProxy([slug], approve, client, token)
+        data = json.dumps({"sha": head}).encode()
+        req = request("PUT", f"/repos/{slug}/pulls/7/merge")
+        if base_moves:
+            with pytest.raises(ValueError, match="changed during merge approval"):
+                await proxy.handle(req, data)
+        else:
+            assert (await proxy.handle(req, data)).status == 200
+    assert approved and merged != base_moves
