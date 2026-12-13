@@ -1,5 +1,6 @@
 import { useSessionConfigEditor } from '@/application/environment-config'
 import { EnvironmentConfigEditor } from '@/presentation/environment-config'
+import { ManagedRepositoryTargets } from './managed-repository-targets'
 import {
   Button,
   RetryNotice,
@@ -63,6 +64,7 @@ export function SessionConfigEditor({
           )}
           {error && <Notice tone="error">{error}</Notice>}
         </SettingsSection>
+        <ManagedRepositoryTargets sessionId={sessionId} repositories={repositories} />
       </FormBody>
       <FormFooter leading={saved && <Notice>Settings saved.</Notice>}>
         <Button type="submit" size="sm" disabled={!canSave}>

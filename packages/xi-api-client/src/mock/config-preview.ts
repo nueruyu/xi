@@ -8,7 +8,7 @@ import { parse, stringify } from 'smol-toml'
 import type { ApiSchemas } from '../api.js'
 import { HttpError } from '../http.js'
 import type { StoredPolicy } from './models.js'
-import { parsePolicy } from './repository-policy.js'
+import { parsePolicy, repositoryDefaults } from './repository-policy.js'
 
 type Edit = ApiSchemas['TomlEditDTO']
 type Preview = ApiSchemas['EnvironmentConfigPreviewResponse']
@@ -18,17 +18,6 @@ type HostAccess = ApiSchemas['HttpsHostAccessDTO']
 type Research = ApiSchemas['WebResearchPolicyDTO']
 type Rule = ApiSchemas['RepositoryRuleResolutionDTO']
 
-const repositoryDefaults: Record<Rule['operation'], Rule['default'] | null> = {
-  read: 'allow',
-  'push.session_branch': null,
-  'push.other_branches': 'deny',
-  create_pull_request: null,
-  'pull_request.write.managed': null,
-  'pull_request.write.other': 'deny',
-  'pull_request.merge': 'deny',
-  'issue.write': null,
-  'comment.write': null,
-}
 const defaultResearch: Research = { mode: 'public', allowed_hosts: [] }
 
 function table(value: unknown): Record<string, unknown> {

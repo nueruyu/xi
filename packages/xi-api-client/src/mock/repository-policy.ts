@@ -1,19 +1,24 @@
 import { parse } from 'smol-toml'
 import { webResearchPolicy } from '@xi/shared/network-policy'
 
-const operations = new Set([
-  'read',
-  'push.session_branch',
-  'push.other_branches',
-  'create_pull_request',
-  'pull_request.write.managed',
-  'pull_request.write.other',
-  'pull_request.merge',
-  'issue.write',
-  'comment.write',
-])
+import type { ApiSchemas } from '../api.js'
 
+type Rule = ApiSchemas['RepositoryRuleResolutionDTO']['operation']
 type Decision = 'allow' | 'ask' | 'deny'
+
+export const repositoryDefaults: Record<Rule, Decision | null> = {
+  read: 'allow',
+  'push.managed': null,
+  'push.create': 'ask',
+  'push.other': 'deny',
+  create_pull_request: null,
+  'pull_request.write.managed': null,
+  'pull_request.write.other': 'deny',
+  'pull_request.merge': 'deny',
+  'issue.write': null,
+  'comment.write': null,
+}
+const operations = new Set<string>(Object.keys(repositoryDefaults))
 
 function table(value: unknown, key: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Date)

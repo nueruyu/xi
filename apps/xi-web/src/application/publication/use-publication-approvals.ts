@@ -5,7 +5,7 @@ export function usePublicationApprovals(
   id: string,
   { active, current, stopping }: { active: boolean; current?: { id: string }; stopping: boolean },
 ) {
-  const { query, refresh, decide, revoke, manage } = usePublicationApprovalQueries(id, active)
+  const { query, refresh, decide, revoke } = usePublicationApprovalQueries(id, active)
   const wasActive = useRef(active)
   useEffect(() => {
     // A different client can grant permission immediately before the run ends.
@@ -23,16 +23,24 @@ export function usePublicationApprovals(
   return {
     pending,
     grants: query.data?.grants ?? [],
-    managedTargets: query.data?.managedTargets ?? [],
-    busy: decide.isPending || revoke.isPending || manage.isPending,
+    busy: decide.isPending || revoke.isPending,
     decisionExpired,
     error:
       (decisionExpired ? undefined : decide.error?.message) ??
       revoke.error?.message ??
-      manage.error?.message ??
       (active ? query.error?.message : undefined),
     decide: decide.mutate,
     revoke: revoke.mutate,
-    manage: manage.mutate,
+  }
+}
+
+export function useManagedTargets(id: string) {
+  const { query, manage } = usePublicationApprovalQueries(id, false)
+  return {
+    targets: query.data?.managedTargets ?? [],
+    loading: query.isLoading,
+    busy: manage.isPending,
+    error: manage.error?.message ?? query.error?.message,
+    setManaged: manage.mutateAsync,
   }
 }

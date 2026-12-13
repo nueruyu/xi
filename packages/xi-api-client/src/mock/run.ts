@@ -3,7 +3,7 @@ import { HttpError } from '../http.js'
 import { publicationScript } from './publication-script.js'
 import type { MockSessionStore, NewSessionEvent } from './store.js'
 import type { MockRepositoryAccess } from './repository-access.js'
-import { runDto, runInProgress, type StoredPublication, type StoredRun } from './models.js'
+import { managedTargets, runDto, runInProgress, type StoredPublication, type StoredRun } from './models.js'
 
 function instructionText(text: string) {
   const prompt = text.trim()
@@ -287,6 +287,18 @@ export class MockRunApi implements RunApi {
 
   private publish(id: string, proposal: StoredPublication) {
     const { runId, repository, action, title } = proposal
+    if (action === 'pull_request') {
+      const detail = this.store.get(id)
+      const targets = managedTargets(detail.session)
+      if (!targets.some((target) => target.repository === repository && target.number === 1))
+        this.store.put({
+          ...detail,
+          session: {
+            ...detail.session,
+            managedTargets: [...targets, { repository, number: 1 }],
+          },
+        })
+    }
     this.store.record(id, {
       runId,
       kind: 'text',

@@ -865,11 +865,8 @@ export interface components {
         };
         /** PublicationProposalDTO */
         PublicationProposalDTO: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write" | "manage_branch" | "manage_pull_request";
+            /** Action */
+            action: ("read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write") | ("manage_branch" | "manage_pull_request");
             /** Repository */
             repository: string;
             /** Branch */
@@ -902,11 +899,8 @@ export interface components {
         };
         /** PublicationScopeDTO */
         PublicationScopeDTO: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write" | "manage_branch" | "manage_pull_request";
+            /** Action */
+            action: ("read" | "push" | "pull_request" | "pull_request_update" | "pull_request_merge" | "issue_write" | "comment_write") | ("manage_branch" | "manage_pull_request");
             /** Repository */
             repository: string;
             /** Branch */
@@ -929,7 +923,7 @@ export interface components {
              * Operation
              * @enum {string}
              */
-            operation: "read" | "push.session_branch" | "push.other_branches" | "create_pull_request" | "pull_request.write.managed" | "pull_request.write.other" | "pull_request.merge" | "issue.write" | "comment.write";
+            operation: "read" | "push.managed" | "push.create" | "push.other" | "create_pull_request" | "pull_request.write.managed" | "pull_request.write.other" | "pull_request.merge" | "issue.write" | "comment.write";
             /**
              * Default
              * @enum {string}

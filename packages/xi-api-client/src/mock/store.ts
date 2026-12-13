@@ -69,6 +69,7 @@ export class MockSessionStore {
     const changed =
       !previous ||
       previous.session.title !== detail.session.title ||
+      previous.session.managedTargets !== detail.session.managedTargets ||
       previous.policy.session !== detail.policy.session ||
       previous.events !== detail.events
     const updatedAt = changed ? new Date().toISOString() : previous.updatedAt

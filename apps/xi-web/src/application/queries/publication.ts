@@ -56,7 +56,8 @@ const publicationQueries = {
     }),
   manage: (api: PublicationApi, id: string) =>
     mutationOptions({
-      mutationFn: (target: ManagedTarget & { managed: boolean }) => api.setManagedTarget(id, target),
+      mutationFn: (target: ManagedTarget & { managed: boolean }) =>
+        api.setManagedTarget(id, target),
     }),
   revoke: (api: PublicationApi, id: string) =>
     mutationOptions({ mutationFn: (scope: PublicationScope) => api.revokePublication(id, scope) }),

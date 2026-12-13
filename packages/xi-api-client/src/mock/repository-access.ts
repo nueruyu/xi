@@ -6,7 +6,7 @@ import {
   type StoredPublication,
   type StoredSession,
 } from './models.js'
-import { parsePolicy } from './repository-policy.js'
+import { parsePolicy, repositoryDefaults } from './repository-policy.js'
 
 type PublicationScope = ApiSchemas['PublicationScopeDTO']
 type ApprovalDecision = ApiSchemas['DecidePublicationRequest']['decision']
@@ -26,7 +26,7 @@ function matches(left: PublicationScope, right: PublicationScope) {
   )
 }
 
-function policyOperation(session: StoredSession, scope: PublicationScope): string {
+function policyOperation(session: StoredSession, scope: PublicationScope): keyof typeof repositoryDefaults {
   const managed = managedTargets(session).some(
     (target) =>
       target.repository === scope.repository &&
@@ -36,7 +36,7 @@ function policyOperation(session: StoredSession, scope: PublicationScope): strin
     case 'read':
       return 'read'
     case 'push':
-      return managed ? 'push.session_branch' : 'push.other_branches'
+      return managed ? 'push.managed' : 'push.other'
     case 'pull_request':
       return 'create_pull_request'
     case 'pull_request_update':
@@ -48,17 +48,18 @@ function policyOperation(session: StoredSession, scope: PublicationScope): strin
     case 'comment_write':
       return 'comment.write'
     default:
-      return scope.action
+      throw new Error('Manage requests require a separate approval.')
   }
 }
 
 function policyDecision({ session, policy }: MockRepositoryContext, proposal: StoredPublication) {
+  if (!session.repositories.includes(proposal.repository)) return 'deny'
   const key = policyOperation(session, proposal)
   for (const text of [policy.session, policy.environment]) {
     const value = parsePolicy(text, session.repositories).get(proposal.repository)?.get(key)
     if (value) return value
   }
-  return undefined
+  return repositoryDefaults[key] ?? undefined
 }
 
 export class MockRepositoryAccess {

@@ -1,6 +1,5 @@
 import type {
   ApprovalDecision,
-  ManagedTarget,
   PublicationProposal,
   PublicationScope,
 } from '@/domain/publication'
@@ -11,7 +10,6 @@ import {
   ApprovalCard,
   PermissionList,
   PermissionItem,
-  Disclosure,
 } from 'coding-agent-ui'
 import { PublicationReview } from './publication-review'
 
@@ -33,8 +31,6 @@ export function PublicationApprovals({
   sessionId,
   pending,
   grants,
-  managedTargets,
-  onManage,
   busy,
   error,
   notice,
@@ -45,14 +41,12 @@ export function PublicationApprovals({
   notice?: string
   pending: readonly PublicationProposal[]
   grants: readonly PublicationScope[]
-  managedTargets?: readonly ManagedTarget[]
-  onManage?: (target: ManagedTarget & { managed: boolean }) => void
   busy: boolean
   error?: string
   onDecide: (approvalId: string, decision: ApprovalDecision) => void
   onRevoke: (scope: PublicationScope) => void
 }) {
-  if (!pending.length && !grants.length && !managedTargets?.length && !error && !notice) return null
+  if (!pending.length && !grants.length && !error && !notice) return null
   return (
     <ApprovalList label="Publishing approvals">
       {pending.map((proposal) => (
@@ -137,30 +131,6 @@ export function PublicationApprovals({
             </PermissionItem>
           ))}
         </PermissionList>
-      )}
-      {managedTargets && managedTargets.length > 0 && (
-        <Disclosure summary={`Managed repository targets (${managedTargets.length})`}>
-          <PermissionList title="Managed branches and pull requests">
-            {managedTargets.map((target) => (
-              <PermissionItem
-                key={JSON.stringify(target)}
-                action={
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy || !onManage}
-                    onClick={() => onManage?.({ ...target, managed: false })}
-                  >
-                    Remove
-                  </Button>
-                }
-              >
-                {target.repository} · <code>{target.branch ?? '#' + target.number}</code>
-              </PermissionItem>
-            ))}
-          </PermissionList>
-        </Disclosure>
       )}
       {notice && <Notice>{notice}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}

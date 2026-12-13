@@ -107,8 +107,6 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
         sessionId={sessionId}
         pending={approvals.pending}
         grants={approvals.grants}
-        managedTargets={approvals.managedTargets}
-        onManage={(target) => approvals.manage(target)}
         busy={approvals.busy}
         notice={
           approvals.decisionExpired
