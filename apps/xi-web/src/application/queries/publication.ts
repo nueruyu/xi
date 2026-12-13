@@ -8,7 +8,12 @@ import {
 } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useXiApi } from '@/application/api-context'
-import type { ApprovalDecision, ManagedTarget, PublicationApprovals, PublicationScope } from '@/domain/publication'
+import type {
+  ApprovalDecision,
+  ManagedTarget,
+  PublicationApprovals,
+  PublicationScope,
+} from '@/domain/publication'
 import { queryKeys } from './keys'
 
 const activeApprovalPollMs = 500

@@ -14,10 +14,7 @@ const requests = [
   { pattern: /\bpush\b/i, operation: push },
 ]
 
-export function publicationScript(
-  { session }: StoredSnapshot,
-  run: StoredRun,
-): ScriptedProposal[] {
+export function publicationScript({ session }: StoredSnapshot, run: StoredRun): ScriptedProposal[] {
   const repository = session.repositories[0]
   const operation = requests.find((request) => request.pattern.test(run.prompt))?.operation
   if (!repository || !operation) return []

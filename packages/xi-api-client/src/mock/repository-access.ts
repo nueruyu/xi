@@ -23,18 +23,27 @@ function matches(left: PublicationScope, right: PublicationScope) {
 
 function policyOperation(session: StoredSession, scope: PublicationScope): string {
   const managed = managedTargets(session).some(
-    (target) => target.repository === scope.repository &&
+    (target) =>
+      target.repository === scope.repository &&
       (scope.action === 'push' ? target.branch === scope.branch : target.number === scope.number),
   )
   switch (scope.action) {
-    case 'read': return 'read'
-    case 'push': return managed ? 'push.session_branch' : 'push.other_branches'
-    case 'pull_request': return 'create_pull_request'
-    case 'pull_request_update': return managed ? 'pull_request.write.managed' : 'pull_request.write.other'
-    case 'pull_request_merge': return 'pull_request.merge'
-    case 'issue_write': return 'issue.write'
-    case 'comment_write': return 'comment.write'
-    default: return scope.action
+    case 'read':
+      return 'read'
+    case 'push':
+      return managed ? 'push.session_branch' : 'push.other_branches'
+    case 'pull_request':
+      return 'create_pull_request'
+    case 'pull_request_update':
+      return managed ? 'pull_request.write.managed' : 'pull_request.write.other'
+    case 'pull_request_merge':
+      return 'pull_request.merge'
+    case 'issue_write':
+      return 'issue.write'
+    case 'comment_write':
+      return 'comment.write'
+    default:
+      return scope.action
   }
 }
 
@@ -95,16 +104,23 @@ export class MockRepositoryAccess {
     this.cancelPending(id)
     if (decision === 'session') {
       const { action, repository, branch, number, comment_id } = proposal
-      this.grants.set(id, [...(this.grants.get(id) ?? []), { action, repository, branch, number, comment_id }])
+      this.grants.set(id, [
+        ...(this.grants.get(id) ?? []),
+        { action, repository, branch, number, comment_id },
+      ])
     }
     return { proposal, allowed: decision !== 'deny' && policyDecision(detail, proposal) !== 'deny' }
   }
 
   revokeTarget(id: string, target: ApiSchemas['ManagedTargetDTO']) {
-    this.grants.set(id, (this.grants.get(id) ?? []).filter((scope) =>
-      scope.repository !== target.repository ||
-      (target.branch != null ? scope.branch !== target.branch : scope.number !== target.number),
-    ))
+    this.grants.set(
+      id,
+      (this.grants.get(id) ?? []).filter(
+        (scope) =>
+          scope.repository !== target.repository ||
+          (target.branch != null ? scope.branch !== target.branch : scope.number !== target.number),
+      ),
+    )
   }
 
   revoke(id: string, scope: PublicationScope) {

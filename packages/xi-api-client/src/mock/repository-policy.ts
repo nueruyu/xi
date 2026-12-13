@@ -2,9 +2,15 @@ import { parse } from 'smol-toml'
 import { webResearchPolicy } from '@xi/shared/network-policy'
 
 const operations = new Set([
-  'read', 'push.session_branch', 'push.other_branches', 'create_pull_request',
-  'pull_request.write.managed', 'pull_request.write.other', 'pull_request.merge',
-  'issue.write', 'comment.write',
+  'read',
+  'push.session_branch',
+  'push.other_branches',
+  'create_pull_request',
+  'pull_request.write.managed',
+  'pull_request.write.other',
+  'pull_request.merge',
+  'issue.write',
+  'comment.write',
 ])
 
 type Decision = 'allow' | 'ask' | 'deny'

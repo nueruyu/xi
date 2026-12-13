@@ -42,11 +42,14 @@ export class MockPublicationApi implements PublicationApi {
     const detail = this.store.get(id)
     if (!detail.session.repositories.includes(target.repository))
       throw new HttpError(422, 'Repository is not registered.')
-    if (Boolean(target.branch) === (target.number != null) ||
-        (target.number != null && (!Number.isInteger(target.number) || target.number <= 0)))
+    if (
+      Boolean(target.branch) === (target.number != null) ||
+      (target.number != null && (!Number.isInteger(target.number) || target.number <= 0))
+    )
       throw new HttpError(422, 'Specify exactly one branch or pull request number.')
     const targets = managedTargets(detail.session).filter(
-      (item) => item.repository !== target.repository ||
+      (item) =>
+        item.repository !== target.repository ||
         (item.branch ?? null) !== (target.branch ?? null) ||
         (item.number ?? null) !== (target.number ?? null),
     )

@@ -81,10 +81,13 @@ export type StoredSessionSnapshot = StoredSnapshot & {
 export type MockStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 export function managedTargets(session: StoredSession): ApiSchemas['ManagedTargetDTO'][] {
-  return session.managedTargets ?? session.repositories.map((repository) => ({
-    repository,
-    branch: 'xi/session-' + session.id,
-  }))
+  return (
+    session.managedTargets ??
+    session.repositories.map((repository) => ({
+      repository,
+      branch: 'xi/session-' + session.id,
+    }))
+  )
 }
 
 export function runInProgress(run: StoredRun) {
@@ -96,7 +99,13 @@ export function runIsActive(run: StoredRun) {
 }
 
 export function sessionDto(
-  { environmentId, environmentName, createdAt, managedTargets: _managedTargets, ...session }: StoredSession,
+  {
+    environmentId,
+    environmentName,
+    createdAt,
+    managedTargets: _managedTargets,
+    ...session
+  }: StoredSession,
   summary?: StoredSnapshot['summary'],
 ): ApiSchemas['SessionDTO'] {
   return {

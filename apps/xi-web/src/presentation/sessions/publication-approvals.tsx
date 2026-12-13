@@ -1,4 +1,9 @@
-import type { ApprovalDecision, ManagedTarget, PublicationProposal, PublicationScope } from '@/domain/publication'
+import type {
+  ApprovalDecision,
+  ManagedTarget,
+  PublicationProposal,
+  PublicationScope,
+} from '@/domain/publication'
 import {
   Button,
   Notice,
@@ -124,7 +129,11 @@ export function PublicationApprovals({
                 </Button>
               }
             >
-              {actionLabel(scope.action)} · {scope.repository} · <code>{scope.branch || (scope.number != null ? '#' + scope.number : '')}{scope.comment_id ? ' · ' + scope.comment_id : ''}</code>
+              {actionLabel(scope.action)} · {scope.repository} ·{' '}
+              <code>
+                {scope.branch || (scope.number != null ? '#' + scope.number : '')}
+                {scope.comment_id ? ' · ' + scope.comment_id : ''}
+              </code>
             </PermissionItem>
           ))}
         </PermissionList>
