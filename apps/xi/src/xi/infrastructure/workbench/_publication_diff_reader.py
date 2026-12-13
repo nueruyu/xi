@@ -1,22 +1,21 @@
-from collections.abc import Callable
-
-from ...application.publication import PublicationDiff
+from ...application.publication import PublicationDiff, PublicationDiffReader
 from ...domain.publication import PublicationProposal
 from ...domain.run import RunId
 from ._workspace import GitWorkspace
+from ._workspaces import MicrosandboxWorkspaces
 
 _DIFF_TIMEOUT_SECONDS = 30
 _MAX_REVIEW_DIFF_BYTES = 1024 * 1024
 
 
-class WorkspacePublicationDiffReader:
-    def __init__(self, workspace: Callable[[RunId], GitWorkspace]) -> None:
-        self._workspace = workspace
+class WorkspacePublicationDiffReader(PublicationDiffReader):
+    def __init__(self, workspaces: MicrosandboxWorkspaces[GitWorkspace]) -> None:
+        self._workspaces = workspaces
 
     async def read(
         self, run_id: RunId, proposal: PublicationProposal
     ) -> PublicationDiff:
-        workspace = self._workspace(run_id)
+        workspace = self._workspaces.attached(run_id)
         repo = await workspace.repository(proposal.target.repository)
         result = await workspace.sandbox.execute(
             (

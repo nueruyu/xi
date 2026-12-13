@@ -69,6 +69,7 @@ export interface StoredSnapshot {
   session: StoredSession
   runs: readonly StoredRun[]
   events: readonly StoredEvent[]
+  remoteHeads: Record<string, string>
   sessionUsage?: StoredSessionUsage | null
   summary?: ApiSchemas['SessionSummaryDTO']
 }

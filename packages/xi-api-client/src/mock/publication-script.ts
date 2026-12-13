@@ -14,7 +14,10 @@ const requests = [
   { pattern: /\bpush\b/i, operation: push },
 ]
 
-export function publicationScript({ session }: StoredSnapshot, run: StoredRun): ScriptedProposal[] {
+export function publicationScript(
+  { session, remoteHeads }: StoredSnapshot,
+  run: StoredRun,
+): ScriptedProposal[] {
   const repository = session.repositories[0]
   const operation = requests.find((request) => request.pattern.test(run.prompt))?.operation
   if (!repository || !operation) return []
@@ -25,6 +28,6 @@ export function publicationScript({ session }: StoredSnapshot, run: StoredRun): 
     commit: sampleCommit,
   }
   const requested = { ...scope, ...operation }
-  if (operation.action === 'push') return [requested]
+  if (operation.action === 'push' || remoteHeads[repository] === scope.commit) return [requested]
   return [{ ...scope, ...push }, requested]
 }

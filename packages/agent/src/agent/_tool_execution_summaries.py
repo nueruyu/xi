@@ -10,8 +10,9 @@ _log = logging.getLogger(__name__)
 class ToolExecutionSummaries:
     """Accept at most one useful summary for each delivered execution."""
 
-    def __init__(self, observer: AgentObserver) -> None:
+    def __init__(self, observer: AgentObserver, *, run_id: str) -> None:
         self._observer = observer
+        self._run_id = run_id
         self._delivered: set[str] = set()
         self._summarized: set[str] = set()
         self._lock = asyncio.Lock()
@@ -39,7 +40,8 @@ class ToolExecutionSummaries:
                     reason = "non_reducing_summary"
             if reason is not None:
                 _log.debug(
-                    "tool_summary.rejected execution_id=%s reason=%s",
+                    "tool_summary.rejected run_id=%s execution_id=%s reason=%s",
+                    self._run_id,
                     summary.execution_id,
                     reason,
                 )
@@ -48,14 +50,17 @@ class ToolExecutionSummaries:
                 await self._observer.on_event(summary)
             except Exception:
                 _log.exception(
-                    "tool_summary.rejected execution_id=%s reason=recording_failed",
+                    "tool_summary.rejected run_id=%s execution_id=%s "
+                    "reason=recording_failed",
+                    self._run_id,
                     summary.execution_id,
                 )
                 return False
             self._summarized.add(summary.execution_id)
             _log.debug(
-                "tool_summary.accepted execution_id=%s "
+                "tool_summary.accepted run_id=%s execution_id=%s "
                 "original_bytes=%d summary_bytes=%d",
+                self._run_id,
                 summary.execution_id,
                 summary.original_bytes,
                 summary.summary_bytes,

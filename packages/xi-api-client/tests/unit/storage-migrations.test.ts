@@ -44,12 +44,17 @@ it('upgrades session metadata without performing runtime recovery', () => {
     runs: [run],
     events: [event],
   }
-  const result = sessionMigrator.migrate({ version: 0, state: [snapshot] })
+  const pushed = { ...event, id: 2, kind: 'pushed', repository: 'example/tools', text: 'commit' }
+  const result = sessionMigrator.migrate({
+    version: 0,
+    state: [{ ...snapshot, events: [event, pushed] }],
+  })
   expect(result.migrated).toBe(true)
   expect(result.state[0]).toMatchObject({
     session: snapshot.session,
     runs: [{ ...run, model_profile: 'medium', followUps: [] }],
-    events: [{ ...event, activityId: 1 }],
+    events: [{ ...event, activityId: 1 }, pushed],
+    remoteHeads: { 'example/tools': pushed.text },
     updatedAt: timestamp,
     policy: { session: '', environment: '', inheritedHosts: [] },
   })

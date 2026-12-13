@@ -3,12 +3,13 @@ from typing import cast
 from unittest.mock import create_autospec, patch
 
 from agent import Agent, AgentRequest
-from agent_context import ContextBudget, ContextEntry
+from agent_context import Context, ContextBudget, ContextEntry, SelectedContextEntry
 from pydantic import BaseModel
 from xi.application.run import RunObservationService
 from xi.domain.run import RunId
 from xi.domain.session import SessionId, SessionSummary, SessionSummaryCheckpoint
 from xi.infrastructure.agent_context import SessionHistorySummarizer
+from xi.infrastructure.agent_interface import render_session_summary_input
 from xi.infrastructure.sqlite import SqliteDatabase, SqliteRunHistory
 
 
@@ -69,3 +70,20 @@ async def test_session_summary_respects_budget_and_preserves_generated_content()
     assert [(entry["reference"], entry["level"]) for entry in entries] == [
         ("latest", 0)
     ]
+
+
+def test_session_summary_input_preserves_context_and_prompt_structure() -> None:
+    previous = SessionSummary("Work", 'Quotes: " and }')
+    context = Context((SelectedContextEntry("latest", "A\nB", 0),), omitted_count=2)
+    prompt = 'Inspect {"file": "a"}'
+    assert json.loads(
+        render_session_summary_input(previous, context, prompt=prompt)
+    ) == {
+        "previous_summary": {"title": "Work", "content": previous.content},
+        "user_instruction": prompt,
+        "run_context": json.loads(context.text),
+    }
+    assert json.loads(render_session_summary_input(None, Context())) == {
+        "previous_summary": None,
+        "run_context": None,
+    }

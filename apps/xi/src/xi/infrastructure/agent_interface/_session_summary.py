@@ -2,6 +2,7 @@ import json
 from dataclasses import asdict
 from typing import Annotated
 
+from agent_context import Context
 from pydantic import AfterValidator, BaseModel, Field
 
 from ...domain.session import SessionSummary
@@ -50,16 +51,16 @@ def _bounded_text(text: str, limit: int) -> str:
     )
 
 
-def session_summary_input_prefix(
-    previous: SessionSummary | None, *, prompt: str | None = None
+def render_session_summary_input(
+    previous: SessionSummary | None,
+    context: Context,
+    *,
+    prompt: str | None = None,
 ) -> str:
-    required: dict[str, object] = {
+    payload: dict[str, object] = {
         "previous_summary": asdict(previous) if previous is not None else None,
     }
     if prompt is not None:
-        required["user_instruction"] = _bounded_text(prompt, _USER_INSTRUCTION_BYTES)
-    return json.dumps(required, ensure_ascii=False)[:-1] + ', "run_context": '
-
-
-def render_session_summary_input(prefix: str, context: str) -> str:
-    return prefix + (context or "null") + "}"
+        payload["user_instruction"] = _bounded_text(prompt, _USER_INSTRUCTION_BYTES)
+    payload["run_context"] = asdict(context) if context.entries else None
+    return json.dumps(payload, ensure_ascii=False)

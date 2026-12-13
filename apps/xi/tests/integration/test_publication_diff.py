@@ -14,11 +14,15 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from collections.abc import Sequence
-    from unittest.mock import AsyncMock
+    from unittest.mock import AsyncMock, create_autospec
 
     from xi.domain.publication import PublicationTarget, PushProposal
     from xi.domain.run import RunId
-    from xi.infrastructure.workbench import GitWorkspace, WorkspacePublicationDiffReader
+    from xi.infrastructure.workbench import (
+        GitWorkspace,
+        MicrosandboxWorkspaces,
+        WorkspacePublicationDiffReader,
+    )
     from xi_sandbox import CommandResult, Sandbox
 
     source = RepositorySource("example/one")
@@ -58,10 +62,9 @@ async def test_review_diff_reads_the_proposed_commit_not_the_worktree(
     monkeypatch.setattr(environment, "execute", execute)
     workspace = GitWorkspace(environment, {source.slug: prepared})
 
-    def attached(_: RunId) -> GitWorkspace:
-        return workspace
-
-    preview = await WorkspacePublicationDiffReader(attached).read(
+    workspaces = create_autospec(MicrosandboxWorkspaces, instance=True)
+    workspaces.attached.return_value = workspace
+    preview = await WorkspacePublicationDiffReader(workspaces).read(
         RunId("test"), PushProposal(target, reviewed)
     )
 
