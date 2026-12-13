@@ -3,7 +3,7 @@ import re
 from xi_git import validate_branch_name
 
 from ._graphql import GraphMutation
-from ._operations import MetadataAction, MetadataWrite
+from ._operations import MetadataWrite
 from ._repository_access import COMMIT_SHA, JSON_OBJECT, GitHubRepositoryAccess
 from ._source import GITHUB_API_URL
 from ._writes import (
@@ -106,9 +106,7 @@ class GitHubWriteRequests:
             validate_branch_name(args["base"])
         if spec.action == "pull_request_merge":
             _require_merge_sha(args.get("sha"))
-        number, comment_id, is_pull_request = await self._rest_target(
-            spec, slug, number
-        )
+        number, comment_id, is_pull_request = await self._rest_target(spec, slug, number)
         return MetadataWrite(
             slug,
             spec.action,
@@ -140,15 +138,11 @@ class GitHubWriteRequests:
         return number, comment_id, is_pull_request
 
     async def _subject_kind(self, slug: str, number: int) -> str:
-        issue = await self._repositories.metadata(
-            slug, f"/issues/{number}"
-        )
+        issue = await self._repositories.metadata(slug, f"/issues/{number}")
         return "PullRequest" if "pull_request" in issue else "Issue"
 
     async def _comment_subject(self, slug: str, comment: int) -> tuple[int, str]:
-        metadata = await self._repositories.metadata(
-            slug, f"/issues/comments/{comment}"
-        )
+        metadata = await self._repositories.metadata(slug, f"/issues/comments/{comment}")
         issue_url = metadata.get("issue_url")
         node_id = metadata.get("node_id")
         target = re.fullmatch(
