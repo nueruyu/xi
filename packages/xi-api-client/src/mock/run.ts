@@ -286,18 +286,19 @@ export class MockRunApi implements RunApi {
   }
 
   private publish(id: string, proposal: StoredPublication) {
-    const { runId, repository, commit, action, title } = proposal
-    if (action === 'push')
-      this.store.record(id, { runId, kind: 'pushed', text: commit, repository })
-    if (action === 'pull_request') {
-      this.store.record(id, {
-        runId,
-        kind: 'pull_request',
-        text: `https://github.com/${repository}/pull/1`,
-        repository,
-        detail: title,
-      })
+    const { runId, repository, action, title, commit } = proposal
+    if (action === 'push') {
+      const state = this.store.get(id)
+      this.store.put({ ...state, remoteHeads: { ...state.remoteHeads, [repository]: commit } })
     }
+    this.store.record(id, {
+      runId,
+      kind: 'text',
+      text:
+        action === 'push'
+          ? 'Mock push completed.'
+          : `[${title ?? 'Pull request'}](https://github.com/${repository}/pull/1)`,
+    })
   }
 
   private propose(id: string, proposal: StoredPublication) {

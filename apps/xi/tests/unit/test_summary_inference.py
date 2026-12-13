@@ -9,39 +9,39 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import RequestUsage
 from xi.application.run import RunObservationService
 from xi.domain.run import RunId
-from xi.infrastructure.agent_context._run_summarizer import _RunSummaryOutput
-from xi.infrastructure.agent_context._session_summarizer import (
-    _SessionSummaryOutput,
-    _SessionTitleOutput,
-)
 from xi.infrastructure.agent_context._summary_inference import run_summary_inference
+from xi.infrastructure.agent_interface import (
+    RunSummaryOutput,
+    SessionSummaryOutput,
+    SessionTitleOutput,
+)
 
 
 @pytest.mark.parametrize(
     ("output_type", "invalid", "valid"),
     [
         (
-            _RunSummaryOutput,
+            RunSummaryOutput,
             {"title": "Title", "content": "\u3042" * 1001},
             {"title": "Title", "content": "\u3042" * 1000},
         ),
         (
-            _RunSummaryOutput,
+            RunSummaryOutput,
             {"title": "x" * 61, "content": "Summary"},
             {"title": "x" * 60, "content": "Summary"},
         ),
         (
-            _RunSummaryOutput,
+            RunSummaryOutput,
             {"title": "First line\nSecond line", "content": "Summary"},
             {"title": "Title", "content": "Summary"},
         ),
         (
-            _SessionSummaryOutput,
+            SessionSummaryOutput,
             {"content": "\u3042" * 601},
             {"content": "\u3042" * 600},
         ),
         (
-            _SessionTitleOutput,
+            SessionTitleOutput,
             {"title": "x" * 51},
             {"title": "x" * 50},
         ),

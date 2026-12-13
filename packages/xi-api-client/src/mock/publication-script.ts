@@ -15,7 +15,7 @@ const requests = [
 ]
 
 export function publicationScript(
-  { session, events }: StoredSnapshot,
+  { session, remoteHeads }: StoredSnapshot,
   run: StoredRun,
 ): ScriptedProposal[] {
   const repository = session.repositories[0]
@@ -28,10 +28,6 @@ export function publicationScript(
     commit: sampleCommit,
   }
   const requested = { ...scope, ...operation }
-  if (operation.action === 'push') return [requested]
-  const alreadyPushed = events.some(
-    (event) =>
-      event.kind === 'pushed' && event.repository === repository && event.text === sampleCommit,
-  )
-  return alreadyPushed ? [requested] : [{ ...scope, ...push }, requested]
+  if (operation.action === 'push' || remoteHeads[repository] === scope.commit) return [requested]
+  return [{ ...scope, ...push }, requested]
 }

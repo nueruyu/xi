@@ -20,7 +20,6 @@ from xi.application.run import (
 from xi.application.tool_execution import ReadToolOutput, SearchToolOutput
 from xi.application.workspace import (
     ApplyWorkspacePatch,
-    CommitChanges,
     ExecuteWorkspaceCommand,
     ListWorkspaceFiles,
     ReadProjectInstructions,
@@ -146,7 +145,6 @@ async def test_llm_creates_and_verifies_calculator(
             ApplyWorkspacePatch(files),
             ListWorkspaceFiles(files),
             ReadProjectInstructions(files),
-            CommitChanges(files, observations.record),
             read_output=ReadToolOutput(outputs, runs),
             search_output=SearchToolOutput(outputs, runs),
         ).handle

@@ -10,23 +10,13 @@ from ._dto import (
     PublicationDiffDTO,
     PublicationScopeDTO,
 )
-from ._gateway import PublicationCandidate, PublicationGateway, PullRequestLink
-from ._record import RecordPublication
+from ._publication_diff_reader import PublicationDiff, PublicationDiffReader
 from ._use_cases.decide_publication import DecidePublication
 from ._use_cases.get_publication_approvals import GetPublicationApprovals
-from ._use_cases.get_publication_diff import (
-    GetPublicationDiff,
-    PublicationDiff,
-    ReadPublicationDiff,
-)
-from ._use_cases.publish_changes import PublishChanges
+from ._use_cases.get_publication_diff import GetPublicationDiff
 from ._use_cases.revoke_publication import RevokePublication
 
 __all__ = [
-    "PublicationCandidate",
-    "PublicationGateway",
-    "PublishChanges",
-    "PullRequestLink",
     "ApprovalDecision",
     "DecidePublication",
     "DecidePublicationRequest",
@@ -39,7 +29,6 @@ __all__ = [
     "PublicationScopeDTO",
     "PublicationDiff",
     "PublicationDiffDTO",
-    "ReadPublicationDiff",
-    "RecordPublication",
+    "PublicationDiffReader",
     "RevokePublication",
 ]

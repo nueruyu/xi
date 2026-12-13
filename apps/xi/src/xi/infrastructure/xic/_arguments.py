@@ -52,15 +52,6 @@ def parsers() -> dict[str, _Parser]:
     )
     command("apply-patch", "Apply a unified diff or a Begin Patch update from stdin.")
     command(
-        "commit", "Commit the complete working tree on the session branch."
-    ).add_argument("message")
-    command("push", "Request publication of the session branch.")
-    pr = command(
-        "create-pull-request", "Request publication of the session pull request."
-    )
-    pr.add_argument("title")
-    pr.add_argument("--body", default="")
-    command(
         "web-search", "Search allowed public websites.", repository=False
     ).add_argument("query")
     fetch = command("web-fetch", "Read a permitted HTTPS page.", repository=False)

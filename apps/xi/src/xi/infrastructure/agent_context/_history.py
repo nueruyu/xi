@@ -1,9 +1,8 @@
-import json
 from collections.abc import AsyncIterator
-from dataclasses import asdict
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ..agent_interface import render_history_record
 from ..sqlite import SqliteRunHistory
 
 
@@ -19,9 +18,4 @@ async def history_records(
     ):
         if entry.kind in {"inference_started", "inference_finished"}:
             continue
-        fields = {
-            key: value
-            for key, value in asdict(entry).items()
-            if key not in {"run_id", "cursor"} and value is not None
-        }
-        yield json.dumps(fields, ensure_ascii=False)
+        yield render_history_record(entry)

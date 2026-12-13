@@ -85,13 +85,6 @@ class ModelToolResponse:
 
 
 @dataclass(frozen=True, slots=True)
-class LocalCommit:
-    repository: str
-    commit: str
-    message: str
-
-
-@dataclass(frozen=True, slots=True)
 class WorkspaceDiff:
     repository: str
     patch: str
@@ -132,7 +125,6 @@ ExecutionObservation = (
     | ToolProgress
     | ApprovalRequested
     | ModelToolResponse
-    | LocalCommit
     | InferenceUsageRecord
     | AgentMetrics
 )

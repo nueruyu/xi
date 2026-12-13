@@ -18,7 +18,6 @@ from ...application.run import (
     DiffUnavailable,
     ExecutionObservation,
     InferenceUsageRecord,
-    LocalCommit,
     ModelToolResponse,
     ModelUsage,
     RecordRunObservation,
@@ -92,8 +91,6 @@ def _activity_columns(
                 ),
                 None,
             )
-        case LocalCommit(repository, commit, message):
-            return "commit", commit, message, repository
         case WorkspaceDiff(repository, patch):
             return "diff", patch, None, repository
         case RunDiff(repository, patch):

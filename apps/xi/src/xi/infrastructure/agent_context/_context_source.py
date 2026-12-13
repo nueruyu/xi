@@ -8,12 +8,17 @@ from xi_db import instructions, runs
 
 from ...domain.run import RunId
 from ...domain.session import SessionId
+from ..agent_interface import (
+    PARTIAL_HISTORY,
+    original_history_header,
+    render_instruction_preview,
+    render_run_summary,
+)
 from ..sqlite import SqliteDatabase, SqliteRunHistory
 from ._history import history_records
 
 _RAW_FALLBACK_TOKENS = 4096
 _INSTRUCTION_PREVIEW_CHARS = 240
-_PARTIAL_HISTORY = "\nPartial original history; retrieve remaining records by Run ID."
 
 
 class _Representation(StrEnum):
@@ -113,30 +118,28 @@ class SqliteContextSource(ContextSource):
             return None
         if representation == _Representation.REFERENCE:
             return ""
-        header = f"Run status: {source.status}"
         if representation in {_Representation.SUMMARY, _Representation.TITLE}:
             content = await self._summary(
-                reference, header, full=representation == _Representation.SUMMARY
+                reference, source.status, full=representation == _Representation.SUMMARY
             )
         else:
-            label = f"{header}\nOriginal recorded history (summary unavailable):"
             if representation == _Representation.HISTORY:
                 content = await read_excerpt(
                     history_records(self._history, self._session_id, RunId(reference)),
                     self._budget,
                     max_tokens=min(_RAW_FALLBACK_TOKENS, max_tokens),
-                    prefix=label,
-                    truncated_suffix=_PARTIAL_HISTORY,
+                    prefix=original_history_header(source.status),
+                    truncated_suffix=PARTIAL_HISTORY,
                 )
             elif representation == _Representation.PREVIEW:
-                content = await self._preview(reference, label)
+                content = await self._preview(reference, source.status)
             else:
                 return None
         if content is None or self._budget.estimate(content) > max_tokens:
             return None
         return content
 
-    async def _summary(self, reference: str, header: str, *, full: bool) -> str | None:
+    async def _summary(self, reference: str, status: str, *, full: bool) -> str | None:
         async with self._database.connection() as connection:
             body = runs.c.summary if full else literal(None)
             result = await connection.execute(
@@ -148,12 +151,11 @@ class SqliteContextSource(ContextSource):
             row = result.mappings().one_or_none()
         if row is None or row["summary_title"] is None:
             return None
-        title = f"{header}\n{row['summary_title']}"
-        if full:
-            return f"{title}\n{row['body']}" if row["body"] is not None else None
-        return title
+        if full and row["body"] is None:
+            return None
+        return render_run_summary(status, row["summary_title"], row["body"])
 
-    async def _preview(self, reference: str, label: str) -> str | None:
+    async def _preview(self, reference: str, status: str) -> str | None:
         preview = func.substr(instructions.c.prompt, 1, _INSTRUCTION_PREVIEW_CHARS)
         async with self._database.connection() as connection:
             result = await connection.execute(
@@ -174,7 +176,7 @@ class SqliteContextSource(ContextSource):
             row = result.mappings().one_or_none()
         if row is None:
             return None
-        text = str(row["preview"])
-        if len(text) < row["length"]:
-            text += "..."
-        return f"{label}\nInitial instruction: {text}"
+        preview = str(row["preview"])
+        return render_instruction_preview(
+            status, preview, truncated=len(preview) < row["length"]
+        )

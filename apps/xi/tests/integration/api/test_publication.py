@@ -20,15 +20,10 @@ from .support import (
 def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pending(
     tmp_path: Path,
 ) -> None:
-    from contextlib import closing
-    from sqlite3 import connect
-
     from xi.application.publication import (
-        PublicationCandidate,
+        PublicationAuthorizationService,
         PublicationDiff,
-        PublicationGateway,
-        PublishChanges,
-        PullRequestLink,
+        PublicationDiffReader,
     )
     from xi.domain.publication import (
         PublicationProposal,
@@ -36,54 +31,38 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         PullRequestProposal,
     )
 
-    class PublicationAdapter(PublicationGateway):
-        def __init__(self, container: AppContainer) -> None:
-            self._container = container
-
-        async def candidate(
-            self, run_id: RunId, repository: str
-        ) -> PublicationCandidate:
-            run = await self._container.run_repository.get(run_id)
-            assert run is not None
-            return PublicationCandidate(
-                PublicationTarget(repository, f"xi/session-{run.session_id.value}"),
-                "a" * 40,
-                "main",
-                already_pushed=True,
-            )
-
-        async def push(self, run_id: RunId, proposal: PublicationProposal) -> str:
-            return proposal.commit
-
-        async def open_pull_request(
-            self, run_id: RunId, proposal: PullRequestProposal
-        ) -> PullRequestLink:
-            return PullRequestLink(
-                "https://github.com/example/one/pull/1", proposal.title
-            )
-
     class PublishingAgent(RecordingAgent):
-        publish: PublishChanges
+        authorization: PublicationAuthorizationService
 
         async def run(self, request: CodingAgentRequest) -> None:
             if request.instruction == "inspect":
                 return
-            result = await self.publish.open_pull_request(
-                request.run_id, "example/one", "Review changes", "Notes"
+            proposal = PullRequestProposal(
+                PublicationTarget(
+                    "example/one", f"xi/session-{request.session_id.value}"
+                ),
+                "a" * 40,
+                "main",
+                "Review changes",
+                "Notes",
             )
-            if result is not None and request.instruction == "fail after publication":
+            allowed = await self.authorization.authorize(
+                request.session_id, request.run_id, proposal
+            )
+            if allowed and request.instruction == "fail after approval":
                 raise RuntimeError("Model did not finish.")
 
     def publishing_container(path: Path) -> AppContainer:
         agent = PublishingAgent()
 
-        async def read_diff(
-            run_id: RunId, proposal: PublicationProposal
-        ) -> PublicationDiff:
-            assert run_id.value
-            assert proposal.target.repository == "example/one"
-            assert proposal.commit == "a" * 40
-            return PublicationDiff("b" * 40, "+Review this committed change.")
+        class TestPublicationDiffReader(PublicationDiffReader):
+            async def read(
+                self, run_id: RunId, proposal: PublicationProposal
+            ) -> PublicationDiff:
+                assert run_id.value
+                assert proposal.target.repository == "example/one"
+                assert proposal.commit == "a" * 40
+                return PublicationDiff("b" * 40, "+Review this committed change.")
 
         container = AppContainer(
             Settings(path),
@@ -91,17 +70,9 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             summary_agent=make_summary_agent(),
             session_summary_agent=make_summary_agent(),
             open_workspace=lambda _run, create_session: nullcontext(),
-            read_publication_diff=read_diff,
+            publication_diff_reader=TestPublicationDiffReader(),
         )
-        agent.publish = PublishChanges(
-            container.run_repository,
-            PublicationAdapter(container),
-            container.publication_authorization,
-            container.record_publication,
-            container.transaction_scope,
-            container.session_repository,
-            container.history_recorder,
-        )
+        agent.authorization = container.publication_authorization
         return container
 
     def wait_for(client: TestClient, path: str, status: str) -> None:
@@ -134,7 +105,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
 
         assert (
             client.post(
-                f"{path}/messages", json={"prompt": "fail after publication"}
+                f"{path}/messages", json={"prompt": "fail after approval"}
             ).status_code
             == 202
         )
@@ -268,19 +239,7 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             == 204
         )
         wait_for(client, path, "completed")
-        assert (
-            sum(
-                event["kind"] == "pull_request"
-                for event in client.get(path).json()["events"]
-            )
-            == 3
+        assert not any(
+            event["kind"] == "pull_request"
+            for event in client.get(path).json()["events"]
         )
-
-    with closing(connect(tmp_path / "xi.sqlite3")) as database:
-        assert database.execute(
-            "SELECT r.status, p.commit_sha, p.pull_request_url FROM run_publications p "
-            "JOIN runs r ON p.run_id = r.id WHERE p.action = 'pull_request' ORDER BY p.id"
-        ).fetchall() == [
-            (status, "a" * 40, "https://github.com/example/one/pull/1")
-            for status in ("failed", "completed", "completed")
-        ]

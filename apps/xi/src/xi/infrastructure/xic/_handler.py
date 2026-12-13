@@ -11,11 +11,9 @@ from xi_git.exceptions import GitCommandError
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...application.history import HistoryPage, ReadRunHistory, SearchHistory
-from ...application.publication import PublishChanges
 from ...application.tool_execution import OutputPage, ReadToolOutput, SearchToolOutput
 from ...application.workspace import (
     ApplyWorkspacePatch,
-    CommitChanges,
     ListWorkspaceFiles,
     ReadProjectInstructions,
     ReadWorkspaceFile,
@@ -120,8 +118,6 @@ class XicRequestHandler:
     patch: ApplyWorkspacePatch
     files: ListWorkspaceFiles
     instructions: ReadProjectInstructions
-    commit: CommitChanges
-    publication: PublishChanges | None = None
     read_output: ReadToolOutput | None = None
     search_output: SearchToolOutput | None = None
     read_history: ReadRunHistory | None = None
@@ -229,10 +225,6 @@ class XicRequestHandler:
                 return await self.files.execute(
                     self.run, repo, options.pattern, options.offset, options.limit
                 )
-            case "commit":
-                return await self.commit.execute(self.run, repo, options.message)
-            case "push" | "create-pull-request":
-                return await self._publish(name, repo, options)
             case _:
                 raise ValueError("Unknown xic command.")
 
@@ -282,16 +274,3 @@ class XicRequestHandler:
         return _output_page_text(
             page, base64_encoded=options.base64, tail=name == "output-tail"
         )
-
-    async def _publish(self, name: str, repo: str, options: argparse.Namespace) -> str:
-        if self.publication is None:
-            raise PermissionError("Publication is unavailable.")
-        if name == "push":
-            result = await self.publication.push(self.run, repo)
-        else:
-            result = await self.publication.open_pull_request(
-                self.run, repo, options.title, options.body
-            )
-        if result is None:
-            raise PermissionError("Publication was denied. Do not retry.")
-        return result

@@ -71,6 +71,7 @@ export class MockSessionApi implements SessionApi {
       },
       runs: [],
       events: [],
+      remoteHeads: {},
     })
     return { session: sessionDto(session) }
   }
