@@ -95,9 +95,7 @@ it('accepts later instructions while a run is active and applies them in order',
   expect(detail.events.some((event) => event.kind === 'pull_request')).toBe(false)
   expect(detail.events.some((event) => event.kind === 'pushed')).toBe(false)
   expect(
-    detail.events.find(
-      (event) => event.kind === 'text' && event.text.includes('/pull/1'),
-    )?.run_id,
+    detail.events.find((event) => event.kind === 'text' && event.text.includes('/pull/1'))?.run_id,
   ).toBe(detail.runs[1].id)
 })
 
