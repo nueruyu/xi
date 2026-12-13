@@ -98,7 +98,7 @@ test('follows a growing generation preview only while reading the latest run', a
   const patch = 'command: xic apply-patch <<EOF\n+ const writable = true\nEOF'
   const patchPreview = panel.locator('.generation-preview pre')
   await emit(patch, 'shell')
-  const toolActivity = panel.locator('[data-slot="run-activity"] > summary')
+  const toolActivity = panel.locator('[data-slot="run-activity-heading"]')
   await expect(toolActivity).toHaveText('Activity · Preparing shell')
   await toolActivity.press('Enter')
   await expect(patchPreview).toHaveText(/.+/)

@@ -1,4 +1,4 @@
-import { ActivityEntry, ActivityGroup, Notice, RetryNotice } from 'coding-agent-ui'
+import { ActivityGroup, Notice, RetryNotice } from 'coding-agent-ui'
 import {
   inferenceActivity,
   isInferenceActivity,
@@ -6,10 +6,9 @@ import {
   type ToolHistoryCounts,
 } from '@/domain/history'
 import type { GenerationPreview, RunStatus } from '@/domain/run'
-import { useHistoryFoldout } from './history-foldouts'
 import { ReasoningActivityRow, ToolActivityRow } from './history-record-row'
 import { StreamingPreview } from './streaming-preview'
-import { formatInferenceActivity, runActivityLabel } from './run-activity-label'
+import { inferenceActivityLabel, runActivityLabel } from './run-activity-label'
 
 export function RunActivity({
   sessionId,
@@ -21,6 +20,7 @@ export function RunActivity({
   archive,
   preview,
   onInspectTool,
+  onInspectInference,
 }: {
   sessionId: string
   runId: string
@@ -31,13 +31,14 @@ export function RunActivity({
   archive?: { loading: boolean; error?: string; reload: () => void }
   preview: GenerationPreview | null
   onInspectTool?: (callId: string, executionId: string) => void
+  onInspectInference?: () => void
 }) {
   const groupId = `${runId}-${activityId}`
-  const foldout = useHistoryFoldout(`run-activity-${groupId}`)
   const inference = inferenceActivity(records, status)
-  const formatted = inference && formatInferenceActivity(inference)
   const running = inference?.state === 'running'
-  const label = runActivityLabel(records, status, counts, preview, formatted?.label)
+  const label = inference
+    ? inferenceActivityLabel(inference.state)
+    : runActivityLabel(records, status, counts, preview)
   let reasoningIndex = 0
   function reasoningRow(text: string) {
     const id = `${groupId}-reasoning-${reasoningIndex++}`
@@ -70,9 +71,8 @@ export function RunActivity({
       label={label}
       active={running || preview?.kind === 'reasoning'}
       activeLabel={running ? 'Inference in progress' : undefined}
-      {...foldout}
+      onInspect={inference ? onInspectInference : undefined}
     >
-      {formatted?.timing && <ActivityEntry>{formatted.timing}</ActivityEntry>}
       {archive?.loading && <Notice>Loading tool activity…</Notice>}
       {archive?.error && (
         <RetryNotice

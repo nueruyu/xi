@@ -11,14 +11,13 @@ export function useRunToolHistory(
   id: string,
   runId: string,
   summary: ToolHistorySummary | undefined,
-  open: boolean,
 ) {
   const api = useXiApi().history
   return useQuery({
     ...(summary
       ? historyQueries.tools(api, id, summary)
       : { queryKey: queryKeys.tools(id, runId, 0), queryFn: skipToken }),
-    enabled: open && summary !== undefined,
+    enabled: summary !== undefined,
     retry: false,
     gcTime: 0,
   })

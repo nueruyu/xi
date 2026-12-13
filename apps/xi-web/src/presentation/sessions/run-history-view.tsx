@@ -23,7 +23,6 @@ import { ReuseInstruction } from './reuse-instruction'
 import { RunActivity } from './run-activity'
 import { eventMessageId, promptMessageId } from './history-message-id'
 import { RunStatusIndicator } from './run-status'
-import { useOpenRunActivity } from './history-foldouts'
 
 export function RunHistoryView({
   sessionId,
@@ -49,6 +48,7 @@ export function RunHistoryView({
   actions: {
     inspect: () => void
     inspectTool?: (callId: string, executionId: string) => void
+    inspectInference?: (activityId: number) => void
     usage: () => void
     changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
@@ -64,8 +64,7 @@ export function RunHistoryView({
     !preview &&
     !records.some(isInferenceActivity) &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
-  const activityOpen = useOpenRunActivity(run.id)
-  const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
+  const activity = useRunActivity(sessionId, run.id, records, toolSummary)
   const timeline = useMemo(
     () => buildRunTimeline(run, activity.entries, activity.summary, preview),
     [run, activity.entries, activity.summary, preview],
@@ -150,6 +149,9 @@ export function RunHistoryView({
               records={item.records}
               counts={item.counts}
               onInspectTool={actions.inspectTool}
+              onInspectInference={
+                actions.inspectInference ? () => actions.inspectInference?.(item.id) : undefined
+              }
               archive={item.archived ? activity : undefined}
               preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
             />

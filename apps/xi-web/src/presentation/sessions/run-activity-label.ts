@@ -10,23 +10,14 @@ import {
 
 const inferenceLabels: Record<InferenceActivity['state'], string> = {
   running: 'Inferring…',
-  completed: 'Inference completed',
+  completed: 'Inference',
   failed: 'Inference failed',
   cancelled: 'Inference cancelled',
   interrupted: 'Inference interrupted',
 }
 
-export function formatInferenceActivity(inference: InferenceActivity) {
-  const { state, startedAt, finishedAt, durationMs } = inference
-  const startTime = startedAt === null ? null : new Date(startedAt).toLocaleTimeString()
-  const endTime = finishedAt === null ? null : new Date(finishedAt).toLocaleTimeString()
-  const duration = durationMs === null ? null : (durationMs / 1000).toFixed(1) + 's'
-  return {
-    label: [inferenceLabels[state], startTime, duration].filter(Boolean).join(' · '),
-    timing: [startTime && `Started ${startTime}`, endTime && `Ended ${endTime}`, duration]
-      .filter(Boolean)
-      .join(' · '),
-  }
+export function inferenceActivityLabel(state: InferenceActivity['state']) {
+  return inferenceLabels[state]
 }
 
 export function runActivityLabel(
@@ -34,7 +25,6 @@ export function runActivityLabel(
   runStatus: RunStatus,
   archived?: ToolHistoryCounts,
   preview?: GenerationPreview | null,
-  inferenceLabel?: string,
 ) {
   const tools = records.filter(isToolActivity)
   const reasoning = records.filter((event) => event.kind === 'reasoning').length
@@ -58,11 +48,11 @@ export function runActivityLabel(
     else if (state && state in counts) counts[state as keyof typeof counts]++
   }
   return [
-    inferenceLabel ?? 'Activity',
+    'Activity',
     ...(reasoning ? [`${reasoning} reasoning ${reasoning === 1 ? 'step' : 'steps'}`] : []),
     ...(calls ? [`${calls} tool ${calls === 1 ? 'call' : 'calls'}`] : []),
     ...Object.entries(counts).flatMap(([status, count]) => (count ? [`${count} ${status}`] : [])),
     ...(preview?.toolName ? [`Preparing ${preview.toolName}`] : []),
-    ...(!inferenceLabel && preview?.kind === 'reasoning' ? ['Thinking…'] : []),
+    ...(preview?.kind === 'reasoning' ? ['Thinking…'] : []),
   ].join(' · ')
 }

@@ -335,9 +335,8 @@ test('adds live instructions and stops only the current run', async ({ page }) =
   await page.getByRole('button', { name: 'Send instruction' }).click()
   await page.clock.runFor(25)
 
-  const toolActivity = page.locator('[data-slot="run-activity"] > summary')
+  const toolActivity = page.locator('[data-slot="run-activity-heading"]')
   await expect(toolActivity).toHaveText('Activity · 1 tool call · 1 running')
-  await toolActivity.press('Enter')
   await expect(page.locator('[data-activity-kind="tool"] .tool-state')).toHaveText('Running')
   const options = page.getByRole('button', { name: 'Options for Live control' })
   const dialog = page.getByRole('alertdialog', { name: 'Delete Live control?' })

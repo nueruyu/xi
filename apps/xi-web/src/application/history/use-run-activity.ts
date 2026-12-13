@@ -12,9 +12,8 @@ export function useRunActivity(
   runId: string,
   records: RunHistory,
   summary: ToolHistorySummary | undefined,
-  open: boolean,
 ) {
-  const archive = useRunToolHistory(sessionId, runId, summary, open)
+  const archive = useRunToolHistory(sessionId, runId, summary)
   const entries = useMemo(() => {
     if (!summary) return records
     const archived = archive.data && buildRunHistories(archive.data).get(runId)

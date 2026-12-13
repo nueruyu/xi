@@ -145,31 +145,35 @@ export function ActivityGroup({
   label,
   active = false,
   activeLabel = 'Generating reasoning',
+  onInspect,
   children,
-  ...foldout
-}: Foldout & {
+}: {
   label: string
   active?: boolean
   activeLabel?: string
+  onInspect?: () => void
   children: ReactNode
 }) {
   return (
-    <Disclosure
-      data-slot="run-activity"
-      {...foldout}
-      summary={
-        <>
-          <span className="activity-group-label">{label}</span>
-          {active && <ActivityIndicator aria-label={activeLabel} />}
-        </>
-      }
-    >
-      {foldout.open && (
-        <Stack gap="sm" data-slot="run-activity-entries">
-          {children}
-        </Stack>
-      )}
-    </Disclosure>
+    <div data-slot="run-activity">
+      <div data-slot="run-activity-heading">
+        <span className="activity-group-label">{label}</span>
+        {active && <ActivityIndicator aria-label={activeLabel} />}
+        {onInspect && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Inspect inference"
+            onClick={onInspect}
+          >
+            <PanelRight />
+          </Button>
+        )}
+      </div>
+      <Stack gap="sm" data-slot="run-activity-entries">
+        {children}
+      </Stack>
+    </div>
   )
 }
 

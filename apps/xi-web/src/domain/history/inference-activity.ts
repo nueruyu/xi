@@ -21,7 +21,10 @@ function inferenceState(outcome: string | undefined, status: RunStatus): Inferen
   return 'interrupted'
 }
 
-export function inferenceActivity(records: RunHistory, status: RunStatus): InferenceActivity | null {
+export function inferenceActivity(
+  records: RunHistory,
+  status: RunStatus,
+): InferenceActivity | null {
   const started = records.find(({ kind }) => kind === 'inference_started')
   if (!started) return null
   const finished = records.find(({ kind }) => kind === 'inference_finished')

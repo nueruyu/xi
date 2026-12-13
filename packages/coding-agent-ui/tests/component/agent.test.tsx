@@ -93,7 +93,7 @@ it('reports queued runs and disables duplicate stop requests while stopping', ()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Stop run' }).disabled).toBe(true)
 })
 
-it('mounts activity details only when expanded and shows a collapsed failure summary', () => {
+it('always shows activity rows and mounts tool details only when expanded', () => {
   const tool = (open: boolean) => (
     <ToolActivity
       title="Shell"
@@ -109,21 +109,24 @@ it('mounts activity details only when expanded and shows a collapsed failure sum
       <p>Full tool output</p>
     </ToolActivity>
   )
-  const group = (open: boolean, toolOpen = false) => (
-    <ActivityGroup label="Activity" open={open}>
+  const inspect = vi.fn()
+  const group = (toolOpen: boolean) => (
+    <ActivityGroup label="Inference" onInspect={inspect}>
       {tool(toolOpen)}
     </ActivityGroup>
   )
-  const { rerender } = render(group(false))
-  expect(screen.queryByText('Shell')).toBeNull()
+  const { container, rerender } = render(group(false))
+  expect(screen.getByText('Shell')).toBeTruthy()
+  expect(container.querySelector('[data-slot="run-activity"]')?.tagName).toBe('DIV')
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect inference' }))
+  expect(inspect).toHaveBeenCalledTimes(1)
 
-  rerender(group(true))
   expect(screen.getByText('Failed')).toBeTruthy()
   expect(screen.getByText('1m 5s')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe('Command failed')
   expect(screen.queryByText('Full tool output')).toBeNull()
 
-  rerender(group(true, true))
+  rerender(group(true))
   expect(screen.getByText('Full tool output')).toBeTruthy()
   expect(screen.getByText('example/repo')).toBeTruthy()
   expect(screen.queryByText('Command failed')).toBeNull()
