@@ -296,10 +296,11 @@ def test_legacy_run_grant_is_removed_without_losing_the_instruction(
             "grants": [],
             "managed_targets": [
                 {
-                    "repository": "example/one",
+                    "repository": repository,
                     "branch": "xi/session-session",
                     "number": None,
                 }
+                for repository in ("example/one", "example/two")
             ],
         }
         assert (
