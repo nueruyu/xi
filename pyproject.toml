@@ -90,7 +90,8 @@ include = [
     "packages/agent/tests",
     "evals",
 ]
-exclude = [".venv", "**/__pycache__"]
+# The Harbor probe runs in an isolated Python 3.12 environment.
+exclude = [".venv", "**/__pycache__", "evals/coding_agent/spike"]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.11"
