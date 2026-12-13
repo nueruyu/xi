@@ -6,13 +6,12 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
-import { toRun } from '@/application/api-mapping'
+import { toHistoryRecord, toRun } from '@/application/api-mapping'
 import { toolExecutionInspection, type RunPage } from '@/application/read-models'
 import { queryKeys } from './keys'
 import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
 import { historyQueries } from './history'
-import { readRunPage } from './history-reads'
-import { inferenceActivity } from '@/domain/history'
+import { inferenceActivity, type InferenceActivity } from '@/domain/history'
 import type { Run, SessionUsage } from '@/domain/run'
 import type { ApiSchemas } from '@xi/api-client'
 
@@ -46,32 +45,43 @@ export function useRunInspectionQuery<T>(
 function findInference(
   page: Pick<RunPage, 'runs' | 'events'> | undefined,
   runId: string,
-  activityId: number,
+  modelRequestId: number,
 ) {
   const run = page?.runs.find((run) => run.id === runId)
   if (!page || !run) return null
   return inferenceActivity(
-    page.events.filter((event) => event.runId === runId && event.activityId === activityId),
+    page.events.filter((event) => event.runId === runId && event.modelRequestId === modelRequestId),
     run.status,
   )
 }
 
-export function useInferenceInspectionQuery(id: string, runId: string, activityId: number) {
-  const api = useXiApi().history
+export function useInferenceInspectionQuery(id: string, runId: string, modelRequestId: number) {
+  const { history, runs } = useXiApi()
   const client = useQueryClient()
+  const key = queryKeys.inferenceInspection(id, runId, modelRequestId)
+  const recorded = () =>
+    findInference(
+      client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
+      runId,
+      modelRequestId,
+    )
   return useQuery({
-    queryKey: queryKeys.inferenceInspection(id, runId, activityId),
+    queryKey: key,
     queryFn: async () => {
-      const page = await readRunPage(api, id, { direction: 'at', anchor: runId })
-      return findInference(page, runId, activityId)
+      const cached = recorded() ?? client.getQueryData<InferenceActivity | null>(key)
+      if (cached && cached.finishedAt !== null) return cached
+      const response = await history.listActivity(id, { model_request_id: modelRequestId })
+      const events = response.events.map(toHistoryRecord).filter((event) => event.runId === runId)
+      if (events.length === 0) return null
+      if (events.some(({ kind }) => kind === 'inference_finished')) {
+        return inferenceActivity(events, 'completed')
+      }
+      const run = await runs.getSessionRun(id, runId)
+      return inferenceActivity(events, run.status)
     },
     initialData: () => {
-      const recorded = findInference(
-        client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
-        runId,
-        activityId,
-      )
-      return recorded && recorded.finishedAt !== null ? recorded : undefined
+      const cached = recorded()
+      return cached && cached.finishedAt !== null ? cached : undefined
     },
     staleTime: Infinity,
     gcTime: 0,
@@ -123,8 +133,17 @@ export function invalidateSessionChanges(client: QueryClient, id: string) {
   return invalidateRead(client, queryKeys.sessionChanges(id))
 }
 
-export function invalidateInferenceInspection(client: QueryClient, id: string, runId?: string) {
-  return invalidateRead(client, queryKeys.inferenceInspections(id, runId))
+export function invalidateInferenceInspection(
+  client: QueryClient,
+  id: string,
+  runId?: string,
+  modelRequestId?: number,
+) {
+  const key =
+    runId !== undefined && modelRequestId !== undefined
+      ? queryKeys.inferenceInspection(id, runId, modelRequestId)
+      : queryKeys.inferenceInspections(id, runId)
+  return invalidateRead(client, key)
 }
 
 export function invalidateToolInspection(

@@ -40,7 +40,6 @@ const runTransitions = new Set([
 ])
 
 const inferenceInspectionChanges = new Set([
-  'inference_finished',
   'completed',
   'failed',
   'stopped',
@@ -76,6 +75,7 @@ export async function catchUpHistory(
   const changedRuns = new Set<string>()
   const changedToolRuns = new Set<string>()
   const changedInferenceRuns = new Set<string>()
+  const finishedRequests = new Map<number, string>()
   let incomplete = false
   let changesUpdated = false
   try {
@@ -95,6 +95,8 @@ export async function catchUpHistory(
         if (runTransitions.has(event.kind)) changedRuns.add(event.runId)
         if (updatesToolInspection(event)) changedToolRuns.add(event.runId)
         if (inferenceInspectionChanges.has(event.kind)) changedInferenceRuns.add(event.runId)
+        if (event.kind === 'inference_finished' && event.modelRequestId !== undefined)
+          finishedRequests.set(event.modelRequestId, event.runId)
         changesUpdated ||= isWorkspaceChange(event) || isRunChange(event)
       }
       client.setQueryData<CachedSession>(key, (data) => data && receiveLiveHistory(data, page))
@@ -107,9 +109,16 @@ export async function catchUpHistory(
         ...(changesUpdated ? [invalidateSessionChanges(client, id)] : []),
         ...(incomplete
           ? [invalidateInferenceInspection(client, id)]
-          : [...changedInferenceRuns].map((runId) =>
-              invalidateInferenceInspection(client, id, runId),
-            )),
+          : [
+              ...[...changedInferenceRuns].map((runId) =>
+                invalidateInferenceInspection(client, id, runId),
+              ),
+              ...[...finishedRequests]
+                .filter(([, runId]) => !changedInferenceRuns.has(runId))
+                .map(([requestId, runId]) =>
+                  invalidateInferenceInspection(client, id, runId, requestId),
+                ),
+            ]),
         ...(incomplete
           ? [invalidateToolInspection(client, id)]
           : [...changedToolRuns].map((runId) => invalidateToolInspection(client, id, runId))),
@@ -161,6 +170,8 @@ export function useLiveHistoryCache(id: string) {
         if (changed) void invalidateInspection(client, id, event.runId)
         if (inferenceInspectionChanges.has(event.kind))
           void invalidateInferenceInspection(client, id, event.runId)
+        else if (event.kind === 'inference_finished' && event.modelRequestId !== undefined)
+          void invalidateInferenceInspection(client, id, event.runId, event.modelRequestId)
         if (updatesToolInspection(event) && event.toolCallId)
           void invalidateToolInspection(client, id, event.runId, event.toolCallId)
         if (isWorkspaceChange(event) || isRunChange(event))

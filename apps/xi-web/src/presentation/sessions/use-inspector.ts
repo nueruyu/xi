@@ -14,7 +14,7 @@ type InspectorTab = keyof typeof inspectorTabs
 type InspectorTarget =
   | { kind: 'session' }
   | { kind: 'run'; id: string; number: number }
-  | { kind: 'inference'; id: string; number: number; activityId: number }
+  | { kind: 'inference'; id: string; number: number; modelRequestId: number }
   | { kind: 'tool'; id: string; number: number; callId: string; executionId: string }
 
 const availableTabs: Record<InspectorTarget['kind'], readonly InspectorTab[]> = {
@@ -34,7 +34,7 @@ type InspectorSelection = {
   setTab: (tab: InspectorTab) => void
   inspectRun: (id: string, number: number, tab?: InspectorTab) => void
   inspectTool: (id: string, number: number, callId: string, executionId: string) => void
-  inspectInference: (id: string, number: number, activityId: number) => void
+  inspectInference: (id: string, number: number, modelRequestId: number) => void
   inspectSession: () => void
 }
 
@@ -50,8 +50,8 @@ export function createInspectorStore() {
       })),
     inspectTool: (id, number, callId, executionId) =>
       set({ target: { kind: 'tool', id, number, callId, executionId }, tab: 'summary' }),
-    inspectInference: (id, number, activityId) =>
-      set({ target: { kind: 'inference', id, number, activityId }, tab: 'summary' }),
+    inspectInference: (id, number, modelRequestId) =>
+      set({ target: { kind: 'inference', id, number, modelRequestId }, tab: 'summary' }),
     inspectSession: () =>
       set((current) => ({ target: { kind: 'session' }, tab: validTab('session', current.tab) })),
   }))

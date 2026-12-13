@@ -78,7 +78,7 @@ export const Inspector = memo(function Inspector({
     <InferenceInspection
       sessionId={sessionId}
       runId={inference.id}
-      activityId={inference.activityId}
+      modelRequestId={inference.modelRequestId}
     />
   ) : runId === null ? (
     <SessionSummaryTab sessionId={sessionId} />

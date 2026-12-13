@@ -149,8 +149,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
             inspector.getState().inspectTool(id, number, callId, executionId)
             pane.show()
           }}
-          onInspectInference={(id, number, activityId) => {
-            inspector.getState().inspectInference(id, number, activityId)
+          onInspectInference={(id, number, modelRequestId) => {
+            inspector.getState().inspectInference(id, number, modelRequestId)
             pane.show()
           }}
           onInspectRun={(id, number, tab) => {

@@ -46,8 +46,8 @@ export function useSessionUsage(sessionId: string) {
   return useSessionUsageQuery(sessionId).data
 }
 
-export function useInferenceInspection(sessionId: string, runId: string, activityId: number) {
-  const query = useInferenceInspectionQuery(sessionId, runId, activityId)
+export function useInferenceInspection(sessionId: string, runId: string, modelRequestId: number) {
+  const query = useInferenceInspectionQuery(sessionId, runId, modelRequestId)
   return {
     inference: query.data,
     loading: query.isLoading,

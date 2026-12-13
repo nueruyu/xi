@@ -8,13 +8,13 @@ function formatTime(timestamp: number | null) {
 export function InferenceInspection({
   sessionId,
   runId,
-  activityId,
+  modelRequestId,
 }: {
   sessionId: string
   runId: string
-  activityId: number
+  modelRequestId: number
 }) {
-  const { inference, loading, error, reload } = useInferenceInspection(sessionId, runId, activityId)
+  const { inference, loading, error, reload } = useInferenceInspection(sessionId, runId, modelRequestId)
   if (error) {
     return <RetryNotice message={error} label="Retry inference inspection" retry={reload} />
   }
