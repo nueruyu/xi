@@ -107,10 +107,16 @@ def history_routes(container: AppContainer) -> APIRouter:
 
     @router.get("/{session_id}/activity")
     async def list_activity(
-        session_id: str, cursor: HistoryCursor = 0
+        session_id: str,
+        cursor: HistoryCursor = 0,
+        model_request_id: Annotated[int | None, Query(ge=1, le=MAX_EVENT_ID)] = None,
     ) -> history.ListSessionEventsResponse:
         return await container.list_session_events.execute(
-            session_id, cursor, compact=True, defer_patch_inputs=True
+            session_id,
+            cursor,
+            compact=True,
+            defer_patch_inputs=True,
+            model_request_id=model_request_id,
         )
 
     @router.get("/{session_id}/events/{event_id}")

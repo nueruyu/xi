@@ -1108,6 +1108,8 @@ export interface components {
             output_id?: string | null;
             /** Tool Execution Id */
             tool_execution_id?: string | null;
+            /** Model Request Id */
+            model_request_id?: number | null;
         };
         /** SessionUsage */
         SessionUsage: {
@@ -1978,6 +1980,7 @@ export interface operations {
         parameters: {
             query?: {
                 cursor?: number;
+                model_request_id?: number | null;
             };
             header?: never;
             path: {

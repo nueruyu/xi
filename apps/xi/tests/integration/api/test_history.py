@@ -1136,21 +1136,39 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
         )
         assert [
             event["activity_id"] for event in active if event["kind"] == "tool_call"
-        ] == [1, 1, 2, 3, 5, 5]
+        ] == [1, 1, 2, 3, 4, 4]
         assert by_kind["tool_error"]["activity_id"] == 1
         assert [
             event["activity_id"] for event in active if event["kind"] == "tool_result"
-        ] == [1, 5]
+        ] == [1, 4]
         inference = [
             event for event in active if event["kind"].startswith("inference_")
         ]
         assert [(event["text"], event["activity_id"]) for event in inference] == [
+            ("started", 3),
+            ("completed", 3),
             ("started", 4),
-            ("completed", 4),
-            ("started", 6),
-            ("failed", 6),
+            ("failed", 4),
         ]
         assert all(event["observed_at"] for event in inference)
+        first_request, second_request = inference[0]["id"], inference[2]["id"]
+        assert [event["model_request_id"] for event in inference] == [
+            first_request,
+            first_request,
+            second_request,
+            second_request,
+        ]
+        calls = {
+            event["tool_call_id"]: event
+            for event in active
+            if event["kind"] == "tool_call"
+        }
+        assert calls["e"]["model_request_id"] == first_request
+        assert calls["f"]["model_request_id"] == first_request
+        assert by_kind["tool_result"]["model_request_id"] == first_request
+        assert client.get(
+            path + "/activity", params={"model_request_id": first_request}
+        ).json()["events"] == inference[:2]
         assert [
             event["activity_id"] for event in active if event["kind"] == "reasoning"
         ] == [1, 2]
@@ -1170,7 +1188,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
                 for event in active
                 if event.get("activity_id") == activity_id
             )
-            for activity_id in (1, 2, 3, 5)
+            for activity_id in (1, 2, 3, 4)
         }
         assert [
             (group["id"], group["first_event_id"], group["calls"], group["failed"])
@@ -1179,7 +1197,7 @@ def test_activity_group_ids_match_deferred_history_and_cursor_reads(
             (1, first_ids[1], 2, 1),
             (2, first_ids[2], 1, 0),
             (3, first_ids[3], 1, 0),
-            (5, first_ids[5], 2, 0),
+            (4, first_ids[4], 2, 0),
         ]
         archived = client.get(
             path + f"/runs/{run_id}/tools", params={"through": marker["id"]}

@@ -133,6 +133,7 @@ class SqliteHistoryQueryService(HistoryQueryService):
         through: int | None = None,
         tools_only: bool = False,
         summarize_patches: bool = False,
+        model_request_id: int | None = None,
     ) -> list[SessionTimelineEntry] | None:
         async with self._db.connection() as connection:
             await connection.exec_driver_sql("BEGIN")
@@ -152,6 +153,10 @@ class SqliteHistoryQueryService(HistoryQueryService):
                 values["through"] = through
             if tools_only:
                 filters.append(TOOL_EVENTS)
+            if model_request_id is not None:
+                filters.append("e.model_request_id = :request")
+                filters.append("e.kind IN ('inference_started', 'inference_finished')")
+                values["request"] = model_request_id
             if compact:
                 filters.append(VISIBLE_MESSAGES)
 

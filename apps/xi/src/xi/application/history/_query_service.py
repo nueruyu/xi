@@ -47,5 +47,6 @@ class HistoryQueryService(ABC):
         through: int | None = None,
         tools_only: bool = False,
         summarize_patches: bool = False,
+        model_request_id: int | None = None,
     ) -> list[SessionTimelineEntry] | None:
         """Return None for a missing session, not for an empty page."""

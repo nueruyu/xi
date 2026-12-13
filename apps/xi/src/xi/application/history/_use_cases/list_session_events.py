@@ -20,6 +20,7 @@ class ListSessionEvents:
         defer_patch_inputs: bool = False,
         run_id: str | None = None,
         summarize_patches: bool = False,
+        model_request_id: int | None = None,
         through: int | None = None,
         tools_only: bool = False,
     ) -> ListSessionEventsResponse:
@@ -33,6 +34,7 @@ class ListSessionEvents:
             through=through,
             tools_only=tools_only,
             summarize_patches=summarize_patches,
+            model_request_id=model_request_id,
             run_id=RunId(run_id) if run_id is not None else None,
         )
         if events is None:

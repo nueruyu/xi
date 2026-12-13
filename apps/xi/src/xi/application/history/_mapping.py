@@ -20,4 +20,5 @@ def timeline_entry_dto(entry: SessionTimelineEntry) -> SessionTimelineEntryDTO:
         activity_id=entry.activity_id,
         output_id=entry.output_id,
         tool_execution_id=entry.tool_execution_id,
+        model_request_id=entry.model_request_id,
     )
