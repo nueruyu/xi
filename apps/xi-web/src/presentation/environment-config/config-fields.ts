@@ -34,6 +34,11 @@ export const operationLabels = {
   'push.session_branch': 'Push to managed branches',
   'push.other_branches': 'Push to unmanaged branches',
   create_pull_request: 'Create pull request',
+  'pull_request.write.managed': 'Update managed pull requests',
+  'pull_request.write.other': 'Update unmanaged pull requests',
+  'pull_request.merge': 'Merge pull requests',
+  'issue.write': 'Write issues',
+  'comment.write': 'Write comments',
 } as const
 
 export function setConfig(path: string[], value: NonNullable<ConfigEdit['value']>): ConfigEdit {
