@@ -95,7 +95,9 @@ class WorkbenchSetup:
                             if isinstance(target, CreatedBranch)
                             else ManagedPullRequest(target.repository, target.number)
                         )
-                        await self._managed_targets.set(session.id, managed, managed=True)
+                        await self._managed_targets.set(
+                            session.id, managed, managed=True
+                        )
 
                 github = GitHubBridge(
                     GitHubProxy(
@@ -103,7 +105,9 @@ class WorkbenchSetup:
                         authorize_operation,
                         client,
                         self._github_token,
-                        on_created=record_created if self._managed_targets is not None else None,
+                        on_created=record_created
+                        if self._managed_targets is not None
+                        else None,
                     )
                 )
                 handlers.update(

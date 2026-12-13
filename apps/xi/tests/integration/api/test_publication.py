@@ -37,7 +37,9 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
             if request.instruction == "inspect":
                 return
             proposal = PullRequestProposal(
-                PublicationTarget("example/one", f"xi/session-{request.session_id.value}"),
+                PublicationTarget(
+                    "example/one", f"xi/session-{request.session_id.value}"
+                ),
                 "a" * 40,
                 "main",
                 "Review changes",
@@ -220,10 +222,13 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         wait_for(client, path, "completed")
         assert client.get(approval_path).json()["grants"] == grants
 
-        assert client.post(
-            f"{path}/managed-targets",
-            json={"repository": "example/one", "number": 17, "managed": True},
-        ).status_code == 204
+        assert (
+            client.post(
+                f"{path}/managed-targets",
+                json={"repository": "example/one", "number": 17, "managed": True},
+            ).status_code
+            == 204
+        )
         assert not any(
             target["number"] == 17
             for target in client.get(f"{other_path}/publication-approvals").json()[
@@ -239,10 +244,13 @@ def test_publication_approvals_survive_reconnect_not_restart_and_stop_cancels_pe
         assert {"repository": "example/one", "branch": None, "number": 17} in state[
             "managed_targets"
         ]
-        assert client.post(
-            f"{path}/managed-targets",
-            json={"repository": "example/one", "number": 17, "managed": False},
-        ).status_code == 204
+        assert (
+            client.post(
+                f"{path}/managed-targets",
+                json={"repository": "example/one", "number": 17, "managed": False},
+            ).status_code
+            == 204
+        )
         assert not any(
             target["number"] == 17
             for target in client.get(approval_path).json()["managed_targets"]

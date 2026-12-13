@@ -74,7 +74,9 @@ class Session:
 
     def with_managed_target(self, target: ManagedTarget, *, managed: bool) -> "Session":
         self.require_open()
-        if target.repository not in {repo.slug for repo in self.environment.repositories}:
+        if target.repository not in {
+            repo.slug for repo in self.environment.repositories
+        }:
             raise ValueError("Repository is not registered for this session.")
         targets = self.managed_targets or ()
         if managed == self.manages(target):

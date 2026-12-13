@@ -228,11 +228,15 @@ class AppContainer:
 
     @cached_property
     def managed_targets(self) -> publication.ManagedTargetService:
-        return publication.ManagedTargetService(self.session_repository, self.transaction_scope)
+        return publication.ManagedTargetService(
+            self.session_repository, self.transaction_scope
+        )
 
     @cached_property
     def set_managed_target(self) -> publication.SetManagedTarget:
-        return publication.SetManagedTarget(self.managed_targets, self.publication_authorization)
+        return publication.SetManagedTarget(
+            self.managed_targets, self.publication_authorization
+        )
 
     @cached_property
     def publication_authorization(self) -> publication.PublicationAuthorizationService:

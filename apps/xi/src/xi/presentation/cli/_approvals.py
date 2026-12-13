@@ -37,8 +37,13 @@ def approvals_parser(parser: argparse.ArgumentParser) -> None:
     revoke.add_argument(
         "action",
         choices=(
-            "read", "push", "pull_request", "pull_request_update",
-            "pull_request_merge", "issue_write", "comment_write",
+            "read",
+            "push",
+            "pull_request",
+            "pull_request_update",
+            "pull_request_merge",
+            "issue_write",
+            "comment_write",
         ),
     )
     revoke.add_argument("repository")

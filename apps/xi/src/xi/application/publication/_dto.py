@@ -24,7 +24,9 @@ class PublicationScopeDTO(BaseModel):
     def scope(self) -> PublicationScope:
         return PublicationScope(
             self.action,
-            PublicationTarget(self.repository, self.branch, self.number, self.comment_id),
+            PublicationTarget(
+                self.repository, self.branch, self.number, self.comment_id
+            ),
         )
 
 

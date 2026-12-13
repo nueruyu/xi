@@ -3,7 +3,9 @@ from typing import Literal
 
 from ..repository_access import RepositoryOperation
 
-PublicationAction = RepositoryOperation | Literal["manage_branch", "manage_pull_request"]
+PublicationAction = (
+    RepositoryOperation | Literal["manage_branch", "manage_pull_request"]
+)
 MetadataAction = Literal[
     "pull_request_update", "pull_request_merge", "issue_write", "comment_write"
 ]

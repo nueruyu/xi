@@ -91,7 +91,8 @@ class PublicationAuthorizationService:
             session is None
             or session.deleting
             or session.manages(target)
-            or target.repository not in {repo.slug for repo in session.environment.repositories}
+            or target.repository
+            not in {repo.slug for repo in session.environment.repositories}
         ):
             return False
         # Explicit deny is not an invitation to promote the target.
@@ -100,7 +101,10 @@ class PublicationAuthorizationService:
             if isinstance(target, ManagedBranch)
             else "pull_request.write.other"
         )
-        for policy in (session.config.repositories, session.environment.config.repositories):
+        for policy in (
+            session.config.repositories,
+            session.environment.config.repositories,
+        ):
             configured = policy.decision(target.repository, rule)
             if configured == "deny":
                 return False
@@ -110,7 +114,11 @@ class PublicationAuthorizationService:
         if self._policy_decision(promoted, proposal) == "deny":
             return False
         request = PublicationConfirmation(
-            uuid4().hex, session_id, run_id, ManageTargetProposal(proposal.target), False
+            uuid4().hex,
+            session_id,
+            run_id,
+            ManageTargetProposal(proposal.target),
+            False,
         )
         if await self._confirmations.wait_for_decision(request) != "once":
             return False
@@ -131,10 +139,7 @@ class PublicationAuthorizationService:
             uuid4().hex, session_id, run_id, proposal, decision is None
         )
         reply = await self._confirmations.wait_for_decision(request)
-        return (
-            reply != "deny"
-            and await self._decision(session_id, proposal) != "deny"
-        )
+        return reply != "deny" and await self._decision(session_id, proposal) != "deny"
 
     def revoke_target(self, session_id: SessionId, target: ManagedTarget) -> None:
         publication_target = (

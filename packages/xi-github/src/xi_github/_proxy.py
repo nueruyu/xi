@@ -512,7 +512,8 @@ class GitHubProxy:
             kind = "PullRequest"
             action, operation = "pull_request_update", "Update pull request"
             validate_fields(
-                args, frozenset(("title", "body", "base", "state", "maintainer_can_modify")),
+                args,
+                frozenset(("title", "body", "base", "state", "maintainer_can_modify")),
                 required=True,
             )
             if "base" in args:
@@ -524,22 +525,39 @@ class GitHubProxy:
             number = int(pr[1])
             kind = "PullRequest"
             action, operation = "pull_request_merge", "Merge pull request"
-            validate_fields(args, frozenset(("sha", "merge_method", "commit_title", "commit_message")))
+            validate_fields(
+                args,
+                frozenset(("sha", "merge_method", "commit_title", "commit_message")),
+            )
             self._require_merge_sha(args.get("sha"))
         elif path == "/issues" and req.method == "POST":
             action, operation = "issue_write", "Create issue"
             validate_fields(
-                args, frozenset(("title", "body", "labels", "assignees", "milestone")),
+                args,
+                frozenset(("title", "body", "labels", "assignees", "milestone")),
                 required=True,
             )
         elif issue and req.method == "PATCH" and not issue[2]:
             number = int(issue[1])
             metadata = await self._metadata(slug, f"/repos/{slug}/issues/{number}")
             if "pull_request" in metadata:
-                raise ValueError("Use the pull request endpoint to edit a pull request.")
+                raise ValueError(
+                    "Use the pull request endpoint to edit a pull request."
+                )
             action, operation = "issue_write", "Update issue"
             validate_fields(
-                args, frozenset(("title", "body", "state", "state_reason", "labels", "assignees", "milestone")),
+                args,
+                frozenset(
+                    (
+                        "title",
+                        "body",
+                        "state",
+                        "state_reason",
+                        "labels",
+                        "assignees",
+                        "milestone",
+                    )
+                ),
                 required=True,
             )
         elif issue and req.method == "POST" and issue[2]:
@@ -565,7 +583,8 @@ class GitHubProxy:
             action = "comment_write"
             operation = "Update comment" if req.method == "PATCH" else "Delete comment"
             validate_fields(
-                args, frozenset(("body",)) if req.method == "PATCH" else frozenset(),
+                args,
+                frozenset(("body",)) if req.method == "PATCH" else frozenset(),
                 required=req.method == "PATCH",
             )
         else:

@@ -268,9 +268,11 @@ async def test_rest_pr_write_is_not_authorized_as_an_issue_write() -> None:
                 request("PATCH", f"/repos/{slug}/issues/12"), b'{"state":"closed"}'
             )
         assert writes == []
-        assert (await proxy.handle(
-            request("PATCH", f"/repos/{slug}/pulls/12"), b'{"title":"Updated"}'
-        )).status == 200
+        assert (
+            await proxy.handle(
+                request("PATCH", f"/repos/{slug}/pulls/12"), b'{"title":"Updated"}'
+            )
+        ).status == 200
         assert len(writes) == 1
         assert writes[0].action == "pull_request_update"
         assert writes[0].number == 12
@@ -296,19 +298,25 @@ async def test_graphql_update_resolves_repository_and_pr_before_approval() -> No
             assert req.headers["authorization"] == "Bearer read"
             return httpx.Response(
                 200,
-                json={"data": {"node": {
-                    "__typename": "PullRequest",
-                    "number": 19,
-                    "repository": {"nameWithOwner": target_repository},
-                }}},
+                json={
+                    "data": {
+                        "node": {
+                            "__typename": "PullRequest",
+                            "number": 19,
+                            "repository": {"nameWithOwner": target_repository},
+                        }
+                    }
+                },
             )
         assert req.headers["authorization"] == "Bearer pull_request"
         return httpx.Response(200, json={"data": {"updatePullRequest": {}}})
 
-    body = json.dumps({
-        "query": "mutation ($input: UpdatePullRequestInput!) { updatePullRequest(input:$input){ clientMutationId } }",
-        "variables": {"input": {"pullRequestId": "PR", "title": "Updated"}},
-    }).encode()
+    body = json.dumps(
+        {
+            "query": "mutation ($input: UpdatePullRequestInput!) { updatePullRequest(input:$input){ clientMutationId } }",
+            "variables": {"input": {"pullRequestId": "PR", "title": "Updated"}},
+        }
+    ).encode()
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as client:
         proxy = GitHubProxy([slug], approve, client, token)
         assert (await proxy.handle(request("POST", "/graphql"), body)).status == 200

@@ -74,9 +74,7 @@ class RepositoryPolicy:
             return "deny"
         operation: RepositoryRule
         if action == "push":
-            operation = (
-                "push.session_branch" if managed else "push.other_branches"
-            )
+            operation = "push.session_branch" if managed else "push.other_branches"
         elif action == "pull_request_update":
             operation = (
                 "pull_request.write.managed" if managed else "pull_request.write.other"
