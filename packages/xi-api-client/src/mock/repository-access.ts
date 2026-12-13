@@ -1,6 +1,11 @@
 import type { ApiSchemas } from '../api.js'
 import { HttpError } from '../http.js'
-import { managedTargets, type StoredPolicy, type StoredPublication, type StoredSession } from './models.js'
+import {
+  managedTargets,
+  type StoredPolicy,
+  type StoredPublication,
+  type StoredSession,
+} from './models.js'
 import { parsePolicy } from './repository-policy.js'
 
 type PublicationScope = ApiSchemas['PublicationScopeDTO']

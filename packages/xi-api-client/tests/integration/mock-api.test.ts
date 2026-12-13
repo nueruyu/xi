@@ -79,9 +79,8 @@ it('accepts later instructions while a run is active and applies them in order',
   await vi.advanceTimersToNextTimerAsync()
   const { pending } = await api.publications.publicationApprovals(id)
   expect(pending).toHaveLength(1)
-  expect((await api.history.getSession(id)).events.some((event) => event.kind === 'pull_request')).toBe(
-    false,
-  )
+  const before = await api.history.getSession(id)
+  expect(before.events.some((event) => event.kind === 'pull_request')).toBe(false)
   expect(pending[0].action).toBe('push')
   await api.publications.decidePublication(id, pending[0].id, { decision: 'once' })
   const [pr] = (await api.publications.publicationApprovals(id)).pending
@@ -94,7 +93,9 @@ it('accepts later instructions while a run is active and applies them in order',
   expect(detail.runs.map((run) => run.status)).toEqual(['completed', 'completed'])
   expect(detail.events.some((event) => event.kind === 'pull_request')).toBe(false)
   expect(detail.events.some((event) => event.kind === 'pushed')).toBe(false)
-  const prEvent = detail.events.find((event) => event.kind === 'text' && event.text.includes('/pull/1'))
+  const prEvent = detail.events.find(
+    (event) => event.kind === 'text' && event.text.includes('/pull/1'),
+  )
   expect(prEvent?.run_id).toBe(detail.runs[1].id)
 })
 
