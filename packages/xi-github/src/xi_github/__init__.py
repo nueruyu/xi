@@ -1,6 +1,10 @@
 from ._app import GitHubApp, InstallationToken, missing_app
 from ._operations import (
     BranchPush,
+    CreatedBranch,
+    CreatedPullRequest,
+    CreatedTarget,
+    MetadataWrite,
     PullRequestCreation,
     RepositoryOperation,
     RepositoryRead,
@@ -14,6 +18,10 @@ __all__ = [
     "GITHUB_API_SERVICE",
     "GIT_SERVICE",
     "BranchPush",
+    "CreatedBranch",
+    "CreatedPullRequest",
+    "CreatedTarget",
+    "MetadataWrite",
     "GitHubApp",
     "GitHubProxy",
     "InstallationToken",

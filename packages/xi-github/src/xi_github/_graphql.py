@@ -6,6 +6,7 @@ from graphql import (
     OperationType,
     get_operation_ast,
     parse,
+    print_ast,
     value_from_ast_untyped,
 )
 from graphql.language import (
@@ -13,17 +14,27 @@ from graphql.language import (
     FragmentDefinitionNode,
     FragmentSpreadNode,
     InlineFragmentNode,
+    NameNode,
     SelectionSetNode,
 )
 from pydantic import TypeAdapter
+
+from ._writes import GRAPH_WRITES
 
 _MAX_GRAPHQL_TOKENS = 16_000
 
 
 @dataclass(frozen=True)
+class GraphMutation:
+    name: str
+    inputs: dict[str, object]
+    response_key: str
+
+
+@dataclass(frozen=True)
 class GraphRequest:
     repositories: tuple[str, ...]
-    create: dict[str, object] | None = None
+    mutation: GraphMutation | None = None
 
 
 def classify_graphql(
@@ -74,20 +85,27 @@ def classify_graphql(
         if (
             len(selections) != 1
             or not isinstance(selections[0], FieldNode)
-            or selections[0].name.value != "createPullRequest"
+            or selections[0].name.value not in GRAPH_WRITES
         ):
-            raise ValueError("Only pull request creation is enabled.")
+            raise ValueError("This GitHub mutation is not enabled.")
         field = selections[0]
         if (
             op.directives
             or field.directives
             or any(v.default_value for v in op.variable_definitions or ())
         ):
-            raise ValueError("Use explicit inputs for a pull request.")
+            raise ValueError("Use explicit inputs for a GitHub mutation.")
         value = arguments(field).get("input")
         if not isinstance(value, dict):
-            raise ValueError("Missing pull request input.")
-        return GraphRequest((), TypeAdapter(dict[str, object]).validate_python(value))
+            raise ValueError("Missing GitHub mutation input.")
+        return GraphRequest(
+            (),
+            GraphMutation(
+                field.name.value,
+                TypeAdapter(dict[str, object]).validate_python(value),
+                field.alias.value if field.alias is not None else field.name.value,
+            ),
+        )
     if op.operation != OperationType.QUERY:
         raise ValueError("Unsupported GitHub operation.")
     repos: list[str] = []
@@ -104,3 +122,26 @@ def classify_graphql(
                 raise ValueError("Specify the owner and name of the repository.")
             repos.append(f"{owner}/{name}".lower())
     return GraphRequest(tuple(dict.fromkeys(repos)))
+
+
+def with_pull_request_receipt(
+    query: str, operation_name: str | None, receipt_key: str
+) -> str:
+    document = parse(query, max_tokens=_MAX_GRAPHQL_TOKENS)
+    operation = get_operation_ast(document, operation_name)
+    assert operation is not None
+    field = operation.selection_set.selections[0]
+    assert isinstance(field, FieldNode) and field.selection_set is not None
+    field.selection_set = SelectionSetNode(
+        selections=(
+            *field.selection_set.selections,
+            FieldNode(
+                alias=NameNode(value=receipt_key),
+                name=NameNode(value="pullRequest"),
+                selection_set=SelectionSetNode(
+                    selections=(FieldNode(name=NameNode(value="number")),)
+                ),
+            ),
+        )
+    )
+    return print_ast(document)

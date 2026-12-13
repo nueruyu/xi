@@ -9,6 +9,7 @@ from xi_github import (
     GIT_SERVICE,
     BranchPush,
     GitHubProxy,
+    MetadataWrite,
     ProxyRequest,
     PullRequestCreation,
     RepositoryOperation,
@@ -18,6 +19,7 @@ from xi_sandbox import Sandbox
 from xi_sandbox.guest_bridge import Reply, Request
 
 from ...domain.publication import (
+    MetadataProposal,
     PublicationProposal,
     PublicationTarget,
     PullRequestProposal,
@@ -40,8 +42,15 @@ def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
     match operation:
         case RepositoryRead(repository):
             return ReadProposal(PublicationTarget(repository, ""))
-        case BranchPush(repository, branch, commit):
-            return PushProposal(PublicationTarget(repository, branch), commit)
+        case BranchPush(repository, branch, commit, creating):
+            return PushProposal(PublicationTarget(repository, branch), commit, creating)
+        case MetadataWrite(repository, action, operation, changes, number, comment_id):
+            return MetadataProposal(
+                PublicationTarget(repository, number=number, comment_id=comment_id),
+                action,
+                operation,
+                changes,
+            )
         case PullRequestCreation(repository, head, commit, base, title, body):
             return PullRequestProposal(
                 PublicationTarget(repository, head), commit, base, title, body

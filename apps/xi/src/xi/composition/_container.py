@@ -216,6 +216,7 @@ class AppContainer:
                 author_name=self.settings.author_name,
                 author_email=self.settings.author_email,
                 authorization=self.publication_authorization,
+                managed_targets=self.managed_targets,
                 xic=self._xic,
                 github_token=GitHubApp(
                     self.settings.github_app_client_id,

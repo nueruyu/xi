@@ -9,7 +9,7 @@ import httpx
 import jwt
 from pydantic import BaseModel, SecretStr, ValidationError
 
-Access = Literal["read", "push", "pull_request"]
+Access = Literal["read", "push", "pull_request", "issue", "merge"]
 InstallationToken = Callable[[tuple[str, ...], Access], Awaitable[str]]
 _TOKEN_REFRESH_MARGIN = timedelta(minutes=1)
 _JWT_CLOCK_SKEW = timedelta(seconds=60)
@@ -20,6 +20,8 @@ _PERMISSIONS: dict[Access, dict[str, str]] = {
     "read": {"contents": "read", "pull_requests": "read"},
     "push": {"contents": "write"},
     "pull_request": {"contents": "read", "pull_requests": "write"},
+    "issue": {"contents": "read", "issues": "write"},
+    "merge": {"contents": "write", "pull_requests": "write"},
 }
 
 

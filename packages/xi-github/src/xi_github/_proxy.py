@@ -5,15 +5,21 @@ import zlib
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from http import HTTPStatus
 from urllib.parse import SplitResult, quote, urlsplit
+from uuid import uuid4
 
 import httpx
 from pydantic import TypeAdapter
-from xi_git import parse_push_update, validate_branch_name
+from xi_git import parse_push_update, push_succeeded, validate_branch_name
 
 from ._app import Access, InstallationToken
-from ._graphql import classify_graphql
+from ._graphql import GraphMutation, classify_graphql, with_pull_request_receipt
 from ._operations import (
     BranchPush,
+    CreatedBranch,
+    CreatedPullRequest,
+    CreatedTarget,
+    MetadataAction,
+    MetadataWrite,
     PullRequestCreation,
     RepositoryOperation,
     RepositoryRead,
@@ -26,6 +32,7 @@ from ._proxy_protocol import (
     ProxyRequest,
 )
 from ._source import validate_repository
+from ._writes import GRAPH_WRITES, validate_fields
 
 _API = "https://api.github.com"
 _MAX_GRAPHQL_REQUEST_BYTES = 256 * 1024
@@ -52,6 +59,8 @@ class GitHubProxy:
         authorize: Callable[[RepositoryOperation], Awaitable[bool]],
         client: httpx.AsyncClient,
         token: InstallationToken,
+        *,
+        on_created: Callable[[CreatedTarget], Awaitable[None]] | None = None,
     ) -> None:
         self._repos = frozenset(
             validate_repository(item).lower() for item in repositories
@@ -59,6 +68,7 @@ class GitHubProxy:
         self._authorize = authorize
         self._client = client
         self._token = token
+        self._on_created = on_created
 
     def _registered(self, slug: str) -> str:
         if slug.lower() not in self._repos:
@@ -166,6 +176,7 @@ class GitHubProxy:
         slug = self._registered(match[1])
         endpoint = match[2]
         access: Access = "read"
+        creation: CreatedBranch | None = None
         headers: dict[str, str] = {}
         if req.protocol == "version=2":
             headers["Git-Protocol"] = req.protocol
@@ -188,11 +199,15 @@ class GitHubProxy:
                 await self._read(slug)
             else:
                 access = "push"
-                branch, commit = parse_push_update(data)
-                await self._approve(BranchPush(slug, branch, commit))
+                update = parse_push_update(data)
+                await self._approve(
+                    BranchPush(slug, update.branch, update.commit, update.creating)
+                )
+                if update.creating:
+                    creation = CreatedBranch(slug, update.branch)
         else:
             raise ValueError("Unsupported Git operation.")
-        return await self._send(
+        result = await self._send(
             (slug,),
             access,
             req.method,
@@ -200,6 +215,14 @@ class GitHubProxy:
             headers,
             data,
         )
+        if (
+            creation is not None
+            and self._on_created is not None
+            and result.status == HTTPStatus.OK
+            and push_succeeded(result.data, creation.branch)
+        ):
+            await self._on_created(creation)
+        return result
 
     async def _handle_graphql(self, data: bytes, repository: str | None) -> ProxyReply:
         if len(data) > _MAX_GRAPHQL_REQUEST_BYTES:
@@ -213,8 +236,10 @@ class GitHubProxy:
         if operation_name is not None and not isinstance(operation_name, str):
             raise ValueError("Invalid GraphQL operation name.")
         graph = classify_graphql(query, variables, operation_name)
-        if graph.create is not None:
-            args = graph.create
+        mutation = graph.mutation
+        receipt_key: str | None = None
+        if mutation is not None and mutation.name == "createPullRequest":
+            args = mutation.inputs
             if set(args) - {
                 "repositoryId",
                 "headRefName",
@@ -243,6 +268,12 @@ class GitHubProxy:
             targets: tuple[str, ...]
             api_access: Access
             targets, api_access = (slug,), "pull_request"
+            if self._on_created is not None:
+                receipt_key = "xiReceipt" + uuid4().hex
+                query = with_pull_request_receipt(query, operation_name, receipt_key)
+        elif mutation is not None:
+            slug, api_access = await self._approve_graph_write(mutation, repository)
+            targets = (slug,)
         else:
             targets = graph.repositories
             if not targets:
@@ -250,7 +281,7 @@ class GitHubProxy:
             for slug in targets:
                 await self._read(slug)
             api_access = "read"
-        return await self._send(
+        result = await self._send(
             targets,
             api_access,
             "POST",
@@ -264,6 +295,10 @@ class GitHubProxy:
                 }
             ).encode(),
         )
+
+        if receipt_key is not None and mutation is not None:
+            result = await self._record_graph_creation(result, targets[0], mutation, receipt_key)
+        return result
 
     async def _resolve_graphql_repository(
         self, node_id: str, repository: str | None
@@ -310,7 +345,13 @@ class GitHubProxy:
                 {"Content-Type": "application/json"},
                 json.dumps({**args, "head": head}).encode(),
             )
+            if result.status == HTTPStatus.CREATED and self._on_created is not None:
+                number = _OBJECT.validate_json(result.data).get("number")
+                if type(number) is int and number > 0:
+                    await self._on_created(CreatedPullRequest(slug, number))
             return _without_clone_tokens(result)
+        if req.method != "GET" and not url.query:
+            return await self._handle_rest_write(req, slug, path, data)
         if req.method != "GET" or data:
             raise ValueError("This GitHub operation is not enabled.")
         await self._read(slug)
@@ -323,6 +364,205 @@ class GitHubProxy:
             "GET",
             _API + req.path,
             {"Accept": accept or "application/vnd.github+json"},
+        )
+        return _without_clone_tokens(result)
+
+    async def _record_graph_creation(
+        self,
+        result: ProxyReply,
+        slug: str,
+        mutation: GraphMutation,
+        receipt_key: str,
+    ) -> ProxyReply:
+        if result.status != HTTPStatus.OK or self._on_created is None:
+            return result
+        body = _OBJECT.validate_json(result.data)
+        payload = body.get("data")
+        if not isinstance(payload, dict):
+            return result
+        mutation_result = payload.get(mutation.response_key)
+        if not isinstance(mutation_result, dict):
+            return result
+        receipt = mutation_result.pop(receipt_key, None)
+        if isinstance(receipt, dict):
+            number = receipt.get("number")
+            if type(number) is int and number > 0:
+                await self._on_created(CreatedPullRequest(slug, number))
+        return ProxyReply(result.status, result.content_type, json.dumps(body).encode())
+
+    async def _resolve_graphql_node(
+        self, node_id: str, repository: str | None, types: tuple[str, ...]
+    ) -> tuple[str, str, int]:
+        query = """query XiTarget($id: ID!) {
+          node(id: $id) {
+            __typename
+            ... on PullRequest { number repository { nameWithOwner } }
+            ... on Issue { number repository { nameWithOwner } }
+            ... on IssueComment { repository { nameWithOwner } issue { number } }
+          }
+        }"""
+        for slug in sorted(self._repos, key=lambda item: (item != repository, item)):
+            try:
+                await self._read(slug)
+            except PermissionError:
+                continue
+            response = await self._send(
+                (slug,), "read", "POST", _API + "/graphql",
+                {"Content-Type": "application/json"},
+                json.dumps({"query": query, "variables": {"id": node_id}}).encode(),
+            )
+            if response.status != HTTPStatus.OK:
+                continue
+            body = _OBJECT.validate_json(response.data)
+            data = body.get("data")
+            if not isinstance(data, dict):
+                continue
+            node = data.get("node")
+            if not isinstance(node, dict):
+                continue
+            kind = node.get("__typename")
+            repo = node.get("repository")
+            if not isinstance(kind, str) or kind not in types or not isinstance(repo, dict):
+                continue
+            name = repo.get("nameWithOwner")
+            if not isinstance(name, str) or name.lower() != slug:
+                continue
+            subject = node.get("issue") if kind == "IssueComment" else node
+            if not isinstance(subject, dict):
+                continue
+            number = subject.get("number")
+            if type(number) is int and number > 0:
+                return slug, kind, number
+        raise ValueError("The GitHub target is not in a registered repository.")
+
+    async def _approve_graph_write(
+        self, mutation: GraphMutation, repository: str | None
+    ) -> tuple[str, Access]:
+        spec = GRAPH_WRITES[mutation.name]
+        assert spec is not None
+        args = mutation.inputs
+        validate_fields(args, spec.fields)
+        node_id = args.get(spec.target_key)
+        if not isinstance(node_id, str) or not node_id:
+            raise ValueError("Select a GitHub mutation target.")
+        number: int | None = None
+        comment_id: str | None = None
+        if spec.target_types == ("Repository",):
+            slug = await self._resolve_graphql_repository(node_id, repository)
+            kind = "Issue"
+        else:
+            slug, kind, number = await self._resolve_graphql_node(
+                node_id, repository, spec.target_types
+            )
+            if kind == "IssueComment":
+                comment_id = node_id
+                issue = await self._metadata(slug, f"/repos/{slug}/issues/{number}")
+                kind = "PullRequest" if "pull_request" in issue else "Issue"
+        if spec.action == "pull_request_merge":
+            self._require_merge_sha(args.get("expectedHeadOid"))
+        if "baseRefName" in args:
+            validate_branch_name(args["baseRefName"])
+        await self._approve(
+            MetadataWrite(
+                slug, spec.action, mutation.name, json.dumps(args, ensure_ascii=False, indent=2),
+                number, comment_id,
+            )
+        )
+        return slug, self._write_access(spec.action, kind)
+
+    @staticmethod
+    def _require_merge_sha(value: object) -> None:
+        if not isinstance(value, str) or not re.fullmatch(_SHA, value):
+            raise ValueError("A merge requires the expected head commit SHA.")
+
+    @staticmethod
+    def _write_access(action: MetadataAction, kind: str) -> Access:
+        if action == "pull_request_merge":
+            return "merge"
+        return "pull_request" if kind == "PullRequest" else "issue"
+
+    async def _handle_rest_write(
+        self, req: ProxyRequest, slug: str, path: str, data: bytes
+    ) -> ProxyReply:
+        args = _OBJECT.validate_json(data) if data else {}
+        number: int | None = None
+        comment_id: str | None = None
+        action: MetadataAction
+        operation: str
+        kind = "Issue"
+        pr = re.fullmatch(r"/pulls/([1-9][0-9]*)(/merge)?", path)
+        issue = re.fullmatch(r"/issues/([1-9][0-9]*)(/comments)?", path)
+        comment = re.fullmatch(r"/issues/comments/([1-9][0-9]*)", path)
+        await self._read(slug)
+        if pr and req.method == "PATCH" and not pr[2]:
+            number = int(pr[1])
+            kind = "PullRequest"
+            action, operation = "pull_request_update", "Update pull request"
+            validate_fields(
+                args, frozenset(("title", "body", "base", "state", "maintainer_can_modify")),
+                required=True,
+            )
+            if "base" in args:
+                validate_branch_name(args["base"])
+        elif pr and req.method == "PUT" and pr[2]:
+            number = int(pr[1])
+            kind = "PullRequest"
+            action, operation = "pull_request_merge", "Merge pull request"
+            validate_fields(args, frozenset(("sha", "merge_method", "commit_title", "commit_message")))
+            self._require_merge_sha(args.get("sha"))
+        elif path == "/issues" and req.method == "POST":
+            action, operation = "issue_write", "Create issue"
+            validate_fields(
+                args, frozenset(("title", "body", "labels", "assignees", "milestone")),
+                required=True,
+            )
+        elif issue and req.method == "PATCH" and not issue[2]:
+            number = int(issue[1])
+            metadata = await self._metadata(slug, f"/repos/{slug}/issues/{number}")
+            if "pull_request" in metadata:
+                raise ValueError("Use the pull request endpoint to edit a pull request.")
+            action, operation = "issue_write", "Update issue"
+            validate_fields(
+                args, frozenset(("title", "body", "state", "state_reason", "labels", "assignees", "milestone")),
+                required=True,
+            )
+        elif issue and req.method == "POST" and issue[2]:
+            number = int(issue[1])
+            metadata = await self._metadata(slug, f"/repos/{slug}/issues/{number}")
+            kind = "PullRequest" if "pull_request" in metadata else "Issue"
+            action, operation = "comment_write", "Create comment"
+            validate_fields(args, frozenset(("body",)), required=True)
+        elif comment and req.method in ("PATCH", "DELETE"):
+            metadata = await self._metadata(slug, f"/repos/{slug}{path}")
+            issue_url = metadata.get("issue_url")
+            node_id = metadata.get("node_id")
+            target = re.fullmatch(
+                rf"{re.escape(_API)}/repos/{re.escape(slug)}/issues/([1-9][0-9]*)",
+                issue_url if isinstance(issue_url, str) else "",
+                re.IGNORECASE,
+            )
+            if target is None or not isinstance(node_id, str):
+                raise ValueError("The comment is not in a registered repository.")
+            number, comment_id = int(target[1]), node_id
+            subject = await self._metadata(slug, f"/repos/{slug}/issues/{number}")
+            kind = "PullRequest" if "pull_request" in subject else "Issue"
+            action = "comment_write"
+            operation = "Update comment" if req.method == "PATCH" else "Delete comment"
+            validate_fields(
+                args, frozenset(("body",)) if req.method == "PATCH" else frozenset(),
+                required=req.method == "PATCH",
+            )
+        else:
+            raise ValueError("This GitHub operation is not enabled.")
+        await self._approve(
+            MetadataWrite(
+                slug, action, operation, json.dumps(args, ensure_ascii=False, indent=2),
+                number, comment_id,
+            )
+        )
+        result = await self._send(
+            (slug,), self._write_access(action, kind), req.method, _API + req.path,
+            {"Content-Type": "application/json"}, data,
         )
         return _without_clone_tokens(result)
 
