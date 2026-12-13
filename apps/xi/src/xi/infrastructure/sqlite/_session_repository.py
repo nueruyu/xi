@@ -1,4 +1,5 @@
 import json
+from dataclasses import asdict
 
 from sqlalchemy import delete, insert, select, update
 from xi_db import runs, sessions
@@ -15,6 +16,9 @@ def _editable_values(session: Session) -> dict[str, str | bool | None]:
         "deleting": session.deleting,
         "active_run_id": session.active_run_id.value if session.active_run_id else None,
         "session_policy": session.policy,
+        "managed_targets": json.dumps(
+            [asdict(target) for target in (session.managed_targets or ())]
+        ),
         "updated_at": session.updated_at,
     }
 

@@ -39,6 +39,7 @@ sessions = Table(
     Column("active_run_id", Text, ForeignKey("runs.id", use_alter=True)),
     Column("environment_policy", Text, nullable=False, server_default=text("''")),
     Column("session_policy", Text, nullable=False, server_default=text("''")),
+    Column("managed_targets", Text, nullable=False, server_default=text("'null'")),
     Column("default_https_hosts", Text, nullable=False, server_default=text("'[]'")),
     Column("updated_at", Text),
 )

@@ -20,7 +20,7 @@ push.session_branch = "ask"
 
 
 @pytest.mark.parametrize(
-    ("repository", "operation", "session_branch", "expected"),
+    ("repository", "operation", "managed", "expected"),
     [
         ("example/one", "read", False, "allow"),
         ("example/one", "push", True, "ask"),
@@ -35,14 +35,14 @@ push.session_branch = "ask"
 def test_repository_access_resolves_by_operation(
     repository: str,
     operation: RepositoryOperation,
-    session_branch: bool,
+    managed: bool,
     expected: Decision | None,
 ) -> None:
     assert (
         RepositoryPolicy.resolve(
             repository,
             operation,
-            session_branch=session_branch,
+            managed=managed,
             repositories=_REPOS,
             policies=(
                 RepositoryPolicy.parse(_OVERRIDE, _REPOS),

@@ -1,7 +1,7 @@
 import pytest
 from xi.domain.environment import EnvironmentId, EnvironmentSpec, RepositorySource
 from xi.domain.repository_access import RepositoryPolicy
-from xi.domain.session import Session, SessionId
+from xi.domain.session import ManagedBranch, ManagedPullRequest, Session, SessionId
 
 
 def test_session_policy_matches_only_the_owned_push_branch() -> None:
@@ -98,3 +98,36 @@ def test_session_web_research_inherits_and_overrides_independently() -> None:
     ):
         with pytest.raises(ValueError):
             session.with_policy("[web_research]\n" + invalid)
+
+
+def test_managed_targets_are_explicit_and_repository_scoped() -> None:
+    repo = RepositorySource("xi/project")
+    other = RepositorySource("xi/other")
+    session = Session(
+        SessionId("s"),
+        EnvironmentId("e"),
+        EnvironmentSpec("Test", "local", (repo, other)),
+        None,
+        "",
+    )
+    default = ManagedBranch(repo.slug, "xi/session-s")
+    branch = ManagedBranch(repo.slug, "topic")
+    pr = ManagedPullRequest(repo.slug, 12)
+    assert session.manages(default)
+    assert session.repository_decision(repo.slug, "push", "topic") == "deny"
+
+    session = session.with_managed_target(branch, managed=True)
+    session = session.with_managed_target(pr, managed=True)
+    assert session.manages(pr)
+    assert session.repository_decision(repo.slug, "push", "topic") is None
+    assert session.repository_decision(other.slug, "push", "topic") == "deny"
+    assert not session.manages(ManagedPullRequest(other.slug, 12))
+
+    session = session.with_managed_target(default, managed=False)
+    assert session.repository_decision(repo.slug, "push", default.branch) == "deny"
+    session = session.with_managed_target(branch, managed=False)
+    assert session.repository_decision(repo.slug, "push", branch.branch) == "deny"
+    with pytest.raises(ValueError, match="not registered"):
+        session.with_managed_target(
+            ManagedBranch("xi/unregistered", "topic"), managed=True
+        )

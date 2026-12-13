@@ -8,6 +8,7 @@ RepositoryOperation = Literal["read", "push", "pull_request"]
 RepositoryRule = Literal[
     "read", "push.session_branch", "push.other_branches", "create_pull_request"
 ]
+# Existing TOML keys retain compatibility but refer to managed branch scopes.
 _DEFAULT_DECISIONS: dict[RepositoryRule, Decision | None] = {
     "read": "allow",
     "push.session_branch": None,
@@ -44,7 +45,7 @@ class RepositoryPolicy:
         repository: str,
         action: RepositoryOperation,
         *,
-        session_branch: bool,
+        managed: bool,
         repositories: Collection[str],
         policies: tuple[Policy, ...],
     ) -> Decision | None:
@@ -53,7 +54,7 @@ class RepositoryPolicy:
         operation: RepositoryRule
         if action == "push":
             operation = (
-                "push.session_branch" if session_branch else "push.other_branches"
+                "push.session_branch" if managed else "push.other_branches"
             )
         else:
             operation = "create_pull_request" if action == "pull_request" else "read"

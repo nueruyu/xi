@@ -31,8 +31,8 @@ export interface ConfigValue {
 
 export const operationLabels = {
   read: 'Read',
-  'push.session_branch': 'Push to session branch',
-  'push.other_branches': 'Push to other branches',
+  'push.session_branch': 'Push to managed branches',
+  'push.other_branches': 'Push to unmanaged branches',
   create_pull_request: 'Create pull request',
 } as const
 
