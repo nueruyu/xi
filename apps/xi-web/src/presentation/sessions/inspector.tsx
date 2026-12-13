@@ -69,12 +69,17 @@ export const Inspector = memo(function Inspector({
     (tool || inference) && run
       ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
       : undefined
+  const detailLabel = tool ? 'Tool Execution' : inference ? 'Inference' : undefined
   const toolContent = (tab: 'summary' | 'input' | 'output') =>
     tool && <ToolInspection executionId={tool.executionId} tab={tab} {...toolDetails} />
   const summary = tool ? (
     toolContent('summary')
   ) : inference ? (
-    <InferenceInspection sessionId={sessionId} runId={inference.id} activityId={inference.activityId} />
+    <InferenceInspection
+      sessionId={sessionId}
+      runId={inference.id}
+      activityId={inference.activityId}
+    />
   ) : runId === null ? (
     <SessionSummaryTab sessionId={sessionId} />
   ) : (
@@ -86,7 +91,7 @@ export const Inspector = memo(function Inspector({
       label="Session inspector"
       breadcrumb={{
         root: 'Session',
-        current: tool ? 'Tool Execution' : inference ? 'Inference' : run ? `Run #${run.number}` : undefined,
+        current: detailLabel ?? (run ? `Run #${run.number}` : undefined),
         parent: runParent,
         onRoot: run
           ? () => {

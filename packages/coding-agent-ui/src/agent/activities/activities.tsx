@@ -160,12 +160,7 @@ export function ActivityGroup({
         <span className="activity-group-label">{label}</span>
         {active && <ActivityIndicator aria-label={activeLabel} />}
         {onInspect && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Inspect inference"
-            onClick={onInspect}
-          >
+          <Button variant="ghost" size="icon-sm" aria-label="Inspect inference" onClick={onInspect}>
             <PanelRight />
           </Button>
         )}

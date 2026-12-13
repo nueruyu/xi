@@ -7,13 +7,12 @@ import {
 } from '@tanstack/react-query'
 import { useXiApi } from '@/application/api-context'
 import { toRun } from '@/application/api-mapping'
-import { toolExecutionInspection } from '@/application/read-models'
+import { toolExecutionInspection, type RunPage } from '@/application/read-models'
 import { queryKeys } from './keys'
 import { reconcileLatestRunPage, type CachedSession } from '@/application/session-cache'
 import { historyQueries } from './history'
 import { readRunPage } from './history-reads'
 import { inferenceActivity } from '@/domain/history'
-import type { RunPage } from '@/application/read-models'
 import type { Run, SessionUsage } from '@/domain/run'
 import type { ApiSchemas } from '@xi/api-client'
 
@@ -62,17 +61,17 @@ export function useInferenceInspectionQuery(id: string, runId: string, activityI
   const client = useQueryClient()
   return useQuery({
     queryKey: queryKeys.inferenceInspection(id, runId, activityId),
-    queryFn: async () =>
-      findInference(await readRunPage(api, id, { direction: 'at', anchor: runId }), runId, activityId),
+    queryFn: async () => {
+      const page = await readRunPage(api, id, { direction: 'at', anchor: runId })
+      return findInference(page, runId, activityId)
+    },
     initialData: () => {
       const recorded = findInference(
         client.getQueryData<CachedSession>(queryKeys.sessionSnapshot(id)),
         runId,
         activityId,
       )
-      return recorded?.finishedAt !== null && recorded?.finishedAt !== undefined
-        ? recorded
-        : undefined
+      return recorded && recorded.finishedAt !== null ? recorded : undefined
     },
     staleTime: Infinity,
     gcTime: 0,

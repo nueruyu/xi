@@ -24,6 +24,7 @@ function runView(
   summary?: ToolHistorySummary,
   status: RunStatus = 'completed',
   preview: GenerationPreview | null = null,
+  inspectInference?: (activityId: number) => void,
 ) {
   return (
     <RunHistoryView
@@ -41,6 +42,7 @@ function runView(
         deleting: false,
         focusComposer: vi.fn(),
         inspect: vi.fn(),
+        inspectInference,
         usage: vi.fn(),
       }}
     />
@@ -52,10 +54,13 @@ function activityView(
   summary?: ToolHistorySummary,
   status: RunStatus = 'completed',
   preview: GenerationPreview | null = null,
+  inspectInference?: (activityId: number) => void,
 ) {
   return (
     <CopyProvider>
-      <HistoryFoldouts>{runView(records, summary, status, preview)}</HistoryFoldouts>
+      <HistoryFoldouts>
+        {runView(records, summary, status, preview, inspectInference)}
+      </HistoryFoldouts>
     </CopyProvider>
   )
 }
@@ -346,12 +351,18 @@ it('shows separate inference requests without timing or group disclosure', () =>
     text: 'completed',
   })
   const next = { ...start, id: 3, activityId: 2, observedAt: '2026-01-01T12:00:03Z' }
-  const { rerender } = render(activityView([start], undefined, 'running'), { wrapper: Wrapper })
+  const inspect = vi.fn()
+  const { rerender } = render(activityView([start], undefined, 'running', null, inspect), {
+    wrapper: Wrapper,
+  })
   expect(screen.getByText(/Inferring…/)).toBeTruthy()
   expect(screen.getByLabelText('Inference in progress')).toBeTruthy()
-  rerender(activityView([start, end, next], undefined, 'running'))
+  rerender(activityView([start, end, next], undefined, 'running', null, inspect))
   const first = screen.getByText('Inference', { exact: true })
   expect(first.closest('details')).toBeNull()
+  const buttons = screen.getAllByRole('button', { name: 'Inspect inference' })
+  fireEvent.click(buttons[1])
+  expect(inspect).toHaveBeenCalledWith(2)
   expect(screen.queryByText(/Started .*Ended/)).toBeNull()
   expect(screen.queryByText(/2\.5s/)).toBeNull()
   expect(screen.getAllByLabelText('Inference in progress')).toHaveLength(1)

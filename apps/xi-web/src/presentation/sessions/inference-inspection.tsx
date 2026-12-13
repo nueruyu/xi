@@ -16,7 +16,9 @@ export function InferenceInspection({
 }) {
   const { inference, loading, error, reload } = useInferenceInspection(sessionId, runId, activityId)
   if (error) return <RetryNotice message={error} label="Retry inference inspection" retry={reload} />
-  if (!inference) return <Notice>{loading ? 'Loading inference…' : 'No inference recorded.'}</Notice>
+  if (!inference) {
+    return <Notice>{loading ? 'Loading inference…' : 'No inference recorded.'}</Notice>
+  }
   const { state, startedAt, finishedAt, durationMs } = inference
   return (
     <Grid>
