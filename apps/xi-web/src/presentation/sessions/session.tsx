@@ -1,6 +1,7 @@
 import { sessionWorkState } from '@/domain/session'
 import { PanelRight } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { useUiPreferences } from '@/application/ui-preferences'
 import {
   useConversationBodies,
   useLiveHistory,
@@ -38,7 +39,8 @@ const noToolHistorySummaries: readonly ToolHistorySummary[] = []
 export function SessionPage({ sessionId }: { sessionId: string }) {
   const query = useLiveHistory(sessionId)
   const runs = query.data?.runs ?? noRuns
-  const pane = usePaneLayout()
+  const { preferences, setInspectorOpen, setInspectorWidthFraction } = useUiPreferences()
+  const pane = usePaneLayout({ open: preferences.inspectorOpen, onOpenChange: setInspectorOpen })
   const [inspector] = useState(createInspectorStore)
   const input = useRef<HTMLTextAreaElement>(null)
   const history = useSessionConversation(
@@ -117,7 +119,8 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
       />
       <SplitPane
         mode={pane.open ? (pane.coversPrimary ? 'full' : 'split') : 'closed'}
-        widthKey="xi.session-details-width"
+        widthFraction={preferences.inspectorWidthFraction}
+        onWidthFractionChange={setInspectorWidthFraction}
         onCanSplitChange={pane.setCanSplit}
         resizeLabel="Resize inspector"
         resizeControls="session-details"
@@ -147,6 +150,10 @@ export function SessionPage({ sessionId }: { sessionId: string }) {
           focusComposer={() => input.current?.focus()}
           onInspectTool={(id, number, callId, executionId) => {
             inspector.getState().inspectTool(id, number, callId, executionId)
+            pane.show()
+          }}
+          onInspectInference={(id, number, modelRequestId) => {
+            inspector.getState().inspectInference(id, number, modelRequestId)
             pane.show()
           }}
           onInspectRun={(id, number, tab) => {

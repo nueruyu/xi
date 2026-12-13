@@ -1,3 +1,4 @@
+from asyncio import CancelledError
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
@@ -17,6 +18,7 @@ from .._prompt import UserPromptReceiver
 from .._request import AgentRequest
 from .._tools import ToolExecutionManager
 from ._metrics import PydanticAgentMetricsMeter
+from ._model_requests import PydanticModelRequestTracker
 from ._prompts import PromptDeliveryTracker
 from ._settings import model_settings
 from ._stream import PydanticStreamHandler
@@ -78,6 +80,7 @@ class PydanticAgentRunner:
             frozenset({SUMMARY_TOOL_NAME}) if summaries else frozenset[str]()
         )
         stream = PydanticStreamHandler(observer, prompts, accepted, internal_names)
+        model_requests = PydanticModelRequestTracker(observer)
         instructions = request.instructions
         if summaries is not None:
             instructions = f"{instructions}\n{SUMMARY_INSTRUCTIONS}".strip()
@@ -114,6 +117,7 @@ class PydanticAgentRunner:
                 *([summaries.hooks()] if summaries is not None else []),
                 meter.hooks(),
                 metrics.hooks(),
+                model_requests.hooks(),
             ],
             defer_model_check=True,
             max_concurrency=1,
@@ -132,6 +136,14 @@ class PydanticAgentRunner:
                 ),
             )
             return result.output
+        except CancelledError:
+            await complete_before_cancellation(
+                model_requests.finish_request("cancelled")
+            )
+            raise
+        except Exception:
+            await complete_before_cancellation(model_requests.finish_request("failed"))
+            raise
         finally:
             try:
                 await complete_before_cancellation(meter.publish())

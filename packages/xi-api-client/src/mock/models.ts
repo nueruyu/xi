@@ -48,6 +48,7 @@ export type StoredEvent = Pick<
 > & {
   runId: string
   activityId?: number
+  modelRequestId?: number
   textDeferred?: boolean
   detailDeferred?: boolean
   toolCallId?: string | null
@@ -168,6 +169,7 @@ export function runDto({
 export function eventDto({
   runId,
   activityId,
+  modelRequestId,
   observedAt,
   toolCallId,
   toolState,
@@ -179,6 +181,7 @@ export function eventDto({
     ...event,
     run_id: runId,
     activity_id: activityId,
+    model_request_id: modelRequestId,
     observed_at: observedAt,
     tool_call_id: toolCallId,
     tool_execution_id: event.kind === 'tool_call' && toolCallId ? String(event.id) : undefined,

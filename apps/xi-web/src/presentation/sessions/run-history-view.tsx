@@ -1,5 +1,6 @@
 import {
   buildRunTimeline,
+  isInferenceActivity,
   type FollowUpMessage,
   type RunHistory,
   type ToolHistorySummary,
@@ -48,6 +49,7 @@ export function RunHistoryView({
   actions: {
     inspect: () => void
     inspectTool?: (callId: string, executionId: string) => void
+    inspectInference?: (modelRequestId: number) => void
     usage: () => void
     changes?: { open: () => void; repositories: string[] }
     cancel?: () => void
@@ -61,6 +63,7 @@ export function RunHistoryView({
     waitingForResponse &&
     active &&
     !preview &&
+    !records.some(isInferenceActivity) &&
     !records.some((record) => record.kind === 'tool_call' && record.toolCallId && !record.result)
   const activityOpen = useOpenRunActivity(run.id)
   const activity = useRunActivity(sessionId, run.id, records, toolSummary, activityOpen)
@@ -144,12 +147,9 @@ export function RunHistoryView({
               sessionId={sessionId}
               runId={run.id}
               status={run.status}
-              activityId={item.id}
-              records={item.records}
-              counts={item.counts}
-              onInspectTool={actions.inspectTool}
+              activity={item}
+              actions={actions}
               archive={item.archived ? activity : undefined}
-              preview={item.id === timeline.previewActivityId ? timeline.activityPreview : null}
             />
           )
         if (item.kind === 'follow-up') return followUp(item, true)

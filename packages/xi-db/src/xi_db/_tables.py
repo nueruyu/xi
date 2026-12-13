@@ -139,9 +139,16 @@ run_events = Table(
     Column("patch_lines", Integer),
     Column("activity_id", Integer),
     Column("output_id", Text),
+    Column("model_request_id", Integer),
     sqlite_autoincrement=True,
 )
 Index("run_events_by_run", run_events.c.run_id, run_events.c.id)
+Index(
+    "run_events_by_model_request",
+    run_events.c.model_request_id,
+    run_events.c.id,
+    sqlite_where=text("model_request_id IS NOT NULL"),
+)
 Index(
     "completed_events_by_run",
     run_events.c.run_id,

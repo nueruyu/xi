@@ -9,6 +9,7 @@ from agent import GenerationPreview as AgentPreview
 from agent import ModelUsage as RuntimeUsage
 from agent.events import (
     AgentEvent,
+    ModelRequestActivity,
     ReasoningGenerated,
     TextGenerated,
     ToolCallRejected,
@@ -24,6 +25,7 @@ from ...application import TransactionScope
 from ...application.run import (
     EXECUTION_PURPOSE,
     AcknowledgeInstructionDelivery,
+    AgentInference,
     AgentReasoning,
     AgentText,
     ExecutionObservation,
@@ -68,6 +70,8 @@ def _observation(run_id: RunId, event: AgentEvent) -> ExecutionObservation:
             )
         case ReasoningGenerated(text):
             return AgentReasoning(text)
+        case ModelRequestActivity(state):
+            return AgentInference(state)
         case RuntimeUsage():
             return InferenceUsageRecord(
                 run_id.value, EXECUTION_PURPOSE, model_usage(event)

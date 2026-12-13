@@ -16,4 +16,6 @@ async def history_records(
     async for entry in history.records(
         session_id, run_id, prefer_tool_summaries=prefer_tool_summaries
     ):
+        if entry.kind in {"inference_started", "inference_finished"}:
+            continue
         yield render_history_record(entry)

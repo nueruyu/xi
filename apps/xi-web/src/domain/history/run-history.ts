@@ -15,8 +15,12 @@ export function isToolActivity(event: HistoryRecord) {
   )
 }
 
+export function isInferenceActivity(event: HistoryRecord) {
+  return event.kind === 'inference_started' || event.kind === 'inference_finished'
+}
+
 export function isRunActivity(event: HistoryRecord) {
-  return event.kind === 'reasoning' || isToolActivity(event)
+  return event.kind === 'reasoning' || isInferenceActivity(event) || isToolActivity(event)
 }
 
 export function isSearchableHistoryRecord(event: HistoryRecord) {
