@@ -38,8 +38,8 @@ _GIT_REMOTE_HELPER = (
 ).encode()
 
 
-def publication_proposal(operation: RepositoryOperation) -> PublicationProposal:
-    match operation:
+def publication_proposal(proposal: RepositoryOperation) -> PublicationProposal:
+    match proposal:
         case RepositoryRead(repository):
             return ReadProposal(PublicationTarget(repository, ""))
         case BranchPush(repository, branch, commit, creating):

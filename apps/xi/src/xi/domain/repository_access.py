@@ -37,6 +37,13 @@ _DEFAULT_DECISIONS: dict[RepositoryRule, Decision | None] = {
     "comment.write": None,
 }
 REPOSITORY_RULES = tuple(_DEFAULT_DECISIONS)
+_DIRECT_RULES: dict[RepositoryOperation, RepositoryRule] = {
+    "read": "read",
+    "pull_request": "create_pull_request",
+    "pull_request_merge": "pull_request.merge",
+    "issue_write": "issue.write",
+    "comment_write": "comment.write",
+}
 
 repository_schema = PolicySchema("repositories", REPOSITORY_RULES)
 
@@ -80,11 +87,5 @@ class RepositoryPolicy:
                 "pull_request.write.managed" if managed else "pull_request.write.other"
             )
         else:
-            operation = {
-                "read": "read",
-                "pull_request": "create_pull_request",
-                "pull_request_merge": "pull_request.merge",
-                "issue_write": "issue.write",
-                "comment_write": "comment.write",
-            }[action]
+            operation = _DIRECT_RULES[action]
         return cls.resolve_rule(repository, operation, policies)

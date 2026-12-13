@@ -4,6 +4,7 @@ import re
 import zlib
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from http import HTTPStatus
+from typing import TypeGuard
 from urllib.parse import SplitResult, quote, urlsplit
 from uuid import uuid4
 
@@ -39,6 +40,11 @@ _MAX_GRAPHQL_REQUEST_BYTES = 256 * 1024
 _SHA = r"[0-9a-f]{40}"
 _SLUG = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
 _OBJECT = TypeAdapter(dict[str, object])
+
+
+def _is_json_object(value: object) -> TypeGuard[dict[str, object]]:
+    # Objects decoded from JSON always have string keys.
+    return isinstance(value, dict)
 
 
 def _without_clone_tokens(reply: ProxyReply) -> ProxyReply:
@@ -380,13 +386,13 @@ class GitHubProxy:
             return result
         body = _OBJECT.validate_json(result.data)
         payload = body.get("data")
-        if not isinstance(payload, dict):
+        if not _is_json_object(payload):
             return result
         mutation_result = payload.get(mutation.response_key)
-        if not isinstance(mutation_result, dict):
+        if not _is_json_object(mutation_result):
             return result
         receipt = mutation_result.pop(receipt_key, None)
-        if isinstance(receipt, dict):
+        if _is_json_object(receipt):
             number = receipt.get("number")
             if type(number) is int and number > 0:
                 await self._on_created(CreatedPullRequest(slug, number))
@@ -420,24 +426,24 @@ class GitHubProxy:
                 continue
             body = _OBJECT.validate_json(response.data)
             data = body.get("data")
-            if not isinstance(data, dict):
+            if not _is_json_object(data):
                 continue
             node = data.get("node")
-            if not isinstance(node, dict):
+            if not _is_json_object(node):
                 continue
             kind = node.get("__typename")
             repo = node.get("repository")
             if (
                 not isinstance(kind, str)
                 or kind not in types
-                or not isinstance(repo, dict)
+                or not _is_json_object(repo)
             ):
                 continue
             name = repo.get("nameWithOwner")
             if not isinstance(name, str) or name.lower() != slug:
                 continue
             subject = node.get("issue") if kind == "IssueComment" else node
-            if not isinstance(subject, dict):
+            if not _is_json_object(subject):
                 continue
             number = subject.get("number")
             if type(number) is int and number > 0:
