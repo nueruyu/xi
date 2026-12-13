@@ -1,4 +1,3 @@
-import json
 import re
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from http import HTTPStatus
@@ -14,16 +13,46 @@ from ._operations import (
     RepositoryOperation,
     RepositoryRead,
 )
+from ._proxy_protocol import GRAPHQL_PATH
 from ._source import validate_repository
-from ._transport import API_URL, GitHubTransport
+from ._transport import GitHubTransport
 
 COMMIT_SHA = r"[0-9a-f]{40}"
 JSON_OBJECT = TypeAdapter(dict[str, object])
 _MAX_REVIEW_DIFF_BYTES = 1024 * 1024
+_TARGET_QUERY = """query XiTarget($id: ID!) {
+  node(id: $id) {
+    __typename
+    ... on PullRequest { number repository { nameWithOwner } }
+    ... on Issue { number repository { nameWithOwner } }
+    ... on IssueComment { repository { nameWithOwner } issue { number } }
+  }
+}"""
 
 
 def is_json_object(value: object) -> TypeGuard[dict[str, object]]:
     return isinstance(value, dict)
+
+
+def _resolve_node_response(
+    body: dict[str, object], slug: str, types: tuple[str, ...]
+) -> tuple[str, int] | None:
+    data = body.get("data")
+    node = data.get("node") if is_json_object(data) else None
+    if not is_json_object(node):
+        return None
+    kind = node.get("__typename")
+    repo = node.get("repository")
+    if not isinstance(kind, str) or kind not in types or not is_json_object(repo):
+        return None
+    name = repo.get("nameWithOwner")
+    if not isinstance(name, str) or name.lower() != slug:
+        return None
+    subject = node.get("issue") if kind == "IssueComment" else node
+    if not is_json_object(subject):
+        return None
+    number = subject.get("number")
+    return (kind, number) if type(number) is int and number > 0 else None
 
 
 class GitHubRepositoryAccess:
@@ -60,17 +89,20 @@ class GitHubRepositoryAccess:
     async def read(self, slug: str) -> None:
         await self.approve(RepositoryRead(self.registered(slug)))
 
+    def _candidates(self, repository: str | None) -> list[str]:
+        return sorted(self._repos, key=lambda item: (item != repository, item))
+
     async def resolve_repository(self, node_id: str, repository: str | None) -> str:
         # Resolve the opaque node ID only within the registered repositories.
-        for slug in sorted(self._repos, key=lambda item: (item != repository, item)):
+        for slug in self._candidates(repository):
             try:
                 await self.read(slug)
             except PermissionError:
                 if len(self._repos) == 1:
                     raise
                 continue
-            response = await self._transport.send(
-                (slug,), "read", "GET", f"{API_URL}/repos/{slug}", {}
+            response = await self._transport.send_api(
+                (slug,), "read", "GET", f"/repos/{slug}"
             )
             if response.status in (HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND):
                 continue
@@ -85,57 +117,32 @@ class GitHubRepositoryAccess:
     async def resolve_node(
         self, node_id: str, repository: str | None, types: tuple[str, ...]
     ) -> tuple[str, str, int]:
-        query = """query XiTarget($id: ID!) {
-          node(id: $id) {
-            __typename
-            ... on PullRequest { number repository { nameWithOwner } }
-            ... on Issue { number repository { nameWithOwner } }
-            ... on IssueComment { repository { nameWithOwner } issue { number } }
-          }
-        }"""
-        for slug in sorted(self._repos, key=lambda item: (item != repository, item)):
+        for slug in self._candidates(repository):
             try:
                 await self.read(slug)
             except PermissionError:
                 continue
-            response = await self._transport.send(
+            response = await self._transport.send_api(
                 (slug,),
                 "read",
                 "POST",
-                API_URL + "/graphql",
-                {"Content-Type": "application/json"},
-                json.dumps({"query": query, "variables": {"id": node_id}}).encode(),
+                GRAPHQL_PATH,
+                body={"query": _TARGET_QUERY, "variables": {"id": node_id}},
             )
             if response.status != HTTPStatus.OK:
                 continue
-            body = JSON_OBJECT.validate_json(response.data)
-            data = body.get("data")
-            if not is_json_object(data):
-                continue
-            node = data.get("node")
-            if not is_json_object(node):
-                continue
-            kind = node.get("__typename")
-            repo = node.get("repository")
-            if (
-                not isinstance(kind, str)
-                or kind not in types
-                or not is_json_object(repo)
-            ):
-                continue
-            name = repo.get("nameWithOwner")
-            if not isinstance(name, str) or name.lower() != slug:
-                continue
-            subject = node.get("issue") if kind == "IssueComment" else node
-            if not is_json_object(subject):
-                continue
-            number = subject.get("number")
-            if type(number) is int and number > 0:
+            target = _resolve_node_response(
+                JSON_OBJECT.validate_json(response.data), slug, types
+            )
+            if target is not None:
+                kind, number = target
                 return slug, kind, number
         raise ValueError("The GitHub target is not in a registered repository.")
 
     async def metadata(self, slug: str, path: str) -> dict[str, object]:
-        result = await self._transport.send((slug,), "read", "GET", API_URL + path, {})
+        result = await self._transport.send_api(
+            (slug,), "read", "GET", f"/repos/{slug}{path}"
+        )
         if result.status != HTTPStatus.OK:
             raise ValueError(
                 "GitHub could not resolve the repository or pushed branch."
@@ -168,7 +175,7 @@ class GitHubRepositoryAccess:
         for key in ("draft", "maintainer_can_modify"):
             if key in args and not isinstance(args[key], bool):
                 raise ValueError("Invalid pull request option.")
-        ref_path = f"/repos/{slug}/git/ref/heads/{quote(head, safe='/')}"
+        ref_path = f"/git/ref/heads/{quote(head, safe='/')}"
 
         async def head_sha() -> str:
             ref = await self.metadata(slug, ref_path)
@@ -184,7 +191,7 @@ class GitHubRepositoryAccess:
         return head
 
     async def merge_revision(self, slug: str, number: int) -> tuple[str, str, str]:
-        metadata = await self.metadata(slug, f"/repos/{slug}/pulls/{number}")
+        metadata = await self.metadata(slug, f"/pulls/{number}")
         if metadata.get("number") != number:
             raise ValueError("GitHub could not resolve the pull request.")
         base = JSON_OBJECT.validate_python(metadata.get("base"))
@@ -208,12 +215,12 @@ class GitHubRepositoryAccess:
             raise ValueError(
                 "The pull request head no longer matches the merge request."
             )
-        reply = await self._transport.send(
+        reply = await self._transport.send_api(
             (slug,),
             "read",
             "GET",
-            f"{API_URL}/repos/{slug}/compare/{base}...{head}",
-            {"Accept": "application/vnd.github.diff"},
+            f"/repos/{slug}/compare/{base}...{head}",
+            accept="application/vnd.github.diff",
         )
         if (
             reply.status != HTTPStatus.OK

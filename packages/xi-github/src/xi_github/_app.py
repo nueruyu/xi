@@ -9,6 +9,8 @@ import httpx
 import jwt
 from pydantic import BaseModel, SecretStr, ValidationError
 
+from ._source import GITHUB_API_URL
+
 Access = Literal["read", "push", "pull_request", "issue", "merge"]
 InstallationToken = Callable[[tuple[str, ...], Access], Awaitable[str]]
 _TOKEN_REFRESH_MARGIN = timedelta(minutes=1)
@@ -85,7 +87,7 @@ class GitHubApp:
                 "Could not sign the GitHub App request. Check the server's private key."
             ) from exc
         async with httpx.AsyncClient(
-            base_url="https://api.github.com",
+            base_url=GITHUB_API_URL,
             transport=self._transport,
             timeout=_APP_HTTP_TIMEOUT_SECONDS,
             headers={

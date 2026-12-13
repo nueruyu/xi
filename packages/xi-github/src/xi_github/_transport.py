@@ -1,12 +1,12 @@
 import base64
+import json
 from http import HTTPStatus
 
 import httpx
 
 from ._app import Access, InstallationToken
 from ._proxy_protocol import MAX_TRANSFER, ProxyReply
-
-API_URL = "https://api.github.com"
+from ._source import GITHUB_API_URL, GITHUB_URL
 
 
 class GitHubTransport:
@@ -14,21 +14,43 @@ class GitHubTransport:
         self._client = client
         self._token = token
 
-    async def send(
+    async def send_api(
         self,
         repositories: tuple[str, ...],
         access: Access,
         method: str,
-        url: str,
-        headers: dict[str, str],
-        data: bytes = b"",
+        path: str,
+        *,
+        body: dict[str, object] | None = None,
+        accept: str | None = None,
     ) -> ProxyReply:
         token = await self._token(repositories, access)
-        if url.startswith(API_URL + "/"):
-            headers["Authorization"] = "Bearer " + token
-        else:
-            auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-            headers["Authorization"] = "Basic " + auth
+        headers = {"Authorization": "Bearer " + token}
+        if accept is not None:
+            headers["Accept"] = accept
+        if method != "GET":
+            headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode() if body is not None else b""
+        return await self._send(method, GITHUB_API_URL + path, headers, data)
+
+    async def send_git(
+        self,
+        repository: str,
+        access: Access,
+        method: str,
+        path: str,
+        headers: dict[str, str],
+        data: bytes,
+    ) -> ProxyReply:
+        token = await self._token((repository,), access)
+        auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        return await self._send(
+            method, GITHUB_URL + path, {**headers, "Authorization": "Basic " + auth}, data
+        )
+
+    async def _send(
+        self, method: str, url: str, headers: dict[str, str], data: bytes
+    ) -> ProxyReply:
         async with self._client.stream(
             method, url, headers=headers, content=data, follow_redirects=False
         ) as response:

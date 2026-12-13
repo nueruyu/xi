@@ -19,7 +19,7 @@ from graphql.language import (
 )
 from pydantic import TypeAdapter
 
-from ._writes import GRAPH_WRITES
+from ._writes import GRAPH_WRITE_MUTATIONS
 
 _MAX_GRAPHQL_TOKENS = 16_000
 
@@ -40,7 +40,7 @@ class GraphRequest:
 def classify_graphql(
     query: str, variables: dict[str, object], operation_name: str | None = None
 ) -> GraphRequest:
-    """Identify repository roots or one creation. GitHub evaluates the result selection."""
+    """Identify repository roots or one supported mutation. GitHub evaluates the result selection."""
     try:
         document = parse(query, max_tokens=_MAX_GRAPHQL_TOKENS)
     except (GraphQLError, RecursionError) as exc:
@@ -85,7 +85,7 @@ def classify_graphql(
         if (
             len(selections) != 1
             or not isinstance(selections[0], FieldNode)
-            or selections[0].name.value not in GRAPH_WRITES
+            or selections[0].name.value not in GRAPH_WRITE_MUTATIONS
         ):
             raise ValueError("This GitHub mutation is not enabled.")
         field = selections[0]
