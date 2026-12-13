@@ -24,6 +24,7 @@ function runView(
   summary?: ToolHistorySummary,
   status: RunStatus = 'completed',
   preview: GenerationPreview | null = null,
+  inspectInference?: (activityId: number) => void,
 ) {
   return (
     <RunHistoryView
@@ -41,6 +42,7 @@ function runView(
         deleting: false,
         focusComposer: vi.fn(),
         inspect: vi.fn(),
+        inspectInference,
         usage: vi.fn(),
       }}
     />
@@ -52,10 +54,13 @@ function activityView(
   summary?: ToolHistorySummary,
   status: RunStatus = 'completed',
   preview: GenerationPreview | null = null,
+  inspectInference?: (activityId: number) => void,
 ) {
   return (
     <CopyProvider>
-      <HistoryFoldouts>{runView(records, summary, status, preview)}</HistoryFoldouts>
+      <HistoryFoldouts>
+        {runView(records, summary, status, preview, inspectInference)}
+      </HistoryFoldouts>
     </CopyProvider>
   )
 }
@@ -511,4 +516,67 @@ it('keeps deferred groups in order and loads tools on expansion', async () => {
   expect([...groups].map((group) => group.textContent)).toEqual(labels)
   toggle(groups[1])
   expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('collapses consecutive inference groups as one activity without an extra disclosure', () => {
+  const { Wrapper } = queryTest(
+    testApi(() => {
+      throw new Error('Unexpected request')
+    }),
+  )
+  const start = toHistoryRecord({
+    ...wireEvent(1, 'inference_started'),
+    activity_id: 1,
+    model_request_id: 1,
+    observed_at: '2026-01-01T12:00:00Z',
+  })
+  const end = toHistoryRecord({
+    ...wireEvent(2, 'inference_finished'),
+    activity_id: 1,
+    model_request_id: 1,
+    observed_at: '2026-01-01T12:00:02.500Z',
+    text: 'completed',
+  })
+  const reasoning = toHistoryRecord({
+    ...wireEvent(3, 'reasoning'),
+    activity_id: 1,
+    model_request_id: 1,
+    text: 'Inspect the workspace.',
+  })
+  const next = { ...start, id: 4, modelRequestId: 4 }
+  const records = [start, end, reasoning, next]
+  const inspect = vi.fn()
+  const view = (status: RunStatus) => activityView(records, undefined, status, null, inspect)
+  const { container, rerender } = render(view('running'), { wrapper: Wrapper })
+  const activities = container.querySelectorAll<HTMLElement>('[data-slot="run-activity"] > summary')
+  expect(activities).toHaveLength(1)
+  const activity = activities[0]
+  expect(screen.queryByText('Inspect the workspace.')).toBeNull()
+  expect(screen.getByLabelText('Activity in progress')).toBeTruthy()
+  toggle(activity)
+  expect(screen.getByText('Inspect the workspace.')).toBeTruthy()
+  expect(screen.getByText('Inferring…')).toBeTruthy()
+  expect(screen.queryByText('Inference', { exact: true })).toBeNull()
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('details[data-slot="inference-group"]')).toBeNull()
+  const buttons = screen.getAllByRole('button', { name: 'Inspect inference' })
+  fireEvent.click(buttons[0])
+  expect(inspect).toHaveBeenCalledWith(1)
+  fireEvent.click(buttons[1])
+  expect(inspect).toHaveBeenCalledWith(4)
+
+  const step = container.querySelector<HTMLElement>('[data-slot="reasoning-step"] > summary')!
+  toggle(step)
+  expect(step.closest('details')?.open).toBe(true)
+  toggle(activity)
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(0)
+  toggle(activity)
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('[data-slot="reasoning-step"]')?.hasAttribute('open')).toBe(true)
+  rerender(view('interrupted'))
+  expect(screen.getByText('Inference interrupted')).toBeTruthy()
+  expect(screen.queryByLabelText('Activity in progress')).toBeNull()
+  toggle(activity)
+  expect(activity.textContent).toContain('1 inference interrupted')
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(0)
 })

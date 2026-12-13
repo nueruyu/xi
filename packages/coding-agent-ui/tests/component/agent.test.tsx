@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ActivityGroup,
+  InferenceGroup,
   ApprovalCard,
   ApprovalList,
   AssistantMessage,
@@ -206,4 +207,25 @@ it('presents review content, caller-owned actions and errors in the approval dia
   expect(reject).toHaveBeenCalledTimes(1)
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
   expect(close.mock.calls[0]?.[0]).toBe(false)
+})
+
+it('keeps inference grouping independent of the enclosing activity disclosure', () => {
+  const inspect = vi.fn()
+  const view = (open: boolean) => (
+    <ActivityGroup label="Activity" open={open}>
+      <InferenceGroup onInspect={inspect}>Reasoning</InferenceGroup>
+      <InferenceGroup>Tool call</InferenceGroup>
+    </ActivityGroup>
+  )
+  const { container, rerender } = render(view(false))
+  expect(screen.queryByText('Reasoning')).toBeNull()
+  rerender(view(true))
+  expect(screen.getByText('Reasoning')).toBeTruthy()
+  expect(screen.getByText('Tool call')).toBeTruthy()
+  expect(container.querySelectorAll('[data-slot="inference-group"]')).toHaveLength(2)
+  expect(container.querySelector('details[data-slot="inference-group"]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Inspect inference' }))
+  expect(inspect).toHaveBeenCalledTimes(1)
+  rerender(view(false))
+  expect(screen.queryByText('Reasoning')).toBeNull()
 })

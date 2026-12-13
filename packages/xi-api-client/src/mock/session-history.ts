@@ -102,7 +102,13 @@ export class MockSessionHistoryApi implements SessionHistoryApi {
     const after = query?.cursor ?? 0
     const events = this.store
       .get(id)
-      .events.filter((event) => event.id > after)
+      .events.filter(
+        (event) =>
+          event.id > after &&
+          (query?.model_request_id == null ||
+            (event.modelRequestId === query.model_request_id &&
+              ['inference_started', 'inference_finished'].includes(event.kind))),
+      )
       .slice(0, activityPageSize)
       .map(eventDto)
     return { events }

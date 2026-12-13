@@ -226,7 +226,7 @@
 .ui-disclosure > summary svg { flex: none; }
 .ui-disclosure[open] > summary > [data-slot="disclosure-chevron"] { transform: rotate(90deg); }
 .ui-disclosure[data-variant="activity"] { border-inline-start: 2px solid var(--border, #c8d5e8); }
-.ui-disclosure[data-variant="activity"] > summary { padding: 5px 8px; font-size: .84rem; }
+.ui-disclosure[data-variant="activity"] > summary { padding: 5px var(--activity-row-inset, 8px); font-size: .84rem; }
 .ui-disclosure > summary:hover { background: var(--muted, #edf2fa); }
 .ui-disclosure-body { display: grid; min-width: 0; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--border, #c8d5e8); }
 .ui-output-block { min-width: 0; }

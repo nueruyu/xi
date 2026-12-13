@@ -24,7 +24,12 @@ class _ToolGroups:
         activity_id = int(row["activity_id"])
         self._first_events.setdefault(activity_id, int(row["id"]))
         kind: str = row["kind"]
-        if kind in ("reasoning", "tool_progress"):
+        if kind in (
+            "reasoning",
+            "tool_progress",
+            "inference_started",
+            "inference_finished",
+        ):
             return
 
         call_id: str | None = row["tool_call_id"]

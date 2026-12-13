@@ -18,4 +18,5 @@ export {
   useRunUsage,
   useSessionUsage,
   useToolExecutionInspection,
+  useInferenceInspection,
 } from './use-inspection-details'

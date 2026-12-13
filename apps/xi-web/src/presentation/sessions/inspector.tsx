@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { ToolInspection } from './tool-inspection'
+import { InferenceInspection } from './inference-inspection'
 import { TabbedPane, type usePaneLayout } from 'coding-agent-ui'
 import { inspectorTabs, useInspector, type createInspectorStore } from './use-inspector'
 import { SessionChanges } from './session-changes'
@@ -56,6 +57,7 @@ export const Inspector = memo(function Inspector({
   const inspector = useInspector(store)
   const run = inspector.target.kind !== 'session' ? inspector.target : null
   const tool = inspector.target.kind === 'tool' ? inspector.target : null
+  const inference = inspector.target.kind === 'inference' ? inspector.target : null
   const runId = run?.id ?? null
   const toolDetails = useToolExecutionInspection(
     sessionId,
@@ -64,13 +66,20 @@ export const Inspector = memo(function Inspector({
       : null,
   )
   const runParent =
-    tool && run
+    (tool || inference) && run
       ? { label: `Run #${run.number}`, onClick: () => inspector.inspectRun(run.id, run.number) }
       : undefined
+  const detailLabel = tool ? 'Tool Execution' : inference ? 'Inference' : undefined
   const toolContent = (tab: 'summary' | 'input' | 'output') =>
     tool && <ToolInspection executionId={tool.executionId} tab={tab} {...toolDetails} />
   const summary = tool ? (
     toolContent('summary')
+  ) : inference ? (
+    <InferenceInspection
+      sessionId={sessionId}
+      runId={inference.id}
+      modelRequestId={inference.modelRequestId}
+    />
   ) : runId === null ? (
     <SessionSummaryTab sessionId={sessionId} />
   ) : (
@@ -82,7 +91,7 @@ export const Inspector = memo(function Inspector({
       label="Session inspector"
       breadcrumb={{
         root: 'Session',
-        current: tool ? 'Tool Execution' : run ? `Run #${run.number}` : undefined,
+        current: detailLabel ?? (run ? `Run #${run.number}` : undefined),
         parent: runParent,
         onRoot: run
           ? () => {
@@ -109,7 +118,7 @@ export const Inspector = memo(function Inspector({
         {
           value: 'changes',
           label: inspectorTabs.changes,
-          available: tool === null,
+          available: tool === null && inference === null,
           content: (
             <SessionChanges
               sessionId={sessionId}
@@ -121,7 +130,7 @@ export const Inspector = memo(function Inspector({
         {
           value: 'usage',
           label: inspectorTabs.usage,
-          available: tool === null,
+          available: tool === null && inference === null,
           content:
             runId === null ? (
               <SessionUsageTab sessionId={sessionId} />
