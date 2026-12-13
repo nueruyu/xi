@@ -3,9 +3,8 @@ import { parse, stringify } from 'smol-toml'
 // Frozen conversion for the version 2 mock documents.
 export function migratePushPolicy(text: string): string {
   const document = parse(text)
-  const repositories = document.repositories as
-    | Record<string, { push?: Record<string, unknown> }>
-    | undefined
+  type Repositories = Record<string, { push?: Record<string, unknown> }>
+  const repositories = document.repositories as Repositories | undefined
   let changed = false
   for (const repository of Object.values(repositories ?? {})) {
     const push = repository.push

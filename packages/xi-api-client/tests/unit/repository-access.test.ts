@@ -51,7 +51,8 @@ it('defaults unmanaged branch and PR writes and merges to deny', () => {
     body: null,
     baseBranch: null,
   }
-  expect(access.propose(session.id, { ...scope, action: 'push', branch: 'main' }, context)).toBe(false)
+  const push: StoredPublication = { ...scope, action: 'push', branch: 'main' }
+  expect(access.propose(session.id, push, context)).toBe(false)
   for (const action of ['pull_request_update', 'pull_request_merge'] as const) {
     const proposal = { ...scope, action, branch: '', number: 7 }
     expect(access.propose(session.id, proposal, context)).toBe(false)

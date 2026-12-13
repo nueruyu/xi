@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from .._repository_targets import BranchTarget, PullRequestTarget
+from ..repository_targets import BranchTarget, PullRequestTarget
 from ..repository_access import RepositoryOperation
 
 PublicationAction = (
