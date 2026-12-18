@@ -1,4 +1,4 @@
-import { PreformattedText } from '../../ui/content/index.js'
+import { MessageMarkdown, PreformattedText } from '../../ui/content/index.js'
 import { useLayoutEffect, useRef } from 'react'
 
 const revealDurationMs = 200
@@ -21,7 +21,8 @@ export function StreamingMessage({
   const previous = useRef('')
   const deadline = useRef(0)
   useLayoutEffect(() => {
-    const node = output.current!
+    if (!output.current) return
+    const node = output.current
     const shown = node.textContent ?? ''
     const caughtUp = shown === previous.current
     const appended = text.startsWith(previous.current) && text.startsWith(shown)
@@ -66,7 +67,7 @@ export function StreamingMessage({
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange', finish)
     }
-  }, [text, animate])
+  }, [text, animate, kind])
   const content = <span ref={output} />
   return (
     <div
@@ -76,7 +77,9 @@ export function StreamingMessage({
     >
       {kind === 'reasoning' && <span className="quiet">Reasoning</span>}
       {label && <span className="quiet">{label}</span>}
-      {code ? (
+      {kind === 'reasoning' ? (
+        <MessageMarkdown text={text} />
+      ) : code ? (
         <PreformattedText variant="surface">{content}</PreformattedText>
       ) : (
         <div>{content}</div>

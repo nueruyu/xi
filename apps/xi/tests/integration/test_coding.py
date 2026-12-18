@@ -246,13 +246,14 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     finish_arguments = asyncio.Event()
     finish_text = asyncio.Event()
     argument_chunks = 32
+    thinking = "**Inspect** the workspace.\n" + "More details. " * 400
     response = "Answer " * 1000
 
     async def stream(
         messages: list[ModelMessage], _info: AgentInfo
     ) -> AsyncIterator[str | dict[int, DeltaThinkingPart] | dict[int, DeltaToolCall]]:
         if len(messages) == 1:
-            yield {0: DeltaThinkingPart(content="Inspect the workspace.")}
+            yield {0: DeltaThinkingPart(content=thinking)}
             await finish_reasoning.wait()
             yield {1: DeltaToolCall(name="shell", json_args='{"command":"--- a')}
             await grow_arguments.wait()
@@ -288,9 +289,7 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
 
     task = asyncio.create_task(workbench.run_agent(agent, request))
     try:
-        await wait_for_preview(
-            GenerationPreview("preview", "Inspect the workspace.", kind="reasoning")
-        )
+        await wait_for_preview(GenerationPreview("preview", thinking, kind="reasoning"))
         assert not any(isinstance(e.observed, AgentReasoning) for e in workbench.events)
         finish_reasoning.set()
         await wait_for_preview(
@@ -325,7 +324,7 @@ async def test_live_generation_preview_tracks_reasoning_arguments_and_text(
     )
     assert events is not None
     reasoning = [event for event in events if event.kind == "reasoning"]
-    assert [event.text for event in reasoning] == ["Inspect the workspace."]
+    assert [event.text for event in reasoning] == [thinking]
     [text] = [event for event in events if event.kind == "text"]
     assert reasoning[0].cursor < text.cursor
     assert text_preview.output_id is not None

@@ -4,6 +4,7 @@ import { Button } from '../../ui/controls/index.js'
 import { ActivityIndicator, Disclosure, DisclosureBody } from '../../ui/content/index.js'
 import { Stack } from '../../ui/layout/index.js'
 import { MessageMarkdown } from '../../ui/content/index.js'
+import Markdown from 'react-markdown'
 
 type Foldout = Pick<ComponentProps<'details'>, 'open' | 'onToggle'>
 
@@ -127,7 +128,9 @@ export function ReasoningActivity({ text, ...foldout }: Foldout & { text: string
         <>
           <Brain size={14} />
           <span className="reasoning-subject">
-            {excerpt}
+            <Markdown allowedElements={['strong', 'em', 'code']} unwrapDisallowed>
+              {excerpt}
+            </Markdown>
             {text.trim().length > reasoningPreviewLength ? '…' : ''}
           </span>
         </>

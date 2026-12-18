@@ -108,7 +108,8 @@ distinct timeline entries. The history API retains the existing event kinds.
 While a model response is streaming, the live session feed shows the latest
 text, reasoning or tool arguments being generated. Clients opt in to reasoning
 so older clients do not display it as answer text. The SDK stream samples at
-most once per 50 milliseconds and keeps up to 4,096 trailing characters. The
+most once per 50 milliseconds. Reasoning previews retain the full current
+thinking part; text and tool previews keep up to 4,096 trailing characters. The
 SSE feed replaces pending snapshots for the same preview and wakes when a
 preview arrives or a database write commits.
 Previews are transient and carry no history cursor. Reconnecting clients can
