@@ -19,6 +19,8 @@
 }
 
 .message-markdown { overflow-wrap: anywhere; min-width: 0; line-height: 1.65; }
+.message-markdown .katex-display { overflow: auto hidden; }
+.message-markdown .mermaid-diagram { max-width: 100%; height: auto; }
 .message-markdown :is(h2, h3, h4, h5, h6) { font-weight: 650; line-height: 1.35; }
 .message-markdown ul, .message-markdown ol { padding-inline-start: 1.5em; }
 .message-markdown ul { list-style: disc; }

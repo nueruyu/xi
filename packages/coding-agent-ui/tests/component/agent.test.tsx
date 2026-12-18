@@ -17,6 +17,16 @@ import {
   ToolActivity,
 } from '../../src/index.js'
 
+it('renders Markdown, math and diagrams in live reasoning', async () => {
+  const text = '**Inspect** $x^2$\n\n$$\ny=2\n$$\n\n```mermaid\ngraph TD;A-->B\n```'
+  const { container } = render(<StreamingMessage kind="reasoning" text={text} />)
+  expect(container.querySelector('strong')?.textContent).toBe('Inspect')
+  expect(container.querySelectorAll('.katex')).toHaveLength(2)
+  expect(container.querySelector('.katex-display')).not.toBeNull()
+  const diagram = await screen.findByAltText('Mermaid diagram', {}, { timeout: 3000 })
+  expect(diagram.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/)
+})
+
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
